@@ -205,5 +205,5 @@ internal sealed partial class TableGame
 
     private static bool HasUnresolvedBillEffect(GoldfishCard card) =>
         UnresolvedBillLoopEffect.IsMatch(card.OracleText) || card.Effects.Any(effect =>
-            effect.Trigger is Trigger.TokenMade or Trigger.AnyTokenMade or Trigger.TokenSacrificed or Trigger.ClueSacrificed);
+            effect.Trigger is Trigger.TokenMade or Trigger.AnyTokenMade or Trigger.TokenBatchEntered or Trigger.TokenSacrificed or Trigger.ClueSacrificed);
 }

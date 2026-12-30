@@ -11,7 +11,7 @@ internal static class GoldfishEffects
 
     internal static GoldfishPlayer.Permanent CreateToken(GoldfishPlayer player, int power, bool evasive = false,
         bool attacking = false, IReadOnlyList<string>? subtypes = null, int? toughness = null,
-        ManaColor colors = ManaColor.None)
+        ManaColor colors = ManaColor.None, bool inBatch = false)
     {
         GoldfishCard card = evasive ? EvasiveToken : Token;
         if (subtypes is { Count: > 0 })
@@ -27,8 +27,28 @@ internal static class GoldfishEffects
         var token = new GoldfishPlayer.Permanent(card, -1, player.Driver.Turn, false, attacking, power, player.Driver.OwnTurns)
         { LeavesAtEndOfTurn = attacking, BaseToughness = toughness };
         player.Board.Add(token);
-        player.CreatureEntered(token, isToken: true);
+        if (!inBatch)
+        {
+            player.CreatureEntered(token, isToken: true);
+        }
+
         return token;
+    }
+
+    private static void CreateTokenBatch(GoldfishPlayer player, int count, int power, bool evasive = false,
+        IReadOnlyList<string>? subtypes = null, int? toughness = null, ManaColor colors = ManaColor.None)
+    {
+        bool batch = player.HasTokenBatchEvents;
+        int first = player.Board.Count;
+        for (int i = 0; i < count && !player.Driver.Finished; i++)
+        {
+            CreateToken(player, power, evasive, subtypes: subtypes, toughness: toughness, colors: colors, inBatch: batch);
+        }
+
+        if (batch)
+        {
+            player.CreatureTokenBatchEntered(first, player.Board.Count - first);
+        }
     }
 
     internal static void Apply(GoldfishPlayer player, GoldfishCard card, Trigger trigger, GoldfishPlayer.Permanent? source, int damage = 0, bool free = false)
@@ -193,7 +213,10 @@ internal static class GoldfishEffects
                 }
                 break;
             case EffectKind.Draw:
-                player.Draw(amount, lifeLoss: effect.DrawLifeLoss);
+                if (!effect.OptionalDraw || player.CanDrawOptionally(amount))
+                {
+                    player.Draw(amount, lifeLoss: effect.DrawLifeLoss);
+                }
                 if (!player.Driver.Finished && effect.LandFollowup is { } lands)
                 {
                     ApplyEffect(player, lands, source);
@@ -234,11 +257,8 @@ internal static class GoldfishEffects
                 break;
             case EffectKind.Tokens:
                 string[] subtypes = effect.TokenSubtypes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                for (int i = 0; i < fixedAmount; i++)
-                {
-                    CreateToken(player, effect.TokenPower, subtypes: subtypes, toughness: effect.Toughness,
-                        colors: effect.TokenColors);
-                }
+                CreateTokenBatch(player, fixedAmount, effect.TokenPower, subtypes: subtypes, toughness: effect.Toughness,
+                    colors: effect.TokenColors);
                 break;
             case EffectKind.Prowess:
                 if (source is { Creature: true, Removed: false })
@@ -248,10 +268,7 @@ internal static class GoldfishEffects
                 }
                 break;
             case EffectKind.Afterlife:
-                for (int i = 0; i < amount && !player.Driver.Finished; i++)
-                {
-                    CreateToken(player, 1, evasive: true);
-                }
+                CreateTokenBatch(player, amount, 1, evasive: true);
                 break;
             case EffectKind.Fabricate:
                 if (source is { Removed: false })
@@ -262,10 +279,7 @@ internal static class GoldfishEffects
                             && payoff.Trigger is Trigger.CreatureEnters or Trigger.OtherCreatureEnters));
                     if (tokens)
                     {
-                        for (int i = 0; i < amount && !player.Driver.Finished; i++)
-                        {
-                            CreateToken(player, 1);
-                        }
+                        CreateTokenBatch(player, amount, 1);
                     }
                     else
                     {

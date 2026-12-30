@@ -10,6 +10,9 @@ internal sealed partial class GoldfishPlayer
     private int _cardsDrawn;
     private readonly bool _hasTokenEvents;
     private readonly bool _hasAnyTokenEvents;
+    private readonly bool _hasLegendaryCastEvents;
+
+    internal bool HasTokenBatchEvents { get; }
     private readonly bool _hasHistoricCastEvents;
     internal bool HasOpponentCastEvents { get; }
 
@@ -402,7 +405,33 @@ internal sealed partial class GoldfishPlayer
         return target;
     }
 
-    internal void CreatureEntered(Permanent permanent, bool isToken = false)
+    internal void CreatureEntered(Permanent permanent, bool isToken = false, bool deferTokenBatch = false)
+    {
+        QueueCreatureEntered(permanent, isToken);
+        if (isToken && !deferTokenBatch && HasTokenBatchEvents)
+        {
+            QueueTrigger(Trigger.TokenBatchEntered);
+        }
+
+        ResolveTriggers();
+    }
+
+    internal void CreatureTokenBatchEntered(int first, int count)
+    {
+        if (count == 0)
+        {
+            return;
+        }
+
+        for (int i = first; i < first + count; i++)
+        {
+            QueueCreatureEntered(Board[i], isToken: true);
+        }
+
+        Fire(Trigger.TokenBatchEntered);
+    }
+
+    private void QueueCreatureEntered(Permanent permanent, bool isToken)
     {
         QueueAltarEntries(permanent);
         QueueTrigger(Trigger.CreatureEnters, permanent);
@@ -410,8 +439,6 @@ internal sealed partial class GoldfishPlayer
         {
             QueueTrigger(Trigger.AnyTokenMade);
         }
-
-        ResolveTriggers();
     }
 
     internal void RemoveCreatures(IReadOnlyList<Permanent> dying)

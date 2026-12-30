@@ -628,6 +628,12 @@ public sealed record GoldfishCard
 
         /// <summary>When another permanent enters under the controller of this source.</summary>
         OtherPermanentEnters,
+
+        /// <summary>Fires on casting a legendary spell, before it can be countered.</summary>
+        LegendarySpellCast,
+
+        /// <summary>Fires once when a batch of one or more tokens enters under the player's control.</summary>
+        TokenBatchEntered,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>
@@ -704,6 +710,7 @@ public sealed record GoldfishCard
         internal GoldfishApproximation? Approximation { get; init; }
         internal GoldfishTokenType? TokenType { get; init; }
         internal bool TokensEnterTapped { get; init; }
+        internal bool OptionalDraw { get; init; }
         internal GoldfishSpellFilter SpellFilter { get; init; }
 
         /// <summary>Whether a team pump applies only to other creatures.</summary>

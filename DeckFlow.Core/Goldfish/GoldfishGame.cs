@@ -308,23 +308,45 @@ internal sealed class GoldfishGame : IGoldfishDriver
             {
                 var attacker = attackers[i];
                 battleCry += Keyword(attacker, EffectKind.BattleCry);
-                int count = Keyword(attacker, EffectKind.Mobilize);
-                for (int j = 0; j < count && !Finished; j++)
+                bool batch = player.HasTokenBatchEvents;
+                foreach (Effect mobilize in attacker.Card.Effects)
                 {
-                    var token = GoldfishEffects.CreateToken(player, 1, attacking: true);
-                    (extraAttackers ??= new()).Add((token, targets[i]));
+                    if (mobilize.Kind != EffectKind.Mobilize || attacker.Removed || attacker.Land
+                        || !attacker.Creature || !attacker.IsActive(mobilize))
+                    {
+                        continue;
+                    }
+
+                    int first = player.Board.Count;
+                    for (int j = 0; j < mobilize.Amount && !Finished; j++)
+                    {
+                        var token = GoldfishEffects.CreateToken(player, 1, attacking: true, inBatch: batch);
+                        (extraAttackers ??= new()).Add((token, targets[i]));
+                    }
+
+                    if (batch)
+                    {
+                        player.CreatureTokenBatchEntered(first, player.Board.Count - first);
+                    }
                 }
 
                 int myriad = Keyword(attacker, EffectKind.Myriad);
                 for (int j = 0; j < myriad && !Finished; j++)
                 {
+                    bool copied = false;
                     foreach (GoldfishRival rival in rivals)
                     {
                         if (rival != targets[i] && rival.Alive && !Finished)
                         {
-                            var copy = player.CopyAttacking(attacker);
+                            var copy = player.CopyAttacking(attacker, deferTokenBatch: batch);
                             (extraAttackers ??= new()).Add((copy, rival));
+                            copied = true;
                         }
+                    }
+
+                    if (batch && copied)
+                    {
+                        player.Fire(Trigger.TokenBatchEntered);
                     }
                 }
             }

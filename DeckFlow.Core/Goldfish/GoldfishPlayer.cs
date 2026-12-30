@@ -110,6 +110,8 @@ internal sealed partial class GoldfishPlayer
         _hasCostReducers = facts.HasCostReducers;
         HasOpponentCastEvents = facts.HasOpponentCastEvents;
         HasOpponentDrawEvents = facts.HasOpponentDrawEvents;
+        _hasLegendaryCastEvents = facts.HasLegendaryCastEvents;
+        HasTokenBatchEvents = facts.HasTokenBatchEvents;
         _cards = facts.Cards;
         _hasCommanderEvents = facts.HasCommanderEvents;
         _hasFirstChargeEvents = facts.HasFirstChargeEvents;
@@ -675,7 +677,17 @@ internal sealed partial class GoldfishPlayer
             Trigger trigger = card.IsCreature ? Trigger.CreatureCast
                 : (types & CardType.Spacecraft) != 0 ? Trigger.CreatureOrSpacecraftCast
                 : instantOrSorcery ? Trigger.InstantOrSorceryCast : Trigger.NoncreatureCast;
-            Fire(trigger);
+            if (_hasLegendaryCastEvents && card.IsLegendary && !card.IsLand)
+            {
+                QueueTrigger(trigger);
+                QueueTrigger(Trigger.LegendarySpellCast);
+                ResolveTriggers();
+            }
+            else
+            {
+                Fire(trigger);
+            }
+
             if (_hasHistoricCastEvents && card.IsHistoric)
             {
                 Fire(Trigger.HistoricCastOnceEachTurn);
@@ -788,13 +800,13 @@ internal sealed partial class GoldfishPlayer
         return entryCharge.Value >= effect.MinimumCharge;
     }
 
-    internal Permanent CopyAttacking(Permanent original)
+    internal Permanent CopyAttacking(Permanent original, bool deferTokenBatch = false)
     {
         GoldfishCard card = original.Card;
         var copy = new Permanent(card, -1, Driver.Turn, false, true, card.Power, Driver.OwnTurns) { LeavesAfterCombat = true };
         GoldfishStation.AddEntryCharge(this, copy);
         Board.Add(copy);
-        CreatureEntered(copy, isToken: true);
+        CreatureEntered(copy, isToken: true, deferTokenBatch: deferTokenBatch);
         GoldfishEffects.Apply(this, card, Trigger.Resolution, copy);
         Policy.Search.Resolve(card, charge: copy.Charge);
         return copy;

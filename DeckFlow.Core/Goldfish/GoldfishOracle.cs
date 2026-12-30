@@ -256,6 +256,14 @@ internal static class GoldfishOracle
                 continue;
             }
 
+            if (timing == Trigger.TokenBatchEntered && text.Equals("you may draw a card.", StringComparison.OrdinalIgnoreCase))
+            {
+                effects.Add(new Effect(EffectKind.Draw, timing, 1) { MinimumCharge = charge, OptionalDraw = true });
+                indexes.Add(lineIndex);
+                reads.Add(lineIndex, [(0, text.Length)]);
+                continue;
+            }
+
             if (timing == Trigger.OpponentDrawsCard && text.Equals(TithePaymentLine, StringComparison.OrdinalIgnoreCase))
             {
                 effects.Add(new Effect(EffectKind.OpponentDrawTax, timing, 2) { MinimumCharge = charge });
@@ -974,6 +982,11 @@ internal static class GoldfishOracle
             return Trigger.DiscardBatch;
         }
 
+        if (condition == "one or more tokens you control enter" && subject == "mister fantastic, reed richards")
+        {
+            return Trigger.TokenBatchEntered;
+        }
+
         if (condition == "an opponent draws a card" && subject == "smothering tithe")
         {
             return Trigger.OpponentDrawsCard;
@@ -1066,6 +1079,7 @@ internal static class GoldfishOracle
             "you cast a creature spell" => Trigger.CreatureCast,
             "you cast a creature or spacecraft spell" => Trigger.CreatureOrSpacecraftCast,
             "you cast a spell" => Trigger.SpellCast,
+            "you cast a legendary spell" => Trigger.LegendarySpellCast,
             "you cast an instant or sorcery spell" => Trigger.InstantOrSorceryCast,
             "you cast a noncreature spell" => Trigger.NoncreatureCast,
             "a land enters the battlefield under your control" or "a land you control enters" => Trigger.Landfall,

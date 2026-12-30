@@ -28,7 +28,10 @@ internal sealed class GoldfishDeckFacts
         HasOpponentDrawEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentDrawsCard));
         HasHistoricCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.HistoricCastOnceEachTurn));
         HasAltarEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherPermanentEnters));
+        HasLegendaryCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.LegendarySpellCast));
+        HasTokenBatchEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.TokenBatchEntered));
         NeedsTriggerQueue = HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents || HasOpponentDrawEvents || HasAltarEntryEvents
+            || HasLegendaryCastEvents || HasTokenBatchEvents
             || Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
                 or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge or Trigger.SelfCountersAdded
@@ -87,6 +90,10 @@ internal sealed class GoldfishDeckFacts
     internal bool HasOpponentCastEvents { get; }
 
     internal bool HasOpponentDrawEvents { get; }
+
+    internal bool HasLegendaryCastEvents { get; }
+
+    internal bool HasTokenBatchEvents { get; }
     internal bool HasHistoricCastEvents { get; }
     internal bool HasAltarEntryEvents { get; }
     internal bool NeedsTriggerQueue { get; }
