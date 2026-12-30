@@ -82,14 +82,16 @@ public static class GoldfishTableReportText
         text.AppendLine();
         text.AppendLine("### Limits");
         text.AppendLine("No politics, deals, grudges, or holding creatures back for defense.");
-        text.AppendLine("No stax, graveyard recursion, extra turns, extra combats, first strike, double strike, deathtouch, or trample.");
+        text.AppendLine("Trampling attackers can deal excess damage to the defending player. " +
+            "Stax, graveyard recursion, extra turns, extra combats, first strike, double strike, and deathtouch are outside the table model.");
         text.AppendLine("Pilots can use instant removal before an eligible commander with an attack trigger attacks.");
         text.AppendLine("Targeted removal of a commander or modeled combo piece can draw an affordable counterspell or Heroic Intervention.");
-        text.AppendLine("The table plays River's Rebuke-style nonland bounce. Other bounce, X sweepers, and color-limited removal are unsupported.");
+        text.AppendLine("The table plays River's Rebuke-style nonland bounce and both modes of Cyclonic Rift. " +
+            "X sweepers and color-limited removal are outside the table model.");
         text.AppendLine("Removal effects from permanent abilities and triggers are outside the table model.");
         text.AppendLine("Counterspells are cast for mana, with any cost reductions. Only card text covered by the simulator or AI readings is played.");
-        text.AppendLine("Combos only require having and paying for the pieces. All decks follow the same simple play rules, " +
-            "which undervalue decks that need careful play.");
+        text.AppendLine("Catalog combos check their required pieces and mana. " +
+            "Modeled artifact loops also check their starting resources, payoff, and available removal responses.");
         if (report.Threats is { } threats)
         {
             TableThreatReportText.Append(text, report.Seats, threats);
