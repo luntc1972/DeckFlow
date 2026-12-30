@@ -17,11 +17,16 @@ internal sealed partial class GoldfishPlayer
         .Select(type => new GoldfishCard { Name = $"{type} token", IsPermanent = true, Types = CardType.Artifact })
         .ToArray();
 
-    private readonly int[] _tokens = new int[(int)GoldfishTokenType.Treasure + 1];
-    private readonly bool _trackArtifactTokens;
+    private readonly int[] _tokens = new int[ArtifactTokens.Length];
+    private readonly bool _hasArtifactTokenReplacement;
+    private bool _trackArtifactTokens;
 
     internal int TokenCount(GoldfishTokenType type) => _trackArtifactTokens
         ? Board.Count(permanent => CanSpendToken(permanent, type))
+        : _tokens[(int)type];
+
+    internal int ResourceTokenCount(GoldfishTokenType type) => _trackArtifactTokens
+        ? Board.Count(permanent => permanent.ResourceToken == type)
         : _tokens[(int)type];
 
     internal void SetTokenCount(GoldfishTokenType type, int amount)
@@ -35,15 +40,44 @@ internal sealed partial class GoldfishPlayer
         int change = amount - TokenCount(type);
         if (change > 0)
         {
-            AddTrackedTokens(type, change);
+            AddTrackedTokens(type, change, tapped: false);
+        }
+        else if (change < 0)
+        {
+            RemoveResourceTokens(type, -change, requiresAbilityPayment: true);
+        }
+    }
+
+    internal bool TrySacrificeTokens(GoldfishTokenType type, int count)
+    {
+        if (count < 0 || ResourceTokenCount(type) < count)
+        {
+            return false;
+        }
+
+        if (count > 0)
+        {
+            RemoveResourceTokens(type, count, requiresAbilityPayment: false);
+            QueueResourceSacrifices(type, count);
+            ResolveTriggers();
+        }
+
+        return true;
+    }
+
+    private void RemoveResourceTokens(GoldfishTokenType type, int count, bool requiresAbilityPayment)
+    {
+        if (!_trackArtifactTokens)
+        {
+            _tokens[(int)type] -= count;
             return;
         }
 
         // Spend newly made resources first so older artifacts remain available for combat.
-        for (int index = Board.Count - 1; index >= 0 && change < 0; index--)
+        for (int index = Board.Count - 1; index >= 0 && count > 0; index--)
         {
             Permanent token = Board[index];
-            if (!CanSpendToken(token, type))
+            if (token.ResourceToken != type || (requiresAbilityPayment && !CanSpendToken(token, type)))
             {
                 continue;
             }
@@ -54,20 +88,33 @@ internal sealed partial class GoldfishPlayer
             }
 
             RemoveFromBoard(token);
-            change++;
+            count--;
         }
     }
 
     private bool CanSpendToken(Permanent permanent, GoldfishTokenType type) =>
         permanent.ResourceToken == type && (type == GoldfishTokenType.Clue || (!permanent.Tapped && Ready(permanent)));
 
-    private void AddTrackedTokens(GoldfishTokenType type, int count)
+    private void AddTrackedTokens(GoldfishTokenType type, int count, bool tapped)
     {
         GoldfishCard card = ArtifactTokens[(int)type];
         for (int index = 0; index < count; index++)
         {
-            Board.Add(new Permanent(card, -1, Driver.Turn, false, false, 0, Driver.OwnTurns) { ResourceToken = type });
+            Board.Add(new Permanent(card, -1, Driver.Turn, false, tapped, 0, Driver.OwnTurns) { ResourceToken = type });
         }
+    }
+
+    private void TrackExistingResourceTokens()
+    {
+        // Decks with battlefield consumers track from the start. A direct tapped-token
+        // producer can enable physical state for a deck that previously used aggregate counts.
+        _trackArtifactTokens = true;
+        for (int index = 0; index < ArtifactTokens.Length; index++)
+        {
+            AddTrackedTokens((GoldfishTokenType)index, _tokens[index], tapped: false);
+        }
+
+        Array.Clear(_tokens);
     }
 
     internal int Clues
@@ -76,29 +123,89 @@ internal sealed partial class GoldfishPlayer
         set => SetTokenCount(GoldfishTokenType.Clue, value);
     }
 
-    internal void MakeTokens(GoldfishTokenType type, int count)
+    internal void MakeTokens(GoldfishTokenType type, int count, bool tapped = false)
     {
-        if (_trackArtifactTokens)
+        if (count <= 0)
         {
-            AddTrackedTokens(type, count);
-        }
-        else
-        {
-            _tokens[(int)type] += count;
+            return;
         }
 
-        bool queued = QueueTokenEvents(Trigger.TokenMade, type, count);
-        if (_hasAnyTokenEvents)
+        if (tapped && !_trackArtifactTokens)
         {
-            for (int i = 0; i < count && _triggers?.HasRoom == true; i++)
+            TrackExistingResourceTokens();
+        }
+
+        Span<int> counts = stackalloc int[ArtifactTokens.Length];
+        counts.Clear();
+        counts[(int)type] = count;
+
+        if (_hasArtifactTokenReplacement && type != GoldfishTokenType.Blood)
+        {
+            int replacements = Board.Count(source => source.Card.Effects.Any(effect =>
+                effect.Kind == EffectKind.ReplaceClueFoodTreasure && source.IsActive(effect)));
+            if (replacements > 0)
             {
-                QueueTrigger(Trigger.AnyTokenMade);
+                // Each additional Manufactor replaces all three of the previous one's output tokens.
+                for (int index = 1; index < replacements; index++)
+                {
+                    count = checked(count * 3);
+                }
+
+                counts[(int)GoldfishTokenType.Clue] = count;
+                counts[(int)GoldfishTokenType.Food] = count;
+                counts[(int)GoldfishTokenType.Treasure] = count;
             }
         }
 
-        if (queued || _hasAnyTokenEvents)
+        MakeArtifactTokens(counts, tapped);
+    }
+
+    private void MakeArtifactTokens(ReadOnlySpan<int> counts, bool tapped)
+    {
+        for (int index = 0; index < counts.Length; index++)
+        {
+            if (_trackArtifactTokens)
+            {
+                AddTrackedTokens((GoldfishTokenType)index, counts[index], tapped);
+            }
+            else
+            {
+                _tokens[index] += counts[index];
+            }
+        }
+
+        bool queued = false;
+        for (int index = 0; index < counts.Length; index++)
+        {
+            queued |= QueueTokenEvents(Trigger.TokenMade, (GoldfishTokenType)index, counts[index]);
+            if (_hasAnyTokenEvents)
+            {
+                for (int token = 0; token < counts[index] && _triggers?.HasRoom == true; token++)
+                {
+                    QueueTrigger(Trigger.AnyTokenMade);
+                    queued = true;
+                }
+            }
+        }
+
+        if (queued)
         {
             ResolveTriggers();
+        }
+    }
+
+    private void QueueResourceSacrifices(GoldfishTokenType type, int count)
+    {
+        if (type == GoldfishTokenType.Clue)
+        {
+            for (int index = 0; index < count && _triggers?.HasRoom != false; index++)
+            {
+                QueueTrigger(Trigger.ClueSacrificed, tokenType: type);
+            }
+        }
+        else
+        {
+            QueueTokenEvents(Trigger.TokenSacrificed, type, count);
         }
     }
 
@@ -119,15 +226,12 @@ internal sealed partial class GoldfishPlayer
                 break;
             }
 
-            SetTokenCount(type, TokenCount(type) - 1);
-            if (type == GoldfishTokenType.Clue)
+            RemoveResourceTokens(type, 1, requiresAbilityPayment: true);
+            QueueResourceSacrifices(type, 1);
+            if (type is GoldfishTokenType.Clue or GoldfishTokenType.Food)
             {
-                QueueTrigger(Trigger.ClueSacrificed, tokenType: type);
+                // Sacrifice triggers from the cost resolve before the token ability.
                 ResolveTriggers();
-            }
-            else
-            {
-                QueueTokenEvents(Trigger.TokenSacrificed, type, 1);
             }
 
             if (Driver.Finished)

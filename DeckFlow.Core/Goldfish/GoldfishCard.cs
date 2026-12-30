@@ -455,6 +455,9 @@ public sealed record GoldfishCard
 
         /// <summary>Grant flying to the controller's other artifact creatures while the source remains.</summary>
         GrantArtifactFlying,
+
+        /// <summary>Replace Clue, Food, or Treasure creation with one of each per token.</summary>
+        ReplaceClueFoodTreasure,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -617,6 +620,7 @@ public sealed record GoldfishCard
     {
         internal GoldfishApproximation? Approximation { get; init; }
         internal GoldfishTokenType? TokenType { get; init; }
+        internal bool TokensEnterTapped { get; init; }
         internal GoldfishSpellFilter SpellFilter { get; init; }
 
         /// <summary>Whether a team pump applies only to other creatures.</summary>

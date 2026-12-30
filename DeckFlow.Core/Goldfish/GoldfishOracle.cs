@@ -566,6 +566,32 @@ internal static class GoldfishOracle
             return text.Length;
         }
 
+        if (cardName.Equals("Nuka-Cola Vending Machine", StringComparison.OrdinalIgnoreCase))
+        {
+            if (timing == Trigger.Activation && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
+            {
+                effects.Add(new Effect(EffectKind.Food, timing, 1));
+                return text.Length;
+            }
+
+            if (timing == Trigger.TokenSacrificed && text.Equals("create a tapped Treasure token", StringComparison.OrdinalIgnoreCase))
+            {
+                effects.Add(new Effect(EffectKind.Treasure, timing, 1)
+                {
+                    TokensEnterTapped = true,
+                    TokenType = GoldfishTokenType.Food,
+                });
+                return text.Length;
+            }
+        }
+
+        if (timing == Trigger.Resolution
+            && text.Equals("If you would create a Clue, Food, or Treasure token, instead create one of each", StringComparison.OrdinalIgnoreCase))
+        {
+            effects.Add(new Effect(EffectKind.ReplaceClueFoodTreasure, Trigger.Continuous, 0));
+            return text.Length;
+        }
+
         if (timing == Trigger.Landfall && text.Equals("create a Food token or a Treasure token", StringComparison.OrdinalIgnoreCase))
         {
             // The goldfish pilot picks the mana option when the landfall trigger resolves.
@@ -798,6 +824,11 @@ internal static class GoldfishOracle
         bool self = condition.StartsWith(subject + " ", StringComparison.Ordinal)
             || condition.StartsWith(shortName + " ", StringComparison.Ordinal)
             || condition.StartsWith("this ", StringComparison.Ordinal);
+        if (condition == "you sacrifice a food" && subject == "nuka-cola vending machine")
+        {
+            return Trigger.TokenSacrificed;
+        }
+
         if (condition == "you sacrifice a clue")
         {
             return Trigger.ClueSacrificed;

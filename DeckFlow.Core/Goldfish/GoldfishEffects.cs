@@ -211,7 +211,7 @@ internal static class GoldfishEffects
                 player.Mana.Float(new Mana(ManaColor.White | ManaColor.Blue | ManaColor.Black | ManaColor.Red | ManaColor.Green, fixedAmount));
                 break;
             case EffectKind.Treasure:
-                player.MakeTokens(GoldfishTokenType.Treasure, fixedAmount);
+                player.MakeTokens(GoldfishTokenType.Treasure, fixedAmount, effect.TokensEnterTapped);
                 break;
             case EffectKind.LifeGain:
                 player.GainLife(amount);

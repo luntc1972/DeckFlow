@@ -187,7 +187,8 @@ excess damage to the defending player.
 
 Cyberdrive Awakener turns existing noncreature artifacts into 4/4 creatures through end of turn and grants flying to your other artifact creatures while it stays in play.
 Decks with this animation track modeled Clue, Food, Blood, and Treasure tokens individually through combat, untapping, and sacrifice.
-This uses token producers the simulator already models. Urza’s Construct tokens and Nuka-Cola Vending Machine’s tapped Treasure require separate producer support.
+Nuka-Cola Vending Machine makes Food and creates tapped Treasure when you sacrifice Food. Academy Manufactor preserves the creation event’s tap state when replacing a Clue, Food, or Treasure with one of each.
+A sacrifice cost that requires no tap can use tapped artifact tokens. Urza’s Construct tokens require separate producer support.
 
 The goldfish reading brief supports approximate readings for effects it cannot express exactly. Exact readings take precedence. The accuracy check covered only the kinds of effects in one deck, and the reader refuses effect and trigger pairs that failed. An approximate card is checked only when every approximate effect on it was checked.
 

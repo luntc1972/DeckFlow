@@ -94,7 +94,8 @@ internal sealed partial class GoldfishPlayer
         GoldfishDeckFacts facts = deck.Facts;
         HasWalkingBallista = facts.HasWalkingBallista;
         _hasTokenEvents = facts.HasTokenEvents;
-        _trackArtifactTokens = facts.HasArtifactAnimation;
+        _trackArtifactTokens = facts.TracksArtifactTokens;
+        _hasArtifactTokenReplacement = facts.HasArtifactTokenReplacement;
         _hasAnyTokenEvents = facts.HasAnyTokenEvents;
         _hasHistoricCastEvents = facts.HasHistoricCastEvents;
         _hasFirstTapUntap = facts.HasFirstTapUntap;
