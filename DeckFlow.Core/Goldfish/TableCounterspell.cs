@@ -11,6 +11,9 @@ internal static partial class TableCounterspell
         RegexOptions.IgnoreCase)]
     private static partial Regex Wording();
 
+    private const string SwanBird = "Its controller creates a 2/2 blue Bird creature token with flying";
+    private const string FlareAlternative = "You may sacrifice a nontoken blue creature rather than pay this spell's mana cost";
+
     internal sealed record Profile(bool IsCounter, bool CannotBeCountered, Match? Wording,
         (bool Permanent, Answer Answers, string Text, string Name, CardType Types) Inputs);
 
@@ -35,6 +38,20 @@ internal static partial class TableCounterspell
     }
 
     internal static bool CannotBeCountered(GoldfishCard spell) => GetProfile(spell).CannotBeCountered;
+
+    internal static bool GivesCasterBird(GoldfishCard card) => card.Name == "Swan Song"
+        && card.OracleText.Contains(SwanBird, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool CanSacrificeBlueCreature(GoldfishCard card) => card.Name == "Flare of Denial"
+        && card.OracleText.Contains(FlareAlternative, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool ReadsAnswerRider(GoldfishCard card, string clause) => card.Name switch
+    {
+        "Dovin's Veto" => clause.Equals("This spell can't be countered", StringComparison.OrdinalIgnoreCase),
+        "Swan Song" => clause.Equals(SwanBird, StringComparison.OrdinalIgnoreCase),
+        "Flare of Denial" => clause.Equals(FlareAlternative, StringComparison.OrdinalIgnoreCase),
+        _ => false,
+    };
 
     internal static bool IsCounter(GoldfishCard card) => GetProfile(card).IsCounter;
 

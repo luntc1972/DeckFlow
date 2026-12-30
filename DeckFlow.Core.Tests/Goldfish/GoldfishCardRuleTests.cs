@@ -353,6 +353,88 @@ public sealed class GoldfishCardRuleTests
     }
 
     [Fact]
+    public void Cast_SwanSongCountersSorcery_GrantsItsCasterABird()
+    {
+        var decks = TableTestDecks.Create();
+        decks[2] = Deck([Spell("Threat", 5) with { Types = CardType.Sorcery }], []);
+        var swanSong = Assert.Single(Profile(Card("Swan Song", "Instant",
+            "Counter target enchantment, instant, or sorcery spell. Its controller creates a 2/2 blue Bird creature token with flying.",
+            "{U}", 1)).Library, card => card.Name == "Swan Song");
+        decks[0] = Deck([Captain], [swanSong]);
+        var game = new TableGame(decks, 7, 0, [2, 0, 3, 1]);
+        game.Run(default, caster =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            Add(caster.Player, TableTestDecks.Creature("Previous threat", 7));
+            GoldfishPlayer defender = game.Seats[0].Player;
+            defender.Hand.Clear();
+            defender.Hand.Add(1);
+            defender.Mana.Float(new Mana(ManaColor.Blue, 1));
+
+            Assert.False(caster.Player.Cast(0));
+            var bird = Assert.Single(caster.Player.Board, piece => piece.Card.CreatureSubtypes.Contains("Bird"));
+            Assert.Equal(2, bird.Power);
+            Assert.Equal(2, bird.BaseToughness);
+            Assert.True(bird.Card.HasFlying);
+            Assert.Equal(ManaColor.Blue, bird.Card.CreatureColors);
+        });
+        Assert.True(swanSong.ReadingStatus == GoldfishCardStatus.Full,
+            string.Join(" | ", swanSong.Lines.Select(line => $"{line.Status}: {line.Text}")));
+    }
+
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    public void Cast_FlareOfDenialWithNoMana_RequiresNontokenBlueCreature(bool token, bool blue, bool counters)
+    {
+        var decks = TableTestDecks.Create();
+        decks[2] = Deck([Spell("Threat", 5) with { Types = CardType.Sorcery }], []);
+        var flare = Assert.Single(Profile(Card("Flare of Denial", "Instant",
+            "You may sacrifice a nontoken blue creature rather than pay this spell's mana cost.\nCounter target spell.",
+            "{1}{U}{U}", 3)).Library, card => card.Name == "Flare of Denial");
+        decks[0] = Deck([Captain], [flare]);
+        var game = new TableGame(decks, 7, 0, [2, 0, 3, 1]);
+        game.Run(default, caster =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            Add(caster.Player, TableTestDecks.Creature("Previous threat", 7));
+            GoldfishPlayer defender = game.Seats[0].Player;
+            defender.Hand.Clear();
+            defender.Hand.Add(1);
+            GoldfishCard card = TableTestDecks.Creature("Sacrifice candidate", 2) with
+            {
+                CreatureColors = blue ? ManaColor.Blue : ManaColor.White,
+            };
+            var creature = new GoldfishPlayer.Permanent(card, token ? -1 : 2, game.Turn, false, true, 2);
+            defender.Board.Add(creature);
+
+            Assert.Equal(!counters, caster.Player.Cast(0));
+            Assert.Equal(!counters, defender.Board.Contains(creature));
+        });
+        Assert.True(flare.ReadingStatus == GoldfishCardStatus.Full,
+            string.Join(" | ", flare.Lines.Select(line => $"{line.Status}: {line.Text}")));
+    }
+
+    [Fact]
+    public void Profile_DovinsVeto_ReadsItsUncounterableText()
+    {
+        var veto = Assert.Single(Profile(Card("Dovin's Veto", "Instant",
+            "This spell can't be countered.\nCounter target noncreature spell.", "{W}{U}", 2)).Library, card => card.Name == "Dovin's Veto");
+        Assert.True(TableCounterspell.CannotBeCountered(veto));
+        Assert.True(veto.ReadingStatus == GoldfishCardStatus.Full,
+            string.Join(" | ", veto.Lines.Select(line => $"{line.Status}: {line.Text}")));
+    }
+
+    [Fact]
     public void SoloKeepsManaForPaidCounterspellAlongsideFreeAnswer()
     {
         var paid = PaidCounterspell;

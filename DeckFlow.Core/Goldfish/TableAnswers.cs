@@ -90,8 +90,10 @@ internal sealed partial class TableGame
         GoldfishPlayer player = seat.Player;
         foreach (int id in player.HandWithFreeAnswersFirst())
         {
-            if (!TableCounterspell.Matches(player.Card(id), spell)
-                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: GoldfishPolicy.LifeLoss(player, id)))
+            GoldfishCard answer = player.Card(id);
+            if (!TableCounterspell.Matches(answer, spell)
+                || (!player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: GoldfishPolicy.LifeLoss(player, id))
+                    && !TryPayCounterspellSacrifice(player, answer)))
             {
                 continue;
             }
@@ -100,10 +102,34 @@ internal sealed partial class TableGame
             seat.CounterspellsUsed++;
             player.TakeFromOrigin(id);
             player.Resolve(id);
+            if (caster.Loss is null && TableCounterspell.GivesCasterBird(answer))
+            {
+                GoldfishEffects.CreateToken(caster.Player, 2, evasive: true, subtypes: ["Bird"], toughness: 2, colors: ManaColor.Blue);
+            }
+
             return true;
         }
 
         return false;
+    }
+
+    private static bool TryPayCounterspellSacrifice(GoldfishPlayer player, GoldfishCard answer)
+    {
+        if (!TableCounterspell.CanSacrificeBlueCreature(answer))
+        {
+            return false;
+        }
+
+        Permanent? creature = player.Board
+            .Where(piece => !piece.Removed && piece.Id >= 0 && piece.Creature && piece.Card.CreatureColors.HasFlag(ManaColor.Blue))
+            .MinBy(piece => player.IsCommander(piece.Id));
+        if (creature is null)
+        {
+            return false;
+        }
+
+        player.RemoveCreatures([creature]);
+        return true;
     }
 
     private bool ResolveComboPieces(Seat caster, ReadOnlySpan<int> pending, List<Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)

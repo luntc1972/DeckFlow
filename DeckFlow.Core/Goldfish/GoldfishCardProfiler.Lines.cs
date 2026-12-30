@@ -159,6 +159,7 @@ public static partial class GoldfishCardProfiler
         || (card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce && TableRemoval.IsPlayerBounce(sentence))
         || (card.Answers.HasFlag(Answer.Counterspell) && !newAnswers.Counterspell && DeckStatClassifier.IsCounterspellCard(sentence))
         || (newAnswers.Counterspell && GoldfishAnswerWording.IsCounterspell(sentence))
+        || TableCounterspell.ReadsAnswerRider(card, sentence)
         || (card.Answers.HasFlag(Answer.TargetedRemoval) && InstantTargetProtection.IsMatch(sentence))
         || (card.Answers.HasFlag(Answer.Destroy) && InstantDestroyProtection.IsMatch(sentence))
         || (card.HasBoardProtection && DeckStatClassifier.IsProtectionCard(string.Empty, sentence))
