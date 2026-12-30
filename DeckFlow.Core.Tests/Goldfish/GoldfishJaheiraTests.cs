@@ -53,6 +53,20 @@ public sealed class GoldfishJaheiraTests
         }
     }
 
+    [Fact]
+    public void Pay_ManyPhysicalTokenSources_PreservesTheAnswerReserve()
+    {
+        const int sources = 90_000;
+        GoldfishPlayer player = CreatePlayer();
+        player.MakeTokens(GoldfishTokenType.Clue, sources);
+        Cost green = Color(ManaColor.Green);
+
+        Assert.True(player.Mana.Pay(green, reserve: green));
+        Assert.Equal(sources, player.ResourceTokenCount(GoldfishTokenType.Clue));
+        Assert.Single(player.Board, piece => piece.Tapped && piece.ResourceToken == GoldfishTokenType.Clue);
+        Assert.True(player.Mana.Pay(green, spend: false));
+    }
+
     private static Cost Color(ManaColor color, int quantity = 1) =>
         new() { Symbols = Enumerable.Repeat(new Symbol(color), quantity).ToArray() };
 

@@ -407,7 +407,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         }
 
         // Keep whole permanents untapped so their remaining mana survives the end of the turn.
-        Span<Mana> usable = stackalloc Mana[_sourceCount];
+        Span<Mana> usable = _sourceCount <= ManaPayment.StackSourceLimit
+            ? stackalloc Mana[_sourceCount] : new Mana[_sourceCount];
         _sources.AsSpan(0, _sourceCount).CopyTo(usable);
         SetLegendaryColorChoices(usable, reserve.LegendarySpell);
         if (!ManaPayment.TryPay(usable[floatingCount..count], reserve, _spent.AsSpan(floatingCount, count - floatingCount), life - cost.Life))
@@ -437,8 +438,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             return false;
         }
 
-        Span<Mana> remaining = stackalloc Mana[manaSources];
-        Span<int> spent = stackalloc int[manaSources];
+        Span<Mana> remaining = manaSources <= ManaPayment.StackSourceLimit
+            ? stackalloc Mana[manaSources] : new Mana[manaSources];
+        Span<int> spent = manaSources <= ManaPayment.StackSourceLimit
+            ? stackalloc int[manaSources] : new int[manaSources];
         var conditions = ConditionsAfterPayment(floatingCount, manaSources);
         for (int i = 0; i < manaSources; i++)
         {
@@ -472,8 +475,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
 
     private bool UseLegendaryColorChoice(Cost cost, int tax, int life)
     {
-        Span<Mana> selected = stackalloc Mana[_sourceCount];
-        Span<int> spent = stackalloc int[_sourceCount];
+        Span<Mana> selected = _sourceCount <= ManaPayment.StackSourceLimit
+            ? stackalloc Mana[_sourceCount] : new Mana[_sourceCount];
+        Span<int> spent = _sourceCount <= ManaPayment.StackSourceLimit
+            ? stackalloc int[_sourceCount] : new int[_sourceCount];
         for (int i = 0; i < selected.Length; i++)
         {
             selected[i] = _sources[i] with { Amount = _spent[i] };

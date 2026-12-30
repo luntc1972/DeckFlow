@@ -5,6 +5,8 @@ namespace DeckFlow.Core.Goldfish;
 
 internal static class ManaPayment
 {
+    internal const int StackSourceLimit = 128;
+
     internal static bool TryPay(ReadOnlySpan<Mana> sources, Cost cost, Span<int> spent, int life, int extraGeneric = 0)
     {
         if (!cost.IsPayable || (cost.Life > 0 && cost.Life > life))
@@ -27,7 +29,7 @@ internal static class ManaPayment
         }
 
         Symbol[] symbols = [.. cost.Symbols, .. reserve.Symbols];
-        Span<int> joint = stackalloc int[sources.Length];
+        Span<int> joint = sources.Length <= StackSourceLimit ? stackalloc int[sources.Length] : new int[sources.Length];
         joint.Clear();
         spent.Clear();
         long available = AvailableUnits(sources);
