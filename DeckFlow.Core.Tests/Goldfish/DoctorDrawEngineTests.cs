@@ -102,6 +102,76 @@ public sealed class DoctorDrawEngineTests
         });
     }
 
+    [Theory]
+    [InlineData(false, false, 4, 0, 0)]
+    [InlineData(true, false, 4, 4, 0)]
+    [InlineData(true, true, 8, 8, 8)]
+    public void AddedLonisCounters_InvestigatesSeparatelyAndRefreshesAfterBoardChanges(
+        bool withTook, bool withManufactor, int clues, int food, int treasures)
+    {
+        GoldfishCard lonis = ReadCard("Lonis, Genetics Expert", "Legendary Creature",
+            "Evolve"
+                + "\nWhenever one or more +1/+1 counters are put on Lonis, investigate that many times."
+                + "\nWhenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.", "{1}{G}{U}", 3);
+        GoldfishCard took = ReadCard("Peregrin Took", "Legendary Creature",
+            "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead."
+                + "\nSacrifice three Foods: Draw a card.", "{2}{G}", 3);
+        GoldfishCard manufactor = ReadCard("Academy Manufactor", "Artifact Creature",
+            "If you would create a Clue, Food, or Treasure token, instead create one of each.", "{3}", 3);
+        GoldfishCard altar = ReadCard("Altar of the Brood", "Artifact",
+            "Whenever another permanent you control enters, each opponent mills a card.", "{1}", 1);
+        GoldfishDeck[] decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [lonis, Reed, took, manufactor, altar]);
+        TableGame game = Start(decks);
+
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            GoldfishPlayer player = seat.Player;
+            player.Resolve(2);
+            if (withTook)
+            {
+                player.Resolve(3);
+            }
+
+            if (withManufactor)
+            {
+                player.Resolve(4);
+            }
+
+            player.Resolve(5);
+            player.Resolve(1);
+            GoldfishPlayer.Permanent source = Assert.Single(player.Board, piece => piece.Id == 1);
+            int remaining = player.Library.Length;
+            int opponentRemaining = game.Seats[1].Player.Library.Length;
+
+            GoldfishEffects.AddPowerCounters(player, source, 4);
+
+            Assert.Equal(clues, player.ResourceTokenCount(GoldfishTokenType.Clue));
+            Assert.Equal(food, player.ResourceTokenCount(GoldfishTokenType.Food));
+            Assert.Equal(treasures, player.ResourceTokenCount(GoldfishTokenType.Treasure));
+            Assert.Equal(remaining - 4, player.Library.Length);
+            Assert.Equal(opponentRemaining - clues - food - treasures, game.Seats[1].Player.Library.Length);
+
+            player.Remove(Assert.Single(player.Board, piece => piece.Id == 2));
+            if (withManufactor)
+            {
+                player.Remove(Assert.Single(player.Board, piece => piece.Id == 4));
+            }
+
+            GoldfishEffects.AddPowerCounters(player, source, 2);
+
+            Assert.Equal(clues + 2, player.ResourceTokenCount(GoldfishTokenType.Clue));
+            Assert.Equal(food + (withTook ? 2 : 0), player.ResourceTokenCount(GoldfishTokenType.Food));
+            Assert.Equal(treasures, player.ResourceTokenCount(GoldfishTokenType.Treasure));
+            Assert.Equal(remaining - 4, player.Library.Length);
+        });
+    }
+
     [Fact]
     public void TokensEnter_ReedDeclinesOptionalDrawFromEmptyLibrary()
     {

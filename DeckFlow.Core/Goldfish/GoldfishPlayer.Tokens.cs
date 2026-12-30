@@ -147,6 +147,10 @@ internal sealed partial class GoldfishPlayer
         set => SetTokenCount(GoldfishTokenType.Clue, value);
     }
 
+    private int CountManufactorReplacements() => _hasArtifactTokenReplacement
+        ? Board.Count(source => !source.Removed && source.Card.Effects.Any(effect =>
+            effect.Kind == EffectKind.ReplaceClueFoodTreasure && source.IsActive(effect))) : 0;
+
     internal void MakeTokens(GoldfishTokenType type, int count, bool tapped = false, bool applyTook = true, bool reportBatch = true)
     {
         if (count <= 0)
@@ -175,8 +179,7 @@ internal sealed partial class GoldfishPlayer
         {
             int eligible = checked(counts[(int)GoldfishTokenType.Clue] + counts[(int)GoldfishTokenType.Food]
                 + counts[(int)GoldfishTokenType.Treasure]);
-            int replacements = Board.Count(source => !source.Removed && source.Card.Effects.Any(effect =>
-                effect.Kind == EffectKind.ReplaceClueFoodTreasure && source.IsActive(effect)));
+            int replacements = _investigationSnapshot?.Manufactors ?? CountManufactorReplacements();
             if (replacements > 0 && eligible > 0)
             {
                 // Each additional Manufactor replaces all three of the previous one's output tokens.

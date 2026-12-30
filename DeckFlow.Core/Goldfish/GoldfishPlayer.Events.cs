@@ -46,7 +46,7 @@ internal sealed partial class GoldfishPlayer
             return;
         }
 
-        foreach (Permanent source in Board)
+        foreach (Permanent source in _investigationSnapshot?.Listeners ?? Board)
         {
             if (source != skipSource)
             {
@@ -378,7 +378,7 @@ internal sealed partial class GoldfishPlayer
     private Permanent? PickCounterTarget(Permanent source, bool another)
     {
         Permanent? target = null;
-        foreach (Permanent candidate in Board)
+        foreach (Permanent candidate in _investigationSnapshot?.CounterTargets ?? Board)
         {
             if ((another && candidate == source) || !candidate.Creature || candidate.Removed
                 || !GoldfishCounterEngineCards.CanTargetForCounter(source, candidate))
