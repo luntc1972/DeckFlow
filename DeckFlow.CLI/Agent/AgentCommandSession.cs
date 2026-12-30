@@ -42,6 +42,14 @@ internal sealed class AgentCommandSession(
     private readonly string? _inputDir = getEnvironment("DECKFLOW_AGENT_INPUT_DIR");
     private readonly bool _isSupervised = getEnvironment("DECKFLOW_AGENT_SUPERVISED") == "1";
 
+    internal async Task<object?> RulingAsync(Request request, string? inputName, CancellationToken cancellationToken = default)
+    {
+        using var services = BuildServices();
+        var handler = new AgentRulingSession(services.GetRequiredService<AgentRunStore>(), getEnvironment,
+            services.GetRequiredService<IAgentRunRootProbe>(), folder => new DeckFlow.CLI.AgentTools.Rulings.RulingsStore(folder, clock));
+        return await handler.RunAsync(request.RunId!, stdin, _inputDir, inputName, cancellationToken);
+    }
+
     internal AgentRunState Open(string runId)
     {
         var launchedRunId = getEnvironment("DECKFLOW_AGENT_RUN_ID");

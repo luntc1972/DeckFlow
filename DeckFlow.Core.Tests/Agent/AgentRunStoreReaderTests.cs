@@ -488,9 +488,9 @@ public sealed class AgentRunStoreReaderTests : IDisposable
 
     /// <summary>Reports a newer state schema and gives a format-specific reason when listing runs.</summary>
     [Fact]
-    public void ReadRun_SchemaVersionTwo_ReturnsUnsupportedFormat()
+    public void ReadRun_SchemaVersionThree_ReturnsUnsupportedFormat()
     {
-        WriteNewerSchema(runSpec: false);
+        WriteNewerSchema(runSpec: false, version: 3);
         var attempts = 0;
         var reader = CreateReader(path =>
         {
@@ -510,9 +510,9 @@ public sealed class AgentRunStoreReaderTests : IDisposable
 
     /// <summary>Reports a newer nested run-spec schema without retrying.</summary>
     [Fact]
-    public void ReadRun_RunSpecSchemaVersionTwo_ReturnsUnsupportedFormat()
+    public void ReadRun_RunSpecSchemaVersionThree_ReturnsUnsupportedFormat()
     {
-        WriteNewerSchema(runSpec: true);
+        WriteNewerSchema(runSpec: true, version: 3);
         var attempts = 0;
         var reader = CreateReader(path =>
         {
@@ -522,6 +522,90 @@ public sealed class AgentRunStoreReaderTests : IDisposable
 
         Assert.Equal(AgentRunReadStatus.UnsupportedFormat, reader.ReadRun(RunId).Status);
         Assert.Equal(1, attempts);
+    }
+
+    /// <summary>Round-trips a draft through initialization and the store with or without a deck name.</summary>
+    [Theory]
+    [InlineData("my-deck", 2)]
+    [InlineData(null, 1)]
+    public void ReadRun_DraftWithOptionalDeckName_RoundTripsSealedSpec(string? deckName, int expectedVersion)
+    {
+        var draft = DeckNameDraft(deckName);
+        var json = JsonSerializer.Serialize(draft, AgentRunStore.JsonOptions);
+        var loaded = Assert.IsType<AgentCommandRunSpec>(
+            JsonSerializer.Deserialize<AgentCommandRunSpec>(json, AgentRunStore.JsonOptions));
+        Assert.Equal(1, loaded.SchemaVersion);
+        var request = loaded.ToRequest("user-budget.json");
+        Assert.Equal(deckName, request.DeckName);
+        var spec = SealDeckNameDraft(request);
+        Assert.Equal(expectedVersion, spec.SchemaVersion);
+        Assert.Equal(deckName, spec.DeckName);
+        var store = new AgentRunStore(_root, _probe, _clock, retryCount: 0);
+
+        var created = store.Create(spec, InitialRevision(spec));
+        Assert.Null(created.Error);
+        var path = Path.Combine(RunsDirectory, spec.RunId.ToString("D"), "state.json");
+        var stateText = File.ReadAllText(path);
+        using var state = JsonDocument.Parse(stateText);
+        var payload = state.RootElement.GetProperty("payload");
+        Assert.Equal(1, payload.GetProperty("schemaVersion").GetInt32());
+        var sealedSpec = payload.GetProperty("runSpec");
+        Assert.Equal(expectedVersion, sealedSpec.GetProperty("schemaVersion").GetInt32());
+        if (deckName is null)
+        {
+            Assert.DoesNotContain("\"deckName\"", stateText);
+        }
+        else
+        {
+            Assert.Equal(deckName, sealedSpec.GetProperty("deckName").GetString());
+        }
+
+        var opened = store.Open(spec.RunId.ToString("D"));
+        Assert.Null(opened.Error);
+        AgentReadAssert.SameCanonicalJson(spec, Assert.IsType<AgentRunState>(opened.Value).RunSpec);
+        var read = CreateReader().ReadRun(spec.RunId);
+        Assert.Equal(AgentRunReadStatus.Ok, read.Status);
+        AgentReadAssert.SameCanonicalJson(spec, Assert.IsType<AgentRunState>(read.Value).RunSpec);
+    }
+
+    /// <summary>Refuses to create a run with an inconsistent sealed spec.</summary>
+    [Theory]
+    [InlineData(2, null)]
+    [InlineData(1, "my-deck")]
+    [InlineData(2, "My-Deck")]
+    public void Create_SealedSpecWithInvalidDeckNameSchema_ReturnsInvalidRunInput(int version, string? deckName)
+    {
+        var spec = SealDeckNameDraft(DeckNameDraft(null).ToRequest("user-budget.json"));
+        var invalid = spec with { SchemaVersion = version, DeckName = deckName };
+        var store = new AgentRunStore(_root, _probe, _clock, retryCount: 0);
+
+        var result = store.Create(invalid, InitialRevision(spec));
+
+        Assert.Equal(AgentErrorCode.InvalidRunInput, result.Error);
+        Assert.Null(result.Value);
+        Assert.False(File.Exists(Path.Combine(RunsDirectory, spec.RunId.ToString("D"), "state.json")));
+    }
+
+    /// <summary>Reports schema and deck name disagreements as corrupt even with a valid payload hash.</summary>
+    [Theory]
+    [InlineData(2, null)]
+    [InlineData(1, "my-deck")]
+    [InlineData(2, "My-Deck")]
+    public void ReadRun_SealedSpecWithInvalidDeckNameSchema_ReturnsUnreadable(int version, string? deckName)
+    {
+        var store = CreateAuthorizedRun();
+        RewriteStatePayload(payload =>
+        {
+            var spec = payload["runSpec"]!;
+            spec["schemaVersion"] = version;
+            if (deckName is not null)
+            {
+                spec["deckName"] = deckName;
+            }
+        });
+
+        Assert.Equal(AgentErrorCode.StateCorrupt, store.Open(RunId.ToString("D")).Error);
+        Assert.Equal(AgentRunReadStatus.Unreadable, CreateReader().ReadRun(RunId).Status);
     }
 
     /// <summary>Verifies that reading a satisfied outcome matches the locked outcome and preserves every file.</summary>
@@ -1003,15 +1087,168 @@ public sealed class AgentRunStoreReaderTests : IDisposable
         Assert.Equal(AgentEvaluationStoppingReason.Blocked, outcome.StoppingReason);
     }
 
-    private void WriteNewerSchema(bool runSpec)
+    /// <summary>Writes a version one state without a ruling saves member before the first save.</summary>
+    [Fact]
+    public void ReadRun_NoRulingSaves_ReadsVersionOneWithoutRulingSavesMember()
     {
         CreateAuthorizedRun();
+        using var envelope = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(RunDirectory, "state.json")));
+        var payload = envelope.RootElement.GetProperty("payload");
+
+        Assert.Equal(1, payload.GetProperty("schemaVersion").GetInt32());
+        Assert.False(payload.TryGetProperty("rulingSaves", out _));
+        var result = CreateReader().ReadRun(RunId);
+        Assert.Equal(AgentRunReadStatus.Ok, result.Status);
+        Assert.Null(result.Value!.RulingSaves);
+    }
+
+    /// <summary>Reads a version two run with a ruling record and preserves its serialized contents.</summary>
+    [Fact]
+    public void ReadRun_VersionTwoWithRulingSave_RoundTripsStateAndRecord()
+    {
+        var store = CreateAuthorizedRun();
+        var request = new AgentRulingSaveRequest(Guid.NewGuid(), "Test card", AgentRulingSaveScope.All, ["ramp"], [], "Review.");
+        var result = store.SaveRuling<AgentRulingSaveRecord?>(RunId.ToString("D"), _ => request,
+            record => (true, record));
+        Assert.Null(result.Error);
+        var read = CreateReader().ReadRun(RunId);
+        Assert.Equal(AgentRunReadStatus.Ok, read.Status);
+        var state = Assert.IsType<AgentRunState>(read.Value);
+        Assert.Equal(2, state.SchemaVersion);
+        Assert.Equal(result.Value! with { Outcome = AgentRulingSaveOutcome.Saved }, Assert.Single(state.RulingSaves!));
+
+        using var envelope = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(RunDirectory, "state.json")));
+        var payload = envelope.RootElement.GetProperty("payload");
+        Assert.Equal(2, payload.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(AgentRunStore.Canonicalize(payload),
+            AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(state, AgentRunStore.JsonOptions)));
+    }
+
+    /// <summary>Refuses inconsistent versions and empty ruling lists as corrupt.</summary>
+    [Theory]
+    [InlineData(2, null)]
+    [InlineData(1, 1)]
+    [InlineData(2, 0)]
+    [InlineData(1, 0)]
+    public void ReadRun_InconsistentRulingSavesSchema_ReturnsUnreadable(int version, int? recordCount)
+    {
+        var store = CreateAuthorizedRun();
+        RewriteStatePayload(payload =>
+        {
+            payload["schemaVersion"] = version;
+            if (recordCount is { } count)
+            {
+                var record = new AgentRulingSaveRecord(Guid.NewGuid(), Guid.NewGuid(), "Test card",
+                    AgentRulingSaveScope.Deck, [], [], "Review.", Now, AgentRulingSaveOutcome.Saved);
+                payload["rulingSaves"] = JsonSerializer.SerializeToNode(Enumerable.Repeat(record, count), AgentRunStore.JsonOptions);
+            }
+        });
+
+        Assert.Equal(AgentErrorCode.StateCorrupt, store.Open(RunId.ToString("D")).Error);
+        Assert.Equal(AgentRunReadStatus.Unreadable, CreateReader().ReadRun(RunId).Status);
+    }
+
+    /// <summary>Refuses duplicate or empty save ids and undefined scope or outcome values.</summary>
+    [Theory]
+    [InlineData("duplicate id")]
+    [InlineData("empty id")]
+    [InlineData("scope")]
+    [InlineData("outcome")]
+    public void ReadRun_InvalidRulingSaveRecord_ReturnsUnreadable(string invalidField)
+    {
+        var store = CreateAuthorizedRun();
+        var record = new AgentRulingSaveRecord(Guid.NewGuid(), Guid.NewGuid(), "Test card",
+            AgentRulingSaveScope.Deck, [], [], "Review.", Now, AgentRulingSaveOutcome.Saved);
+        AgentRulingSaveRecord[] records = invalidField switch
+        {
+            "duplicate id" => [record, record],
+            "empty id" => [record with { SaveId = Guid.Empty }],
+            "scope" => [record with { Scope = (AgentRulingSaveScope)99 }],
+            "outcome" => [record with { Outcome = (AgentRulingSaveOutcome)99 }],
+            _ => throw new ArgumentOutOfRangeException(nameof(invalidField))
+        };
+        RewriteStatePayload(payload =>
+        {
+            payload["schemaVersion"] = 2;
+            payload["rulingSaves"] = JsonSerializer.SerializeToNode(records, AgentRunStore.JsonOptions);
+        });
+
+        Assert.Equal(AgentErrorCode.StateCorrupt, store.Open(RunId.ToString("D")).Error);
+        Assert.Equal(AgentRunReadStatus.Unreadable, CreateReader().ReadRun(RunId).Status);
+    }
+
+    /// <summary>Refuses both ruling writes on an active run without user authorization.</summary>
+    [Fact]
+    public void SaveRulingAndMarkRulingSaveLeftovers_WithoutUserAuthorization_RefuseWrites()
+    {
+        var store = CreateAuthorizedRun();
+        RewriteStatePayload(payload => payload["runSpec"]!["authorization"]!["authorizedBy"] = (int)AgentAuthority.Unknown);
+        var runId = RunId.ToString("D");
+        var path = Path.Combine(RunDirectory, "state.json");
+        var before = File.ReadAllBytes(path);
+
+        var save = store.SaveRuling<string>(runId,
+            _ => throw new InvalidOperationException("The prepare callback must not run."),
+            _ => throw new InvalidOperationException("The save callback must not run."));
+
+        Assert.Equal(AgentErrorCode.UserAuthorizationRequired, save.Error);
+        Assert.Equal(AgentErrorCode.UserAuthorizationRequired, store.MarkRulingSaveLeftovers(runId).Error);
+        Assert.Equal(before, File.ReadAllBytes(path));
+    }
+
+    private void WriteNewerSchema(bool runSpec, int version)
+    {
+        CreateAuthorizedRun();
+        RewriteStatePayload(payload => (runSpec ? payload["runSpec"]! : payload)["schemaVersion"] = version);
+    }
+
+    private void RewriteStatePayload(Action<JsonNode> rewrite)
+    {
         var path = Path.Combine(RunDirectory, "state.json");
         var envelope = JsonNode.Parse(File.ReadAllBytes(path))!;
         var payload = envelope["payload"]!;
-        (runSpec ? payload["runSpec"]! : payload)["schemaVersion"] = 2;
+        rewrite(payload);
         envelope["sha256"] = AgentHash.Sha256(AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(payload)));
         File.WriteAllText(path, envelope.ToJsonString());
+    }
+
+    private static AgentCommandRunSpec DeckNameDraft(string? deckName) => new()
+    {
+        SchemaVersion = 1,
+        DeckName = deckName,
+        Mode = AgentMode.Trim,
+        Commanders = [new AgentCommanderSlot { CardId = OtherRunId, Slot = 1 }],
+        InitialDeck = [new AgentCardQuantity { CardId = OtherRunId, Quantity = 1, Zone = AgentZone.CommandZone }],
+        KnowledgeSource = AgentProvider.Local,
+        CanonicalCards = new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>
+        {
+            [OtherRunId] = new() { Name = "Commander" }
+        }
+    };
+
+    private static AgentRunSpec SealDeckNameDraft(AgentRunInitRequest request)
+    {
+        var result = AgentRunInitializer.Initialize(request, new DeckNameBudgetFiles(), Now, () => "ruleset");
+        Assert.Null(result.Error);
+        return Assert.IsType<AgentRunSpec>(result.Spec);
+    }
+
+    private static AgentDeckRevision InitialRevision(AgentRunSpec spec) => new()
+    {
+        RevisionId = RunId,
+        IntentRevisionId = OtherRunId,
+        DeckHash = spec.InitialDeckHash,
+        CreatedAt = Now,
+        Entries = spec.Pool.OriginalEntries,
+    };
+
+    private sealed class DeckNameBudgetFiles : IAgentUserBudgetFiles
+    {
+        public AgentUserBudgetFile Read(string path) => new()
+        {
+            Limits = new AgentBudget { Observations = 1, Proposals = 1, AcceptedRevisions = 1, Duration = TimeSpan.FromMinutes(5) },
+            ContentHash = "budget-hash",
+        };
     }
 
     private AgentRunStoreReader CreateReader(Func<string, byte[]> readBytes) =>

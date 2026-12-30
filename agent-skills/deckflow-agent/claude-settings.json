@@ -10,6 +10,7 @@
       "Bash(dotnet run --project DeckFlow.CLI -- agent apply:*)",
       "Bash(dotnet run --project DeckFlow.CLI -- agent reject:*)",
       "Bash(dotnet run --project DeckFlow.CLI -- agent rollback:*)",
+      "Bash(dotnet run --project DeckFlow.CLI -- agent ruling:*)",
       "Bash(dotnet run --project DeckFlow.CLI -- agent finish:*)",
       "Bash(dotnet run --project DeckFlow.CLI --no-build -- agent status:*)",
       "Bash(dotnet run --project DeckFlow.CLI --no-build -- agent compare:*)",
@@ -19,6 +20,7 @@
       "Bash(dotnet run --project DeckFlow.CLI --no-build -- agent apply:*)",
       "Bash(dotnet run --project DeckFlow.CLI --no-build -- agent reject:*)",
       "Bash(dotnet run --project DeckFlow.CLI --no-build -- agent rollback:*)",
+      "Bash(dotnet run --project DeckFlow.CLI --no-build -- agent ruling:*)",
       "Bash(dotnet run --project DeckFlow.CLI --no-build -- agent finish:*)"
     ],
     "deny": [

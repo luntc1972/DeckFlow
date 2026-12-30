@@ -62,8 +62,16 @@ Apply batches that increase the draft count and meet hard constraints. The
 final preview and finish both require a legal 100-card deck that meets the
 sealed packages and goal targets and has a `Favorable` assessment for every
 strategic goal.
+
 Preview checks sealed packages that require Spellbook evidence and stores usable
 evidence for apply.
+
+For supervised card rulings, add `--deck-name <name>` to
+`tool draft-run-spec` and set `DECKFLOW_RULINGS_DIR` before launching the
+session. Use lowercase letters and digits joined by single hyphens for the
+name, up to 64 characters. Use the full local path of an existing folder
+outside any Git checkout. Unnamed runs can only send every-deck suggestions.
+
 `agent init` returns `UnsupportedGoal` for Build RoleCount, Castability, or
 Bracket goals with an `Increase` or `Decrease` direction and neither a floor
 nor a ceiling.
@@ -118,7 +126,7 @@ are optional. Deck inputs (`--deck`, `--deck-a`, `--deck-b`, `--reference-deck`,
 
 | Command | Required options | Optional options |
 | --- | --- | --- |
-| `draft-run-spec` | `--deck <url\|file\|->`, `--output <path>` | `--include-spec` (adds the run spec to the JSON reply). Writes a new run spec before `agent init`. See [draft a run spec](docs/agent-deckbuilding.md#draft-a-run-spec). |
+| `draft-run-spec` | `--deck <url\|file\|->`, `--output <path>` | `--include-spec` (adds the run spec to the JSON reply), `--deck-name <name>` (enables deck-scoped agent rulings). Writes a new run spec before `agent init`. See [draft a run spec](docs/agent-deckbuilding.md#draft-a-run-spec). |
 | `commander-categories` | `--commander <name>` | None. Returns category knowledge for a commander. |
 | `category-suggest` | `--card <name>` | `--mode cached\|reference\|tagger\|all` (default `all`); `--reference-deck <input>` (required with `--mode reference`; reference mode only). Suggests categories for a card. The `tagger` mode reads the bundled oracle-tag index. |
 | `primer` | `--deck <input>`, `--bracket <bracket>` | `--ai-platform chatgpt\|claude` (default `claude`), `--format <format>` (default `Commander`), `--deck-name <name>`, `--cedh-intent` (tier 5 only), `--sections <id[,id...]>` (default: the bracket's preset). IDs unavailable for the bracket are rejected. Builds a primer prompt packet. |

@@ -165,7 +165,8 @@ public sealed class AgentRunExhaustionWiringTests
         AgentWorkbenchOperation operation) => operation switch
         {
             AgentWorkbenchOperation.DraftRunSpec or AgentWorkbenchOperation.Initialize or AgentWorkbenchOperation.Status
-                or AgentWorkbenchOperation.Reject or AgentWorkbenchOperation.CompareAnalyze or AgentWorkbenchOperation.Finish =>
+                or AgentWorkbenchOperation.Reject or AgentWorkbenchOperation.CompareAnalyze or AgentWorkbenchOperation.Finish
+                or AgentWorkbenchOperation.Ruling =>
                 (AgentWorkbenchExhaustionGate.None, null),
             AgentWorkbenchOperation.Preview => (AgentWorkbenchExhaustionGate.DeadlineOnly, AgentRunBudgetGate.Preview),
             AgentWorkbenchOperation.Import => (AgentWorkbenchExhaustionGate.Proposals, AgentRunBudgetGate.Import),

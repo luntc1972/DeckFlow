@@ -115,6 +115,9 @@ wsl_entries=()
 if [[ -n $key_file ]]; then
     wsl_entries+=(DECKFLOW_AGENT_API_KEY_FILE/p)
 fi
+if [[ ${DECKFLOW_RULINGS_DIR+x} ]]; then
+    wsl_entries+=(DECKFLOW_RULINGS_DIR/p)
+fi
 if [[ ${DECKFLOW_AGENT_API_URL+x} ]]; then
     wsl_entries+=(DECKFLOW_AGENT_API_URL/w)
 fi
@@ -325,11 +328,11 @@ for path in dict.fromkeys(private_paths):
     permissions["deny"].extend([f"Read(/{path}/**)", f"Bash(*{path}*)"])
 
 if agent_cli:
-    verbs = ("status", "compare", "observe", "discover", "preview", "apply", "reject", "rollback", "finish")
+    verbs = ("status", "compare", "observe", "discover", "preview", "apply", "reject", "rollback", "ruling", "finish")
     permissions["allow"] = [f"Bash({agent_cli} agent {verb} {run_id}:*)" for verb in verbs]
-    if (sum(rule.startswith("Bash(") for rule in permissions["allow"]) != 9
+    if (sum(rule.startswith("Bash(") for rule in permissions["allow"]) != 10
             or any("dotnet run" in rule for rule in permissions["allow"])):
-        sys.exit("Invalid binary-mode allow list: expected nine Bash rules and no dotnet run rule.")
+        sys.exit("Invalid binary-mode allow list: expected ten Bash rules and no dotnet run rule.")
     permissions["deny"].extend(f"Bash({agent_cli} agent {verb}:*)" for verb in ("init", "import"))
 else:
     permissions["allow"] = [f"{rule[:-3]} {run_id}:*)" for rule in permissions["allow"]]
@@ -413,7 +416,7 @@ if [[ -n $agent_cli ]]; then
     write_prompt | sed -E \
         -e 's/`dotnet run --project DeckFlow\.CLI --` or `dotnet run --project DeckFlow\.CLI --no-build --`/`dotnet run --project DeckFlow.CLI --`/g' \
         -e "s|dotnet run --project DeckFlow\\.CLI( --no-build)? --|$agent_cli|g" \
-        -e 's|The launcher auto-allows the documented prefixes for status, compare, observe, discover, preview, apply, reject, rollback, and finish, with and without `--no-build`\.|'"The launcher auto-allows only \`$agent_cli agent <verb> $run_id\` for status, compare, observe, discover, preview, apply, reject, rollback, and finish.|" > "$prompt_path"
+        -e 's|The launcher auto-allows the documented prefixes for status, compare, observe, discover, preview, apply, reject, rollback, ruling, and finish, with and without `--no-build`\.|'"The launcher auto-allows only \`$agent_cli agent <verb> $run_id\` for status, compare, observe, discover, preview, apply, reject, rollback, ruling, and finish.|" > "$prompt_path"
     rendered_prompt=$(<"$prompt_path")
     if [[ ${rendered_prompt,,} =~ dotnet(\.exe)?[[:space:]]+run ]]; then
         fail 'Binary-mode prompt contains an unhandled dotnet run command.'

@@ -38,6 +38,9 @@ public sealed record AgentRunInitRequest
     /// <summary>Optional candidate boards in priority order.</summary>
     public IReadOnlyList<AgentCandidateBoard>? CandidateBoards { get; init; }
 
+    /// <summary>Optional normalized name identifying the deck.</summary>
+    public string? DeckName { get; init; }
+
     /// <summary>Canonical card table IDs used to validate candidate boards.</summary>
     public IReadOnlyList<Guid> CanonicalCardIds { get; init; } = Array.Empty<Guid>();
 

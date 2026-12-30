@@ -10,6 +10,8 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 - Save, list, and remove card role corrections with `tool ruling-save`, `tool ruling-list`, and `tool ruling-remove`. Use `tool cutlab --deck-name` to apply a deck's rulings and see which took effect. Suggestions for every deck wait for the owner to promote them. The rulings folder requires a full local path, with no `..` part and not a network path.
 
+- Supervised deckbuilding agents can list a run's deck rulings and save a correction for a card in the current decklist with `agent ruling`. Name the deck with `tool draft-run-spec --deck-name <name>` and set `DECKFLOW_RULINGS_DIR` before launch. Every-deck suggestions still wait for owner review. Saved rulings do not affect the current run's Cut Lab observations yet.
+
 ### Unreleased — Cut Lab commander minimums
 
 - When commander floors are enabled, Cut Lab can now use a commander's own minimum for a role even if the commander falls short of the stricter test. Three quarters of that commander's decks must run at least two more cards in the role than the lowest built-in minimum (ramp 8, draw 10, targeted removal 9, engines 5, payoffs 3, win conditions 2). Cut Lab still uses the higher of the commander minimum and your deck's built-in minimum. The updated baseline covers 1,454 commanders, up from 1,408.

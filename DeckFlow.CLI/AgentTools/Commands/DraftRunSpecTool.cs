@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Text.Json.Serialization;
 using DeckFlow.CLI.Agent;
+using DeckFlow.CLI.AgentTools.Rulings;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Analysis.Packets;
 using DeckFlow.Core.Integration;
@@ -33,21 +34,25 @@ internal static class DraftRunSpecTool
     {
         var command = new Command("draft-run-spec", "Draft an agent run spec from a deck source.");
         var deck = AgentToolOptions.Deck();
+        var deckName = new Option<string?>("--deck-name", "Name to record in the run spec.");
         var output = new Option<string>("--output", "Path for the new run-spec JSON file.") { IsRequired = true };
         var includeSpec = new Option<bool>("--include-spec", "Include the run spec in the JSON reply.");
         command.AddOption(deck);
+        command.AddOption(deckName);
         command.AddOption(output);
         command.AddOption(includeSpec);
         AgentToolCommands.Configure(command, context, (parsed, services, cancellationToken) => DraftAsync(
             parsed.GetValueForOption(deck)!, parsed.GetValueForOption(output)!, parsed.GetValueForOption(includeSpec),
-            context.Stdin, services, cancellationToken),
+            parsed.GetValueForOption(deckName), context.Stdin, services, cancellationToken),
             requiresKnowledge: false, localOnly: true);
         return command;
     }
 
-    private static async Task<AgentToolOutcome> DraftAsync(string deck, string output, bool includeSpec, TextReader stdin, IServiceProvider services,
-        CancellationToken cancellationToken = default)
+    private static async Task<AgentToolOutcome> DraftAsync(string deck, string output, bool includeSpec, string? deckName,
+        TextReader stdin, IServiceProvider services, CancellationToken cancellationToken = default)
     {
+        // Why: Reject invalid names before checking paths or loading the deck.
+        var normalizedDeckName = deckName is null ? null : RulingRules.NormalizeDeckName(deckName, RulingRules.SaveFailed);
         var path = Path.GetFullPath(output);
         if (File.Exists(path))
         {
@@ -82,6 +87,8 @@ internal static class DraftRunSpecTool
                 UnresolvedCards = result.UnresolvedCards
             };
         }
+
+        spec = spec with { DeckName = normalizedDeckName };
 
         await WriteDraftAsync(path, AgentCommandJson.SerializeDraft(spec), cancellationToken);
         var data = new

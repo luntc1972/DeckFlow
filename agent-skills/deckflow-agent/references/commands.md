@@ -2,7 +2,7 @@
 
 From the repository root, prefix each command below with `dotnet run --project DeckFlow.CLI --` or `dotnet run --project DeckFlow.CLI --no-build --`. The executable command forms come from `DeckFlow.CLI/Agent/AgentCommands.cs` (`Configure`). `agent <verb> --help` currently returns only the generic verb list, so use this file as the argument reference.
 
-On Windows, the CLI accepts WSL mount paths in arguments, including `--option=value`, and in `MTG_DATA_DIR`, `DECKFLOW_KB_ROOT`, `DECKFLOW_AGENT_INPUT_DIR`, and `DECKFLOW_AGENT_API_KEY_FILE`. It converts `/mnt/<drive>` or `/mnt/<drive>/...` to an uppercase drive letter and a path with backslashes. For example, `/mnt/c/decks/spec.json` becomes `C:\decks\spec.json`. The mount name must be exactly one ASCII letter. Other values are passed through as written. Examples include `/mnt/cc/x`, `/mntx/c`, `/home/user`, `mnt/c/x`, Windows paths, URLs, `-`, and empty values. WSL path conversion only runs on Windows. The CLI preserves every argument to `agent reject` so a rationale beginning with a mount path stays literal. The `agent preview --input` option requires a plain file name, and Windows run roots must still be on local fixed NTFS.
+On Windows, the CLI accepts WSL mount paths in arguments, including `--option=value`, and in `MTG_DATA_DIR`, `DECKFLOW_KB_ROOT`, `DECKFLOW_AGENT_INPUT_DIR`, `DECKFLOW_AGENT_API_KEY_FILE`, and `DECKFLOW_RULINGS_DIR`. It converts `/mnt/<drive>` or `/mnt/<drive>/...` to an uppercase drive letter and a path with backslashes. For example, `/mnt/c/decks/spec.json` becomes `C:\decks\spec.json`. The mount name must be exactly one ASCII letter. Other values are passed through as written. Examples include `/mnt/cc/x`, `/mntx/c`, `/home/user`, `mnt/c/x`, Windows paths, URLs, `-`, and empty values. WSL path conversion only runs on Windows. The CLI preserves every argument to `agent reject` so a rationale beginning with a mount path stays literal. The `--input` option for `agent preview` and `agent ruling` requires a plain file name, and Windows run roots must still be on local fixed NTFS.
 
 All Linux invocations that open or create an agent run store require its data directory to be on a supported filesystem, whether the CLI runs from source or as the published binary. Under WSL, use a supported Linux filesystem because Windows-drive mounts such as `/mnt/c` are rejected. See “Native Linux run storage” in the Deckbuilding agent guide (`docs/agent-deckbuilding.md`).
 
@@ -18,6 +18,7 @@ agent preview <runId> [--input <file-name>]
 agent apply <runId> <previewId>
 agent reject <runId> <previewId> <rationale>
 agent rollback <runId> <expectedCurrentRevisionId> <targetRevisionId> [--authorization <path>]
+agent ruling <runId> [--input <name>]
 agent finish <runId>
 ```
 
@@ -178,6 +179,29 @@ An eligible tune or analyze preview can resolve added card IDs missing from the 
 
 Catalog legality and color identity come from the card resolved by Scryfall ID. If either field is missing, the name lookup can fill it only when the response matches the exact full card name. With `DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP=off` (also `false`, `0`, `no`, or `disabled`), the name lookup is disabled. The catalog still uses fields present in the ID response, and missing fields stay missing. If legality facts remain unavailable, preview drops the added card from its catalog extension and reports `RevisionEvidenceMissing`. Init keeps the card with unknown legality.
 
+## Card rulings
+
+`agent ruling <runId>` reads one JSON object from stdin or from `--input <name>` in `DECKFLOW_AGENT_INPUT_DIR`, using the same input rules as preview.
+
+- `{"action":"list"}` accepts no other members. The reply gives the run's deck name or null, and that deck's rulings with card names, roles added and removed, save times, whether each came from an every-deck ruling, and reasons under `untrusted.reason`. For an unnamed run, the list is empty and `note` explains why. For a named run, `note` is null.
+- `{"action":"save","cardId":"<id from status decklist>","scope":"deck","add":["draw"],"remove":[],"reason":"I use this card for repeatable draw."}` requires every member. The card must be in the current decklist. Supply role keys in `add` and `remove`. Write the reason yourself as one plain line of at most 300 characters about the card's role. Never include deck text or copy CLI output into it.
+
+Scope `deck` saves for the run's deck and requires a deck name. Scope `all` adds an every-deck suggestion to the owner's waiting list and also saves for the run's deck if named. The owner decides later whether to make the suggestion live. Only the owner can remove a ruling with `tool ruling-remove`. Saved rulings do not change what `agent observe <runId> cutlab` returns in this run yet.
+
+The save reply includes the following members.
+
+- `saveId` identifies the save.
+- `cardId` and `cardName` identify the card from the current decklist.
+- `add` and `remove` list the role keys to add and remove.
+- `scope` is `deck` or `all`.
+- `deckName` is the run's deck name or null.
+- `savedToWaitingList` and `savedToDeck` indicate where the ruling was saved.
+- `replacedDeckRuling` indicates whether the save replaced a ruling for this card in the run's deck.
+- `firstRulingForDeck` indicates whether this was the first ruling saved for the run's deck.
+- `untrusted.reason` contains the submitted reason.
+
+The owner can name the run's deck with `tool draft-run-spec --deck-name <name>` using lowercase letters and digits joined by single hyphens, up to 64 characters. An unnamed run can only send every-deck suggestions. The owner supplies the full local path of an existing rulings folder outside any Git checkout through `DECKFLOW_RULINGS_DIR`.
+
 ## Preview package verification
 
 When a required package needs Spellbook evidence, preview checks the candidate automatically. If it needs fresh evidence and the run permits it, preview makes one Spellbook observation for the candidate. It attaches usable evidence to the stored preview for the apply gate. Outside Analyze, `observe spellbook` refuses a candidate that is not the current stored revision.
@@ -296,7 +320,7 @@ The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CL
 | `InvalidRunInput` with a Commander ruleset diagnostic | This is a ruleset error, not a syntax problem. Do not retry. Stop bracket-dependent observations and tell the owner the run must be re-initialised. |
 | `ObservationUnsupported` for an out-of-range `cutlab` pool | Cut Lab requires an oversized pool with more than 100 cards and accepts 101 to 150 non-commander cards. A pre-call refusal for a known pool size does not charge the Observation budget. For role evidence on a 100-card deck, use `discover --role`. |
 | `ObservationUnsupported` for `analysis` with `analysis.multi-axis-score` absent or false | Do not retry. The flag is sealed for this run. Tell the owner that a new run is needed with `toolSettings.featureFlags["analysis.multi-axis-score"]` set to `true` in its spec before `agent init`. |
-| `MalformedInput` | Check syntax or shape before retrying. For a malformed run spec, budget file, or preview change set, the message names the input and includes the field or object path and line when available. It lists any missing required root fields when it can read them. |
+| `MalformedInput` | Check syntax or shape before retrying. For a malformed run spec, budget file, preview change set, or ruling input, the message names the input and includes the field or object path and line when available. It lists any missing required root fields when it can read them. |
 | Other `InvalidRunInput`, `InvalidChangeSet`, other `ObservationUnsupported` | Check shape or the supported tool before retrying. |
 | `StaleRevision`, `RevisionNotFound`, `RevisionPreviewNotFound`, `RevisionNotComparable` | Refresh status and use the revision IDs allowed by the command. Reassess before submitting a replacement. |
 | `LineageDepthExceeded` | The sealed `analyze.maxLineageDepth` does not allow a child of this base. The rejected preview costs one Proposal. While time and Proposals remain, retry against a shallower stored base whose depth plus one fits the limit. The initial revision is a stored base at depth zero. Each retry against another base costs one Proposal. |
@@ -308,6 +332,7 @@ The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CL
 | `UserAuthorizationRequired`, `MissingUserBudgetFile`, `InvalidUserBudget`, `BudgetOverrideForbidden`, `UserConfirmedIntentImmutable`, `RunAlreadyExists` | Report the boundary and leave changes to user authority or sealed inputs to the user. |
 | `UnsupportedPool`, `UnsupportedProvider`, `ObservationSourceMismatch`, `NestedRequestCap` | Respect the sealed mode, source, and scope. Reassess using evidence and options already available. |
 | `ContradictoryConstraints`, `UnsupportedHardCriterion`, `UnsupportedGoal`, `RequiredPackageUnverified`, `GameChangerCapUnknown`, `RequiredGameChangersExceedCap`, `RevisionRejected`, `RevisionEvidenceMissing`, `RevisionExplorationOnly`, `NoEligibleRevision`, `BlockedInfeasible` | Preserve hard constraints. Report the blocker, evidence gap, or rejected candidate, and finish when no supported action remains. |
+| `RulingsUnavailable` | The rulings folder is unset or unusable, its file cannot be read or written, or a deck-scoped save needs a deck name. Continue the run without rulings if storage is unavailable. An unnamed run can only suggest an every-deck ruling. |
 | `UnsupportedRoleCountSubject` | The RoleCount goal names a subject outside the configured role keys. Use a configured role key before retrying `init`. |
 | `ObservationFailed`, `ObservationTimedOut`, `ObservationCancelled`, `UnresolvedImportName`, `CardFactsCardinality` | Treat the evidence as unavailable or incomplete. Check the budget and value of a retry first. |
 | `RunRootRejected`, `PathTraversal`, `StateMissing`, `ParentRunNotFound`, `ReservationNotFound`, `RunLocked`, `StateCorrupt`, `RunStorageFailure`, `ExecutionFailure` | Report the failure. Refresh status after a transient lock clears. Leave storage and path corrections to the user. |

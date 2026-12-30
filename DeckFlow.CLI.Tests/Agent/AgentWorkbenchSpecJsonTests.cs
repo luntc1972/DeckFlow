@@ -126,6 +126,59 @@ public sealed class AgentWorkbenchSpecJsonTests
         }
     }
 
+    /// <summary>Round-trips a named or unnamed spec through the mirror and its strict reader.</summary>
+    [Theory]
+    [InlineData("my-deck", """, "deckName": "my-deck" """)]
+    [InlineData(null, "")]
+    public void SerializeSpec_OptionalDeckName_RoundTrips(string? deckName, string extraFields)
+    {
+        using var draft = ParseSpec("1", "\"Analyze\"", extraFields, "{}");
+        var spec = Assert.IsType<AgentWorkbenchRunSpec>(AgentWorkbenchSpecJson.ReadSpec(draft.RootElement));
+        Assert.Equal(deckName, spec.DeckName);
+
+        using var serialized = JsonDocument.Parse(AgentWorkbenchSpecJson.SerializeSpec(spec));
+        Assert.Equal(deckName is not null, serialized.RootElement.TryGetProperty("deckName", out _));
+        var roundTrip = Assert.IsType<AgentWorkbenchRunSpec>(AgentWorkbenchSpecJson.ReadSpec(serialized.RootElement));
+        Assert.Equal(deckName, roundTrip.DeckName);
+    }
+
+    /// <summary>Reads the normalized deck name from an actual CLI draft reply through the strict reader.</summary>
+    [Fact]
+    public async Task ReadSpec_NamedCliDraftReply_PreservesDeckNameAsync()
+    {
+        using var transport = new DraftCardTransport();
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        using var stdin = new StringReader($"1 {CardName}");
+        var folder = Directory.CreateTempSubdirectory("workbench-spec-json-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "draft.json");
+            var root = new RootCommand
+            {
+                AgentToolCommands.Build(_ => new ServiceCollection()
+                    .AddSingleton<IDeckEntryLoader>(new DraftDeckLoader())
+                    .AddSingleton<IScryfallRestClientFactory>(transport)
+                    .AddDeckFlowResiliencePipelines()
+                    .BuildServiceProvider(), (_, _) => Task.CompletedTask,
+                    name => name == "MTG_DATA_DIR" ? folder.FullName : null, stdout, stderr, stdin)
+            };
+
+            var exitCode = await AgentToolCommandLine.InvokeAsync(root,
+                ["tool", "draft-run-spec", "--deck", "-", "--output", path, "--deck-name", "My-Deck", "--include-spec"]);
+
+            Assert.True(exitCode == 0, $"{stdout}{stderr}");
+            using var reply = JsonDocument.Parse(stdout.ToString());
+            var draft = reply.RootElement.GetProperty("data").GetProperty("spec");
+            var spec = Assert.IsType<AgentWorkbenchRunSpec>(AgentWorkbenchSpecJson.ReadSpec(draft));
+            Assert.Equal("my-deck", spec.DeckName);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     /// <summary>Checks that an otherwise valid run spec cannot contain an unrecognized property.</summary>
     [Fact]
     public void ReadSpec_UnknownProperty_ThrowsJsonException() =>

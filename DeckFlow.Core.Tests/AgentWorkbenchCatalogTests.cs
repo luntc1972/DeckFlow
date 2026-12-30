@@ -77,6 +77,7 @@ public sealed class AgentWorkbenchCatalogTests
     [InlineData(AgentWorkbenchOperation.CompareAnalyze, AgentWorkbenchChargedCounter.None, AgentWorkbenchExhaustionGate.None, null)]
     [InlineData(AgentWorkbenchOperation.CompareRevisions, AgentWorkbenchChargedCounter.Observation, AgentWorkbenchExhaustionGate.AnyCounter, null)]
     [InlineData(AgentWorkbenchOperation.Finish, AgentWorkbenchChargedCounter.None, AgentWorkbenchExhaustionGate.None, null)]
+    [InlineData(AgentWorkbenchOperation.Ruling, AgentWorkbenchChargedCounter.None, AgentWorkbenchExhaustionGate.None, null)]
     public void RuleReportsChargeAndEnforcesItsGate(AgentWorkbenchOperation operation, AgentWorkbenchChargedCounter charge,
         AgentWorkbenchExhaustionGate gate, AgentWorkbenchChargedCounter? secondCharge)
     {

@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+using DeckFlow.Core.Agent;
 using DeckFlow.Core.CutLab;
 
 namespace DeckFlow.CLI.AgentTools.Rulings;
@@ -32,6 +32,13 @@ internal static class RulingRules
             errors.Add(NameRequired);
         }
 
+        CheckRolesAndReason(add, remove, reason, errors);
+        return errors;
+    }
+
+    private static void CheckRolesAndReason(IReadOnlyList<string>? add, IReadOnlyList<string>? remove,
+        string? reason, List<string> errors)
+    {
         if (string.IsNullOrWhiteSpace(reason))
         {
             errors.Add("The ruling reason must not be empty.");
@@ -45,7 +52,7 @@ internal static class RulingRules
         if (add is null || remove is null)
         {
             errors.Add("The add and remove role lists are required.");
-            return errors;
+            return;
         }
 
         if (add.Count == 0 && remove.Count == 0)
@@ -65,15 +72,23 @@ internal static class RulingRules
         {
             errors.Add("The same role cannot appear in both add and remove.");
         }
-
-        return errors;
     }
 
     /// <summary>Rejects a ruling that breaks any validation rules.</summary>
     internal static void RequireValidRuling(string? name, IReadOnlyList<string>? add, IReadOnlyList<string>? remove,
-        string? reason)
+        string? reason) =>
+        RequireNoErrors(Check(name, add, remove, reason));
+
+    /// <summary>Rejects invalid roles or reason before the ruling name is known.</summary>
+    internal static void RequireValidRolesAndReason(IReadOnlyList<string>? add, IReadOnlyList<string>? remove, string? reason)
     {
-        var errors = Check(name, add, remove, reason);
+        var errors = new List<string>();
+        CheckRolesAndReason(add, remove, reason, errors);
+        RequireNoErrors(errors);
+    }
+
+    private static void RequireNoErrors(IReadOnlyList<string> errors)
+    {
         if (errors.Count > 0)
         {
             throw new AgentToolInputException($"{string.Join(" ", errors)} {SaveFailed}");
@@ -116,7 +131,7 @@ internal static class RulingRules
     /// <summary>Lowercases a deck name and checks its length and slug format.</summary>
     public static string NormalizeDeckName(string deckName, string failureSuffix)
     {
-        string normalized = deckName.ToLowerInvariant();
+        string normalized = AgentDeckName.Normalize(deckName);
         if (!IsDeckName(normalized))
         {
             throw new AgentToolInputException($"The deck name must match ^[a-z0-9]+(-[a-z0-9]+)*$ and be at most 64 characters. {failureSuffix}");
@@ -126,5 +141,5 @@ internal static class RulingRules
     }
 
     internal static bool IsDeckName(string deckName) =>
-        deckName.Length <= 64 && Regex.IsMatch(deckName, @"\A[a-z0-9]+(-[a-z0-9]+)*\z");
+        AgentDeckName.IsValid(deckName);
 }

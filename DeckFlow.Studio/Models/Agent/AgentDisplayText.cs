@@ -213,6 +213,7 @@ public static class AgentDisplayText
         AgentWorkbenchOperation.CompareAnalyze => "Compare Analyze versions",
         AgentWorkbenchOperation.CompareRevisions => "Compare revisions",
         AgentWorkbenchOperation.Finish => "Finish",
+        AgentWorkbenchOperation.Ruling => "Card rulings",
         _ => "Unknown"
     };
 }

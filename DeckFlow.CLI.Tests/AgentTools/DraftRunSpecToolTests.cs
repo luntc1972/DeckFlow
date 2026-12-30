@@ -645,6 +645,50 @@ public sealed class DraftRunSpecToolTests
         Assert.Equal(combined.Name, spec.CanonicalCards[mainDeck.CardId].Name);
     }
 
+    /// <summary>Writes the normalized deck name to both version 1 drafts.</summary>
+    [Fact]
+    public async Task Draft_DeckNameProvided_WritesNormalizedNameAsync()
+    {
+        using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 99)]);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield, includeSpec: true, deckName: "My-Deck"));
+        using var draft = JsonDocument.Parse(File.ReadAllText(fixture.DraftPath));
+        using var reply = JsonDocument.Parse(fixture.Output);
+        var replySpec = reply.RootElement.GetProperty("data").GetProperty("spec");
+        Assert.Equal(1, draft.RootElement.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal("my-deck", draft.RootElement.GetProperty("deckName").GetString());
+        Assert.Equal(1, replySpec.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal("my-deck", replySpec.GetProperty("deckName").GetString());
+    }
+
+    /// <summary>Refuses invalid deck names before checking the output directory or loading the deck.</summary>
+    [Theory]
+    [InlineData("bad name")]
+    [InlineData("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")]
+    public async Task Draft_InvalidDeckName_ReportsDeckNameFormatErrorWithoutWritingAsync(string deckName)
+    {
+        using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 99)]);
+        var output = Path.Combine(fixture.Root, "missing", "draft.json");
+
+        Assert.Equal(AgentToolExitCodes.ToolError, await fixture.InvokeAsync(Moxfield, output, deckName: deckName));
+        using var reply = JsonDocument.Parse(fixture.Output);
+        Assert.Equal("The deck name must match ^[a-z0-9]+(-[a-z0-9]+)*$ and be at most 64 characters. Nothing was saved.",
+            reply.RootElement.GetProperty("error").GetProperty("message").GetString());
+        Assert.False(File.Exists(output));
+        Assert.Null(fixture.Loader.Source);
+    }
+
+    /// <summary>Omits the deck name from the written spec when the option is absent.</summary>
+    [Fact]
+    public async Task Draft_DeckNameOmitted_WritesSpecWithoutDeckNameAsync()
+    {
+        using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 99)]);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
+        Assert.DoesNotContain("\"deckName\"", File.ReadAllText(fixture.DraftPath));
+        Assert.Equal(1, fixture.Read().SchemaVersion);
+    }
+
     /// <summary>Checks the default lineage depth and all owner settings in order.</summary>
     [Fact]
     public async Task Draft_DefaultAnalyzeMode_ReportsOwnerSettingsInOrder()
@@ -1149,7 +1193,8 @@ public sealed class DraftRunSpecToolTests
         internal FakeDeckLoader Loader { get; }
         internal CollectionTransport Transport { get; }
 
-        internal Task<int> InvokeAsync(string source, string? output = null, bool includeSpec = false, string? apiKey = null)
+        internal Task<int> InvokeAsync(string source, string? output = null, bool includeSpec = false, string? apiKey = null,
+            string? deckName = null)
         {
             var root = new RootCommand
             {
@@ -1162,6 +1207,11 @@ public sealed class DraftRunSpecToolTests
                     _stdout, _stderr, _stdin)
             };
             string[] args = ["tool", "draft-run-spec", "--deck", source, "--output", output ?? DraftPath];
+            if (deckName is not null)
+            {
+                args = [.. args, "--deck-name", deckName];
+            }
+
             return AgentToolCommandLine.InvokeAsync(root, includeSpec ? [.. args, "--include-spec"] : args);
         }
 

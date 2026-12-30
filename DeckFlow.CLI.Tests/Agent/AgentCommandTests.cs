@@ -578,6 +578,30 @@ public sealed partial class AgentCommandTests
     public void Open_VersionOneStateWithoutCandidateBoards_Loads()
     {
         using var run = new Fixture();
+        var (runId, _) = WriteLegacyStateFixture(run);
+        var loaded = Require(run.Store.Open(runId));
+        Assert.Equal(1, loaded.SchemaVersion);
+        Assert.Equal(1, loaded.RunSpec.SchemaVersion);
+        Assert.Null(loaded.RunSpec.CandidateBoards);
+    }
+
+    /// <summary>Re-serializes the checked-in legacy state and verifies its original canonical payload and hash.</summary>
+    [Fact]
+    public void SerializeState_LegacyFixture_MatchesCanonicalBytesAndSha256()
+    {
+        using var run = new Fixture();
+        var (runId, state) = WriteLegacyStateFixture(run);
+        var loaded = Require(run.Store.Open(runId));
+        var bytes = AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(loaded, AgentRunStore.JsonOptions));
+
+        using var fixture = JsonDocument.Parse(state);
+        var payload = fixture.RootElement.GetProperty("payload");
+        Assert.Equal(System.Text.Encoding.UTF8.GetBytes(payload.GetRawText()), bytes);
+        Assert.Equal(fixture.RootElement.GetProperty("sha256").GetString(), AgentHash.Sha256(bytes));
+    }
+
+    private static (string RunId, string State) WriteLegacyStateFixture(Fixture run)
+    {
         const string runId = "11a10755-7f0f-4b90-ace4-3dbdacca40df";
         // This fixture was emitted by the bffdb93b writer.
         const string state = """{"sha256":"36dbc281f9ab707f782e33ab9a8102017e4c369e2152a5efb172e8b7982655f5","payload":{"analyzeVersions":{},"blobHashes":["76198b6fa3080d2b651498fba7b16ad94fc1495340cac5313b4b9bda3ef50ef4","a590bd0ba25926dc9a3366a74d084e92e90571f3f30817a78b2dbcb913cb2f37"],"catalogExtensionHashes":[],"currentRevisionId":"d38d6174-62ac-4e50-ba22-d4e9720f88c5","decisions":[],"finalization":null,"goalJudgments":{},"goalMeasurements":{},"initialRevisionId":"d38d6174-62ac-4e50-ba22-d4e9720f88c5","intentRevisions":[],"observationCache":{},"observationHealth":[],"observationSource":null,"reservations":[],"revisionHashes":{"d38d6174-62ac-4e50-ba22-d4e9720f88c5":"76198b6fa3080d2b651498fba7b16ad94fc1495340cac5313b4b9bda3ef50ef4"},"revisionPreviews":{},"runId":"11a10755-7f0f-4b90-ace4-3dbdacca40df","runSpec":{"authorization":{"authorizedBy":1,"batchLimits":{"adds":0,"removes":15},"budget":{"contentHash":"1f6a8a59e1a178b9754cef0847ed510b09dc00d8bffa433210887f1099a950c5","deadline":"2026-12-13T12:20:00\u002B00:00","filePath":"C:\\df-v1\\deckflow-agent-command-sznk2l1n.wdn\\budget.json","limits":{"acceptedRevisions":6,"duration":"00:20:00","observations":10,"proposals":10},"startedAt":"2026-12-13T12:00:00\u002B00:00"},"inputHash":"591ac61c0437ed6f0c3f65b8e35784925be80ea59628230f688b9b6a77f4adcf","knowledgeSource":0,"mode":0,"pool":{"entries":[{"cardId":"00000000-0000-0000-0000-000000000001","quantity":1,"zone":1},{"cardId":"00000000-0000-0000-0000-000000000002","quantity":99,"zone":0},{"cardId":"00000000-0000-0000-0000-000000000003","quantity":1,"zone":0}],"explicitUserApproval":true,"mode":0,"originalEntries":[{"cardId":"00000000-0000-0000-0000-000000000001","quantity":1,"zone":1},{"cardId":"00000000-0000-0000-0000-000000000002","quantity":99,"zone":0},{"cardId":"00000000-0000-0000-0000-000000000003","quantity":1,"zone":0}],"removalsOnly":true},"providers":[],"runFamilyId":"11a10755-7f0f-4b90-ace4-3dbdacca40df"},"cardIntents":[],"castabilityBasis":0,"commanders":[{"cardId":"00000000-0000-0000-0000-000000000001","slot":1}],"constraints":{"gameChangerCap":null,"legalQuantityExceptions":[],"lockedCards":[],"prohibitedCards":[],"removableRequiredIntentCards":[],"requiredPackages":[]},"format":"commander","goals":[],"initialDeckHash":"591ac61c0437ed6f0c3f65b8e35784925be80ea59628230f688b9b6a77f4adcf","initialStrategy":null,"mode":0,"parentRunId":null,"pool":{"entries":[{"cardId":"00000000-0000-0000-0000-000000000001","quantity":1,"zone":1},{"cardId":"00000000-0000-0000-0000-000000000002","quantity":99,"zone":0},{"cardId":"00000000-0000-0000-0000-000000000003","quantity":1,"zone":0}],"explicitUserApproval":true,"mode":0,"originalEntries":[{"cardId":"00000000-0000-0000-0000-000000000001","quantity":1,"zone":1},{"cardId":"00000000-0000-0000-0000-000000000002","quantity":99,"zone":0},{"cardId":"00000000-0000-0000-0000-000000000003","quantity":1,"zone":0}],"removalsOnly":true},"runId":"11a10755-7f0f-4b90-ace4-3dbdacca40df","schemaVersion":1,"toolSettings":{"bracket":null,"featureFlags":{},"parameters":{},"seed":null}},"runtime":null,"schemaVersion":1,"updatedAt":"2026-12-13T12:00:00\u002B00:00"}}""";
@@ -598,10 +622,7 @@ public sealed partial class AgentCommandTests
         File.WriteAllText(Path.Combine(blobs.FullName, "a590bd0ba25926dc9a3366a74d084e92e90571f3f30817a78b2dbcb913cb2f37.json"), catalog);
         File.WriteAllText(Path.Combine(blobs.FullName, "76198b6fa3080d2b651498fba7b16ad94fc1495340cac5313b4b9bda3ef50ef4.json"), revision);
 
-        var loaded = Require(run.Store.Open(runId));
-        Assert.Equal(1, loaded.SchemaVersion);
-        Assert.Equal(1, loaded.RunSpec.SchemaVersion);
-        Assert.Null(loaded.RunSpec.CandidateBoards);
+        return (runId, state);
     }
 
     [Fact]

@@ -57,7 +57,7 @@ internal sealed class AgentCommands : Command
 
     internal Task<int> UsageAsync(string command, bool help)
     {
-        const string usage = "Use agent init, status, compare, observe, discover, import, preview, apply, reject, rollback, or finish.";
+        const string usage = "Use agent init, status, compare, observe, discover, import, preview, apply, reject, rollback, ruling, or finish.";
         return WriteAsync(command, new Request(), help ? new { Usage = usage } : null, null,
             help ? null : new
             {
@@ -134,6 +134,9 @@ internal sealed class AgentCommands : Command
         Add("rollback", "Restore an ancestor of the current revision.", [run, expected, target, authorization], run,
             (context, request) => Task.FromResult<object?>(_session.Rollback(request, ReadId(context, expected), ReadId(context, target),
                 context.ParseResult.GetValueForOption(authorization))));
+        Add("ruling", "List or save card rulings from stdin or --input <name>.", [run, previewInput], run,
+            (context, request) => _session.RulingAsync(request, context.ParseResult.GetValueForOption(previewInput),
+                context.GetCancellationToken()));
         Add("finish", "Finalize from stored evidence and report the selected deck.", [run], run,
             (_, request) => Task.FromResult<object?>(_session.Finish(request)));
     }
