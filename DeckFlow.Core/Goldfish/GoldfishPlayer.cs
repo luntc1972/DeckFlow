@@ -301,7 +301,7 @@ internal sealed partial class GoldfishPlayer
         GoldfishSpellFilter.Artifact => (card.Types & CardType.Artifact) != 0,
         GoldfishSpellFilter.Instant => (card.Types & CardType.Instant) != 0,
         GoldfishSpellFilter.Sorcery => (card.Types & CardType.Sorcery) != 0,
-        GoldfishSpellFilter.InstantOrSorcery => !card.IsPermanent && (card.Types & (CardType.Instant | CardType.Sorcery)) != 0,
+        GoldfishSpellFilter.InstantOrSorcery => card.IsInstantOrSorcerySpell,
         _ => false,
     };
 
@@ -693,7 +693,7 @@ internal sealed partial class GoldfishPlayer
 
         Driver.SpellCast();
         CardType types = card.Types;
-        bool instantOrSorcery = (types & (CardType.Instant | CardType.Sorcery)) != 0;
+        bool instantOrSorcery = card.IsInstantOrSorcerySpell;
         if (_triggers is not null)
         {
             Trigger trigger = card.IsCreature ? Trigger.CreatureCast

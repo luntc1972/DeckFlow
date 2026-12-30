@@ -63,6 +63,8 @@ public sealed record GoldfishCard
     /// <summary>Front-face types used to match tutors.</summary>
     public CardType Types { get; init; }
 
+    internal bool IsInstantOrSorcerySpell => !IsPermanent && (Types & (CardType.Instant | CardType.Sorcery)) != 0;
+
     /// <summary>Whether the spell can be cast at instant speed.</summary>
     public bool IsInstantSpeed { get; init; }
 

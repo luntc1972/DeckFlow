@@ -237,6 +237,14 @@ internal static class GoldfishOracle
                 continue;
             }
 
+            if (timing == Trigger.Continuous && IsInstantOrSorceryDiscount(text))
+            {
+                effects.Add(new Effect(EffectKind.SpellsCostLess, timing, 1) { SpellFilter = GoldfishSpellFilter.InstantOrSorcery });
+                indexes.Add(lineIndex);
+                reads.Add(lineIndex, [(0, text.Length)]);
+                continue;
+            }
+
             if (timing == Trigger.Continuous && HistoricFromTop.IsMatch(text))
             {
                 effects.Add(new Effect(EffectKind.HistoricFromTop, timing, 1) { MinimumCharge = charge });
@@ -506,7 +514,8 @@ internal static class GoldfishOracle
                 continue;
             }
 
-            if (permanent && (HistoricFromTop.IsMatch(ability) || DiscardManaEffect(cardName, ability) is not null))
+            if (permanent && (HistoricFromTop.IsMatch(ability) || DiscardManaEffect(cardName, ability) is not null
+                || IsInstantOrSorceryDiscount(ability)))
             {
                 yield return (Trigger.Continuous, ability, charge, lineIndex, false);
                 continue;
@@ -605,6 +614,9 @@ internal static class GoldfishOracle
             : null;
     }
 
+    private static bool IsInstantOrSorceryDiscount(string text) =>
+        text.TrimEnd('.').Equals("Instant and sorcery spells you cast cost {1} less to cast", StringComparison.OrdinalIgnoreCase);
+
     private static EffectKind? DiscardManaEffect(string cardName, string text)
     {
         string ability = text.TrimEnd('.');
@@ -625,15 +637,6 @@ internal static class GoldfishOracle
 
     private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost, bool sourceEnters = false)
     {
-        if (timing == Trigger.Resolution && !sourceEnters
-            && (cardName.Equals("Ral, Monsoon Mage", StringComparison.OrdinalIgnoreCase)
-                || cardName.Equals("Ral, Monsoon Mage // Ral, Leyline Prodigy", StringComparison.OrdinalIgnoreCase))
-            && text.Equals("Instant and sorcery spells you cast cost {1} less to cast", StringComparison.OrdinalIgnoreCase))
-        {
-            effects.Add(new Effect(EffectKind.SpellsCostLess, Trigger.Continuous, 1) { SpellFilter = GoldfishSpellFilter.InstantOrSorcery });
-            return text.Length;
-        }
-
         if (timing == Trigger.OwnCardDiscarded
             && text.Equals("this enchantment deals 1 damage to any target and you gain 1 life", StringComparison.OrdinalIgnoreCase))
         {

@@ -27,8 +27,7 @@ public static class GoldfishReadingBrief
            "effects":[{"kind":"clue","trigger":"opponentCastsSpell","amount":1,"chance":0.5}]},
           {"card":"Ink Scholar","line":"Quick spells and studied spells cost less to cast.","outcome":"approximate",
            "reason":"Each of the two spell types gets one generic mana off.",
-           "effects":[{"kind":"spellsCostLess","trigger":"continuous","amount":1,"spells":"instant"},
-                      {"kind":"spellsCostLess","trigger":"continuous","amount":1,"spells":"sorcery"}]},
+           "effects":[{"kind":"spellsCostLess","trigger":"continuous","amount":1,"spells":"instantOrSorcery"}]},
           {"card":"Sparking Lens","line":"Making colored mana with this lens stings.","outcome":"approximate",
            "reason":"Using the painful mana is expected to cost one life on half our turns.",
            "effects":[{"kind":"lifeLoss","trigger":"turnStart","amount":1,"chance":0.5}]}
@@ -73,7 +72,7 @@ public static class GoldfishReadingBrief
             selfCounters (+1/+1 counters on the source), clue, food, blood, and spellsCostLess, each with "amount".
             Approximate "amount" or "count" can be decimal. "power" stays a whole number.
             For "spellsCostLess", use "continuous" and choose which spells with "spells": "all", "creature",
-            "noncreature", "artifact", "instant", or "sorcery". Instant and sorcery spells need two effects, one for each.
+            "noncreature", "artifact", "instant", "sorcery", or "instantOrSorcery".
             The discount reduces generic mana after commander tax. A lasting pump or discount must be a fixed
             whole number. Omit input, perInput, chance, low, and high for either.
             For other approximate effects, an optional "input" with required decimal "perInput" (0 to 10)

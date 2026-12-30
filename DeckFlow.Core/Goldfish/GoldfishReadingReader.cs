@@ -282,7 +282,8 @@ public static class GoldfishReadingReader
             "artifact" => GoldfishSpellFilter.Artifact,
             "instant" => GoldfishSpellFilter.Instant,
             "sorcery" => GoldfishSpellFilter.Sorcery,
-            _ => throw Invalid(path + ".spells", "expected all, creature, noncreature, artifact, instant or sorcery"),
+            "instantOrSorcery" => GoldfishSpellFilter.InstantOrSorcery,
+            _ => throw Invalid(path + ".spells", "expected all, creature, noncreature, artifact, instant, sorcery or instantOrSorcery"),
         } : default;
 
         Cost? cost = null;
