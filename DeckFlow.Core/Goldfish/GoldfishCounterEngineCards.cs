@@ -16,6 +16,9 @@ internal static class GoldfishCounterEngineCards
     private const string ExtruderSacrifice = "Sacrifice an artifact: Put a +1/+1 counter on target creature.";
     private const string JaheiraName = "Jaheira, Friend of the Forest";
     private const string JaheiraMana = "Tokens you control have \"{T}: Add {G}.\"";
+    private const string TookName = "Peregrin Took";
+    private const string TookReplacement = "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead.";
+    private const string TookDraw = "Sacrifice three Foods: Draw a card.";
     private const string LonisName = "Lonis, Genetics Expert";
     private const string LonisInvestigate = "Whenever one or more +1/+1 counters are put on Lonis, investigate that many times.";
     private const string LonisClue = "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.";
@@ -63,10 +66,38 @@ internal static class GoldfishCounterEngineCards
                 reads[mana] = [(0, lines[mana].Length)];
             }
         }
+        else if (cardName == TookName)
+        {
+            ReadTook(lines, ref effects, ref effectLines, reads);
+        }
         else if (cardName == ExtruderName && types.HasFlag(CardType.Artifact))
         {
             ReadExtruder(lines, ref effects, ref effectLines, reads);
         }
+    }
+
+    private static void ReadTook(string[] lines, ref IReadOnlyList<Effect> effects,
+        ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
+    {
+        int replacement = Array.IndexOf(lines, TookReplacement);
+        int draw = Array.IndexOf(lines, TookDraw);
+        if (replacement < 0 || draw < 0)
+        {
+            return;
+        }
+
+        effects =
+        [
+            .. effects,
+            new Effect(EffectKind.ReplaceTokenWithAdditionalFood, Trigger.Continuous, 1),
+            new Effect(EffectKind.SacrificeFoodForDraw, Trigger.Activation, 1)
+            {
+                ActivationCost = new Cost(),
+            },
+        ];
+        effectLines = [.. effectLines.Union([replacement, draw]).Order()];
+        reads[replacement] = [(0, lines[replacement].Length)];
+        reads[draw] = [(0, lines[draw].Length)];
     }
 
     private static void ReadExtruder(string[] lines, ref IReadOnlyList<Effect> effects,

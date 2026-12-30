@@ -515,6 +515,12 @@ public sealed record GoldfishCard
 
         /// <summary>Allow controlled tokens to tap for one green mana.</summary>
         TokenGreenMana,
+
+        /// <summary>Add one Food to a token creation event.</summary>
+        ReplaceTokenWithAdditionalFood,
+
+        /// <summary>Sacrifice Food to draw a card.</summary>
+        SacrificeFoodForDraw,
     }
 
     /// <summary>When an effect applies.</summary>

@@ -156,7 +156,7 @@ public sealed class TableTookVendingTests
 
     private static void AddTappedFoods(GoldfishPlayer player, int count)
     {
-        player.MakeTokens(GoldfishTokenType.Food, count, tapped: true);
+        player.MakeTokens(GoldfishTokenType.Food, count - 1, tapped: true);
     }
 
     private static TableGame CreateGame(GoldfishCard payoff, bool reshuffler = false, GoldfishCard? answer = null)

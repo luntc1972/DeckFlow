@@ -147,7 +147,7 @@ internal sealed partial class GoldfishPlayer
         set => SetTokenCount(GoldfishTokenType.Clue, value);
     }
 
-    internal void MakeTokens(GoldfishTokenType type, int count, bool tapped = false)
+    internal void MakeTokens(GoldfishTokenType type, int count, bool tapped = false, bool applyTook = true, bool reportBatch = true)
     {
         if (count <= 0)
         {
@@ -163,33 +163,38 @@ internal sealed partial class GoldfishPlayer
         counts.Clear();
         counts[(int)type] = count;
 
-        if (_hasArtifactTokenReplacement && type != GoldfishTokenType.Blood)
+        int extraFood = applyTook ? TookFoodReplacementCount : 0;
+        if (extraFood == 0 && applyTook && _applyTookVendingFoodReplacement && tapped && type == GoldfishTokenType.Treasure)
         {
-            int replacements = Board.Count(source => source.Card.Effects.Any(effect =>
+            extraFood = 1;
+        }
+
+        // Apply Took first, then let Manufactor replace all eligible artifacts in that event.
+        counts[(int)GoldfishTokenType.Food] = checked(counts[(int)GoldfishTokenType.Food] + extraFood);
+        if (_hasArtifactTokenReplacement)
+        {
+            int eligible = checked(counts[(int)GoldfishTokenType.Clue] + counts[(int)GoldfishTokenType.Food]
+                + counts[(int)GoldfishTokenType.Treasure]);
+            int replacements = Board.Count(source => !source.Removed && source.Card.Effects.Any(effect =>
                 effect.Kind == EffectKind.ReplaceClueFoodTreasure && source.IsActive(effect)));
-            if (replacements > 0)
+            if (replacements > 0 && eligible > 0)
             {
                 // Each additional Manufactor replaces all three of the previous one's output tokens.
                 for (int index = 1; index < replacements; index++)
                 {
-                    count = checked(count * 3);
+                    eligible = checked(eligible * 3);
                 }
 
-                counts[(int)GoldfishTokenType.Clue] = count;
-                counts[(int)GoldfishTokenType.Food] = count;
-                counts[(int)GoldfishTokenType.Treasure] = count;
+                counts[(int)GoldfishTokenType.Clue] = eligible;
+                counts[(int)GoldfishTokenType.Food] = eligible;
+                counts[(int)GoldfishTokenType.Treasure] = eligible;
             }
         }
 
-        if (_applyTookVendingFoodReplacement && tapped && type == GoldfishTokenType.Treasure)
-        {
-            counts[(int)GoldfishTokenType.Food]++;
-        }
-
-        MakeArtifactTokens(counts, tapped);
+        MakeArtifactTokens(counts, tapped, reportBatch);
     }
 
-    private void MakeArtifactTokens(ReadOnlySpan<int> counts, bool tapped)
+    private void MakeArtifactTokens(ReadOnlySpan<int> counts, bool tapped, bool reportBatch)
     {
         for (int index = 0; index < counts.Length; index++)
         {
@@ -219,7 +224,7 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        if (created && HasTokenBatchEvents)
+        if (created && reportBatch && HasTokenBatchEvents)
         {
             QueueTrigger(Trigger.TokenBatchEntered);
             queued = true;

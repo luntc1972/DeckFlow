@@ -625,6 +625,22 @@ internal sealed class GoldfishPolicy
                         break;
                     }
 
+                    if (effect.Kind == EffectKind.SacrificeFoodForDraw)
+                    {
+                        if (_player.TopCard < 0 || !_player.TryPayTookFood(3))
+                        {
+                            break;
+                        }
+
+                        if (!Driver.Finished)
+                        {
+                            GoldfishEffects.ApplyEffect(_player, effect, permanent);
+                        }
+
+                        used++;
+                        continue;
+                    }
+
                     if (effect.Kind == EffectKind.SacrificeArtifactForCounter)
                     {
                         if (!TrySacrificeForCounter(permanent, effect))

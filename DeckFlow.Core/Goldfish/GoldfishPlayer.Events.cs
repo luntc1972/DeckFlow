@@ -428,7 +428,7 @@ internal sealed partial class GoldfishPlayer
             QueueCreatureEntered(Board[i], isToken: true);
         }
 
-        Fire(Trigger.TokenBatchEntered);
+        FinishCreatureTokenBatch(TookFoodReplacementCount);
     }
 
     private void QueueCreatureEntered(Permanent permanent, bool isToken)

@@ -57,8 +57,13 @@ public sealed class DoctorDrawEngineTests
         GoldfishCard manufactor = ReadCard("Academy Manufactor", "Artifact Creature",
             "If you would create a Clue, Food, or Treasure token, instead create one of each.", "{3}", 3);
         GoldfishCard creatures = ReadCard("Token spell", "Sorcery", "Create two 1/1 green Elf creature tokens.", "{2}{G}", 3);
+        GoldfishCard took = ReadCard("Peregrin Took", "Legendary Creature",
+            "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead."
+                + "\nSacrifice three Foods: Draw a card.", "{2}{G}", 3);
+        GoldfishCard vending = ReadCard("Nuka-Cola Vending Machine", "Artifact",
+            "{1}, {T}: Create a Food token.\nWhenever you sacrifice a Food, create a tapped Treasure token.", "{3}", 3);
         GoldfishDeck[] decks = TableTestDecks.Create();
-        decks[0] = Deck([Blank], [Reed, manufactor, creatures]);
+        decks[0] = Deck([Blank], [Reed, manufactor, creatures, took, vending]);
         TableGame game = Start(decks);
 
         game.Run(default, seat =>
@@ -83,6 +88,17 @@ public sealed class DoctorDrawEngineTests
 
             game.Seats[1].Player.MakeTokens(GoldfishTokenType.Food, 1);
             Assert.Equal(remaining - 2, player.Library.Length);
+
+            player.Resolve(4);
+            player.Resolve(3);
+            Assert.Equal(remaining - 3, player.Library.Length);
+            Assert.Equal(3, player.ResourceTokenCount(GoldfishTokenType.Food));
+
+            player.Resolve(5);
+            player.MillFromTop(player.Library.Length - 1);
+            player.Policy.Activate();
+            Assert.Empty(player.Library.ToArray());
+            Assert.Null(seat.Loss);
         });
     }
 

@@ -108,6 +108,7 @@ internal sealed partial class GoldfishPlayer
         _hasHistoricCastEvents = facts.HasHistoricCastEvents;
         _hasAltarEntryEvents = facts.HasAltarEntryEvents;
         HasTokenGreenMana = facts.HasTokenGreenMana;
+        _hasTookFoodReplacement = facts.HasTookFoodReplacement;
         _hasFirstTapUntap = facts.HasFirstTapUntap;
         HasCounterRules = facts.HasCounterRules;
         _hasCostReducers = facts.HasCostReducers;
@@ -809,8 +810,17 @@ internal sealed partial class GoldfishPlayer
         GoldfishCard card = original.Card;
         var copy = new Permanent(card, -1, Driver.Turn, false, true, card.Power, Driver.OwnTurns) { LeavesAfterCombat = true };
         GoldfishStation.AddEntryCharge(this, copy);
+        int extraFood = TookFoodReplacementCount;
         Board.Add(copy);
-        CreatureEntered(copy, isToken: true, deferTokenBatch: deferTokenBatch);
+        if (deferTokenBatch)
+        {
+            CreatureEntered(copy, isToken: true, deferTokenBatch: true);
+        }
+        else
+        {
+            CreatureTokenEntered(copy, extraFood);
+        }
+
         GoldfishEffects.Apply(this, card, Trigger.Resolution, copy);
         Policy.Search.Resolve(card, charge: copy.Charge);
         return copy;

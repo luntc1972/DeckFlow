@@ -57,6 +57,8 @@ public static class GoldfishReadingDescription
         EffectKind.SacrificeArtifactForCounter => "sacrifice an artifact to put a +1/+1 counter on a creature",
         EffectKind.MillOpponents => "mill each opponent for each entering permanent",
         EffectKind.TokenGreenMana => "your tokens can tap for green mana",
+        EffectKind.ReplaceTokenWithAdditionalFood => "create an additional Food with each batch of tokens",
+        EffectKind.SacrificeFoodForDraw => "sacrifice three Food tokens to draw a card",
         EffectKind.InvestigateFromCounters => "investigate for each counter added",
         EffectKind.SourceCounter => $"this card gets {Amount(effect, estimate, "+1/+1 counters")}",
         EffectKind.Investigate => $"you create {Amount(effect, estimate, "Clue")}",

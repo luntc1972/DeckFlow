@@ -13,6 +13,19 @@ internal static class GoldfishEffects
         bool attacking = false, IReadOnlyList<string>? subtypes = null, int? toughness = null,
         ManaColor colors = ManaColor.None, bool inBatch = false)
     {
+        int extraFood = player.TookFoodReplacementCount;
+        GoldfishPlayer.Permanent token = AddCreatureToken(player, power, evasive, attacking, subtypes, toughness, colors);
+        if (!inBatch)
+        {
+            player.CreatureTokenEntered(token, extraFood);
+        }
+
+        return token;
+    }
+
+    private static GoldfishPlayer.Permanent AddCreatureToken(GoldfishPlayer player, int power, bool evasive,
+        bool attacking, IReadOnlyList<string>? subtypes, int? toughness, ManaColor colors)
+    {
         GoldfishCard card = evasive ? EvasiveToken : Token;
         if (subtypes is { Count: > 0 })
         {
@@ -27,28 +40,37 @@ internal static class GoldfishEffects
         var token = new GoldfishPlayer.Permanent(card, -1, player.Driver.Turn, false, attacking, power, player.Driver.OwnTurns)
         { LeavesAtEndOfTurn = attacking, BaseToughness = toughness };
         player.Board.Add(token);
-        if (!inBatch)
-        {
-            player.CreatureEntered(token, isToken: true);
-        }
-
         return token;
     }
 
-    private static void CreateTokenBatch(GoldfishPlayer player, int count, int power, bool evasive = false,
-        IReadOnlyList<string>? subtypes = null, int? toughness = null, ManaColor colors = ManaColor.None)
+    private static void CreateCreatureBatch(GoldfishPlayer player, int count, int power, bool evasive = false,
+        IReadOnlyList<string>? subtypes = null, int? toughness = null, ManaColor colors = ManaColor.None,
+        bool stopOnFinish = false)
     {
-        bool batch = player.HasTokenBatchEvents;
-        int first = player.Board.Count;
-        for (int i = 0; i < count && !player.Driver.Finished; i++)
+        if (count <= 0 || (stopOnFinish && player.Driver.Finished))
         {
-            CreateToken(player, power, evasive, subtypes: subtypes, toughness: toughness, colors: colors, inBatch: batch);
+            return;
         }
 
-        if (batch)
+        int extraFood = player.TookFoodReplacementCount;
+        if (extraFood == 0 && !player.HasTokenBatchEvents)
         {
-            player.CreatureTokenBatchEntered(first, player.Board.Count - first);
+            for (int i = 0; i < count && (!stopOnFinish || !player.Driver.Finished); i++)
+            {
+                GoldfishPlayer.Permanent token = AddCreatureToken(player, power, evasive, false, subtypes, toughness, colors);
+                player.CreatureEntered(token, isToken: true);
+            }
+
+            return;
         }
+
+        var batch = new GoldfishPlayer.Permanent[count];
+        for (int i = 0; i < count; i++)
+        {
+            batch[i] = AddCreatureToken(player, power, evasive, false, subtypes, toughness, colors);
+        }
+
+        player.CreatureTokensEntered(batch, extraFood);
     }
 
     internal static void Apply(GoldfishPlayer player, GoldfishCard card, Trigger trigger, GoldfishPlayer.Permanent? source, int damage = 0, bool free = false)
@@ -185,10 +207,10 @@ internal static class GoldfishEffects
                 }
                 break;
             case EffectKind.InvestigateFromCounters:
-                player.MakeTokens(GoldfishTokenType.Clue, eventAmount);
+                player.Investigate(eventAmount);
                 break;
             case EffectKind.Investigate:
-                player.MakeTokens(GoldfishTokenType.Clue, amount);
+                player.Investigate(amount);
                 break;
             case EffectKind.Food:
                 player.MakeTokens(GoldfishTokenType.Food, amount);
@@ -216,6 +238,7 @@ internal static class GoldfishEffects
                 }
                 break;
             case EffectKind.Draw:
+            case EffectKind.SacrificeFoodForDraw:
                 if (!effect.OptionalDraw || player.CanDrawOptionally(amount))
                 {
                     player.Draw(amount, lifeLoss: effect.DrawLifeLoss);
@@ -260,8 +283,8 @@ internal static class GoldfishEffects
                 break;
             case EffectKind.Tokens:
                 string[] subtypes = effect.TokenSubtypes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                CreateTokenBatch(player, fixedAmount, effect.TokenPower, subtypes: subtypes, toughness: effect.Toughness,
-                    colors: effect.TokenColors);
+                CreateCreatureBatch(player, fixedAmount, effect.TokenPower, subtypes: subtypes,
+                    toughness: effect.Toughness, colors: effect.TokenColors);
                 break;
             case EffectKind.Prowess:
                 if (source is { Creature: true, Removed: false })
@@ -271,7 +294,7 @@ internal static class GoldfishEffects
                 }
                 break;
             case EffectKind.Afterlife:
-                CreateTokenBatch(player, amount, 1, evasive: true);
+                CreateCreatureBatch(player, amount, 1, evasive: true, stopOnFinish: true);
                 break;
             case EffectKind.Fabricate:
                 if (source is { Removed: false })
@@ -282,7 +305,7 @@ internal static class GoldfishEffects
                             && payoff.Trigger is Trigger.CreatureEnters or Trigger.OtherCreatureEnters));
                     if (tokens)
                     {
-                        CreateTokenBatch(player, amount, 1);
+                        CreateCreatureBatch(player, amount, 1, stopOnFinish: true);
                     }
                     else
                     {

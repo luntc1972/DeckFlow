@@ -308,7 +308,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
             {
                 var attacker = attackers[i];
                 battleCry += Keyword(attacker, EffectKind.BattleCry);
-                bool batch = player.HasTokenBatchEvents;
+                bool batch = player.HasTokenBatchEvents || player.TookFoodReplacementCount > 0;
                 foreach (Effect mobilize in attacker.Card.Effects)
                 {
                     if (mobilize.Kind != EffectKind.Mobilize || attacker.Removed || attacker.Land
@@ -346,7 +346,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
 
                     if (batch && copied)
                     {
-                        player.Fire(Trigger.TokenBatchEntered);
+                        player.FinishCreatureTokenBatch(player.TookFoodReplacementCount);
                     }
                 }
             }

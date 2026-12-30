@@ -15,6 +15,7 @@ internal sealed class GoldfishDeckFacts
         HasFirstTapUntap = Cards.Any(card => card.UntapsFirstTap);
         HasCounterRules = Cards.Any(card => card.CounterMultiplier > 1 || card.TapCounterBonus > 0);
         HasCostReducers = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SpellsCostLess));
+        HasTookFoodReplacement = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ReplaceTokenWithAdditionalFood));
         HasArtifactTokenReplacement = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ReplaceClueFoodTreasure));
         HasArtifactBlueMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ArtifactBlueMana));
         HasTokenGreenMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.TokenGreenMana));
@@ -100,6 +101,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasHistoricCastEvents { get; }
     internal bool HasAltarEntryEvents { get; }
     internal bool HasTokenGreenMana { get; }
+    internal bool HasTookFoodReplacement { get; }
     internal bool NeedsTriggerQueue { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> ComboAttempts { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> TableComboAttempts { get; }
