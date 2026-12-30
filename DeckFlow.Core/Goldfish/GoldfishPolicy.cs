@@ -573,11 +573,6 @@ internal sealed class GoldfishPolicy
             return loss;
         }
 
-        if (!card.HasApproximateEffects)
-        {
-            return 0;
-        }
-
         bool isCommander = player.IsCommander(id);
         int? entryCharge = null;
         foreach (Effect effect in card.Effects)

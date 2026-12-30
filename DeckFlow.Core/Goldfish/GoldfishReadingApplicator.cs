@@ -82,17 +82,39 @@ public static class GoldfishReadingApplicator
                 }
 
                 int index = indexes[0];
-                bool hasEffects = reading.Effects.Count > 0;
+                bool hasEffects = reading.EffectCount > 0;
                 if (reading.Effects.Any(effect => effect.SacrificesSource)
                     && (profile.IsCreature || profile.IsLand || profile.HasLandFace || profile.PermanentMana.Amount > 0
                         || profile.ConditionalMana != GoldfishCard.ManaCondition.None || profile.SacrificeMana.Amount > 0
-                        || profile.LandMana.Amount > 0))
+                        || profile.LandMana.Amount > 0 || GoldfishPlayer.ManaModel(profile.Name) is not null))
                 {
                     warnings.Add($"{profile.Name}: \"{reading.Line}\" cannot use sacrificesSource on a creature, land or mana maker.");
                     continue;
                 }
 
-                if ((hasEffects && profile.SearchLineIndex == index) || HasProtectedEffect(profile, index))
+                if (reading.Search is not null)
+                {
+                    if (profile.IsLand)
+                    {
+                        warnings.Add($"{profile.Name}: \"{reading.Line}\" cannot add a search to a land.");
+                        continue;
+                    }
+
+                    if ((profile.Search is not null && !profile.SearchFromReading)
+                        || profile.LandsToBattlefield + profile.LandsToHand > 0 || profile.SearchesXLands)
+                    {
+                        warnings.Add($"{profile.Name}: \"{reading.Line}\" cannot add a search to a card with a native search.");
+                        continue;
+                    }
+
+                    if (profile.SearchFromReading && profile.SearchLineIndex != index)
+                    {
+                        warnings.Add($"{profile.Name}: \"{reading.Line}\" cannot add a search when another line already has a search from a reading.");
+                        continue;
+                    }
+                }
+
+                if ((hasEffects && !profile.SearchFromReading && profile.SearchLineIndex == index) || HasProtectedEffect(profile, index))
                 {
                     warnings.Add($"{profile.Name}: \"{reading.Line}\" has a protected mana or search effect.");
                     continue;
@@ -190,7 +212,7 @@ public static class GoldfishReadingApplicator
     private static GoldfishCard ReplaceLines(GoldfishCard card, Dictionary<int, GoldfishReading> replacements, bool shipped)
     {
         var lines = card.Lines.ToArray();
-        if (!shipped && card.WithoutNewRemoval is { } baseline && replacements.Values.Any(reading => reading.Effects.Count > 0))
+        if (!shipped && card.WithoutNewRemoval is { } baseline && replacements.Values.Any(reading => reading.EffectCount > 0))
         {
             for (int index = 0; index < baseline.FrontLines.Count; index++)
             {
@@ -204,6 +226,16 @@ public static class GoldfishReadingApplicator
         }
         var effects = new List<GoldfishCard.Effect>();
         var indexes = new List<int>();
+        GoldfishCard.Tutor? search = card.Search;
+        int? searchLine = card.SearchLineIndex;
+        bool searchFromReading = card.SearchFromReading;
+        if (searchFromReading && searchLine is int oldLine && replacements.ContainsKey(oldLine))
+        {
+            search = null;
+            searchLine = null;
+            searchFromReading = false;
+        }
+
         var pending = new Queue<int>(replacements.Keys.Order());
         for (int index = 0; index < card.Effects.Count; index++)
         {
@@ -225,13 +257,16 @@ public static class GoldfishReadingApplicator
             AddReading(remaining);
         }
 
-        return card with
+        card = card with
         {
             Lines = Array.AsReadOnly(lines),
             Effects = effects.AsReadOnly(),
             EffectLineIndexes = indexes.AsReadOnly(),
-            IsModelled = card.HasModelledRole || effects.Count > 0,
+            Search = search,
+            SearchLineIndex = searchLine,
+            SearchFromReading = searchFromReading,
         };
+        return card with { IsModelled = card.HasModelledRole || effects.Count > 0 };
 
         // Append the replacement effects and keep their line indexes aligned.
         void AddReading(int index)
@@ -244,7 +279,14 @@ public static class GoldfishReadingApplicator
                 FromCardRule = shipped,
                 ApproximationReason = reading.Reason,
             };
-            IReadOnlyList<GoldfishCard.Effect> newEffects = replacements[index].Effects;
+            if (reading.Search is not null)
+            {
+                search = reading.Search with { MinimumCharge = lines[index].MinimumCharge };
+                searchLine = index;
+                searchFromReading = true;
+            }
+
+            IReadOnlyList<GoldfishCard.Effect> newEffects = reading.Effects;
             effects.AddRange(newEffects.Select(effect => effect with { MinimumCharge = lines[index].MinimumCharge }));
             indexes.AddRange(Enumerable.Repeat(index, newEffects.Count));
         }

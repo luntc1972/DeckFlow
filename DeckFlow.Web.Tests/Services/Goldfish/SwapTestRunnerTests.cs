@@ -329,6 +329,109 @@ public sealed class SwapTestRunnerTests
         Assert.Contains(tutor.Name, odds.After.TutorsCounted);
     }
 
+    /// <summary>Uses the reading search for tutor evidence and applies both filters in combo odds.</summary>
+    [Theory]
+    [InlineData(false, CardType.Artifact, 3, true)]
+    [InlineData(false, CardType.Creature, 3, false)]
+    [InlineData(false, CardType.Artifact, 4, false)]
+    [InlineData(true, CardType.Artifact, 3, true)]
+    public void ReadingTutorCountsAndComboOddsUseSearchLimits(bool shipped, CardType pieceType, int manaValue, bool canFind)
+    {
+        const string name = "Reading Tutor";
+        const string line = "Choose a color.";
+        const string json = """
+            [{"card":"Reading Tutor","line":"Choose a color.","outcome":"effects",
+              "effects":[{"kind":"search","trigger":"resolution","types":["artifact"],"maxManaValue":3,"to":"hand"}]}]
+            """;
+        DeckCardEntry[] entries =
+        [
+            new() { Card = new() { Name = name, TypeLine = "Sorcery", OracleText = line }, Quantity = 1 },
+            new() { Card = new() { Name = Commander.Name, TypeLine = "Legendary Creature" }, Quantity = 1, IsCommander = true },
+            new() { Card = new() { Name = "Forest", TypeLine = "Basic Land — Forest", OracleText = "({T}: Add {G}.)" }, Quantity = 59 },
+        ];
+        GoldfishDeck profiled = shipped ? GoldfishCardProfiler.Profile(entries, combos: null, ruleText: json)
+            : GoldfishReadingApplicator.Apply(GoldfishCardProfiler.Profile(entries), GoldfishReadingReader.Read(json)).Deck;
+        GoldfishCard tutor = Assert.Single(profiled.Library, card => card.Name == name) with { CastingCost = new Cost { IsPayable = false } };
+        Assert.True(tutor.SearchFromReading);
+        Assert.Equal(GoldfishCardStatus.Full, tutor.ReadingStatus);
+
+        var piece = new GoldfishCard
+        {
+            Name = "Piece",
+            Types = pieceType,
+            ManaValue = manaValue,
+            CastingCost = new Cost { IsPayable = false },
+        };
+        var pieceEntry = new DeckCardEntry { Card = new() { Name = piece.Name }, Quantity = 1 };
+        var combo = new GoldfishSkippedCombo([piece.Name], "No supported payoff") { NoSupportedPayoff = true };
+        var current = List("Current", Blank);
+        var variant = List("Swap", tutor, new CardSwap(Blank.Name, tutor.Name), line);
+        current = current with
+        {
+            Entries = [current.Entries[0], current.Entries[1] with { Quantity = 59 }, pieceEntry],
+            Deck = new GoldfishDeck([Commander], [.. Enumerable.Repeat(Blank, 59), piece], []),
+            SkippedCombos = [combo],
+        };
+        variant = variant with
+        {
+            Entries = [variant.Entries[0], variant.Entries[1] with { Quantity = 1 }, current.Entries[1] with { Quantity = 58 }, pieceEntry],
+            Deck = new GoldfishDeck([Commander], [tutor, .. Enumerable.Repeat(Blank, 58), piece], []),
+            SkippedCombos = [combo],
+        };
+
+        var report = Assert.Single(Run(current, [variant], confirmationGamesPerBatch: EquivalenceGamesPerBatch).Variants);
+
+        Assert.Equal(SwapVerdict.CannotTell, report.Answer.Verdict);
+        var odds = Assert.IsType<SwapComboOdds>(report.ComboOdds);
+        Assert.Equal(name, Assert.Single(odds.After.TutorsCounted));
+        Assert.Equal(canFind, odds.After.Rows.Any(row => row.WithTutors > row.Natural));
+    }
+
+    /// <summary>Preserves Oracle detection for a native search.</summary>
+    [Fact]
+    public void NativeTutorStillCountsThroughOracleText()
+    {
+        const string line = "Search your library for a card, put it into your hand, then shuffle.";
+        var tutor = new GoldfishCard
+        {
+            Name = "Native Tutor",
+            Search = new Tutor(CardType.None, null, Destination.Hand),
+        };
+        var combo = new GoldfishSkippedCombo([Commander.Name], "No supported payoff") { NoSupportedPayoff = true };
+        var current = List("Current", Blank) with { SkippedCombos = [combo] };
+        var variant = List("Swap", tutor, new CardSwap(Blank.Name, tutor.Name), line) with { SkippedCombos = [combo] };
+
+        var report = Assert.Single(Run(current, [variant], confirmationGamesPerBatch: EquivalenceGamesPerBatch).Variants);
+
+        Assert.Equal(SwapVerdict.CannotTell, report.Answer.Verdict);
+        var odds = Assert.IsType<SwapComboOdds>(report.ComboOdds);
+        Assert.Equal(tutor.Name, Assert.Single(odds.After.TutorsCounted));
+    }
+
+    /// <summary>Counts a search without tutor Oracle text only when it came from a reading.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SearchWithoutTutorOracleTextCountsOnlyWhenRead(bool searchFromReading)
+    {
+        var card = new GoldfishCard
+        {
+            Name = "Search profile",
+            Search = new Tutor(CardType.None, null, Destination.Hand),
+            SearchFromReading = searchFromReading,
+        };
+        var current = List("Current", Blank);
+        var variant = List("Swap", card, new CardSwap(Blank.Name, card.Name), "Choose a color.") with
+        {
+            SkippedCombos = [new GoldfishSkippedCombo([Commander.Name, card.Name], "No supported payoff") { NoSupportedPayoff = true }],
+        };
+
+        var report = Assert.Single(Run(current, [variant], confirmationGamesPerBatch: EquivalenceGamesPerBatch).Variants);
+
+        var odds = Assert.IsType<SwapComboOdds>(report.ComboOdds);
+        Assert.Equal(searchFromReading, odds.After.TutorsCounted.Contains(card.Name));
+    }
+
     /// <summary>Checks that land search for ramp does not become combo-tutor evidence.</summary>
     [Fact]
     public void LandSearchRampDoesNotCountAsTutor()

@@ -169,8 +169,11 @@ public sealed record GoldfishCard
     /// <summary>Zero-based source line indexes, in the same order as <see cref="Effects"/>.</summary>
     public IReadOnlyList<int> EffectLineIndexes { get; init; } = Array.Empty<int>();
 
-    /// <summary>The front-face line containing the native tutor or land search, if any.</summary>
+    /// <summary>The source line for the tutor or land search, if known.</summary>
     internal int? SearchLineIndex { get; init; }
+
+    /// <summary>Whether the tutor comes from a shipped rule or a user reading.</summary>
+    internal bool SearchFromReading { get; init; }
 
     /// <summary>Oracle lines and their reading status.</summary>
     public IReadOnlyList<GoldfishOracleLine> Lines { get; init; } = Array.Empty<GoldfishOracleLine>();

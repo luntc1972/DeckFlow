@@ -5,7 +5,7 @@ public sealed record GoldfishReading
 {
     /// <summary>Carries one validated interpretation of a card's Oracle line.</summary>
     internal GoldfishReading(string card, string line, GoldfishReadingOutcome outcome, IReadOnlyList<GoldfishCard.Effect> effects,
-        int entryIndex = 0, string? reason = null)
+        int entryIndex = 0, string? reason = null, GoldfishCard.Tutor? search = null)
     {
         Card = card;
         Line = line;
@@ -13,6 +13,7 @@ public sealed record GoldfishReading
         Effects = effects;
         EntryIndex = entryIndex;
         Reason = reason;
+        Search = search;
     }
 
     /// <summary>The card name as supplied by the reader.</summary>
@@ -35,4 +36,10 @@ public sealed record GoldfishReading
 
     /// <summary>The existing game effects that replace the line.</summary>
     public IReadOnlyList<GoldfishCard.Effect> Effects { get; }
+
+    /// <summary>The library search that replaces the line, when present.</summary>
+    internal GoldfishCard.Tutor? Search { get; }
+
+    /// <summary>The number of effects, including the library search.</summary>
+    internal int EffectCount => Effects.Count + (Search is null ? 0 : 1);
 }

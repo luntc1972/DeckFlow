@@ -144,7 +144,8 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
             .ToLookup(card => card.Name, StringComparer.OrdinalIgnoreCase);
         var tutors = variant.Entries.Select(entry => entry.Card)
             .Where(card => cards.Contains(card.Name) &&
-                IsTutor(card, targets, cards[card.Name].Any(profile => !profile.IsLand)))
+                (cards[card.Name].Any(profile => profile.SearchFromReading)
+                    || IsTutor(card, targets, cards[card.Name].Any(profile => !profile.IsLand))))
             .Select(card => card.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         return ComboOdds.Measure(variant.Deck, combos, tutors, targets, seed);
     }
@@ -163,7 +164,7 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         var data = variant.Entries.First(entry => string.Equals(entry.Card.Name, name, StringComparison.OrdinalIgnoreCase)).Card;
         string type = data.TypeLine ?? string.Empty;
         return new(name, card.ReadingStatus, card.Lines.Where(line => line.NeedsReading).Select(line => line.Text).ToArray(),
-            IsTutor(data, targets),
+            card.SearchFromReading || IsTutor(data, targets),
             pieces.Contains(name),
             FindInteraction(summary, name),
             card.IsLand, card.ManaValue, type)

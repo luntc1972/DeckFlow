@@ -11,8 +11,28 @@ public static class GoldfishReadingDescription
         GoldfishReadingOutcome.Approximate => DescribeApproximation(reading),
         GoldfishReadingOutcome.NoEffectThatMatters => $"“{reading.Line}” has no effect that matters to the simulation.",
         GoldfishReadingOutcome.CannotBeExpressed => $"“{reading.Line}” cannot be expressed in the simulation.",
-        _ => string.Join("; ", reading.Effects.Select(effect => Action(effect) + " " + Timing(effect))) + ".",
+        _ => DescribeExact(reading),
     });
+
+    /// <summary>Describes the effects and library search on an exact line.</summary>
+    private static string DescribeExact(GoldfishReading reading)
+    {
+        IEnumerable<string> actions = reading.Effects.Select(effect => Action(effect) + " " + Timing(effect));
+        if (reading.Search is { } search)
+        {
+            string types = search.Types == CardType.None ? "a card" : $"a card of type {search.Types.ToString().ToLowerInvariant()}";
+            string limit = search.MaximumManaValue is int maximum ? $" with mana value {maximum} or less" : "";
+            string destination = search.Destination switch
+            {
+                Destination.Hand => "into your hand",
+                Destination.LibraryTop => "on top of your library",
+                _ => search.EntersTapped ? "onto the battlefield tapped" : "onto the battlefield",
+            };
+            actions = actions.Append($"you search your library for {types}{limit} and put it {destination} when the spell resolves or the permanent enters");
+        }
+
+        return string.Join("; ", actions) + ".";
+    }
 
     /// <summary>Describes each estimated oracle line and the effects the simulator counts for it.</summary>
     public static IReadOnlyList<string> DescribeEstimates(GoldfishCard card)

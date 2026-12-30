@@ -112,13 +112,23 @@ public static class GoldfishReadingReader
     /// <summary>Checks the combined effects and amounts allowed for each card.</summary>
     private static void ValidateCardLimits(List<GoldfishReading> readings, List<string> errors)
     {
-        var cards = new Dictionary<string, (int Effects, int Drain)>(StringComparer.OrdinalIgnoreCase);
+        var cards = new Dictionary<string, (int Effects, int Drain, bool HasSearch)>(StringComparer.OrdinalIgnoreCase);
         foreach (GoldfishReading reading in readings)
         {
             var totals = cards.GetValueOrDefault(reading.Card);
             int lineDrain = DrainAmount(reading.Effects);
-            totals.Effects += reading.Effects.Count;
+            totals.Effects += reading.EffectCount;
             totals.Drain += lineDrain;
+            if (reading.Search is not null)
+            {
+                if (totals.HasSearch)
+                {
+                    errors.Add($"$[{reading.EntryIndex}].effects: card '{reading.Card}' can have only one search.");
+                }
+
+                totals.HasSearch = true;
+            }
+
             cards[reading.Card] = totals;
             if (reading.IsExact && lineDrain > 5)
             {
@@ -147,6 +157,7 @@ public static class GoldfishReadingReader
         };
 
         var effects = new List<Effect>();
+        Tutor? search = null;
         bool approximate = outcome == GoldfishReadingOutcome.Approximate;
         string? reason = approximate ? Text(fields, "reason", path) : null;
         if (outcome == GoldfishReadingOutcome.Effects || approximate)
@@ -160,7 +171,22 @@ public static class GoldfishReadingReader
 
             foreach (JsonElement effect in array.EnumerateArray())
             {
-                effects.Add(ReadEffect(effect, $"{effectsPath}[{effects.Count}]", approximate));
+                string effectPath = $"{effectsPath}[{effects.Count + (search is null ? 0 : 1)}]";
+                Effect? parsed = ReadEffect(effect, effectPath, approximate, out Tutor? parsedSearch);
+                if (parsed is not null)
+                {
+                    effects.Add(parsed);
+                }
+
+                if (parsedSearch is not null)
+                {
+                    if (search is not null)
+                    {
+                        throw Invalid(effectPath, "a card can have only one search");
+                    }
+
+                    search = parsedSearch;
+                }
             }
 
             if (effects.Any(effect => effect.SacrificesSource) && effects.Count(effect => effect.Trigger == Trigger.Activation) != 1)
@@ -170,7 +196,7 @@ public static class GoldfishReadingReader
         }
 
         CheckRemaining(fields, path);
-        return new(card, line, outcome, effects.AsReadOnly(), entryIndex, reason);
+        return new(card, line, outcome, effects.AsReadOnly(), entryIndex, reason, search);
     }
 
     private static readonly Dictionary<string, (EffectKind Kind, bool ApproximateOnly)> EffectKinds = new(StringComparer.Ordinal)
@@ -211,7 +237,7 @@ public static class GoldfishReadingReader
     }
 
     /// <summary>Parses an effect and validates its trigger, options, and limits.</summary>
-    private static Effect ReadEffect(JsonElement entry, string path, bool approximate)
+    private static Effect? ReadEffect(JsonElement entry, string path, bool approximate, out Tutor? search)
     {
         var fields = Fields(entry, path);
         string triggerName = Text(fields, "trigger", path);
@@ -221,6 +247,13 @@ public static class GoldfishReadingReader
         }
 
         string kindName = Text(fields, "kind", path);
+        search = null;
+        if (kindName == "search")
+        {
+            search = ReadSearch(fields, path, approximate, trigger);
+            return null;
+        }
+
         if (!EffectKinds.TryGetValue(kindName, out var kindEntry))
         {
             throw Invalid(path + ".kind", "unknown effect kind");
@@ -371,6 +404,71 @@ public static class GoldfishReadingReader
             CreatureType = kind == EffectKind.TeamPump ? creatureType : null,
             TokenSubtypes = kind == EffectKind.Tokens ? creatureType ?? "" : "",
         };
+    }
+
+    /// <summary>Reads an exact resolution search using the simulator's tutor restrictions.</summary>
+    private static Tutor ReadSearch(Dictionary<string, JsonElement> fields, string path, bool approximate, Trigger trigger)
+    {
+        if (approximate)
+        {
+            throw Invalid(path + ".kind", "search requires an exact reading");
+        }
+
+        if (trigger != Trigger.Resolution)
+        {
+            throw Invalid(path + ".trigger", "search requires the resolution trigger");
+        }
+
+        CardType types = CardType.None;
+        if (fields.Remove("types", out JsonElement array))
+        {
+            if (array.ValueKind != JsonValueKind.Array || array.GetArrayLength() == 0)
+            {
+                throw Invalid(path + ".types", "expected a nonempty array of card types");
+            }
+
+            foreach (JsonElement entry in array.EnumerateArray())
+            {
+                CardType type = (entry.ValueKind == JsonValueKind.String ? entry.GetString() : null) switch
+                {
+                    "artifact" => CardType.Artifact,
+                    "creature" => CardType.Creature,
+                    "enchantment" => CardType.Enchantment,
+                    "instant" => CardType.Instant,
+                    "sorcery" => CardType.Sorcery,
+                    "land" => CardType.Land,
+                    "spacecraft" => CardType.Spacecraft,
+                    "aura" => CardType.Aura,
+                    "equipment" => CardType.Equipment,
+                    _ => throw Invalid(path + ".types", "unknown card type"),
+                };
+
+                if ((types & type) != 0)
+                {
+                    throw Invalid(path + ".types", "duplicate card type");
+                }
+
+                types |= type;
+            }
+        }
+
+        int? maximumManaValue = fields.ContainsKey("maxManaValue") ? Number(fields, "maxManaValue", 20, path) : null;
+        Destination destination = Text(fields, "to", path) switch
+        {
+            "hand" => Destination.Hand,
+            "libraryTop" => Destination.LibraryTop,
+            "battlefield" => Destination.Battlefield,
+            _ => throw Invalid(path + ".to", "expected hand, libraryTop or battlefield"),
+        };
+
+        if (fields.ContainsKey("entersTapped") && destination != Destination.Battlefield)
+        {
+            throw Invalid(path + ".entersTapped", "only a battlefield search accepts entersTapped");
+        }
+
+        bool entersTapped = fields.ContainsKey("entersTapped") && Boolean(fields, "entersTapped", path);
+        CheckRemaining(fields, path);
+        return new Tutor(types, maximumManaValue, destination, entersTapped) { Trigger = trigger };
     }
 
     /// <summary>Totals the drain contributed by the supplied effects for limit validation.</summary>

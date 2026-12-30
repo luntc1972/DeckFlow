@@ -919,10 +919,10 @@ internal sealed partial class GoldfishPlayer
         return permanent;
     }
 
-    /// <summary>Checks whether an approximate effect is eligible when its source enters the battlefield.</summary>
+    /// <summary>Checks whether a modeled effect applies to the entry life-loss forecast.</summary>
     internal bool FiresOnEntry(GoldfishCard card, Effect effect, ref int? entryCharge, bool isCommander)
     {
-        if (effect.Approximation is null)
+        if (effect.Approximation is null && !(effect.FromReading && effect.Kind == EffectKind.LifeLoss))
         {
             return false;
         }

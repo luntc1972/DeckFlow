@@ -335,6 +335,22 @@ public sealed class GoldfishReadingAdditionsTests
         Assert.Empty(player.Board);
     }
 
+    /// <summary>Records the sacrificed source before the card milled by the activation.</summary>
+    [Fact]
+    public void SacrificeActivationRecordsSourceBeforeSurveiledCard()
+    {
+        var source = ReadCard("""{"kind":"surveil","trigger":"activation","amount":1,"manaCost":0,"taps":false,"sacrificesSource":true}""");
+        GoldfishPlayer player = Open(Deck([Blank], [source, Blank with { Name = "Unwanted" }]));
+        int sourceId = Id(player, source.Name);
+        int unwanted = Id(player, "Unwanted");
+        ArrangeLibrary(player, unwanted);
+        player.Resolve(sourceId);
+
+        player.Policy.Activate();
+
+        Assert.Equal(new[] { sourceId, unwanted }, player.Graveyard);
+    }
+
     /// <summary>Protects commanders, deck combo pieces and tokens from self-sacrifice.</summary>
     [Theory]
     [InlineData("commander")]
@@ -520,6 +536,113 @@ public sealed class GoldfishReadingAdditionsTests
 
         Assert.Equal(effectKind == EffectKind.LifeLoss ? 0 : 1, player.Policy.Score(Id(player, reading.Name), reading));
         Assert.Equal(0, player.Policy.Score(Id(player, native.Name), native));
+    }
+
+    /// <summary>Declines a lethal exact entry cost and pays it when there is enough life.</summary>
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(20, true)]
+    public void ExactEntryLifeLossAffectsArtifactCastAffordability(int life, bool canCast)
+    {
+        var card = ReadCard("""
+            {"kind":"lifeLoss","trigger":"resolution","amount":5},
+            {"kind":"draw","trigger":"resolution","amount":1}
+            """);
+        GoldfishPlayer player = Open(Deck([Blank], [card]));
+        var game = (GoldfishGame)player.Driver;
+        game.Life = life;
+        player.Mana.Float(new Mana(ManaColor.Colorless, 1));
+
+        Assert.Equal(canCast, player.Cast(Id(player, card.Name)));
+        Assert.Equal((double)(canCast ? life - 5 : life), game.Life);
+        Assert.Equal(canCast, player.Board.Any(permanent => permanent.Card.Name == card.Name));
+    }
+
+    /// <summary>Casts a permanent at exactly the amount of life its native entry effect will cost.</summary>
+    [Fact]
+    public void NativeEntryLifeLossDoesNotPreventArtifactCastAtFiveLife()
+    {
+        GoldfishDeck deck = Profile(Card(Fixture, "Artifact", "When this artifact enters, you lose 5 life.", "{1}", 1));
+        GoldfishCard card = Assert.Single(deck.Library, card => card.Name == Fixture);
+        Effect effect = Assert.Single(card.Effects);
+        Assert.Equal(EffectKind.LifeLoss, effect.Kind);
+        Assert.False(effect.FromReading);
+
+        GoldfishPlayer player = Open(Deck([Blank], [card]));
+        var game = (GoldfishGame)player.Driver;
+        game.Life = 5;
+        player.Mana.Float(new Mana(ManaColor.Colorless, 1));
+
+        Assert.True(player.Cast(Id(player, card.Name)));
+        Assert.Equal(0d, game.Life);
+        Assert.Contains(player.Board, permanent => permanent.Card.Name == card.Name);
+    }
+
+    /// <summary>Rejects a sacrifice activation on artifacts with name-modelled mana.</summary>
+    [Theory]
+    [InlineData("Pentad Prism")]
+    [InlineData("Springleaf Drum")]
+    public void SacrificeRefusesNameModelledManaMakers(string name)
+    {
+        GoldfishDeck deck = Profile(Card(name, "Artifact", UnknownLine, "{1}", 1));
+
+        GoldfishReadingApplication application = GoldfishReadingApplicator.Apply(
+            deck, GoldfishReadingReader.Read(Json(SacrificeDraw, name)));
+
+        Assert.Contains("cannot use sacrificesSource", Assert.Single(application.Warnings));
+        Assert.Empty(application.AppliedReadings);
+        Assert.Same(deck, application.Deck);
+    }
+
+    /// <summary>Requires an untapped source and taps it before it leaves.</summary>
+    [Fact]
+    public void SacrificeActivationWithTapCostRequiresAnUntappedSource()
+    {
+        var card = ReadCard("""{"kind":"food","trigger":"activation","amount":1,"manaCost":0,"taps":true,"sacrificesSource":true}""");
+        GoldfishPlayer player = Open(Deck([Blank], [card]));
+        player.Resolve(Id(player, card.Name), entersTapped: true);
+        var permanent = OnBoard(player, card.Name);
+
+        player.Policy.Activate();
+
+        Assert.False(permanent.Removed);
+        Assert.Equal(0, player.TokenCount(GoldfishTokenType.Food));
+
+        permanent.Tapped = false;
+        player.Policy.Activate();
+
+        Assert.True(permanent.Tapped);
+        Assert.True(permanent.Removed);
+        Assert.Equal(1, player.TokenCount(GoldfishTokenType.Food));
+    }
+
+    /// <summary>Uses Ulamog's graveyard reset to distinguish one mill batch from separate mill calls.</summary>
+    [Fact]
+    public void SurveilMillsAllUnwantedCardsInOneBatch()
+    {
+        var source = ReadCard("""{"kind":"surveil","trigger":"resolution","amount":2}""");
+        var ulamog = Blank with { Name = "Ulamog, the Infinite Gyre" };
+        var unwanted = Blank with { Name = "Unwanted" };
+        var manaModel = Blank with { Name = "Pentad Prism" };
+        GoldfishPlayer player = Open(Deck([Blank], [source, ulamog, unwanted, manaModel]));
+        ArrangeLibrary(player, Id(player, ulamog.Name), Id(player, unwanted.Name));
+
+        player.Resolve(Id(player, source.Name));
+
+        Assert.Empty(player.Library.ToArray());
+        Assert.Empty(player.Graveyard);
+    }
+
+    /// <summary>Preserves the current scores of zero-amount exact effects.</summary>
+    [Theory]
+    [InlineData("draw", 500)]
+    [InlineData("food", 0)]
+    public void ZeroAmountExactEffectsKeepTheirPolicyScores(string kind, int expected)
+    {
+        var card = ReadCard($$"""{"kind":"{{kind}}","trigger":"resolution","amount":0}""");
+        GoldfishPlayer player = Open(Deck([Blank], [card]));
+
+        Assert.Equal(expected, player.Policy.Score(Id(player, card.Name), card));
     }
 
     /// <summary>Applies the same additions through the profiler's shipped-rule path.</summary>

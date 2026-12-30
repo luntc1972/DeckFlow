@@ -17,6 +17,8 @@ public static class GoldfishReadingBrief
            "effects":[{"kind":"food","trigger":"resolution","amount":3}]},
           {"card":"Forecast","line":"Scry two.","outcome":"effects",
            "effects":[{"kind":"scry","trigger":"resolution","amount":2}]},
+          {"card":"Example Tutor","line":"Search your library for an artifact card with mana value 3 or less, reveal it, put it into your hand, then shuffle.","outcome":"effects",
+           "effects":[{"kind":"search","trigger":"resolution","types":["artifact"],"maxManaValue":3,"to":"hand"}]},
           {"card":"Cracked Lens","line":"Sacrifice this artifact: Draw a card.","outcome":"effects",
            "effects":[{"kind":"draw","trigger":"activation","amount":1,"manaCost":0,"taps":false,"sacrificesSource":true}]},
           {"card":"Night Toll","line":"Each opponent loses 2 life. Choose a color.","outcome":"effects",
@@ -67,6 +69,13 @@ public static class GoldfishReadingBrief
             draw, lifeGain, lifeLoss, treasure, clue, food, blood: integer "amount".
             scry, surveil: integer "amount", exact readings only. Use any exact trigger except "continuous".
             Scry puts unwanted cards on the bottom. Surveil puts unwanted cards into the graveyard.
+            A "search" finds one card in your library. Use exact "effects" and trigger "resolution", with no "amount".
+            Optional "types" is a nonempty array of distinct values from artifact, creature, enchantment, instant,
+            sorcery, land, spacecraft, aura, and equipment. Any listed type can match. Omit "types" to allow any type.
+            Optional "maxManaValue" is a whole number from 0 to 20. Required "to" is "hand", "libraryTop", or "battlefield".
+            Optional boolean "entersTapped" is allowed only with "battlefield" and defaults to false.
+            Use at most one search per card, and count it toward the effect limits. Lands and cards with a native
+            search cannot take a search reading. Color filters and searches from activated abilities cannot be expressed.
             drain: integer "amount" and "opponents" ("one" or "each"). A drain makes opponents lose life.
             tokens: integer "count" and "power".
             teamPump: integer "amount", "duration" ("until end of turn" or "lasting"), and boolean "excludesSource".
@@ -88,7 +97,7 @@ public static class GoldfishReadingBrief
             One reading per line. No extra or duplicate properties, nulls, or omitted required fields. Maximum JSON length is 200,000 characters.
 
             Approximate readings
-            Use the same fields as for exact readings. Scry and surveil are unavailable. The only approximate-only
+            Use the same fields as for exact readings. Scry, surveil, and search are unavailable. The only approximate-only
             kind is selfCounters (+1/+1 counters on the source), with "amount".
             Approximate "amount" or "count" can be decimal. "power" stays a whole number.
             The discount reduces generic mana after commander tax. A lasting pump or discount must be a fixed
