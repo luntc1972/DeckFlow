@@ -4,6 +4,23 @@ internal sealed partial class GoldfishPlayer
 {
     private readonly bool _hasDiscardEvents;
 
+    internal bool HasSkirgeMana { get; }
+    internal int SkirgeActivations { get; private set; }
+
+    internal bool ActivateSkirgeMana(int id)
+    {
+        if (!Hand.Remove(id))
+        {
+            return false;
+        }
+
+        SkirgeActivations++;
+        Mana.Float(new GoldfishCard.Mana(GoldfishCard.ManaColor.Black, 1));
+        Driver.CardsDiscarded(this, 1);
+        ResolveTriggers();
+        return true;
+    }
+
     internal int RemoveDiscardedCards(int count)
     {
         int discarded = Math.Min(count, Hand.Count);

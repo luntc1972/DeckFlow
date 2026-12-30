@@ -172,6 +172,76 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         return true;
     }
 
+    internal bool CanPayAfterSkirge(Cost cost, int tax = 0, Cost? reserve = null, int excluded = -1,
+        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int effectLife = 0)
+    {
+        if (!cost.IsPayable || !HasLiveSkirge())
+        {
+            return false;
+        }
+
+        int usable = 0;
+        foreach (int id in player.Hand)
+        {
+            if (CanDiscardForSkirge(id, excluded, pending))
+            {
+                usable++;
+            }
+        }
+
+        if (usable == 0)
+        {
+            return false;
+        }
+
+        Refresh(unavailable);
+        int life = (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife;
+        bool persistent = player.Driver.KeepsReserveUntapped;
+        if (life < 0 || CanPay(cost, tax, reserve, life, persistentReserve: persistent))
+        {
+            return false;
+        }
+
+        int index = _floating.Count;
+        var black = new Mana(ManaColor.Black, usable);
+        Add(black);
+        Array.Copy(_sources, index, _sources, index + 1, _sourceCount - index - 1);
+        _sources[index] = black;
+        return CanPay(cost, tax, reserve, life, persistentReserve: persistent, floatingCount: index + 1);
+    }
+
+    internal bool TryActivateSkirge(int excluded = -1, ReadOnlySpan<int> pending = default)
+    {
+        if (!HasLiveSkirge())
+        {
+            return false;
+        }
+
+        int discard = -1;
+        int worst = int.MaxValue;
+        foreach (int id in player.Hand)
+        {
+            if (CanDiscardForSkirge(id, excluded, pending))
+            {
+                int score = player.Policy.Score(id, player.Card(id));
+                if (score < worst || (score == worst && player.Policy.Compare(id, discard) > 0))
+                {
+                    discard = id;
+                    worst = score;
+                }
+            }
+        }
+
+        return discard >= 0 && player.ActivateSkirgeMana(discard);
+    }
+
+    private bool HasLiveSkirge() =>
+        player.HasSkirgeMana && !player.Driver.Finished && player.Board.Any(permanent => !permanent.Removed
+            && permanent.Card.Effects.Any(effect => effect.Kind == EffectKind.SkirgeDiscardMana && permanent.IsActive(effect)));
+
+    private bool CanDiscardForSkirge(int id, int excluded, ReadOnlySpan<int> pending) =>
+        id != excluded && !pending.Contains(id) && !player.Policy.IsPiece(id) && !GoldfishPolicy.IsHeldAnswer(player.Card(id));
+
     internal List<int>? PlanRituals(Cost cost, int tax = 0, Cost? reserve = null,
         ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int excluded = -1, int effectLife = 0, Span<int> manaLeft = default)
     {

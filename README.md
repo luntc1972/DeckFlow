@@ -156,6 +156,8 @@ Astrid Peth creates Food on entry and attack and explores when her controller sa
 
 Feast of Sanity and Confessor trigger for each actual discarded card. In table play, Feast selects an opponent when its trigger is queued, and Tinybones, Pocket Nuisance deals damage once per player who discards one or more cards together. Tinybones also makes each opponent with cards in hand discard one when it enters. Cycling, Blood, and cleanup discards feed these abilities. Milling and London mulligan bottoming do not.
 
+With Skirge Familiar in play, the pilot can discard a spare card for black mana before casting when enough legal discards would fund an available spell or combo. The pilot keeps the intended spell, reserved answers, and known combo pieces in hand. Each activation resolves its discard triggers before the pilot checks the plan again.
+
 Martha Jones investigates on entry. When an attack is available, the pilot can spend a Clue before combat to make Martha and one ready ally unblockable for that turn.
 
 With a Clue in play and a live Extruder, a matched Lonis, Genetics Expert and Extruder line can replenish that Clue and add counters to an existing Walking Ballista. With Altar of the Brood, the line mills opponents through their remaining libraries. They lose when they try to draw from their empty libraries. The mill is skipped when remaining cards such as Ulamog, the Infinite Gyre have unresolved reshuffle effects.

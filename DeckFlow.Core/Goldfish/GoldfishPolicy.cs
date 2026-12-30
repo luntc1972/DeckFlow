@@ -185,9 +185,10 @@ internal sealed class GoldfishPolicy
     {
         bool requiresProgress = Driver.RequiresCastProgress;
         int cardsTaken = _player.CardsTakenFromOrigin;
+        int skirgeActivations = _player.SkirgeActivations;
         if (!exileOnly && !convokeOnly && Driver.CanAttemptCombos && _combos.TryWin())
         {
-            if (!requiresProgress || _player.CardsTakenFromOrigin != cardsTaken)
+            if (!requiresProgress || _player.CardsTakenFromOrigin != cardsTaken || _player.SkirgeActivations != skirgeActivations)
             {
                 return GoldfishCastResult.Progress;
             }
@@ -211,6 +212,12 @@ internal sealed class GoldfishPolicy
         if (best < 0 && !_held && HasRitualInHand())
         {
             best = FindSpell(available, reserve, useRituals: true, out rituals, exileOnly, convokeOnly, options);
+        }
+
+        if (best < 0 && _chooser is null && !exileOnly && !convokeOnly && _player.HasSkirgeMana
+            && TryActivateSkirgeForSpell(reserve))
+        {
+            return GoldfishCastResult.Progress;
         }
 
         if (options is { Count: > 0 })
@@ -287,6 +294,37 @@ internal sealed class GoldfishPolicy
         _player.Cast(best, target: target, paidSweep: spell.TableInteraction.Kind == TableRemoval.Kind.Sweep,
             historicPermission: historicPermission, walkingBallistaX: ballistaX);
         return CastProgress(!requiresProgress || _player.CardsTakenFromOrigin != cardsTaken);
+    }
+
+    private bool TryActivateSkirgeForSpell(Cost? reserve)
+    {
+        int best = -1;
+        int bestScore = 0;
+        var commanders = Enumerable.Range(0, _player.CommanderCount).Where(id => !_player.CommanderInPlay[id]);
+        foreach (int id in commanders.Concat(_player.Hand))
+        {
+            GoldfishCard card = _player.Card(id);
+            TableRemoval.Target target = default;
+            if (!CanConsider(id, card) || !Driver.ChooseInteraction(card, ref target))
+            {
+                continue;
+            }
+
+            int score = Score(id, card);
+            if (score <= 0 || score < bestScore || (score == bestScore && Compare(id, best) >= 0))
+            {
+                continue;
+            }
+
+            Cost cost = _player.CostToPay(id, out int tax);
+            if (_player.Mana.CanPayAfterSkirge(cost, tax, ReserveForCast(id, card, reserve), id, effectLife: LifeLoss(_player, id)))
+            {
+                best = id;
+                bestScore = score;
+            }
+        }
+
+        return best >= 0 && _player.Mana.TryActivateSkirge(best);
     }
 
     private int LargestWalkingBallistaX(int id, Cost? reserve)

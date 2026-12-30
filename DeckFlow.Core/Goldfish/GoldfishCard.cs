@@ -506,6 +506,9 @@ public sealed record GoldfishCard
 
         /// <summary>Mill each opponent for the number of eligible permanent entries.</summary>
         MillOpponents,
+
+        /// <summary>Discard a card before casting to add one black mana.</summary>
+        SkirgeDiscardMana,
     }
 
     /// <summary>When an effect applies.</summary>

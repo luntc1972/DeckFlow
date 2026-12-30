@@ -229,6 +229,14 @@ internal static class GoldfishOracle
                 }
             }
 
+            if (timing == Trigger.Continuous && IsSkirgeDiscardMana(cardName, text))
+            {
+                effects.Add(new Effect(EffectKind.SkirgeDiscardMana, timing, 1));
+                indexes.Add(lineIndex);
+                reads.Add(lineIndex, [(0, text.Length)]);
+                continue;
+            }
+
             if (timing == Trigger.Continuous && HistoricFromTop.IsMatch(text))
             {
                 effects.Add(new Effect(EffectKind.HistoricFromTop, timing, 1) { MinimumCharge = charge });
@@ -490,7 +498,7 @@ internal static class GoldfishOracle
                 continue;
             }
 
-            if (permanent && HistoricFromTop.IsMatch(ability))
+            if (permanent && (HistoricFromTop.IsMatch(ability) || IsSkirgeDiscardMana(cardName, ability)))
             {
                 yield return (Trigger.Continuous, ability, charge, lineIndex, false);
                 continue;
@@ -586,6 +594,10 @@ internal static class GoldfishOracle
             { LandsEnterTapped = match.Groups["tapped"].Success }
             : null;
     }
+
+    private static bool IsSkirgeDiscardMana(string cardName, string text) =>
+        cardName.Equals("Skirge Familiar", StringComparison.OrdinalIgnoreCase)
+        && text.TrimEnd('.').Equals("Discard a card: Add {B}", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsForeshadowActivation(string cardName, string text) =>
         cardName.Equals("Ominous Seas", StringComparison.OrdinalIgnoreCase) && ForeshadowActivation.IsMatch(text);

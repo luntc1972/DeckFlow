@@ -99,6 +99,7 @@ internal sealed partial class GoldfishPlayer
         _hasMarthaClueEvasion = facts.HasMarthaClueEvasion;
         _hasTokenEvents = facts.HasTokenEvents;
         _hasDiscardEvents = facts.HasDiscardEvents;
+        HasSkirgeMana = facts.HasSkirgeMana;
         _trackArtifactTokens = facts.TracksArtifactTokens;
         _hasArtifactTokenReplacement = facts.HasArtifactTokenReplacement;
         _hasAnyTokenEvents = facts.HasAnyTokenEvents;

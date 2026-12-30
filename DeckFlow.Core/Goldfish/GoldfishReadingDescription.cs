@@ -60,6 +60,7 @@ public static class GoldfishReadingDescription
         EffectKind.SourceCounter => $"this card gets {Amount(effect, estimate, "+1/+1 counters")}",
         EffectKind.Investigate => $"you create {Amount(effect, estimate, "Clue")}",
         EffectKind.NoncreatureTokenPump => "this creature gets +1/+1 for each noncreature token you control",
+        EffectKind.SkirgeDiscardMana => "you can discard a card to add one black mana",
         EffectKind.OpponentsDiscard => "each opponent discards a card",
         EffectKind.MarthaClueEvasion => "Martha and up to one other target creature can't be blocked this turn",
         EffectKind.BelladonnaTokenEntry => "the first three token entries each turn gain 1 life, draw a card, then give each of your creatures a +1/+1 counter",
