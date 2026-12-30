@@ -47,6 +47,8 @@ internal sealed partial class GoldfishPlayer
         return GoldfishTokenType.Treasure;
     }
 
+    internal int ArtifactCount => Board.Count(permanent => permanent.Artifact && !permanent.Removed) + (_trackArtifactTokens ? 0 : _tokens.Sum());
+
     internal int ResourceTokenCount(GoldfishTokenType type) => _trackArtifactTokens
         ? Board.Count(permanent => permanent.ResourceToken == type)
         : _tokens[(int)type];

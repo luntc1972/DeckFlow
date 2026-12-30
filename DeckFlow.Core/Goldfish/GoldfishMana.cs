@@ -12,6 +12,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     private int[] _spent = new int[104];
     private readonly List<Mana> _floating = [];
     private int _sourceCount;
+    private bool _usesConditionalMana;
 
     internal int Treasure
     {
@@ -91,6 +92,17 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
 
         int floatingCount = _floating.Count;
         int treasureSpent = 0;
+        if (_usesConditionalMana)
+        {
+            // Activate conditional sources before sacrificing permanents that enable them.
+            for (int i = floatingCount + 1; i < manaSources; i++)
+            {
+                if (_spent[i] > 0 && _owners[i] is { Card.ConditionalMana: not ManaCondition.None } conditional)
+                {
+                    player.Tap(conditional);
+                }
+            }
+        }
         for (int i = 0; i < _sourceCount; i++)
         {
             int used = _spent[i];
@@ -117,11 +129,11 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
                     continue;
                 }
 
-                if (owner.Card.SacrificeMana.Amount > 0 && owner.Card.PermanentMana.Amount == 0 && !owner.Land)
+                if (SacrificesForMana(owner))
                 {
                     player.Remove(owner);
                 }
-                else
+                else if (owner.Card.ConditionalMana == ManaCondition.None)
                 {
                     // Count a source once per payment so affordability never assumes a future untap.
                     player.Tap(owner);
@@ -245,12 +257,13 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         int count = manaSources < 0 ? _sourceCount : manaSources;
         Array.Clear(_spent, count, _sourceCount - count);
         if (ManaPayment.TryPayWithReserve(_sources.AsSpan(0, count), cost, reserve, _spent.AsSpan(0, count), life, tax)
-            && (!persistentReserve || LeavesAnswer(reserve, life - cost.Life, count, persistentReserve: true, floatingCount)))
+            && ((!persistentReserve && !_usesConditionalMana)
+                || LeavesAnswer(reserve, life - cost.Life, count, persistentReserve, floatingCount)))
         {
             return true;
         }
 
-        if (!persistentReserve)
+        if (!persistentReserve && !_usesConditionalMana)
         {
             return false;
         }
@@ -272,7 +285,8 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             }
         }
 
-        return ManaPayment.TryPay(usable, cost, _spent.AsSpan(0, _sourceCount), life, tax);
+        return ManaPayment.TryPay(usable, cost, _spent.AsSpan(0, _sourceCount), life, tax)
+            && (!_usesConditionalMana || LeavesAnswer(reserve, life - cost.Life, count, persistentReserve, floatingCount));
     }
 
     private bool LeavesAnswer(Cost cost, int life, int manaSources, bool persistentReserve, int floatingCount)
@@ -284,11 +298,12 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
 
         Span<Mana> remaining = stackalloc Mana[manaSources];
         Span<int> spent = stackalloc int[manaSources];
+        var conditions = ConditionsAfterPayment(floatingCount, manaSources);
         for (int i = 0; i < manaSources; i++)
         {
             remaining[i] = persistentReserve && (i < floatingCount || (i > floatingCount && _spent[i] > 0))
                 ? default
-                : _sources[i] with { Amount = _sources[i].Amount - _spent[i] };
+                : RemainingMana(i, conditions);
         }
 
         return ManaPayment.TryPay(remaining, cost, spent, life);
@@ -298,9 +313,62 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         && player.Board.Exists(source => source.Card.Effects.Any(effect =>
             effect.Kind == EffectKind.LegendaryCreatureMana && source.IsActive(effect)));
 
+    private static bool SacrificesForMana(GoldfishPlayer.Permanent owner) =>
+        owner.Card.SacrificeMana.Amount > 0 && owner.Card.PermanentMana.Amount == 0 && !owner.Land;
+
+    private ManaColor LegendaryColors(int manaSources = 0)
+    {
+        ManaColor colors = ManaColor.None;
+        foreach (var source in player.Board)
+        {
+            if (source.Card.IsLegendary && (source.Creature || source.Card.IsPlaneswalker))
+            {
+                int index = manaSources > 0 && SacrificesForMana(source) ? Array.IndexOf(_owners, source, 0, manaSources) : -1;
+                if (index < 0 || _spent[index] == 0)
+                {
+                    colors |= source.Card.PermanentColors;
+                }
+            }
+        }
+
+        return colors;
+    }
+
+    private (int Artifacts, ManaColor Legendary) ConditionsAfterPayment(int floatingCount, int manaSources)
+    {
+        if (!_usesConditionalMana)
+        {
+            return default;
+        }
+
+        int artifacts = player.ArtifactCount - _spent[floatingCount];
+        for (int i = floatingCount + 1; i < manaSources; i++)
+        {
+            if (_spent[i] > 0 && _owners[i] is { Artifact: true } owner && SacrificesForMana(owner))
+            {
+                artifacts--;
+            }
+        }
+
+        return (artifacts, LegendaryColors(manaSources));
+    }
+
+    private Mana RemainingMana(int index, (int Artifacts, ManaColor Legendary) conditions)
+    {
+        Mana left = _sources[index] with { Amount = _sources[index].Amount - _spent[index] };
+        return _owners[index]?.Card.ConditionalMana switch
+        {
+            ManaCondition.LegendaryColors when conditions.Legendary == ManaColor.None => default,
+            ManaCondition.LegendaryColors => left with { Colors = left.Colors & conditions.Legendary },
+            ManaCondition.Metalcraft when conditions.Artifacts < 3 => default,
+            _ => left,
+        };
+    }
+
     private void Refresh(ReadOnlySpan<int> unavailable = default)
     {
         _sourceCount = 0;
+        _usesConditionalMana = false;
         foreach (Mana mana in _floating)
         {
             Add(mana);
@@ -308,6 +376,8 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
 
         Add(new Mana(AnyColor, Treasure));
         bool canTapLegendary = CanTapLegendaryCreature;
+        int? artifacts = null;
+        ManaColor? legendary = null;
         foreach (var permanent in player.Board)
         {
             if (permanent.Tapped || unavailable.Contains(permanent.Id))
@@ -316,14 +386,18 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             }
 
             GoldfishCard card = permanent.Card;
-            Mana mana = permanent.Land ? card.LandMana
-                : card.PermanentMana.Amount > 0 ? card.PermanentMana : card.SacrificeMana;
+            Mana mana = card.ConditionalMana switch
+            {
+                ManaCondition.LegendaryColors => new Mana(legendary ??= LegendaryColors(), 1),
+                ManaCondition.Metalcraft => (artifacts ??= player.ArtifactCount) >= 3 ? card.PermanentMana : default,
+                _ => permanent.Land ? card.LandMana : card.PermanentMana.Amount > 0 ? card.PermanentMana : card.SacrificeMana,
+            };
             if (canTapLegendary && permanent.Creature && card.IsLegendary && card.SacrificeMana.Amount == 0
                 && (mana.Amount <= 1 || !player.Ready(permanent)))
             {
                 Add(new Mana(AnyColor, 1), permanent);
             }
-            else if (mana.Amount > 0 && player.Ready(permanent))
+            else if (mana.Amount > 0 && mana.Colors != ManaColor.None && player.Ready(permanent))
             {
                 Add(mana, permanent);
             }
@@ -341,6 +415,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
 
         _sources[_sourceCount] = mana;
         _owners[_sourceCount++] = owner;
+        _usesConditionalMana |= owner is { Card.ConditionalMana: not ManaCondition.None };
     }
 
     private void MeasureManaLeft(Span<int> result, int manaSources)
@@ -351,9 +426,10 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         }
 
         int remaining = 0;
+        var conditions = ConditionsAfterPayment(_floating.Count, manaSources);
         for (int i = 0; i < manaSources; i++)
         {
-            remaining += _sources[i].Amount - _spent[i];
+            remaining += RemainingMana(i, conditions).Amount;
         }
 
         result[0] = remaining;

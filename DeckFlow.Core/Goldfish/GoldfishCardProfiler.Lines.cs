@@ -30,7 +30,8 @@ public static partial class GoldfishCardProfiler
         List<(int Start, int End)>? spans, bool land, bool backFace = false,
         (bool Counterspell, bool Removal) newAnswers = default)
     {
-        if (!backFace && ((card.PowerFromLandNames && GoldfishOracle.LandNamePower.IsMatch(line))
+        if (!backFace && ((card.ConditionalMana != ManaCondition.None && ReadConditionalMana(card.Name, line) == card.ConditionalMana)
+            || (card.PowerFromLandNames && GoldfishOracle.LandNamePower.IsMatch(line))
             || (card.TableInteraction.ControllerGainsLifeEqualToPower && TableRemoval.IsExileWithLifeGain(line))))
         {
             return new GoldfishOracleLine(line, GoldfishLineStatus.Read);

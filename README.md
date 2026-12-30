@@ -202,6 +202,7 @@ Cyberdrive Awakener turns existing noncreature artifacts into 4/4 creatures thro
 Decks with this animation track modeled Clue, Food, Blood, and Treasure tokens individually through combat, untapping, and sacrifice.
 Nuka-Cola Vending Machine makes Food and creates tapped Treasure when you sacrifice Food. Academy Manufactor preserves the creation event’s tap state when replacing a Clue, Food, or Treasure with one of each.
 A sacrifice cost that requires no tap can use tapped artifact tokens. Urza’s Construct tokens require separate producer support.
+Mox Amber uses the printed mana colors of controlled legendary creatures and planeswalkers. Mox Opal counts actual artifact cards and tokens. Reserving mana accounts for artifacts spent to pay the current cost. Alternate color indicators still require source color metadata.
 
 The goldfish reading brief supports approximate readings for effects it cannot express exactly. Exact readings take precedence. The accuracy check covered only the kinds of effects in one deck, and the reader refuses effect and trigger pairs that failed. An approximate card is checked only when every approximate effect on it was checked.
 

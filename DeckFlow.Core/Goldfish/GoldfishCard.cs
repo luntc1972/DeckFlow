@@ -39,6 +39,9 @@ public sealed record GoldfishCard
     /// <summary>Mana available from the permanent’s own tap ability.</summary>
     public Mana PermanentMana { get; init; }
 
+    internal ManaCondition ConditionalMana { get; init; }
+    internal ManaColor PermanentColors { get; init; }
+
     /// <summary>Temporary mana produced by resolving the spell.</summary>
     public Mana RitualMana { get; init; }
 
@@ -612,6 +615,13 @@ public sealed record GoldfishCard
 
         /// <summary>Whether the printed cost can be cast using the modeled payments.</summary>
         public bool IsPayable { get; init; } = true;
+    }
+
+    internal enum ManaCondition
+    {
+        None,
+        LegendaryColors,
+        Metalcraft,
     }
 
     /// <summary>A supported search of the library.</summary>

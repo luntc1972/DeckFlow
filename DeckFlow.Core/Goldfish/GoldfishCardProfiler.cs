@@ -143,6 +143,12 @@ public static partial class GoldfishCardProfiler
         Mana permanentMana = !isLand && permanent && colors != ColorMask.None && OwnTapMana.IsMatch(text)
             ? new Mana(colors, text == fact.OracleText ? fact.ManaAmount : ManaProductionAmount.Parse(text))
             : default;
+        ManaCondition conditionalMana = ReadConditionalMana(fact.Name, text);
+        if (conditionalMana != ManaCondition.None)
+        {
+            permanentMana = new Mana(GoldfishMana.AnyColor, 1);
+        }
+
         Match signet = Signet.Match(text);
         if (!isLand && permanent && signet.Success)
         {
@@ -187,15 +193,16 @@ public static partial class GoldfishCardProfiler
         bool flying = (creature || spacecraft) && HasWord(keywordLines, "Flying");
         bool otherEvasion = (creature || spacecraft) && (OtherEvasion.IsMatch(keywordLines) || Unblockable.IsMatch(text));
         int? trampleCharge = creature || spacecraft ? TrampleCharge(text, spacecraft) : null;
+        ColorMask permanentColors = HasWord(keywordLines, "Devoid") ? ColorMask.None
+            : castingCost.Symbols.Aggregate(ColorMask.None, (mask, symbol) => mask | symbol.Colors) & GoldfishMana.AnyColor;
         var profile = new GoldfishCard
         {
             Name = fact.Name,
             ManaValue = fact.ManaValue,
             CastingCost = castingCost,
             HasConvoke = HasWord(keywordLines, "Convoke"),
-            CreatureColors = creature && !HasWord(keywordLines, "Devoid")
-                ? castingCost.Symbols.Aggregate(GoldfishCard.ManaColor.None, (colors, symbol) => colors | symbol.Colors) & GoldfishMana.AnyColor
-                : GoldfishCard.ManaColor.None,
+            CreatureColors = creature ? permanentColors : ColorMask.None,
+            PermanentColors = permanentColors,
             IsLand = isLand,
             HasLandFace = hasLandFace,
             EntersUntapped = land?.EntersUntapped ?? false,
@@ -203,6 +210,7 @@ public static partial class GoldfishCardProfiler
             LandMana = land is null ? default : new Mana(Mask(land.Produces)
                 | (land.ProducesColorless ? ColorMask.Colorless : ColorMask.None), land.ManaAmount),
             PermanentMana = permanentMana,
+            ConditionalMana = conditionalMana,
             RitualMana = ritualMana,
             LandsToBattlefield = toBattlefield,
             LandsToHand = toHand,
@@ -329,6 +337,15 @@ public static partial class GoldfishCardProfiler
         text.Split('\n').Select(line => pattern.Match(line.Trim()))
             .Where(match => match.Success).Select(match => GoldfishCostParser.Parse(match.Groups["cost"].Value))
             .FirstOrDefault(cost => cost.IsPayable);
+
+    private static ManaCondition ReadConditionalMana(string name, string line) => (name, line.Trim()) switch
+    {
+        ("Mox Amber", "{T}: Add one mana of any color among legendary creatures and planeswalkers you control.") =>
+            ManaCondition.LegendaryColors,
+        ("Mox Opal", "Metalcraft — {T}: Add one mana of any color. Activate only if you control three or more artifacts.") =>
+            ManaCondition.Metalcraft,
+        _ => ManaCondition.None,
+    };
 
     private static ColorMask Mask(IEnumerable<SourceColor> colors) =>
         colors.Aggregate(ColorMask.None, (mask, color) => mask | (color switch
