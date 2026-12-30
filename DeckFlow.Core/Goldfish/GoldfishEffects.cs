@@ -105,6 +105,9 @@ internal static class GoldfishEffects
                     AddPowerCounters(player, eventTarget, amount);
                 }
                 break;
+            case EffectKind.ChooseClueFoodTreasure:
+                player.MakeTokens(player.ChooseClueFoodTreasure(), amount);
+                break;
             case EffectKind.Investigate:
                 player.MakeTokens(GoldfishTokenType.Clue, amount);
                 break;
@@ -293,10 +296,18 @@ internal static class GoldfishEffects
 
             foreach (Effect effect in permanent.Card.Effects)
             {
-                if (effect.Trigger == Trigger.Continuous && effect.Kind == EffectKind.TeamPump
-                    && permanent.IsActive(effect) && PumpApplies(effect, attacker, permanent))
+                if (effect.Trigger != Trigger.Continuous || !permanent.IsActive(effect))
+                {
+                    continue;
+                }
+
+                if (effect.Kind == EffectKind.TeamPump && PumpApplies(effect, attacker, permanent))
                 {
                     power += toughness ? effect.Toughness ?? effect.Amount : effect.Amount;
+                }
+                else if (effect.Kind == EffectKind.NoncreatureTokenPump && permanent == attacker)
+                {
+                    power += player.NoncreatureTokenCount();
                 }
             }
         }

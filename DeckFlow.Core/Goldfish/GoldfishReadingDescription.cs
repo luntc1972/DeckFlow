@@ -52,6 +52,8 @@ public static class GoldfishReadingDescription
         EffectKind.OtherCreatureCounter => "put a +1/+1 counter on another creature you control",
         EffectKind.SourceCounter => $"this card gets {Amount(effect, estimate, "+1/+1 counters")}",
         EffectKind.Investigate => $"you create {Amount(effect, estimate, "Clue")}",
+        EffectKind.NoncreatureTokenPump => "this creature gets +1/+1 for each noncreature token you control",
+        EffectKind.ChooseClueFoodTreasure => "you create your choice of a Clue, Food, or Treasure",
         EffectKind.Food => $"you create {Amount(effect, estimate, "Food")}",
         EffectKind.SpellsCostLess => $"your {SpellGroup(effect.SpellFilter)} cost {Amount(effect, estimate, "less generic mana")}",
         EffectKind.Blood => $"you create {Amount(effect, estimate, "Blood")}",

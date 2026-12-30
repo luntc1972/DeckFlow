@@ -458,6 +458,12 @@ public sealed record GoldfishCard
 
         /// <summary>Replace Clue, Food, or Treasure creation with one of each per token.</summary>
         ReplaceClueFoodTreasure,
+
+        /// <summary>Gives the source +1/+1 for each noncreature token its controller controls.</summary>
+        NoncreatureTokenPump,
+
+        /// <summary>Creates the controller's choice of a Clue, Food, or Treasure.</summary>
+        ChooseClueFoodTreasure,
     }
 
     /// <summary>When an effect applies.</summary>

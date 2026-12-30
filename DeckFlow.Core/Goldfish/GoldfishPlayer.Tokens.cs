@@ -25,6 +25,28 @@ internal sealed partial class GoldfishPlayer
         ? Board.Count(permanent => CanSpendToken(permanent, type))
         : _tokens[(int)type];
 
+    internal int NoncreatureTokenCount() => _trackArtifactTokens
+        ? Board.Count(permanent => permanent.ResourceToken is not null && !permanent.Creature && !permanent.Removed)
+        : _tokens.Sum();
+
+    internal GoldfishTokenType ChooseClueFoodTreasure()
+    {
+        if (Mana.Available >= 2)
+        {
+            if (Driver.Life <= 3)
+            {
+                return GoldfishTokenType.Food;
+            }
+
+            if (Hand.Count == 0 && TopCard >= 0)
+            {
+                return GoldfishTokenType.Clue;
+            }
+        }
+
+        return GoldfishTokenType.Treasure;
+    }
+
     internal int ResourceTokenCount(GoldfishTokenType type) => _trackArtifactTokens
         ? Board.Count(permanent => permanent.ResourceToken == type)
         : _tokens[(int)type];

@@ -537,6 +537,23 @@ internal static class GoldfishOracle
 
     private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost, bool sourceEnters = false)
     {
+        if (cardName.Equals("The Third Doctor", StringComparison.OrdinalIgnoreCase))
+        {
+            if (timing == Trigger.Resolution && !sourceEnters
+                && text.TrimEnd('.').Equals("The Third Doctor gets +1/+1 for each noncreature token you control", StringComparison.OrdinalIgnoreCase))
+            {
+                effects.Add(new Effect(EffectKind.NoncreatureTokenPump, Trigger.Continuous, 1));
+                return text.Length;
+            }
+
+            if (timing == Trigger.Resolution && sourceEnters
+                && text.TrimEnd('.').Equals("create your choice of a Clue token, a Food token, or a Treasure token", StringComparison.OrdinalIgnoreCase))
+            {
+                effects.Add(new Effect(EffectKind.ChooseClueFoodTreasure, timing, 1));
+                return text.Length;
+            }
+        }
+
         if (cardName.Equals("Rosie Cotton of South Lane", StringComparison.OrdinalIgnoreCase))
         {
             if (timing == Trigger.Resolution && sourceEnters && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))

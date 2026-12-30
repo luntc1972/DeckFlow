@@ -520,6 +520,52 @@ public sealed class GoldfishWordingTests
         });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ThirdDoctor_CountsOnlyNoncreatureTokens(bool animated)
+    {
+        var doctor = Read("The Third Doctor", "Legendary Creature",
+            "Trample\nThe Third Doctor gets +1/+1 for each noncreature token you control.\n"
+            + "When The Third Doctor enters, create your choice of a Clue token, a Food token, or a Treasure token.", "{2}{G}{U}", power: "2");
+        var player = Player([doctor], []);
+        player.Resolve(0);
+        var permanent = Assert.Single(player.Board);
+        Assert.Equal(1, player.ResourceTokenCount(GoldfishTokenType.Treasure));
+        Assert.Equal(GoldfishCardStatus.Full, doctor.ReadingStatus);
+
+        player.MakeTokens(GoldfishTokenType.Food, 1, tapped: animated);
+        player.MakeTokens(GoldfishTokenType.Clue, 1);
+        GoldfishEffects.CreateToken(player, 1);
+        if (animated)
+        {
+            var resource = Assert.Single(player.Board, item => item.ResourceToken == GoldfishTokenType.Food);
+            Assert.True(resource.Tapped);
+            Assert.Equal(5, GoldfishEffects.Power(player, permanent));
+            resource.AnimatedBasePower = 4;
+        }
+
+        Assert.Equal(animated ? 4 : 5, GoldfishEffects.Power(player, permanent));
+        Assert.Equal(animated ? 4 : 5, GoldfishEffects.Toughness(player, permanent));
+    }
+
+    [Theory]
+    [InlineData(3, true)]
+    [InlineData(40, false)]
+    public void ThirdDoctor_ChoosesFoodAtLowLifeOrClueWithEmptyHand(int life, bool food)
+    {
+        var doctor = Read("The Third Doctor", "Legendary Creature",
+            "When The Third Doctor enters, create your choice of a Clue token, a Food token, or a Treasure token.", "{2}{G}{U}");
+        var player = Player([doctor], []);
+        player.Hand.Clear();
+        player.Mana.Float(new Mana(ManaColor.Colorless, 2));
+        player.Driver.ChangeLife(life - player.Driver.Life, checkForLoss: true);
+        player.Resolve(0);
+
+        Assert.Equal(1, player.ResourceTokenCount(food ? GoldfishTokenType.Food : GoldfishTokenType.Clue));
+        Assert.Equal(1, player.NoncreatureTokenCount());
+    }
+
     [Fact]
     public void RosieCotton_CreatureAndArtifactTokensPutCountersOnOtherCreatures()
     {
