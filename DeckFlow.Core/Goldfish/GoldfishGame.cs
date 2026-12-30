@@ -355,7 +355,8 @@ internal sealed class GoldfishGame : IGoldfishDriver
         for (int i = 0; i < countAttacking && !Finished; i++)
         {
             var (creature, target) = i < attackers.Length ? (attackers[i], targets[i]) : extraAttackers![i - attackers.Length];
-            double fail = creature.Card.IsEvasive ? PodRules.EvasiveAttackFailure : PodRules.GroundAttackFailure;
+            double fail = creature.TemporaryUnblockable ? 0
+                : creature.Card.IsEvasive ? PodRules.EvasiveAttackFailure : PodRules.GroundAttackFailure;
             if (creature.Removed)
             {
                 continue;

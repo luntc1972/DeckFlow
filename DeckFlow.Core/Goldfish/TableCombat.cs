@@ -164,6 +164,11 @@ internal static class TableCombat
 
     private static bool CanBlock(Fighter attacker, Fighter blocker)
     {
+        if (attacker.Permanent.TemporaryUnblockable)
+        {
+            return false;
+        }
+
         GoldfishCard attacking = attacker.Permanent.Card;
         GoldfishCard defending = blocker.Permanent.Card;
         return attacker.Flying

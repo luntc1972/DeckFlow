@@ -108,6 +108,22 @@ internal static class GoldfishEffects
                     AddPowerCounters(player, eventTarget, amount);
                 }
                 break;
+            case EffectKind.MarthaClueEvasion:
+                if (eventTarget is not null && !player.CanTargetMarthaAlly(eventTarget))
+                {
+                    break;
+                }
+
+                if (source is not null && !source.Removed)
+                {
+                    source.TemporaryUnblockable = true;
+                }
+
+                if (eventTarget is not null)
+                {
+                    eventTarget.TemporaryUnblockable = true;
+                }
+                break;
             case EffectKind.BelladonnaTokenEntry:
                 if (source is not null)
                 {

@@ -488,6 +488,9 @@ public sealed record GoldfishCard
 
         /// <summary>Each opposing seat discards a card from its hand.</summary>
         OpponentsDiscard,
+
+        /// <summary>Makes Martha Jones and up to one other target creature unblockable this turn.</summary>
+        MarthaClueEvasion,
     }
 
     /// <summary>When an effect applies.</summary>

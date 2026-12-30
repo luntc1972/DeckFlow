@@ -603,6 +603,13 @@ internal static class GoldfishOracle
             }
         }
 
+        if (timing == Trigger.ClueSacrificed && cardName.Equals("Martha Jones", StringComparison.OrdinalIgnoreCase)
+            && text.Equals("Martha Jones and up to one other target creature can't be blocked this turn", StringComparison.OrdinalIgnoreCase))
+        {
+            effects.Add(new Effect(EffectKind.MarthaClueEvasion, timing, 1));
+            return text.Length;
+        }
+
         if (cardName.Equals("Astrid Peth", StringComparison.OrdinalIgnoreCase))
         {
             if (timing == Trigger.EntersOrAttacks && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))

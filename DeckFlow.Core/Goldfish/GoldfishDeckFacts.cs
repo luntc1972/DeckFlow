@@ -8,6 +8,7 @@ internal sealed class GoldfishDeckFacts
     {
         Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).ToArray());
         HasWalkingBallista = Cards.Any(TableGame.IsWalkingBallista);
+        HasMarthaClueEvasion = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.MarthaClueEvasion));
         HasCommanderEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CommanderEntersOrAttacks));
         HasFirstChargeEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.FirstCharge));
         HasPlayableExile = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.PlayExiledTop));
@@ -68,6 +69,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasCounterRules { get; }
     internal bool HasCostReducers { get; }
     internal bool HasWalkingBallista { get; }
+    internal bool HasMarthaClueEvasion { get; }
     internal bool HasTokenEvents { get; }
 
     internal bool TracksArtifactTokens { get; }

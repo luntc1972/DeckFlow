@@ -113,6 +113,11 @@ internal sealed partial class GoldfishPlayer
                     }
                 }
 
+                if (effect.Kind == EffectKind.MarthaClueEvasion)
+                {
+                    target = PickMarthaCombatTarget(source);
+                }
+
                 if (effect.Kind != EffectKind.Evolve || GoldfishCounterEngineCards.CanEvolve(this, source, subject))
                 {
                     int? targetPosition = effect.Trigger == Trigger.OwnCardDiscarded && effect.Kind == EffectKind.TargetOpponentLifeLoss
@@ -345,6 +350,24 @@ internal sealed partial class GoldfishPlayer
 
             EnterLand(id, tapped);
         }
+    }
+
+    internal bool CanTargetMarthaAlly(Permanent target) => !target.Removed && target.Creature && Board.Contains(target)
+        && !HasMarthaTargetRestrictions();
+
+    private bool HasMarthaTargetRestrictions() =>
+        Board.Any(permanent => !permanent.Removed && (permanent.Card.OracleText.Contains("shroud", StringComparison.OrdinalIgnoreCase)
+            || permanent.Card.OracleText.Contains("protection from blue", StringComparison.OrdinalIgnoreCase)
+            || permanent.Card.OracleText.Contains("protection from everything", StringComparison.OrdinalIgnoreCase)
+            || permanent.Card.OracleText.Contains("can't be the target", StringComparison.OrdinalIgnoreCase)));
+
+    private Permanent? PickMarthaCombatTarget(Permanent source)
+    {
+        return HasMarthaTargetRestrictions() ? null
+            : Board.Where(candidate => candidate != source && candidate.Creature && !candidate.Removed
+                    && !candidate.Tapped && !candidate.TemporaryUnblockable && Ready(candidate))
+                .OrderByDescending(candidate => GoldfishEffects.Power(this, candidate))
+                .FirstOrDefault();
     }
 
     private Permanent? PickCounterTarget(Permanent source, bool another)

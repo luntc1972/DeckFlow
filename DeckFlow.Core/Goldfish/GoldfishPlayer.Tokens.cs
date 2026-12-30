@@ -243,14 +243,26 @@ internal sealed partial class GoldfishPlayer
 
     internal void UseClues() => UseTokens(GoldfishTokenType.Clue);
 
-    internal void UseTokens(GoldfishTokenType type)
+    private readonly bool _hasMarthaClueEvasion;
+
+    private void UseClueForMartha()
+    {
+        if (_hasMarthaClueEvasion && TokenCount(GoldfishTokenType.Clue) > 0
+            && Board.Any(creature => creature.Creature && !creature.Tapped && Ready(creature))
+            && Board.Any(source => source.Card.Effects.Any(effect => effect.Kind == EffectKind.MarthaClueEvasion)))
+        {
+            UseTokens(GoldfishTokenType.Clue, limit: 1, reserve: Policy.TableReserve());
+        }
+    }
+
+    internal void UseTokens(GoldfishTokenType type, int limit = int.MaxValue, Cost? reserve = null)
     {
         TokenUse use = TokenUses[(int)type];
-        for (int used = 0; used < use.Limit && TokenCount(type) > 0 && !Driver.Finished && _triggers?.HasRoom != false; used++)
+        for (int used = 0; used < Math.Min(limit, use.Limit) && TokenCount(type) > 0 && !Driver.Finished && _triggers?.HasRoom != false; used++)
         {
             if (((type is GoldfishTokenType.Clue or GoldfishTokenType.Blood) && TopCard < 0)
                 || (type == GoldfishTokenType.Blood && Hand.Count == 0)
-                || !Mana.Pay(use.Cost, reserve: type == GoldfishTokenType.Food ? Policy.TableReserve() : null))
+                || !Mana.Pay(use.Cost, reserve: reserve ?? (type == GoldfishTokenType.Food ? Policy.TableReserve() : null)))
             {
                 break;
             }

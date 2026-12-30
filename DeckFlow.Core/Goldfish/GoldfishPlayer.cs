@@ -33,6 +33,7 @@ internal sealed partial class GoldfishPlayer
         internal int LastHistoricCastTurn { get; set; } = -1;
         internal int LastBelladonnaTurn { get; set; } = -1;
         internal int BelladonnaResolutions { get; set; }
+        internal bool TemporaryUnblockable { get; set; }
         internal int LastHistoricPlayTurn { get; set; } = -1;
         internal int TemporaryPower { get; set; }
         internal int? BaseToughness
@@ -95,6 +96,7 @@ internal sealed partial class GoldfishPlayer
         _playLeftovers = playLeftovers;
         GoldfishDeckFacts facts = deck.Facts;
         HasWalkingBallista = facts.HasWalkingBallista;
+        _hasMarthaClueEvasion = facts.HasMarthaClueEvasion;
         _hasTokenEvents = facts.HasTokenEvents;
         _hasDiscardEvents = facts.HasDiscardEvents;
         _trackArtifactTokens = facts.TracksArtifactTokens;
@@ -416,6 +418,7 @@ internal sealed partial class GoldfishPlayer
         {
             GoldfishStation.Play(this, beforeCombat: true);
             PlayAdditionalLands(ref landPlays);
+            UseClueForMartha();
             Driver.SetMainPhase(false);
             GoldfishCombat.Attack(this);
             Driver.SetMainPhase(true);
@@ -487,6 +490,7 @@ internal sealed partial class GoldfishPlayer
                 permanent.TemporaryToughness = 0;
                 permanent.AnimatedBasePower = null;
                 permanent.TemporaryTrample = false;
+                permanent.TemporaryUnblockable = false;
             }
         }
     }
