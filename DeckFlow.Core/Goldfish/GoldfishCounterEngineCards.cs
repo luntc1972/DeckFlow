@@ -6,6 +6,9 @@ namespace DeckFlow.Core.Goldfish;
 
 internal static class GoldfishCounterEngineCards
 {
+    private const string BillName = "Bristly Bill, Spine Sower";
+    private const string BillLandfall = "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature.";
+    private const string BillDoubling = "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.";
     private const string LonisName = "Lonis, Genetics Expert";
     private const string LonisInvestigate = "Whenever one or more +1/+1 counters are put on Lonis, investigate that many times.";
     private const string LonisClue = "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.";
@@ -14,13 +17,51 @@ internal static class GoldfishCounterEngineCards
         @"(?:^|\n|,\s*)(?:shroud|protection from)\b|can't be the target of spells or abilities",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    internal static void ReadLonis(string cardName, bool creature, string[] lines, ref IReadOnlyList<Effect> effects,
+    internal static void Read(string cardName, bool creature, string[] lines, ref IReadOnlyList<Effect> effects,
         ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
     {
-        if (cardName != LonisName || !creature)
+        if (!creature)
         {
             return;
         }
+
+        if (cardName == BillName)
+        {
+            ReadBill(lines, ref effects, ref effectLines, reads);
+        }
+        else if (cardName == LonisName)
+        {
+            ReadLonis(lines, ref effects, ref effectLines, reads);
+        }
+    }
+
+    private static void ReadBill(string[] lines, ref IReadOnlyList<Effect> effects,
+        ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
+    {
+        int landfall = Array.IndexOf(lines, BillLandfall);
+        int doubling = Array.IndexOf(lines, BillDoubling);
+        if (landfall < 0 || doubling < 0)
+        {
+            return;
+        }
+
+        effects =
+        [
+            .. effects,
+            new Effect(EffectKind.TargetCreatureCounter, Trigger.Landfall, 1),
+            new Effect(EffectKind.DoubleCreatureCounters, Trigger.Activation, 0)
+            {
+                ActivationCost = GoldfishCostParser.Parse("{3}{G}{G}"),
+            },
+        ];
+        effectLines = [.. effectLines.Union([landfall, doubling]).Order()];
+        reads[landfall] = [(0, lines[landfall].Length)];
+        reads[doubling] = [(0, lines[doubling].Length)];
+    }
+
+    private static void ReadLonis(string[] lines, ref IReadOnlyList<Effect> effects,
+        ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
+    {
 
         int evolve = Array.IndexOf(lines, "Evolve");
         int investigate = Array.IndexOf(lines, LonisInvestigate);
@@ -49,5 +90,5 @@ internal static class GoldfishCounterEngineCards
             || GoldfishEffects.Toughness(player, entrant) > GoldfishEffects.Toughness(player, source));
 
     internal static bool CanTargetForCounter(Permanent source, Permanent target) =>
-        source.Card.Name != LonisName || !UnresolvedTargetProtection.IsMatch(target.Card.OracleText);
+        source.Card.Name is not (LonisName or BillName) || !UnresolvedTargetProtection.IsMatch(target.Card.OracleText);
 }

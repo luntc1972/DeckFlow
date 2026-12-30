@@ -104,9 +104,9 @@ internal sealed partial class GoldfishPlayer
                 }
 
                 Permanent? target = subject;
-                if (effect.Kind == EffectKind.OtherCreatureCounter)
+                if (effect.Kind is EffectKind.OtherCreatureCounter or EffectKind.TargetCreatureCounter)
                 {
-                    target = PickTokenCounterTarget(source);
+                    target = PickCounterTarget(source, another: effect.Kind == EffectKind.OtherCreatureCounter);
                     if (target is null)
                     {
                         continue;
@@ -344,18 +344,23 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    private Permanent? PickTokenCounterTarget(Permanent source)
+    private Permanent? PickCounterTarget(Permanent source, bool another)
     {
         Permanent? target = null;
         foreach (Permanent candidate in Board)
         {
-            if (candidate == source || !candidate.Creature || candidate.Removed
+            if ((another && candidate == source) || !candidate.Creature || candidate.Removed
                 || !GoldfishCounterEngineCards.CanTargetForCounter(source, candidate))
             {
                 continue;
             }
 
-            if (candidate.Card.Name == "Walking Ballista")
+            if (!another && candidate.Card.Effects.Any(effect => effect.Kind == EffectKind.InvestigateFromCounters))
+            {
+                return candidate;
+            }
+
+            if (candidate.Card.Name == "Walking Ballista" && another)
             {
                 return candidate;
             }

@@ -100,7 +100,9 @@ internal static class GoldfishEffects
                 }
                 break;
             case EffectKind.OtherCreatureCounter:
-                if (eventTarget is not null && eventTarget != source && player.Board.Contains(eventTarget) && eventTarget.Creature && !eventTarget.Removed
+            case EffectKind.TargetCreatureCounter:
+                if (eventTarget is not null && (effect.Kind == EffectKind.TargetCreatureCounter || eventTarget != source)
+                    && player.Board.Contains(eventTarget) && eventTarget.Creature && !eventTarget.Removed
                     && (source is null || GoldfishCounterEngineCards.CanTargetForCounter(source, eventTarget)))
                 {
                     AddPowerCounters(player, eventTarget, amount);
@@ -114,6 +116,17 @@ internal static class GoldfishEffects
                 break;
             case EffectKind.ChooseClueFoodTreasure:
                 player.MakeTokens(player.ChooseClueFoodTreasure(), amount);
+                break;
+            case EffectKind.DoubleCreatureCounters:
+                foreach (var creature in player.Board)
+                {
+                    if (creature.Creature && !creature.Removed && creature.PowerCounters > 0)
+                    {
+                        AddPowerCounters(player, creature, creature.PowerCounters, resolve: false);
+                    }
+                }
+
+                player.ResolveTriggers();
                 break;
             case EffectKind.Evolve:
                 if (source is not null && player.Board.Contains(source) && GoldfishCounterEngineCards.CanEvolve(player, source, eventTarget))

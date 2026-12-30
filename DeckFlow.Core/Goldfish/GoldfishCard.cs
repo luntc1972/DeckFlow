@@ -473,6 +473,12 @@ public sealed record GoldfishCard
 
         /// <summary>Investigate once for each counter placed on this creature in the event.</summary>
         InvestigateFromCounters,
+
+        /// <summary>Put a counter on a target creature controlled by the source's controller.</summary>
+        TargetCreatureCounter,
+
+        /// <summary>Double the +1/+1 counters on the controller's creatures.</summary>
+        DoubleCreatureCounters,
     }
 
     /// <summary>When an effect applies.</summary>
