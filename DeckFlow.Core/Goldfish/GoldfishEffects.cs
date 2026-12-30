@@ -158,6 +158,13 @@ internal static class GoldfishEffects
             case EffectKind.RevealTop:
                 player.RevealTop();
                 break;
+            case EffectKind.DrawWithGainedLife:
+                if (amount > 0 && player.Driver.Life > amount && player.Library.Length >= amount)
+                {
+                    player.Driver.ChangeLife(-amount, checkForLoss: true);
+                    player.Draw(amount);
+                }
+                break;
             case EffectKind.Draw:
                 player.Draw(amount, lifeLoss: effect.DrawLifeLoss);
                 if (!player.Driver.Finished && effect.LandFollowup is { } lands)

@@ -23,6 +23,10 @@ internal static class GoldfishOracle
     private static readonly Regex RevealTop = Pattern(
         @"^reveal the top card of your library\. You may cast that card without paying its mana cost if that spell's mana value is equal to or less than the number of differently named lands you control\. If it's a land card, you may put it onto the battlefield tapped\. If that card is still on top of your library, draw a card\.$");
 
+    private const string GhostCounsel = "Niv-Mizzet, Ghost Counsel";
+    private const string GhostCounselDrain = "{T}: Each opponent loses 1 life and you gain 1 life.";
+    private const string GhostCounselDraw = "you may pay that much life. If you do, draw that many cards.";
+
     private static readonly Regex Activation = Pattern(
         @"^(?:strange new worlds — )?(?<cost>(?:\{[0-9WUBRGC/]+\})+)(?<tap>, \{T\})?:\s*(?<effect>.+)$");
     private static readonly Regex LegendaryCreatureMana = Pattern(
@@ -200,6 +204,28 @@ internal static class GoldfishOracle
         reads = new();
         foreach (var (timing, text, charge, lineIndex, sourceEnters) in abilities)
         {
+            if (cardName == GhostCounsel)
+            {
+                Effect? counsel = (timing, text) switch
+                {
+                    (Trigger.LifeGained, GhostCounselDraw) => new Effect(EffectKind.DrawWithGainedLife, timing, 0) { AmountFromLifeEvent = true },
+                    (Trigger.Activation, GhostCounselDrain) => new Effect(EffectKind.OpponentLifeLoss, timing, 1)
+                    {
+                        DrainLifeGain = 1,
+                        ActivationTaps = true,
+                        ActivationCost = new Cost(),
+                    },
+                    _ => null,
+                };
+                if (counsel is not null)
+                {
+                    effects.Add(counsel);
+                    indexes.Add(lineIndex);
+                    reads.Add(lineIndex, [(0, text.Length)]);
+                    continue;
+                }
+            }
+
             if (timing == Trigger.Continuous && HistoricFromTop.IsMatch(text))
             {
                 effects.Add(new Effect(EffectKind.HistoricFromTop, timing, 1) { MinimumCharge = charge });
@@ -440,7 +466,8 @@ internal static class GoldfishOracle
             string ability = ReadTier(lines[lineIndex], spacecraft, ref charge);
 
             if (permanent && (Activation.IsMatch(ability) || TapCreatures.IsMatch(ability) || ArtifactSearch.IsMatch(ability)
-                || LegendaryCreatureMana.IsMatch(ability) || IsForeshadowActivation(cardName, ability)))
+                || LegendaryCreatureMana.IsMatch(ability) || IsForeshadowActivation(cardName, ability)
+                || (cardName == GhostCounsel && ability == GhostCounselDrain)))
             {
                 yield return (Trigger.Activation, ability, charge, lineIndex, false);
                 continue;

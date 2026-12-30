@@ -482,6 +482,8 @@ public sealed record GoldfishCard
 
         /// <summary>Double the +1/+1 counters on the controller's creatures.</summary>
         DoubleCreatureCounters,
+        /// <summary>Pay the life just gained to draw that many cards.</summary>
+        DrawWithGainedLife,
     }
 
     /// <summary>When an effect applies.</summary>
