@@ -526,6 +526,12 @@ public sealed record GoldfishCard
 
         /// <summary>Trigger Winota's top-six look for a declared non-Human attacker.</summary>
         WinotaAttack,
+
+        /// <summary>Positive combat damage can destroy a creature regardless of its toughness.</summary>
+        Deathtouch,
+
+        /// <summary>Prevents destruction from combat damage.</summary>
+        CombatIndestructible,
     }
 
     /// <summary>When an effect applies.</summary>

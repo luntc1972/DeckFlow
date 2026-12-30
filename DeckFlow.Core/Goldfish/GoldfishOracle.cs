@@ -546,7 +546,7 @@ internal static class GoldfishOracle
     }
 
     private static readonly Regex CombatKeyword = Pattern(
-        @"^(?<name>double strike|lifelink|infect|toxic|prowess|exalted|battle cry|myriad|mobilize|afterlife|fabricate)(?: (?<number>[0-9]{1,3}))?$");
+        @"^(?<name>double strike|lifelink|infect|toxic|prowess|exalted|battle cry|myriad|mobilize|afterlife|fabricate|deathtouch|indestructible)(?: (?<number>[0-9]{1,3}))?$");
 
     private static bool AddCombatKeywords(List<Effect> effects, List<int> indexes, string text, int charge, int lineIndex)
     {
@@ -564,6 +564,8 @@ internal static class GoldfishOracle
                 "double strike" => EffectKind.DoubleStrike,
                 "lifelink" => EffectKind.Lifelink,
                 "infect" => EffectKind.Infect,
+                "deathtouch" => EffectKind.Deathtouch,
+                "indestructible" => EffectKind.CombatIndestructible,
                 "toxic" => EffectKind.Toxic,
                 "prowess" => EffectKind.Prowess,
                 "exalted" => EffectKind.Exalted,

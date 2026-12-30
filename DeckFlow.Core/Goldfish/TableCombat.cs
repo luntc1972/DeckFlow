@@ -6,12 +6,25 @@ namespace DeckFlow.Core.Goldfish;
 
 internal static class TableCombat
 {
-    private readonly record struct Fighter(Permanent Permanent, int Power, int Toughness, bool Infect, int Toxic, bool Lifelink, bool Flying)
+    private readonly record struct Fighter(Permanent Permanent, int Power, int Toughness, bool Infect, int Toxic,
+        bool Lifelink, bool Flying, bool Deathtouch, bool Indestructible)
     {
         internal int LifeDamage(int damage) => Infect ? 0 : damage;
         internal int Poison(int damage) => damage == 0 ? 0 : Toxic + (Infect ? damage : 0);
-        internal int DamageToBlocker(Fighter blocker) =>
-            Permanent.HasTrample ? Math.Min(Power, Math.Max(0, blocker.Toughness)) : Power;
+        internal int DamageToBlocker(Fighter blocker)
+        {
+            if (!Permanent.HasTrample)
+            {
+                return Power;
+            }
+
+            int lethal = Deathtouch ? Math.Min(1, blocker.Toughness) : blocker.Toughness;
+            return Math.Min(Power, Math.Max(0, lethal));
+        }
+
+        internal bool DealsLethalDamage(Fighter target, int damage) =>
+            target.Toughness <= 0 || damage > 0 && (Infect && damage >= target.Toughness
+                || !target.Indestructible && (Deathtouch || damage >= target.Toughness));
     }
 
     internal static void Attack(TableGame game, Seat attacker, Permanent[] ready)
@@ -121,13 +134,13 @@ internal static class TableCombat
                 var attackerStats = new GoldfishEffects.BoardStats(attacker.Player);
                 for (int j = 0; j < attackers.Length; j++)
                 {
-                    attackers[j] = ReadFighter(attackerStats, attackers[j].Permanent);
+                    attackers[j] = ReadFighter(attacker.Player, attackerStats, attackers[j].Permanent);
                 }
 
                 var defenderStats = new GoldfishEffects.BoardStats(defender.Player);
                 for (int j = 0; j < blockers.Length; j++)
                 {
-                    blockers[j] = ReadFighter(defenderStats, blockers[j].Permanent);
+                    blockers[j] = ReadFighter(defender.Player, defenderStats, blockers[j].Permanent);
                 }
                 break;
             }
@@ -139,20 +152,22 @@ internal static class TableCombat
     private static Fighter[] Fighters(Seat seat, IEnumerable<Permanent> board)
     {
         var stats = new GoldfishEffects.BoardStats(seat.Player);
-        return board.Select(creature => ReadFighter(stats, creature)).OrderByDescending(creature => creature.Power).ToArray();
+        return board.Select(creature => ReadFighter(seat.Player, stats, creature)).OrderByDescending(creature => creature.Power).ToArray();
     }
 
     private static Fighter[] Blockers(Seat seat)
     {
         var stats = new GoldfishEffects.BoardStats(seat.Player);
         return seat.Player.Board.Where(creature => creature.Creature && !creature.Tapped)
-            .Select(creature => ReadFighter(stats, creature)).ToArray();
+            .Select(creature => ReadFighter(seat.Player, stats, creature)).ToArray();
     }
 
-    private static Fighter ReadFighter(GoldfishEffects.BoardStats stats, Permanent creature)
+    private static Fighter ReadFighter(GoldfishPlayer player, GoldfishEffects.BoardStats stats, Permanent creature)
     {
         bool infect = false;
         bool lifelink = false;
+        bool deathtouch = false;
+        bool indestructible = TableProtection.IsIndestructible(player, creature);
         int toxic = 0;
         foreach (Effect effect in creature.Card.Effects)
         {
@@ -160,6 +175,8 @@ internal static class TableCombat
             {
                 infect |= effect.Kind == EffectKind.Infect;
                 lifelink |= effect.Kind == EffectKind.Lifelink;
+                deathtouch |= effect.Kind == EffectKind.Deathtouch;
+                indestructible |= effect.Kind == EffectKind.CombatIndestructible;
                 if (effect.Kind == EffectKind.Toxic)
                 {
                     toxic += effect.Amount;
@@ -168,7 +185,7 @@ internal static class TableCombat
         }
 
         return new Fighter(creature, Math.Max(0, stats.Power(creature)),
-            stats.Toughness(creature), infect, toxic, lifelink, stats.HasFlying(creature));
+            stats.Toughness(creature), infect, toxic, lifelink, stats.HasFlying(creature), deathtouch, indestructible);
     }
 
     private static bool HasSafeBlock(Fighter attacker, Fighter[] blockers)
@@ -378,8 +395,6 @@ internal static class TableCombat
             GoldfishEffects.AddPowerCounters(targetPlayer, target.Permanent, -damage);
         }
 
-        // Infect can reduce toughness to zero even while the damaged creature is indestructible.
-        return target.Toughness <= 0 || (damage >= target.Toughness
-            && (source.Infect || !TableProtection.IsIndestructible(targetPlayer, target.Permanent)));
+        return source.DealsLethalDamage(target, damage);
     }
 }

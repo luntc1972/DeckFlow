@@ -36,7 +36,7 @@ public static class GoldfishKeywordTable
     /// <summary>The keyword abilities and actions from the supplied official inventory.</summary>
     public static IReadOnlyList<Row> Rows { get; } = Array.AsReadOnly<Row>(
     [
-        new("Deathtouch", "702.2", Section.Ability, Status.NoEffectHere),
+        new("Deathtouch", "702.2", Section.Ability, Status.Played, "Applies to table combat damage and trample assignment."),
         new("Defender", "702.3", Section.Ability, Status.NotPlayed),
         new("Double Strike", "702.4", Section.Ability, Status.Played, "Deals damage in both combat damage steps."),
         new("Enchant", "702.5", Section.Ability, Status.NotPlayed),
