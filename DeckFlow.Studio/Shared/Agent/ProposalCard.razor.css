@@ -15,3 +15,7 @@
     border: 1px solid var(--studio-border);
     background-color: var(--studio-surface-warm);
 }
+
+.proposal-card-inactive {
+    background-color: color-mix(in srgb, var(--studio-surface) 88%, var(--studio-border));
+}

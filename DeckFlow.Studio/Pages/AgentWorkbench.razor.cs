@@ -56,6 +56,7 @@ public sealed partial class AgentWorkbench
     private IAgentRunFeed RunFeed { get; set; } = default!;
 
     private AgentRunFeedPoller? _feedPoller;
+    private readonly AgentDecisionViewState _decisionView = new();
     private readonly string _visibilityWatchId = Guid.NewGuid().ToString("N");
     private DotNetObjectReference<AgentWorkbench>? _visibilityReference;
     private Task? _visibilityWatch;
@@ -76,6 +77,7 @@ public sealed partial class AgentWorkbench
     private string? _agentViewRunId;
     private bool _loading = true;
     private string? _operationMessage;
+    private AgentDecisionRefusal? _announcedDecisionRefusal;
     private int _pendingOperations;
     private bool _reloadingStatus;
     private string? _requestedRunId;
@@ -98,6 +100,8 @@ public sealed partial class AgentWorkbench
     private AgentView _exportReturnView = AgentView.Chat;
     private AgentView _comparisonReturnView = AgentView.Chat;
     private string? _proposalId;
+    private ElementReference _proposalListTarget;
+    private bool _focusProposalList;
     private AgentView? _dockFocus;
     private readonly Dictionary<AgentView, ElementReference> _dockButtons = [];
     private AgentRevisionExport? _selectedExport;
@@ -347,10 +351,21 @@ public sealed partial class AgentWorkbench
 
     private async Task SetLoadedSnapshotAsync(AgentWorkbenchSnapshot? snapshot)
     {
+        if (snapshot is not null)
+        {
+            _decisionView.EnterRun(snapshot.Run.RunId);
+        }
+
         if (snapshot is not null && _agentViewRunId != snapshot.Run.RunId)
         {
+            if (_agentViewRunId is { } previousRunId)
+            {
+                Coordinator.ClearDecisionRefusal(previousRunId);
+            }
+
+            _announcedDecisionRefusal = null;
             _agentViewRunId = snapshot.Run.RunId;
-            var hasRound = snapshot.Proposals.Any(proposal => proposal is { IsInRound: true });
+            var hasRound = snapshot.DecisionRefusal is not null || snapshot.Proposals?.Any(proposal => proposal is { IsInRound: true }) == true;
             _agentView = snapshot.StoppingReason is not null || snapshot.SelectedFinalRevisionId is not null
                 ? AgentView.Export
                 : hasRound ? AgentView.Proposal : AgentView.Chat;
@@ -911,7 +926,10 @@ public sealed partial class AgentWorkbench
         }
     }
 
-    private async Task ShowResultAsync(Func<CancellationToken, Task<string>> operation)
+    private Task ShowResultAsync(Func<CancellationToken, Task<string>> operation) =>
+        ShowResultCoreAsync(operation, onResult: null);
+
+    private async Task ShowResultCoreAsync(Func<CancellationToken, Task<string>> operation, Action? onResult)
     {
         if (_snapshot is not { } snapshot)
         {
@@ -931,6 +949,7 @@ public sealed partial class AgentWorkbench
             {
                 SetSnapshot(Coordinator.GetSnapshot(snapshot.Run.RunId) ?? snapshot);
                 _operationMessage = message;
+                onResult?.Invoke();
                 await UpdateFirstActionAsync(_snapshot);
             }
         }
@@ -1365,6 +1384,15 @@ public sealed partial class AgentWorkbench
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (RenderedRun is { } snapshot && VisibleDecisionRefusal(snapshot) is { } refusal)
+        {
+            _announcedDecisionRefusal = refusal;
+            if (_operationMessage == refusal.Message)
+            {
+                _operationMessage = null;
+            }
+        }
+
         if (firstRender && !_disposed)
         {
             _visibilityReference = DotNetObjectReference.Create(this);
@@ -1389,6 +1417,12 @@ public sealed partial class AgentWorkbench
         {
             _discardFocusIndex = null;
             await RestoreFocusAsync(library.DraftFocusTarget(index));
+        }
+
+        if (!_disposed && _focusProposalList)
+        {
+            _focusProposalList = false;
+            await RestoreFocusAsync(_proposalListTarget);
         }
 
         if (_dockFocus is { } view)
@@ -1502,19 +1536,30 @@ public sealed partial class AgentWorkbench
 
     private void SetSnapshot(AgentWorkbenchSnapshot? snapshot)
     {
+        if ((_snapshot?.DecisionRefusal ?? _announcedDecisionRefusal) is { } refusal
+            && !ReferenceEquals(refusal, snapshot?.DecisionRefusal))
+        {
+            _decisionView.LeaveRefusal();
+            _announcedDecisionRefusal = null;
+            if (_operationMessage == refusal.Message)
+            {
+                _operationMessage = null;
+            }
+        }
+
         _snapshot = snapshot;
         if (snapshot is { IsPreview: false } && Guid.TryParse(snapshot.Run.RunId, out var runId) && _feedRunId != runId)
         {
             // Why: Completion refresh can be the first to show a run. Reserve it through cursor restoration.
             _feedRunId = _pendingFeedRunId = runId;
-            _knownProposalIds.UnionWith(snapshot.Proposals.Select(proposal => proposal.PreviewId));
+            _knownProposalIds.UnionWith((snapshot.Proposals ?? []).OfType<AgentWorkbenchProposal>().Select(proposal => proposal.PreviewId));
         }
 
         RememberOpenProposal();
         if (snapshot is not null)
         {
-            _markedProposalIds.IntersectWith(snapshot.Proposals
-                .Where(proposal => proposal.Status == AgentStoredProposalStatus.Pending)
+            _markedProposalIds.IntersectWith((snapshot.Proposals ?? [])
+                .Where(proposal => proposal is { Status: AgentStoredProposalStatus.Pending })
                 .Select(proposal => proposal.PreviewId));
         }
     }
@@ -1523,7 +1568,11 @@ public sealed partial class AgentWorkbench
     {
         if (_snapshot is { } snapshot)
         {
-            _proposalId = SelectedProposal(snapshot)?.PreviewId;
+            // Keep the selection through a refresh that drops the proposal before the decision returns.
+            if (_pendingOperations == 0 || _proposalId is null)
+            {
+                _proposalId = OpenDecisionRefusal(snapshot)?.PreviewId.Value ?? SelectedProposal(snapshot)?.PreviewId;
+            }
         }
     }
 
@@ -1641,7 +1690,7 @@ public sealed partial class AgentWorkbench
                 }
 
                 var count = 0;
-                foreach (var proposal in updated.Proposals)
+                foreach (var proposal in (updated.Proposals ?? []).OfType<AgentWorkbenchProposal>())
                 {
                     if (_knownProposalIds.Add(proposal.PreviewId) && proposal.Status == AgentStoredProposalStatus.Pending
                         && _markedProposalIds.Add(proposal.PreviewId))
@@ -1699,11 +1748,14 @@ public sealed partial class AgentWorkbench
         Func<CancellationToken, Task<AgentWorkbenchResult>> operation)
     {
         var version = _loadVersion;
-        await ShowResultAsync(async token =>
+        _proposalId = proposal.PreviewId;
+        AgentWorkbenchResult? result = null;
+        await ShowResultCoreAsync(async token =>
         {
             try
             {
-                return (await operation(token)).Message;
+                result = await operation(token);
+                return result.Message;
             }
             catch (Exception exception)
             {
@@ -1711,11 +1763,32 @@ public sealed partial class AgentWorkbench
                     snapshot.Run.RunId, exception.GetType().Name);
                 return AgentProposalService.UnconfirmedDecisionMessage;
             }
+        }, () =>
+        {
+            if (result is not null)
+            {
+                _decisionView.EndDecision(proposal, result);
+                if (_snapshot is { DecisionRefusal: { } refusal } current
+                    && refusal.PreviewId.Value == proposal.PreviewId && refusal.Outcome == result.Outcome)
+                {
+                    _decisionView.KeepRefusedProposal(proposal);
+                    if (VisibleDecisionRefusal(current) is not null || ReferenceEquals(refusal, _announcedDecisionRefusal))
+                    {
+                        _operationMessage = null;
+                    }
+                    else
+                    {
+                        _operationMessage = refusal.Message;
+                        _announcedDecisionRefusal = refusal;
+                    }
+                }
+            }
         });
 
         if (version == _loadVersion && _agentView == AgentView.Proposal && _snapshot is { } updated
             && (SelectedProposal(updated) is not { } selected || selected.PreviewId != proposal.PreviewId
-                || (CanShowDecisionControls(snapshot, proposal) && !CanShowDecisionControls(updated, selected))))
+                || (CanShowDecisionControls(snapshot, proposal)
+                    && (OpenDecisionRefusal(updated) is not null || !CanShowDecisionControls(updated, selected)))))
         {
             _dockFocus = _agentView;
         }
@@ -1727,12 +1800,62 @@ public sealed partial class AgentWorkbench
         return accept.Visible || reject.Visible;
     }
 
-    private AgentWorkbenchProposal? SelectedProposal(AgentWorkbenchSnapshot snapshot) =>
-        snapshot.Proposals?.FirstOrDefault(proposal => proposal is not null && proposal.PreviewId == _proposalId)
-        ?? snapshot.Proposals?.FirstOrDefault(proposal => proposal is { IsInRound: true });
+    private AgentDecisionRefusal? OpenDecisionRefusal(AgentWorkbenchSnapshot snapshot) =>
+        !_decisionView.IsClosed && snapshot.DecisionRefusal is { } refusal
+        && (_proposalId is null || _proposalId == refusal.PreviewId.Value) ? refusal : null;
+
+    private AgentDecisionRefusal? VisibleDecisionRefusal(AgentWorkbenchSnapshot snapshot) =>
+        _agentView == AgentView.Proposal ? OpenDecisionRefusal(snapshot) : null;
+
+    private AgentWorkbenchProposal? SelectedProposal(AgentWorkbenchSnapshot snapshot)
+    {
+        if (_decisionView.IsClosed)
+        {
+            return null;
+        }
+
+        if (OpenDecisionRefusal(snapshot) is { } refusal)
+        {
+            var stored = snapshot.Proposals?.FirstOrDefault(proposal => proposal?.PreviewId == refusal.PreviewId.Value);
+            return _decisionView.GetRefusedProposal(refusal, stored);
+        }
+
+        return snapshot.Proposals?.FirstOrDefault(proposal => proposal is not null && proposal.PreviewId == _proposalId)
+            ?? snapshot.Proposals?.FirstOrDefault(proposal => proposal is { IsInRound: true });
+    }
+
+    private void ShowCurrentProposals()
+    {
+        if (_snapshot is not { DecisionRefusal: not null } snapshot)
+        {
+            return;
+        }
+
+        ClearDecisionRefusal(snapshot);
+        var pending = _snapshot?.Proposals?.FirstOrDefault(proposal =>
+            proposal is { IsInRound: true, Status: AgentStoredProposalStatus.Pending });
+        if (pending is not null)
+        {
+            SelectProposal(pending.PreviewId);
+        }
+        else
+        {
+            _proposalId = null;
+            _decisionView.Close();
+        }
+
+        _focusProposalList = true;
+    }
+
+    private void ClearDecisionRefusal(AgentWorkbenchSnapshot snapshot)
+    {
+        Coordinator.ClearDecisionRefusal(snapshot.Run.RunId);
+        SetSnapshot(Coordinator.GetSnapshot(snapshot.Run.RunId) ?? snapshot with { DecisionRefusal = null });
+    }
 
     private void SelectProposal(string id)
     {
+        _decisionView.SelectProposal();
         _proposalId = id;
         _markedProposalIds.Remove(id);
         _newProposalCount = 0;

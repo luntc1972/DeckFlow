@@ -48,8 +48,11 @@ else if (RenderedRun is { } snapshot)
     var selectedDeckRevision = (historyView || _agentView == AgentView.Export)
         && _historicalRevision != snapshot.CurrentRevisionId ? _historicalRevision : null;
     var openProposal = historyView || selectedDeckRevision is not null ? null : SelectedProposal(snapshot);
-    var deckProposal = openProposal is { Status: AgentStoredProposalStatus.Pending } ? openProposal : null;
+    var deckProposal = openProposal is { Status: AgentStoredProposalStatus.Pending }
+        && OpenDecisionRefusal(snapshot) is null ? openProposal : null;
     var proposal = _agentView == AgentView.Proposal ? openProposal : null;
+    var refusal = VisibleDecisionRefusal(snapshot);
+    var undecidedCount = snapshot.UndecidedCount;
     var export = _agentView == AgentView.Export ? ExportRevision(snapshot) : null;
     var revisionFailures = Coordinator.GetRevisionFailures(snapshot.Run.RunId);
     <RunHeader Snapshot="snapshot" OnOpenLibrary="OpenLibrary">
@@ -117,21 +120,39 @@ else if (RenderedRun is { } snapshot)
             @switch (_agentView)
             {
                 case AgentView.Proposal:
-                    @if (snapshot.UndecidedCount > 3)
+                    @if (undecidedCount > 3)
                     {
-                        <p>The agent stored @snapshot.UndecidedCount alternatives. The rule is three at most.</p>
+                        <p>The agent stored @undecidedCount alternatives. The rule is three at most.</p>
                     }
-                    <ProposalList Proposals="snapshot.Proposals" OpenPreviewId="@openProposal?.PreviewId"
-                                  NewPreviewIds="_markedProposalIds" OnSelect="SelectProposal" />
-                    @if (proposal is null)
+                    @if (snapshot.Proposals?.Any(entry => entry is not null && (entry.IsInRound || entry.PreviewId == openProposal?.PreviewId)) == true)
                     {
-                        <p>@(snapshot.Proposals.Count == 0
+                        <div role="group" aria-label="Proposal list" tabindex="-1" @ref="_proposalListTarget">
+                            <ProposalList Proposals="snapshot.Proposals" OpenPreviewId="@openProposal?.PreviewId"
+                                          NewPreviewIds="_markedProposalIds" OnSelect="SelectProposal" />
+                        </div>
+                    }
+                    else if (proposal is null && refusal is null)
+                    {
+                        <p tabindex="-1" @ref="_proposalListTarget">@(!_decisionView.IsClosed && (snapshot.Proposals?.Count ?? 0) == 0
                             ? "No proposals in this run yet. A proposal from the agent's session appears here by itself."
                             : "No undecided proposals in this round.")</p>
                     }
-                    else
+                    @if (refusal is null && snapshot.DecisionRefusal?.PreviewId.Value is { } keptPreviewId
+                        && snapshot.Proposals?.Any(entry => entry is { IsInRound: true } && entry.PreviewId == keptPreviewId) != true)
                     {
-                        <ProposalCard @key="proposal.PreviewId" Proposal="proposal" Analyze="IsAnalyze"
+                        <button type="button" class="btn btn-outline-secondary proposal-entry" data-preview-id="@keptPreviewId"
+                                @onclick="() => SelectProposal(keptPreviewId)">Open refused proposal</button>
+                    }
+                    @if (refusal is not null)
+                    {
+                        <StaleProposalBanner Message="@refusal.Message"
+                                             Announce="@(!ReferenceEquals(refusal, _announcedDecisionRefusal))"
+                                             RejectReason="@_decisionView.GetReason(refusal.PreviewId.Value)"
+                                             OnShowCurrent="ShowCurrentProposals" />
+                    }
+                    @if (proposal is not null)
+                    {
+                        <ProposalCard @key="proposal.PreviewId" Proposal="proposal" Analyze="IsAnalyze" IsInactive="@(refusal is not null)"
                                       ShowMissingGoalChanges="@(snapshot.Goals.Count > 0 || snapshot.UnmetGoals is not { Count: 0 })" />
                     }
                     break;
@@ -199,13 +220,18 @@ else if (RenderedRun is { } snapshot)
     </div>
 
     <div class="stage-actions" role="region" aria-label="Stage actions">
-        @if (proposal is not null)
+        @if (proposal is not null && refusal is null)
         {
             var pending = proposal.Status == AgentStoredProposalStatus.Pending;
             var (accept, reject) = Coordinator.GetDecisionAvailability(snapshot, proposal, limit);
+            var rejectReason = _decisionView.GetReason(proposal.PreviewId);
             <ProposalActions @key="proposal.PreviewId"
                              Accept="(accept.Visible, accept.Enabled, accept.Block?.Sentence, accept.Block?.Links)"
                              Reject="(reject.Visible, reject.Enabled, reject.Block?.Sentence)"
+                             RejectReason="@rejectReason"
+                             RejectReasonChanged="reason => _decisionView.SetReason(proposal.PreviewId, reason)"
+                             IsRejectOpen="@_decisionView.IsReasonOpen"
+                             IsRejectOpenChanged="open => _decisionView.IsReasonOpen = open"
                              Compare="@(pending ? Availability(snapshot, compare, limit, proposal.CandidateRevisionId) : default)"
                              Explanation="(pending, false)" ExplanationReason="@unavailable"
                              Observe="@(pending ? Availability(snapshot, AgentWorkbenchOperation.Observe, limit) : default)"
@@ -247,6 +273,10 @@ else if (RenderedRun is { } snapshot)
                 @if (stateText is not null)
                 {
                     <p class="proposal-decision-state">@stateText</p>
+                }
+                @if (!string.IsNullOrWhiteSpace(rejectReason))
+                {
+                    <p class="proposal-rejection-draft">Draft rejection reason: @rejectReason</p>
                 }
             }
         }
@@ -290,7 +320,7 @@ else if (RenderedRun is { } snapshot)
                 <DisabledControlHint Id="workbench-download-hint" Text="Selected revision decklist unavailable." />
             }
         }
-        <div role="status" aria-live="polite">@_operationMessage</div>
+        <div role="status" aria-live="polite">@(refusal is not null && _operationMessage == refusal.Message ? null : _operationMessage)</div>
         @if (ShowRunChangedNotice(snapshot))
         {
             <div id="workbench-run-changed">
@@ -313,7 +343,7 @@ else if (RenderedRun is { } snapshot)
         @foreach (var view in DockViews)
         {
             <button type="button" class="@(_agentView == view ? "dock-selected" : null)" aria-pressed="@AriaBool(_agentView == view)"
-                    aria-controls="workbench-stage" @ref="_dockButtons[view]" @onclick="() => SelectView(view)">@(view == AgentView.Proposal ? $"Proposal ({snapshot.UndecidedCount})" : StageLabel(view))
+                    aria-controls="workbench-stage" @ref="_dockButtons[view]" @onclick="() => SelectView(view)">@(view == AgentView.Proposal ? $"Proposal ({undecidedCount})" : StageLabel(view))
                 @if (view == AgentView.Proposal && _markedProposalIds.Count > 0)
                 {
                     <span class="badge bg-primary ms-1">New</span>

@@ -16,14 +16,15 @@
     <div class="d-flex flex-wrap align-items-end gap-2">
         @if (Reject.Visible)
         {
-            @if (_rejectOpen)
+            @if (IsRejectOpen)
             {
                 <label>Rejection reason (required)
                     <input class="form-control" id="@_rejectReasonId" required maxlength="2048" @ref="_reasonInput"
-                           @bind="_reason" @bind:event="oninput" disabled="@(!Reject.Enabled)" />
+                           @bind:get="RejectReason" @bind:set="(string value) => RejectReasonChanged.InvokeAsync(value)"
+                           @bind:event="oninput" disabled="@(!Reject.Enabled)" />
                 </label>
-                <button type="button" class="btn btn-outline-secondary decision-reject" disabled="@(!Reject.Enabled || string.IsNullOrWhiteSpace(_reason))"
-                        aria-describedby="@(Reject.Enabled && string.IsNullOrWhiteSpace(_reason) ? _rejectHintId : RejectDescription)" @onclick="RejectAsync">Reject</button>
+                <button type="button" class="btn btn-outline-secondary decision-reject" disabled="@(!Reject.Enabled || string.IsNullOrWhiteSpace(RejectReason))"
+                        aria-describedby="@(Reject.Enabled && string.IsNullOrWhiteSpace(RejectReason) ? _rejectHintId : RejectDescription)" @onclick="RejectAsync">Reject</button>
             }
             else
             {
@@ -58,7 +59,7 @@
 }
 <DisabledControlHint Id="@CompareLimitHintId" Text="@VisibleCompareLimitReason" />
 <DisabledControlHint Id="@ObserveLimitHintId" Text="@(ObserveLimitHintId == CompareLimitHintId ? null : VisibleObserveLimitReason)" />
-@if (_rejectOpen && Reject.Enabled && string.IsNullOrWhiteSpace(_reason))
+@if (IsRejectOpen && Reject.Enabled && string.IsNullOrWhiteSpace(RejectReason))
 {
     <DisabledControlHint Id="@_rejectHintId" Text="Enter a rejection reason." />
 }
@@ -79,6 +80,14 @@
     [Parameter] public EventCallback OnAccept { get; init; }
     /// <summary>Raised when the owner requests rejection with a required reason.</summary>
     [Parameter] public EventCallback<string> OnReject { get; init; }
+    /// <summary>The owner's draft rejection reason for this proposal.</summary>
+    [Parameter] public string RejectReason { get; init; } = string.Empty;
+    /// <summary>Raised when the owner edits the rejection reason.</summary>
+    [Parameter] public EventCallback<string> RejectReasonChanged { get; init; }
+    /// <summary>Whether to show the rejection reason field.</summary>
+    [Parameter] public bool IsRejectOpen { get; init; }
+    /// <summary>Raised when the owner opens the rejection reason field.</summary>
+    [Parameter] public EventCallback<bool> IsRejectOpenChanged { get; init; }
     /// <summary>Raised when the owner requests comparison.</summary>
     [Parameter] public EventCallback OnCompare { get; init; }
     /// <summary>Raised when the owner requests an explanation.</summary>
@@ -122,28 +131,26 @@
 
     private string _rejectReasonId => $"{_hintId}-reason";
     private ElementReference _reasonInput;
-    private bool _rejectOpen;
     private bool _focusReason;
-    private string _reason = "";
 
-    private void RevealReject()
+    private Task RevealReject()
     {
-        _rejectOpen = true;
-        _focusReason = true;
+        _focusReason = IsRejectOpenChanged.HasDelegate;
+        return IsRejectOpenChanged.InvokeAsync(true);
     }
 
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_focusReason)
+        if (_focusReason && IsRejectOpen)
         {
             _focusReason = false;
             await _reasonInput.FocusAsync();
         }
     }
 
-    private Task RejectAsync() => Reject.Enabled && !string.IsNullOrWhiteSpace(_reason)
-        ? OnReject.InvokeAsync(_reason)
+    private Task RejectAsync() => Reject.Enabled && !string.IsNullOrWhiteSpace(RejectReason)
+        ? OnReject.InvokeAsync(RejectReason)
         : Task.CompletedTask;
 
 }

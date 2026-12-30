@@ -5245,6 +5245,14 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal("true", FindProposalsButton(page).GetAttribute("aria-pressed"));
         Assert.Equal(!succeeds, page.FindAll(".stage-actions button").Any(button => button.TextContent.Trim() == label));
         Assert.Equal(focusCount + (succeeds ? 1 : 0), focus.Invocations.Count);
+        if (reject && !succeeds)
+        {
+            Assert.Equal("Keep the current deck", page.Find(".stage-actions input[required]").GetAttribute("value"));
+        }
+        else if (reject)
+        {
+            Assert.Empty(page.FindAll(".proposal-rejection-draft"));
+        }
     }
 
     /// <summary>Checks that an explicit run link takes precedence over the remembered run.</summary>

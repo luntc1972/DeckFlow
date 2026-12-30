@@ -1,7 +1,8 @@
 @using DeckFlow.Core.Agent
 @using DeckFlow.Studio.Models.Agent
 
-<article class="proposal-card rounded p-3 mb-3">
+<article class="proposal-card rounded p-3 mb-3 @(IsInactive ? "proposal-card-inactive" : null)"
+         aria-disabled="@(IsInactive ? "true" : null)">
     <h4>@(Analyze ? "saved alternative version" : "Proposed changes")</h4>
     <p class="workbench-meta">
         @(Proposal.IsStale ? "Stale" : "Current") · @(Proposal.IsEligible ? "Eligible" : "Ineligible")
@@ -137,6 +138,9 @@
 </article>
 
 @code {
+    /// <summary>Whether the card shows evidence from a refused decision.</summary>
+    [Parameter] public bool IsInactive { get; init; }
+
     /// <summary>The proposal to review.</summary>
     [Parameter] public AgentWorkbenchProposal Proposal { get; init; } = default!;
     /// <summary>Whether to show a notice when goal changes are missing.</summary>

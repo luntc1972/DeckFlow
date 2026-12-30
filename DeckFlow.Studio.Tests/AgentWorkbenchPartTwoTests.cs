@@ -179,10 +179,13 @@ public sealed class AgentWorkbenchPartTwoTests : BunitContext
         var focus = JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
         focus.SetVoidResult();
         string? reason = null;
-        using var panel = Render<ProposalActions>(p => p.Add(x => x.Accept, (true, true, null, null))
+        IRenderedComponent<ProposalActions> panel = null!;
+        using var rendered = panel = Render<ProposalActions>(p => p.Add(x => x.Accept, (true, true, null, null))
             .Add(x => x.Reject, (true, true, null)).Add(x => x.Compare, (true, true))
             .Add(x => x.Explanation, (true, true)).Add(x => x.Observe, (true, true))
-            .Add(x => x.OnReject, (string value) => { reason = value; }));
+            .Add(x => x.OnReject, (string value) => { reason = value; })
+            .Add(x => x.IsRejectOpenChanged, open => panel.Render(p => p.Add(x => x.IsRejectOpen, open)))
+            .Add(x => x.RejectReasonChanged, value => panel.Render(p => p.Add(x => x.RejectReason, value))));
 
         Assert.Equal("Accept", Assert.Single(panel.FindAll(".decision-accept")).TextContent);
         Assert.Empty(panel.FindAll("input"));

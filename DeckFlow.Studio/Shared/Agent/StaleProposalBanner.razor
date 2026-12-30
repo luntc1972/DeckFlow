@@ -1,0 +1,22 @@
+<section class="alert alert-warning stale-proposal-banner">
+    <p role="@(Announce ? "alert" : null)">@Message</p>
+    @if (!string.IsNullOrWhiteSpace(RejectReason))
+    {
+        <p class="proposal-rejection-draft">Draft rejection reason: @RejectReason</p>
+    }
+    <button type="button" class="btn btn-outline-secondary" @onclick="OnShowCurrent">Show current proposals</button>
+</section>
+
+@code {
+    /// <summary>The exact reason the decision was refused.</summary>
+    [Parameter, EditorRequired] public string Message { get; init; } = string.Empty;
+
+    /// <summary>Announces the message when it first appears in this banner.</summary>
+    [Parameter] public bool Announce { get; init; } = true;
+
+    /// <summary>The owner's draft for the refused proposal.</summary>
+    [Parameter] public string RejectReason { get; init; } = string.Empty;
+
+    /// <summary>Leaves the refusal and shows the current round.</summary>
+    [Parameter] public EventCallback OnShowCurrent { get; init; }
+}
