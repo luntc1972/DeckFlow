@@ -48,7 +48,7 @@ internal sealed partial class TableGame
         && HasOracleLine(card, "Whenever another permanent you control enters, each opponent mills a card.");
 
     private bool IsUsableExtruder(Permanent piece) => piece.Creature && !piece.Removed && IsExtruder(piece.Card)
-        && (piece.Entered == Turn || piece.Card.Effects.Any(effect => effect.Kind == GoldfishCard.EffectKind.Echo));
+        && (piece.Entered == Turn || piece.EchoPaid);
 
     private bool TryLonisExtruderPayoff(Seat caster, string payoff)
     {

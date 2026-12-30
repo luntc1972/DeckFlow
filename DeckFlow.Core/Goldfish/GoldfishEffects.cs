@@ -158,10 +158,13 @@ internal static class GoldfishEffects
                 player.Driver.MillAltarOpponents(eventAmount);
                 break;
             case EffectKind.Echo:
-                if (source is { Removed: false } && source.EnteredOnOwnerTurn == player.Driver.OwnTurns - 1
-                    && !player.Mana.Pay(new Cost { Generic = amount }))
+                if (source is { Removed: false, EchoPaid: false } && source.EnteredOnOwnerTurn == player.Driver.OwnTurns - 1)
                 {
-                    player.Remove(source);
+                    source.EchoPaid = player.Mana.Pay(new Cost { Generic = amount });
+                    if (!source.EchoPaid)
+                    {
+                        player.Remove(source);
+                    }
                 }
                 break;
             case EffectKind.DoubleCreatureCounters:

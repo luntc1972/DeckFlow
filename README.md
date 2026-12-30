@@ -167,7 +167,7 @@ In ordinary play, Lonis evolves when another friendly creature enters with great
 Peregrin Took and Nuka-Cola Vending Machine can spend three Food on a draw and create three tapped Treasures plus three tapped replacement Food. With Rosie and a surviving Walking Ballista, those tokens can build a lethal counter pile. With Altar of the Brood they mill six cards from each opponent per draw. The table pilot requires the remaining draws for the full line and checks supported removal before the first activation. Altar milling uses the same reshuffle guard.
 
 The Nuka-Cola Vending Machine, Academy Manufactor, and Extruder line uses one live Food, including a tapped Food. Each paid activation returns tapped Food, Clue, and Treasure and puts a counter on a live creature. A live Walking Ballista can spend its counters on lethal damage. Altar of the Brood mills three cards per opponent per confirmed iteration and uses the same reshuffle guard.
-The proof uses the normal table removal response window and requires Extruder to have entered this turn, before its first echo payment. Older copies require separate echo payment support.
+The proof uses the normal table removal response window. It can use Extruder on the turn it enters or after its echo cost has been paid.
 
 Ominous Seas gains foreshadow counters from draws and proliferate. The simulator spends them in its precombat main phase to create 8/8 blue Kraken tokens. Cycling uses the existing leftover-mana policy.
 Lotus Cobra adds one mana of any color on landfall. The pilot chooses Treasure for Tireless Provisioner's landfall trigger.

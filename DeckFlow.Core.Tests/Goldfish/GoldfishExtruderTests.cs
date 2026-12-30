@@ -46,6 +46,7 @@ public sealed class GoldfishExtruderTests
             {
                 Assert.NotNull(extruder);
                 Assert.Equal(lands == 4, player.Board.Contains(extruder));
+                Assert.Equal(lands == 4, extruder.EchoPaid);
                 Assert.Equal(lands == 4 ? 4 : 0, player.Board.Count(piece => piece.Land && piece.Tapped));
             }
             else if (seat.OwnTurns == 3)

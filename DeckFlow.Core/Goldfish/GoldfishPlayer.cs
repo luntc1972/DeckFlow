@@ -14,6 +14,7 @@ internal sealed partial class GoldfishPlayer
         internal int Id { get; } = id;
         internal int Entered { get; } = turn;
         internal int EnteredOnOwnerTurn { get; } = ownerTurns ?? turn;
+        internal bool EchoPaid { get; set; }
         internal bool Land { get; } = land;
         internal bool Tapped { get; set; } = tapped;
         internal int FirstTapTurn { get; set; } = -1;
