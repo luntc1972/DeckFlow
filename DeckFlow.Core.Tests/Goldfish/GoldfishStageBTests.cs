@@ -233,18 +233,21 @@ public sealed class GoldfishStageBTests
         });
     }
 
+    /// <summary>Builds an opponent-cast effect fixture for the specified outcome.</summary>
     private static Effect OpponentCastEffect(decimal chance) =>
         new(EffectKind.Investigate, Trigger.OpponentCastsSpell, 1)
         {
             Approximation = new(1, null, 0, chance, null, null),
         };
 
+    /// <summary>Creates a permanent that listens to an opponent's casts.</summary>
     private static GoldfishCard Listener(params Effect[] effects) => Blank with
     {
         IsPermanent = true,
         Effects = effects,
     };
 
+    /// <summary>Runs the stage-B setup in a solo game.</summary>
     private static GoldfishGame Solo(params Effect[] effects)
     {
         var game = new GoldfishGame(Deck([Listener(effects)], []), null, 1, 0, null,
@@ -255,6 +258,7 @@ public sealed class GoldfishStageBTests
         return game;
     }
 
+    /// <summary>Runs the scenario with the specified opposing cast events.</summary>
     private static GoldfishGame WithOpponentCasts(decimal chance, int seed = 1)
     {
         var deck = Deck([Listener(OpponentCastEffect(chance))], []);

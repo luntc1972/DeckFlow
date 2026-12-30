@@ -4,13 +4,18 @@ using Seat = DeckFlow.Core.Goldfish.TableGame.Seat;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Declares table attackers, assigns opposing blockers, and resolves combat damage.</summary>
 internal static class TableCombat
 {
+    /// <summary>Captures one combatant and its current characteristics for the combat calculation.</summary>
     private readonly record struct Fighter(Permanent Permanent, int Power, int Toughness, bool Infect, int Toxic,
         bool Lifelink, bool Flying, bool Deathtouch, bool Indestructible)
     {
+        /// <summary>Calculates player life damage after accounting for infect and the supplied combat damage.</summary>
         internal int LifeDamage(int damage) => Infect ? 0 : damage;
+        /// <summary>Calculates poison counters from combat damage and the fighter's poison abilities.</summary>
         internal int Poison(int damage) => damage == 0 ? 0 : Toxic + (Infect ? damage : 0);
+        /// <summary>Calculates the combat damage that must be assigned to the blocker.</summary>
         internal int DamageToBlocker(Fighter blocker)
         {
             if (!Permanent.HasTrample)
@@ -22,11 +27,13 @@ internal static class TableCombat
             return Math.Min(Power, Math.Max(0, lethal));
         }
 
+        /// <summary>Checks whether the assigned damage kills the defender under the infect, deathtouch, and indestructible rules.</summary>
         internal bool DealsLethalDamage(Fighter target, int damage) =>
             target.Toughness <= 0 || damage > 0 && (Infect && damage >= target.Toughness
                 || !target.Indestructible && (Deathtouch || damage >= target.Toughness));
     }
 
+    /// <summary>Chooses a defender and resolves combat from declaration through damage.</summary>
     internal static void Attack(TableGame game, Seat attacker, Permanent[] ready)
     {
         Fighter[] attackers = Fighters(attacker, ready);
@@ -149,12 +156,14 @@ internal static class TableCombat
         DealDamage(game, attacker, defender, attackers, blockers, blocks);
     }
 
+    /// <summary>Snapshots the chosen creatures and orders them by combat power.</summary>
     private static Fighter[] Fighters(Seat seat, IEnumerable<Permanent> board)
     {
         var stats = new GoldfishEffects.BoardStats(seat.Player);
         return board.Select(creature => ReadFighter(seat.Player, stats, creature)).OrderByDescending(creature => creature.Power).ToArray();
     }
 
+    /// <summary>Collects the defender's currently eligible blockers with their combat characteristics.</summary>
     private static Fighter[] Blockers(Seat seat)
     {
         var stats = new GoldfishEffects.BoardStats(seat.Player);
@@ -162,6 +171,7 @@ internal static class TableCombat
             .Select(creature => ReadFighter(seat.Player, stats, creature)).ToArray();
     }
 
+    /// <summary>Reads a permanent's effective stats and combat abilities for the current damage calculation.</summary>
     private static Fighter ReadFighter(GoldfishPlayer player, GoldfishEffects.BoardStats stats, Permanent creature)
     {
         bool infect = false;
@@ -188,6 +198,7 @@ internal static class TableCombat
             stats.Toughness(creature), infect, toxic, lifelink, stats.HasFlying(creature), deathtouch, indestructible);
     }
 
+    /// <summary>Checks whether an opposing blocker can engage the attacker without an unfavorable exchange.</summary>
     private static bool HasSafeBlock(Fighter attacker, Fighter[] blockers)
     {
         foreach (Fighter blocker in blockers)
@@ -201,9 +212,11 @@ internal static class TableCombat
         return false;
     }
 
+    /// <summary>Tests whether a combatant can kill its opponent and survive the return damage.</summary>
     private static bool SafeKill(Fighter attacker, Fighter blocker) => CanBlock(attacker, blocker)
         && blocker.Power >= attacker.Toughness && attacker.Power < blocker.Toughness;
 
+    /// <summary>Checks the relevant blocking restrictions and evasion abilities.</summary>
     private static bool CanBlock(Fighter attacker, Fighter blocker)
     {
         if (attacker.Permanent.TemporaryUnblockable)
@@ -218,12 +231,15 @@ internal static class TableCombat
             : !attacking.IsEvasive || (attacking.TrampleCharge.HasValue && !attacking.HasOtherEvasion);
     }
 
+    /// <summary>Returns commander damage this attacker has already dealt to the defender.</summary>
     private static int PriorDamage(Seat attacker, Seat defender, Fighter fighter) =>
         defender.CommanderDamage?.GetValueOrDefault((attacker.Position, fighter.Permanent.Id)) ?? 0;
 
+    /// <summary>Checks whether the combatant represents a commander for its controlling seat.</summary>
     private static bool IsCommander(Seat attacker, Fighter fighter) =>
         attacker.Player.IsCommander(fighter.Permanent.Id);
 
+    /// <summary>Estimates whether the assigned attacks and blocks can eliminate the defending seat.</summary>
     private static bool Lethal(Seat attacker, Seat defender, Fighter[] attackers, Fighter[] blockers, ReadOnlySpan<int> blocks)
     {
         int life = 0;
@@ -255,6 +271,7 @@ internal static class TableCombat
         return life >= defender.Life + lifeGain || poison >= PodRules.LethalPoison;
     }
 
+    /// <summary>Pairs eligible blockers with attackers according to the table combat policy.</summary>
     private static void AssignBlocks(Seat attacker, Seat defender, Fighter[] attackers, Fighter[] blockers, Span<int> blocks)
     {
         blocks.Fill(-1);
@@ -315,6 +332,7 @@ internal static class TableCombat
         }
     }
 
+    /// <summary>Applies combat damage, life gain, and simultaneous creature deaths.</summary>
     private static void DealDamage(TableGame game, Seat attacker, Seat defender, Fighter[] attackers, Fighter[] blockers,
         ReadOnlySpan<int> blocks)
     {
@@ -388,6 +406,7 @@ internal static class TableCombat
         game.ResolveCombat(attacker, defender, damage, lifeGain, defenderLifeGain, commanderLethal, attackingDeaths, defendingDeaths);
     }
 
+    /// <summary>Applies the modeled damage effects and determines whether the target creature dies.</summary>
     private static bool ReceiveDamage(GoldfishPlayer targetPlayer, Fighter source, Fighter target, int damage)
     {
         if (source.Infect)

@@ -7,6 +7,7 @@ using ScryfallFaceData = DeckFlow.Core.Manabase.ScryfallFaceData;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises supported Oracle wording through both card profiles and scripted game effects.</summary>
 public sealed class GoldfishWordingTests
 {
     private static GoldfishCard Whisper => Read("Night's Whisper", "Sorcery", "You draw two cards and you lose 2 life.", "{1}{B}");
@@ -21,6 +22,7 @@ public sealed class GoldfishWordingTests
     private static GoldfishCard Exploration => Read("Exploration", "Enchantment",
         "You may play an additional land on each of your turns.");
 
+    /// <summary>Recognizes the supported Oracle clauses and reports the clauses left unread.</summary>
     [Fact]
     public void ReadsSupportedOracleAndReportsUnsupportedClauses()
     {
@@ -31,6 +33,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(GoldfishLineStatus.Read, Thrasios.Lines[0].Status);
     }
 
+    /// <summary>Guards lethal life payments on casts and activations while resolving triggered life loss.</summary>
     [Fact]
     public void DrawLifeLossIsGuardedForCastsAndActivationsButNotTriggers()
     {
@@ -59,6 +62,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(GoldfishStatistics.Outcome.LifeTotal, ((GoldfishGame)player.Driver).Result);
     }
 
+    /// <summary>Lets the creature resolve even when its mandatory entry trigger can cost the last life.</summary>
     [Fact]
     public void ACreatureCanBeCastEvenIfItsEntryTriggerCostsTheRestOfYourLife()
     {
@@ -73,6 +77,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(GoldfishStatistics.Outcome.LifeTotal, ((GoldfishGame)player.Driver).Result);
     }
 
+    /// <summary>Excludes opening draws and counts the turn draw toward the second-card trigger.</summary>
     [Fact]
     public void OpeningDrawsDoNotTriggerAndTurnDrawCountsTowardSecondCard()
     {
@@ -88,6 +93,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(51, ((GoldfishGame)player.Driver).Life);
     }
 
+    /// <summary>Records the payoff trigger for all simultaneous deaths regardless of board order.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -105,6 +111,7 @@ public sealed class GoldfishWordingTests
         Assert.All(player.CommanderInPlay, inPlay => Assert.False(inPlay));
     }
 
+    /// <summary>Recognizes creature deaths from both combat and commander removal.</summary>
     [Fact]
     public void CombatAndCommanderRemovalBothCauseDeaths()
     {
@@ -121,6 +128,7 @@ public sealed class GoldfishWordingTests
         Assert.False(player.CommanderInPlay[0]);
     }
 
+    /// <summary>Includes tokens in the modeled other-creature entry and death events.</summary>
     [Fact]
     public void TokensCountAsOtherCreaturesEnteringAndDying()
     {
@@ -136,6 +144,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(48, ((GoldfishGame)player.Driver).Life);
     }
 
+    /// <summary>Allows independent trigger paths while preventing recursion within a self-feeding path.</summary>
     [Theory]
     [InlineData(40, false)]
     [InlineData(1, true)]
@@ -172,6 +181,7 @@ public sealed class GoldfishWordingTests
         }
     }
 
+    /// <summary>Lets a finite chain of distinct effects produce a win.</summary>
     [Fact]
     public void AFiniteChainOfDifferentAbilitiesCanWin()
     {
@@ -195,6 +205,7 @@ public sealed class GoldfishWordingTests
         Assert.All(((GoldfishGame)player.Driver).Rivals, rival => Assert.False(rival.Alive));
     }
 
+    /// <summary>Selects the lowest-life eligible rival and gains life from the amount actually drained.</summary>
     [Fact]
     public void DrainTargetsLowestLivingSeatAndCanGainTotalLifeLost()
     {
@@ -210,6 +221,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(46, ((GoldfishGame)player.Driver).Life);
     }
 
+    /// <summary>Stops resolving further trigger events once the turn budget is exhausted.</summary>
     [Fact]
     public void TriggerEventsStopAtTheTurnBudget()
     {
@@ -225,6 +237,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(540, ((GoldfishGame)player.Driver).Life);
     }
 
+    /// <summary>Enforces colored activation costs, tap readiness, and the activation cap.</summary>
     [Fact]
     public void ActivationsRespectColoredCostsTapReadinessAndCap()
     {
@@ -250,6 +263,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(41, ((GoldfishGame)ready.Driver).Life);
     }
 
+    /// <summary>Preserves a ready lethal attacker instead of tapping it for an activation.</summary>
     [Fact]
     public void AReadyLethalAttackerSkipsItsTapActivation()
     {
@@ -264,6 +278,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(2, ((GoldfishGame)player.Driver).Rivals.Count(rival => rival.Alive));
     }
 
+    /// <summary>Pays for the draw activation only when the pilot can hold its answer mana.</summary>
     [Fact]
     public void DrawActivationLeavesManaForAHeldAnswer()
     {
@@ -299,6 +314,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(9, handAtCombat);
     }
 
+    /// <summary>Lets Thrasios either draw or put a revealed land into play tapped.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -318,6 +334,7 @@ public sealed class GoldfishWordingTests
         }
     }
 
+    /// <summary>Places both revealed Voyager lands tapped and fires landfall for each.</summary>
     [Fact]
     public void VoyagerRevealsTwoTappedLandsAndFiresLandfallForEach()
     {
@@ -335,6 +352,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(libraryBefore - 2, player.Library.Length);
     }
 
+    /// <summary>Puts Janice's counter on the commander that entered or attacked.</summary>
     [Fact]
     public void JanicePutsTheCounterOnTheCommanderOnEntryAndAttack()
     {
@@ -351,6 +369,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(3, player.Board.Count(permanent => permanent.Land));
     }
 
+    /// <summary>Lets Deep Space Nine deploy permanents on both events within the trigger budget.</summary>
     [Fact]
     public void DeepSpaceNinePutsPermanentsInPlayAtEntryAndUpkeepWithinTheEventLimit()
     {
@@ -377,6 +396,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(libraryBefore - 8, player.Library.Length);
     }
 
+    /// <summary>Exiles and plays the Enterprise card only once per turn.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -401,6 +421,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(land ? 40 : 42, ((GoldfishGame)player.Driver).Life);
     }
 
+    /// <summary>Taps eligible officers for Picard after combat within the activation limit.</summary>
     [Theory]
     [InlineData(7, 1)]
     [InlineData(42, 5)]
@@ -427,6 +448,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(ships * 7 + 2, player.Board.Count(permanent => permanent.Tapped));
     }
 
+    /// <summary>Chooses Scott's highest-cost legal creature and uses distinct land names for counters.</summary>
     [Fact]
     public void ScottDeploysTheHighestManaValueCreatureWithDistinctLandCounters()
     {
@@ -448,6 +470,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(lesser, player.Card(Assert.Single(player.Hand)));
     }
 
+    /// <summary>Applies the untapped-land permission while the granting source stays in play.</summary>
     [Fact]
     public void UntappedLandEffectAppliesWhileItsSourceIsOnTheBattlefield()
     {
@@ -461,6 +484,7 @@ public sealed class GoldfishWordingTests
         Assert.Single(player.Board, permanent => permanent.Land && permanent.Tapped);
     }
 
+    /// <summary>Lets Relic use a fresh legendary creature for mana after combat.</summary>
     [Fact]
     public void RelicUsesASummoningSickLegendAfterCombat()
     {
@@ -479,6 +503,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(42, ((GoldfishGame)player.Driver).Life);
     }
 
+    /// <summary>Spends Ominous Seas' foreshadow counters to create the Kraken tokens.</summary>
     [Theory]
     [InlineData(7, false, 0)]
     [InlineData(7, true, 1)]
@@ -522,6 +547,7 @@ public sealed class GoldfishWordingTests
         });
     }
 
+    /// <summary>Triggers Astrid Peth's explore only when a Clue or Food is sacrificed.</summary>
     [Theory]
     [InlineData("Clue", true)]
     [InlineData("Food", true)]
@@ -551,6 +577,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(GoldfishCardStatus.Full, astrid.ReadingStatus);
     }
 
+    /// <summary>Checks each of Belladonna Took's first three token triggers for its distinct result.</summary>
     [Fact]
     public void BelladonnaTook_FirstThreeTokenEntriesHaveDistinctOutcomes()
     {
@@ -579,6 +606,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(GoldfishCardStatus.Full, belladonna.ReadingStatus);
     }
 
+    /// <summary>Resets Belladonna Took's token ordinal when the next seat takes its turn.</summary>
     [Fact]
     public void BelladonnaTook_TokenOnOpponentsTurnRestartsOrdinal()
     {
@@ -612,6 +640,7 @@ public sealed class GoldfishWordingTests
         });
     }
 
+    /// <summary>Adds loyalty only to planeswalkers with existing printed loyalty counters.</summary>
     [Theory]
     [InlineData("4", 4, 5)]
     [InlineData("X", 0, 0)]
@@ -638,6 +667,7 @@ public sealed class GoldfishWordingTests
         Assert.False(permanent.Creature);
     }
 
+    /// <summary>Restricts Ral's discount to generic instant and sorcery costs.</summary>
     [Theory]
     [InlineData("Instant", 1)]
     [InlineData("Sorcery", 1)]
@@ -688,6 +718,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(2, player.CostToPay(spellId, out _).Generic);
     }
 
+    /// <summary>Counts the Third Doctor's noncreature tokens without counting creature tokens.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -717,6 +748,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(animated ? 4 : 5, GoldfishEffects.Toughness(player, permanent));
     }
 
+    /// <summary>Uses the Third Doctor's Food mode at low life or Clue mode with an empty hand.</summary>
     [Theory]
     [InlineData(3, true)]
     [InlineData(40, false)]
@@ -734,6 +766,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(1, player.NoncreatureTokenCount());
     }
 
+    /// <summary>Lets Rosie Cotton add counters to other creatures for artifact and creature tokens.</summary>
     [Fact]
     public void RosieCotton_CreatureAndArtifactTokensPutCountersOnOtherCreatures()
     {
@@ -753,6 +786,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(0, source.PowerCounters);
     }
 
+    /// <summary>Creates Clues through investigate and limits the number used to grow Tracker.</summary>
     [Fact]
     public void InvestigateCreatesCluesAndTrackerGainsCountersUpToTheActivationLimit()
     {
@@ -773,6 +807,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(5, Assert.Single(player.Board).PowerCounters);
     }
 
+    /// <summary>Proliferates and doubles existing counters while preserving a token's printed base power.</summary>
     [Fact]
     public void ProliferateDoublesExistingCountersButNotATokensBasePower()
     {
@@ -800,6 +835,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(0, ((GoldfishGame)player.Driver).Rivals[1].Poison);
     }
 
+    /// <summary>Uses creature colors and generic convoke payments while preserving ready attackers.</summary>
     [Fact]
     public void ConvokeSpendsCreatureColorAndGenericWithoutTappingReadyAttackers()
     {
@@ -819,6 +855,7 @@ public sealed class GoldfishWordingTests
         Assert.Single(player.Board, permanent => permanent.Card == spell);
     }
 
+    /// <summary>Recognizes the kicker rider while casting the spell without kicker.</summary>
     [Theory]
     [InlineData("Kicker")]
     [InlineData("Multikicker")]
@@ -833,6 +870,7 @@ public sealed class GoldfishWordingTests
         Assert.Single(player.Hand);
     }
 
+    /// <summary>Uses available leftover mana to cycle a high-cost card.</summary>
     [Fact]
     public void CyclingSpendsLeftoverManaOnAHighCostCard()
     {
@@ -847,6 +885,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(0, player.Mana.Available);
     }
 
+    /// <summary>Takes a land on explore or adds a counter and keeps the selected card on top.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -863,6 +902,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(land ? 0 : 1, Assert.Single(player.Board).PowerCounters);
     }
 
+    /// <summary>Uses the free-cast decision during discover and bottoms skipped cards.</summary>
     [Fact]
     public void DiscoverUsesTheFreeCastPolicyAndBottomsSkippedCards()
     {
@@ -883,6 +923,7 @@ public sealed class GoldfishWordingTests
         }
     }
 
+    /// <summary>Updates land-name-scaled power from the live board and permits the extra land play.</summary>
     [Theory]
     [InlineData("The Traveler", "Strange new worlds — The Traveler's power is equal to the number of differently named lands you control.")]
     [InlineData("Captain Pike, Fullness of Time", "Strange new worlds — Captain Pike's power and toughness are each equal to the number of differently named lands you control.")]
@@ -906,6 +947,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(2, GoldfishEffects.Power(player, source));
     }
 
+    /// <summary>Distinguishes creature and Spacecraft cast events for their respective listeners.</summary>
     [Fact]
     public void CastTriggersDistinguishCreaturesAndSpacecraft()
     {
@@ -921,6 +963,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(45, ((GoldfishGame)player.Driver).Life);
     }
 
+    /// <summary>Requires the correct charge tier before enabling the additional land play.</summary>
     [Fact]
     public void AdditionalLandRequiresItsStationTier()
     {
@@ -942,6 +985,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(3, player.Board.Count(item => item.Land));
     }
 
+    /// <summary>Preserves meaningful costs and return instructions when removing neutral wording.</summary>
     [Theory]
     [InlineData("Scry 1.", GoldfishCardStatus.Full)]
     [InlineData("Surveil 2.", GoldfishCardStatus.Full)]
@@ -959,6 +1003,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(expected, Read("Fixture", "Enchantment", text).ReadingStatus);
     }
 
+    /// <summary>Leaves Talisman damage and shock land life costs outside the read clauses.</summary>
     [Fact]
     public void TalismanDamageAndShockLandPaymentsRemainUnread()
     {
@@ -978,6 +1023,7 @@ public sealed class GoldfishWordingTests
         Assert.DoesNotContain(deck.Coverage.NoneCards, card => card.Name == shock.Name);
     }
 
+    /// <summary>Recognizes neutral Oracle riders and Partner without marking substantive clauses read.</summary>
     [Theory]
     [InlineData("Ponder", "Sorcery", "Look at the top three cards of your library, then put them back in any order. You may shuffle. Draw a card.")]
     [InlineData("Wrath of God", "Sorcery", "Destroy all creatures. They can't be regenerated.")]
@@ -988,6 +1034,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(GoldfishCardStatus.Full, Read(name, type, wording).ReadingStatus);
     }
 
+    /// <summary>Skips an unusable charge activation and picks the ship closest to a useful tier.</summary>
     [Theory]
     [InlineData("Warp Core", "{1}, {T}: Put two charge counters on target Spacecraft. Activate only as a sorcery.")]
     [InlineData("Jefferies Tube", "{2}, {T}: Put two charge counters on target artifact.")]
@@ -1014,6 +1061,7 @@ public sealed class GoldfishWordingTests
         Assert.True(player.Board[0].Tapped);
     }
 
+    /// <summary>Uses matched slot order when two charge targets are otherwise tied.</summary>
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 0)]
@@ -1030,6 +1078,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(expectedId, target.Id);
     }
 
+    /// <summary>Chooses a valid Spacecraft for a triggered charge effect.</summary>
     [Fact]
     public void TriggeredChargePicksAnEligibleShip()
     {
@@ -1042,6 +1091,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(2, player.Board[0].Charge);
     }
 
+    /// <summary>Keeps Data's growth counters after the draw trigger resolves.</summary>
     [Fact]
     public void DrawGrowsDataPermanently()
     {
@@ -1055,6 +1105,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(2, Assert.Single(player.Board).Power);
     }
 
+    /// <summary>Fires landfall for the land placement without consuming the regular land play.</summary>
     [Fact]
     public void DrawFollowedByLandPlacementFiresLandfallAndLeavesNormalLandPlay()
     {
@@ -1072,6 +1123,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(4, player.Board[0].Power);
     }
 
+    /// <summary>Pays once for the activation that draws and places a land.</summary>
     [Fact]
     public void ActivatedDrawAndLandPlacementPayOnlyOnce()
     {
@@ -1087,6 +1139,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(0, player.Mana.Available);
     }
 
+    /// <summary>Prefers using an equivalent land from the top of the library before one in hand.</summary>
     [Fact]
     public void LandPlayPrefersTheTopOfTheLibraryToAnEquivalentLandInHand()
     {
@@ -1104,6 +1157,7 @@ public sealed class GoldfishWordingTests
         Assert.All(augur.Lines, line => Assert.Equal(GoldfishLineStatus.Read, line.Status));
     }
 
+    /// <summary>Counts both double-strike damage steps toward commander damage, lifelink, and damage triggers.</summary>
     [Fact]
     public void DoubleStrikeDealsCommanderDamageAndFiresDamageAndLifelinkTriggersTwice()
     {
@@ -1123,6 +1177,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(2, attacker.Effects.Count(effect => effect.Kind is EffectKind.DoubleStrike or EffectKind.Lifelink));
     }
 
+    /// <summary>Eliminates opponents through poison and considers lethal poison when assigning attacks.</summary>
     [Theory]
     [InlineData("Infect", 10, 40)]
     [InlineData("Toxic 2", 2, 38)]
@@ -1147,6 +1202,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(GoldfishStatistics.Outcome.Combat, ((GoldfishGame)player.Driver).Result);
     }
 
+    /// <summary>Applies station-tier prowess to noncreature casts and clears temporary power at cleanup.</summary>
     [Fact]
     public void StationTierProwessCountsNoncreatureCastsAndResetsAtEndOfTurn()
     {
@@ -1166,6 +1222,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(2, GoldfishEffects.Power(player, source));
     }
 
+    /// <summary>Chooses the lone exalted attack only when it can deliver lethal damage.</summary>
     [Theory]
     [InlineData(3, true)]
     [InlineData(4, false)]
@@ -1184,6 +1241,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(lone ? 0 : 1, ((GoldfishGame)player.Driver).Rivals[0].Life);
     }
 
+    /// <summary>Keeps the wider attack when it can eliminate multiple rivals.</summary>
     [Fact]
     public void ExaltedKeepsWideAttackWhenItCanDefeatMultipleRivals()
     {
@@ -1203,6 +1261,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(0, ((GoldfishGame)player.Driver).Rivals[1].Life);
     }
 
+    /// <summary>Boosts the other attackers with battle cry and removes mobilized tokens without death triggers.</summary>
     [Fact]
     public void BattleCryBuffsOtherAttackersAndMobilizedTokensVanishWithoutDeathTriggers()
     {
@@ -1220,6 +1279,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(2, player.Board.Count);
     }
 
+    /// <summary>Creates Afterlife tokens with evasion when the ability's own source dies.</summary>
     [Fact]
     public void AfterlifeCreatesEvasiveTokensOnlyWhenTheSourceDies()
     {
@@ -1240,6 +1300,7 @@ public sealed class GoldfishWordingTests
         });
     }
 
+    /// <summary>Chooses the Fabricate token mode when an ally or entry payoff benefits.</summary>
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -1267,6 +1328,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(ally || payoff ? 2 : 0, player.Board.Count(permanent => permanent.Card.Name == "Creature token"));
     }
 
+    /// <summary>Creates station-tier Myriad copies for other rivals and removes them without death events.</summary>
     [Fact]
     public void StationTierMyriadCopiesAttackTheOtherRivalsAndVanishWithoutDeaths()
     {
@@ -1290,6 +1352,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(2, player.Board.Count);
     }
 
+    /// <summary>Uses the hand land drop when exile contains no playable land.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1320,6 +1383,7 @@ public sealed class GoldfishWordingTests
         Assert.Single(player.Board, permanent => permanent.Id == landId && permanent.Land);
     }
 
+    /// <summary>Completes proliferate even when a first-charge effect creates a token.</summary>
     [Fact]
     public void ProliferateFinishesWhenFirstChargeCreatesAToken()
     {
@@ -1338,6 +1402,7 @@ public sealed class GoldfishWordingTests
         Assert.Single(player.Board, permanent => permanent.Creature);
     }
 
+    /// <summary>Adds floating mana for Lotus Cobra landfall and creates no artifact token.</summary>
     [Fact]
     public void Landfall_ManaCobra_FloatsManaWithoutCreatingTreasure()
     {
@@ -1355,6 +1420,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(0, player.Mana.Available);
     }
 
+    /// <summary>Chooses the Treasure mode for Tireless Provisioner's landfall.</summary>
     [Fact]
     public void Landfall_Provisioner_PilotChoosesOneTreasure()
     {
@@ -1370,6 +1436,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(0, player.TokenCount(GoldfishTokenType.Food));
     }
 
+    /// <summary>Draws after Spock's reveal only when the revealed spell remains in the library.</summary>
     [Theory]
     [InlineData("{1}", 42, false)]
     [InlineData("{2}", 41, true)]
@@ -1387,6 +1454,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(inHand, player.Hand.Any(id => player.Card(id) == spell));
     }
 
+    /// <summary>Lets Sarah Jane create one Clue per turn from historic casts.</summary>
     [Fact]
     public void HistoricSpells_SarahJane_MakesOneClueEachTurn()
     {
@@ -1436,6 +1504,7 @@ public sealed class GoldfishWordingTests
         "You may look at the top card of your library any time.\n" +
         "Would You Like A...? — Once each turn, you may play a historic land or cast a historic spell from the top of your library. When you do, create a Food token.");
 
+    /// <summary>Uses the Fourth Doctor's historic land permission and creates a Food.</summary>
     [Fact]
     public void PlayLand_FourthDoctorHistoricLand_UsesPermissionAndCreatesFood()
     {
@@ -1454,6 +1523,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(GoldfishCardStatus.Full, doctor.ReadingStatus);
     }
 
+    /// <summary>Pays the historic top spell's actual mana cost and triggers one Food creation.</summary>
     [Fact]
     public void CastNext_FourthDoctorHistoricSpell_RequiresManaAndCreatesFoodOnce()
     {
@@ -1474,6 +1544,7 @@ public sealed class GoldfishWordingTests
         Assert.Equal(second, player.Card(player.TopCard));
     }
 
+    /// <summary>Leaves a nonhistoric spell on top without consuming the Fourth Doctor's permission.</summary>
     [Fact]
     public void CastNext_FourthDoctorNonhistoricSpell_KeepsItOnTop()
     {
@@ -1488,10 +1559,12 @@ public sealed class GoldfishWordingTests
         Assert.Equal(0, player.TokenCount(GoldfishTokenType.Food));
     }
 
+    /// <summary>Creates a ship with the first-charge exile fixture enabled.</summary>
     private static GoldfishCard FirstChargeExileShip() => Read(
         "U.S.S. Enterprise-D, Galaxy-Class", "Legendary Artifact — Spacecraft",
         "Whenever one or more charge counters are put on U.S.S. Enterprise-D for the first time each turn, exile the top card of your library. You may play that card this turn.\nStation");
 
+    /// <summary>Places a creature ready to attack in the scripted game.</summary>
     private static GoldfishPlayer.Permanent AddReady(GoldfishPlayer player, GoldfishCard card, int id = -1)
     {
         var permanent = new GoldfishPlayer.Permanent(card, id, -1, false, false, card.Power);
@@ -1499,6 +1572,7 @@ public sealed class GoldfishWordingTests
         return permanent;
     }
 
+    /// <summary>Profiles a test card from its name, type, and Oracle wording.</summary>
     private static GoldfishCard Read(string name, string type, string text, string cost = "{0}", string power = "1") =>
         Assert.Single(GoldfishCardProfilerTests.Profile(
             GoldfishCardProfilerTests.Card(name, type, text, cost, System.Text.RegularExpressions.Regex.Matches(cost, @"\{([^}]+)\}")
@@ -1508,6 +1582,7 @@ public sealed class GoldfishWordingTests
                 Power = power,
             }).Library, card => card.Name == name);
 
+    /// <summary>Starts a player with the supplied rules fixture and deck settings.</summary>
     private static GoldfishPlayer Player(GoldfishCard[] commanders, GoldfishCard[] top, PodProfile? profile = null, bool open = true)
     {
         var script = new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true, RivalRoll = _ => 0, CombatRoll = () => 0 };
@@ -1522,6 +1597,7 @@ public sealed class GoldfishWordingTests
         return player;
     }
 
+    /// <summary>Places the requested permanent in the fixture battlefield.</summary>
     private static void Add(GoldfishPlayer player, GoldfishCard card) =>
         player.Board.Add(new GoldfishPlayer.Permanent(card, -1, 0, false, false, card.Power));
 }

@@ -3,11 +3,13 @@ using static DeckFlow.Core.Goldfish.Swaps.SwapVerdictRules;
 
 namespace DeckFlow.Core.Goldfish.Swaps;
 
+/// <summary>Explains the evidence behind a proposed card swap.</summary>
 internal static class SwapReason
 {
     // A tenth of a card is a judgement about what is worth reporting.
     private const double MinimumCardsSeenChange = 0.1;
 
+    /// <summary>Combines measured gains, losses and modeling limits into an explanation.</summary>
     internal static SwapAnswer Explain(SwapEvidence evidence, SwapMeasurement measured, SwapVerdict verdict,
         string reason, IReadOnlyList<InteractionCard> uncovered, SwapThemeFit themes,
         PairedWinInterval? adverseNormalPace = null) =>
@@ -17,11 +19,13 @@ internal static class SwapReason
             FitsYourPlan = themes.Descriptions
         };
 
+    /// <summary>Summarizes the effect of removing or replacing a card.</summary>
     internal static string Contribution(IReadOnlyList<string> outgoing, IReadOnlyList<string> incoming,
         SwapContribution contribution) =>
         $"{DescribeContribution(outgoing, contribution.Outgoing, past: true)} " +
         DescribeContribution(incoming, contribution.Incoming, past: false);
 
+    /// <summary>Describes how the card contributed to the measured result.</summary>
     private static string DescribeContribution(IReadOnlyList<string> names, SwapDifference difference, bool past)
     {
         bool plural = names.Count > 1;
@@ -40,6 +44,7 @@ internal static class SwapReason
         return $"{subject} {verb} about {points} {unit}.";
     }
 
+    /// <summary>Collects the observations that support the swap verdict.</summary>
     private static IEnumerable<string> Reasons(SwapEvidence evidence, SwapMeasurement measured, string reason,
         PairedWinInterval? adverseNormalPace)
     {
@@ -113,6 +118,7 @@ internal static class SwapReason
         }
     }
 
+    /// <summary>Identifies capabilities lost when the outgoing cards leave.</summary>
     private static IEnumerable<string> GivesUp(SwapEvidence evidence, IReadOnlyList<InteractionCard> uncovered,
         IReadOnlyList<string> lostThemes)
     {
@@ -153,6 +159,7 @@ internal static class SwapReason
             yield return $"The swap leaves fewer {theme} cards for your commander.";
     }
 
+    /// <summary>Collects qualifications relevant to interpreting the comparison.</summary>
     private static IEnumerable<string> Notes(SwapEvidence evidence, SwapMeasurement measured, SwapVerdict verdict,
         PairedWinInterval? adverseNormalPace)
     {
@@ -195,6 +202,7 @@ internal static class SwapReason
         (InteractionTarget.Spell, "counterspells")
     ];
 
+    /// <summary>Checks which modeled answers the swap removes.</summary>
     internal static string InteractionLost(InteractionCard removed)
     {
         var jobs = Targets.Where(target => removed.Hits.HasFlag(target.Target))
@@ -208,17 +216,22 @@ internal static class SwapReason
         return $"{description} from {removed.Name}";
     }
 
+    /// <summary>Combines the available descriptions into a readable list.</summary>
     internal static string JoinDescriptions(IReadOnlyList<string> descriptions, string empty = "") =>
         descriptions.Count == 0 ? empty : CutLabCardNames.JoinCardNames(descriptions);
 
+    /// <summary>Describes abilities the simulator could not evaluate.</summary>
     private static string Unread(SwapCardFacts card) => $"Not read on {card.Name}: {string.Join(" / ", card.UnreadLines)}";
 
+    /// <summary>Formats the uncertainty interval for the estimated change.</summary>
     private static string FormatInterval(PairedWinInterval interval) =>
         FormattableString.Invariant($"{interval.Lower * 100:+0.##;-0.##;0} to {interval.Upper * 100:+0.##;-0.##;0} percentage points");
 
+    /// <summary>Checks whether a share changed enough to mention in the report.</summary>
     private static bool IsMeaningfulShareChange(double before, double after) =>
         Math.Abs(after - before) >= MinimumDifference - DifferenceTolerance;
 
+    /// <summary>Describes the direction and size of a change in share.</summary>
     private static string ShareChange(string label, double before, double after) =>
         FormattableString.Invariant($"{label} went from {before:0.##%} to {after:0.##%}.");
 }

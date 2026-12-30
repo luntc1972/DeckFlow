@@ -1,5 +1,6 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Commits real hand discards and publishes their per-card and per-batch events.</summary>
 internal sealed partial class GoldfishPlayer
 {
     private readonly bool _hasDiscardEvents;
@@ -9,6 +10,7 @@ internal sealed partial class GoldfishPlayer
     internal bool HasDiscardMana => HasSkirgeMana || HasBogWitchMana;
     internal int DiscardManaActivations { get; private set; }
 
+    /// <summary>Discards a real hand card, adds the produced mana, and resolves discard triggers.</summary>
     internal bool ActivateDiscardMana(int id, int amount)
     {
         if (!Hand.Remove(id))
@@ -23,6 +25,7 @@ internal sealed partial class GoldfishPlayer
         return true;
     }
 
+    /// <summary>Removes the cards selected for one discard batch and reports the actual count.</summary>
     internal int RemoveDiscardedCards(int count)
     {
         int discarded = Math.Min(count, Hand.Count);
@@ -34,6 +37,7 @@ internal sealed partial class GoldfishPlayer
         return discarded;
     }
 
+    /// <summary>Discards the requested cards together and resolves their queued listeners.</summary>
     internal void DiscardCards(int count)
     {
         int discarded = RemoveDiscardedCards(count);
@@ -44,6 +48,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Discards a specified hand card when present and resolves its listeners.</summary>
     internal void DiscardCard(int id)
     {
         if (Hand.Remove(id))
@@ -53,6 +58,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Queues the listener's applicable per-card and per-player batch triggers.</summary>
     internal void QueueDiscardTriggers(int count, bool own)
     {
         if (!_hasDiscardEvents)
@@ -73,6 +79,7 @@ internal sealed partial class GoldfishPlayer
         QueueTrigger(GoldfishCard.Trigger.DiscardBatch);
     }
 
+    /// <summary>Asks the driver to discard from opposing hands and resolves the resulting listeners.</summary>
     internal void MakeOpponentsDiscard(int count)
     {
         Driver.DiscardFromOpponents(count);

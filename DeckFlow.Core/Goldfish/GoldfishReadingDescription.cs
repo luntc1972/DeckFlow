@@ -36,6 +36,7 @@ public static class GoldfishReadingDescription
         return estimates;
     }
 
+    /// <summary>Formats the estimated effect, range, and supporting explanation for a reading.</summary>
     private static string DescribeApproximation(GoldfishReading reading)
     {
         var effects = reading.Effects.Where(effect => effect.Kind is EffectKind.Investigate or EffectKind.Food or EffectKind.Blood or EffectKind.SpellsCostLess
@@ -44,6 +45,7 @@ public static class GoldfishReadingDescription
             + string.Concat(effects.Select(effect => $" {Action(effect)} {Timing(effect)}."));
     }
 
+    /// <summary>Describes the modeled action and its amount in plain text.</summary>
     private static string Action(Effect effect, bool estimate = false) => effect.Kind switch
     {
         EffectKind.Draw => $"you draw {Amount(effect, estimate)}",
@@ -87,6 +89,7 @@ public static class GoldfishReadingDescription
         _ => throw new InvalidOperationException($"Unexpected reading effect {effect.Kind}."),
     };
 
+    /// <summary>Formats the spell filter for a cost-changing effect.</summary>
     private static string SpellGroup(GoldfishSpellFilter filter) =>
         filter switch
         {
@@ -95,6 +98,7 @@ public static class GoldfishReadingDescription
             _ => $"{filter.ToString().ToLowerInvariant()} spells",
         };
 
+    /// <summary>Formats the base and scaling amount of the described effect.</summary>
     private static string Amount(Effect effect, bool estimate, string unit = "")
     {
         string suffix = unit.Length == 0 ? "" : " " + unit;
@@ -129,6 +133,7 @@ public static class GoldfishReadingDescription
             + " for each " + inputDescription;
     }
 
+    /// <summary>Describes the event that fires the effect.</summary>
     private static string Timing(Effect effect) => effect.Trigger switch
     {
         Trigger.Resolution => "when the spell resolves or the permanent enters",
@@ -174,6 +179,7 @@ public static class GoldfishReadingDescription
         _ => throw new InvalidOperationException($"Unexpected reading trigger {effect.Trigger}."),
     };
 
+    /// <summary>Describes the cost and tap requirement for an activated effect.</summary>
     private static string Activation(Effect effect)
     {
         if (effect.ActivationForeshadowCost > 0)

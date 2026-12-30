@@ -2,6 +2,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Groups estimates by the evidence available for their accuracy.</summary>
 internal static class GoldfishApproximationAccuracy
 {
     internal enum Status
@@ -11,6 +12,7 @@ internal static class GoldfishApproximationAccuracy
         Unchecked,
     }
 
+    /// <summary>Selects the accuracy category for the supplied approximation.</summary>
     internal static Status Classify(EffectKind kind, Trigger trigger) => (kind, trigger) switch
     {
         (EffectKind.Draw or EffectKind.SourceCounter, Trigger.Landfall)

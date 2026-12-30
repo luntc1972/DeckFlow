@@ -27,6 +27,7 @@ public sealed record GoldfishCombo
     /// <summary>Whether the deck contains an engine payoff for the combo.</summary>
     public bool HasPayoff(IReadOnlyList<GoldfishCard> cards) => Payoffs(cards).Any();
 
+    /// <summary>Finds the cards and minimum charge levels that turn the combo’s output into a payoff.</summary>
     internal IEnumerable<(string Name, int MinimumCharge)> Payoffs(IReadOnlyList<GoldfishCard> cards)
     {
         var creaturePieces = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -63,6 +64,7 @@ public sealed record GoldfishCombo
         }
     }
 
+    /// <summary>Checks whether this effect can exploit the combo’s output given its creature pieces.</summary>
     private bool PaysOff(Effect effect, bool otherCreature)
     {
         if (effect.Approximation is not null)

@@ -5,6 +5,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCardProfiler;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Reads supported effects, costs, and event timing from normalized Oracle text.</summary>
 internal static class GoldfishOracle
 {
     private const string Number = @"(?:[0-9]{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten|X)";
@@ -113,6 +114,7 @@ internal static class GoldfishOracle
     private static readonly Regex TriggeredOrActivated = Pattern(
         @"^(?:when\b|whenever\b|at\b|landfall\b)|^[^:.]{1,100}:");
 
+    /// <summary>Reads the count, destination, and restrictions of a land search.</summary>
     internal static (int Battlefield, int Hand, bool Tapped, bool BasicsOnly, ManaColor Types) LandRamp(Match search)
     {
         Match query = RampQuery.Match(search.Groups["query"].Value);
@@ -128,6 +130,7 @@ internal static class GoldfishOracle
             place.Groups["tapped"].Success, query.Groups["basic"].Success, LandTypes(query.Groups["types"].Value));
     }
 
+    /// <summary>Reads the allowed basic land names in a search expression.</summary>
     internal static ManaColor LandTypes(string text)
     {
         ManaColor types = ManaColor.None;
@@ -147,9 +150,11 @@ internal static class GoldfishOracle
         return types;
     }
 
+    /// <summary>Identifies a search whose land count depends on the paid X.</summary>
     internal static bool SearchesXLands(Match search, bool hasXCost) =>
         hasXCost && IsX(RampQuery.Match(search.Groups["query"].Value), "count");
 
+    /// <summary>Builds the supported tutor profile from a matching library search.</summary>
     internal static Tutor? Search(Match search, Trigger timing, int charge)
     {
         Match query = TutorQuery.Match(search.Groups["query"].Value);
@@ -179,6 +184,7 @@ internal static class GoldfishOracle
         };
     }
 
+    /// <summary>Finds the first supported search among the card's parsed abilities.</summary>
     internal static (Match Match, Trigger Timing, int Charge, int LineIndex) FindSearch(
         IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters)> abilities)
     {
@@ -197,6 +203,7 @@ internal static class GoldfishOracle
         return (Match.Empty, Trigger.Resolution, 0, -1);
     }
 
+    /// <summary>Translates parsed abilities into effects and records their source spans.</summary>
     internal static IReadOnlyList<Effect> Effects(
         IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters)> abilities,
         string cardName, bool hasXCost, out IReadOnlyList<int> lineIndexes,
@@ -498,6 +505,7 @@ internal static class GoldfishOracle
         return effects.AsReadOnly();
     }
 
+    /// <summary>Separates the Oracle lines into abilities with modeled timing and charge requirements.</summary>
     internal static IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters)> Abilities(
         IReadOnlyList<string> lines, string cardName, bool spacecraft, bool permanent)
     {
@@ -543,6 +551,7 @@ internal static class GoldfishOracle
         }
     }
 
+    /// <summary>Reads a Spacecraft charge tier and returns the remaining ability text.</summary>
     internal static string ReadTier(string line, bool spacecraft, ref int charge)
     {
         if (spacecraft && GoldfishStation.TryTier(line, out int threshold, out string tierText))
@@ -557,6 +566,7 @@ internal static class GoldfishOracle
     private static readonly Regex CombatKeyword = Pattern(
         @"^(?<name>double strike|lifelink|infect|toxic|prowess|exalted|battle cry|myriad|mobilize|afterlife|fabricate|deathtouch|indestructible)(?: (?<number>[0-9]{1,3}))?$");
 
+    /// <summary>Adds the native effects represented by the combat keywords on the line.</summary>
     private static bool AddCombatKeywords(List<Effect> effects, List<int> indexes, string text, int charge, int lineIndex)
     {
         int first = effects.Count;
@@ -605,6 +615,7 @@ internal static class GoldfishOracle
         return effects.Count != first;
     }
 
+    /// <summary>Recognizes an instruction to put a land from hand onto the battlefield.</summary>
     private static Effect? LandPlacement(string text, Trigger timing)
     {
         Match match = LandsFromHand.Match(text);
@@ -614,9 +625,11 @@ internal static class GoldfishOracle
             : null;
     }
 
+    /// <summary>Recognizes the fixed discount that applies to instant and sorcery spells.</summary>
     private static bool IsInstantOrSorceryDiscount(string text) =>
         text.TrimEnd('.').Equals("Instant and sorcery spells you cast cost {1} less to cast", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Reads the supported link between a discard trigger and its mana effect.</summary>
     private static EffectKind? DiscardManaEffect(string cardName, string text)
     {
         string ability = text.TrimEnd('.');
@@ -632,9 +645,11 @@ internal static class GoldfishOracle
             : null;
     }
 
+    /// <summary>Identifies the native activation that spends foreshadow counters.</summary>
     private static bool IsForeshadowActivation(string cardName, string text) =>
         cardName.Equals("Ominous Seas", StringComparison.OrdinalIgnoreCase) && ForeshadowActivation.IsMatch(text);
 
+    /// <summary>Recognizes a supported instruction and appends its native effect.</summary>
     private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost, bool sourceEnters = false)
     {
         if (timing == Trigger.OwnCardDiscarded
@@ -992,6 +1007,7 @@ internal static class GoldfishOracle
             Math.Max(Math.Max(drainEnd, counters.Length), pump.Length));
     }
 
+    /// <summary>Maps a recognized Oracle condition to the event on which it fires.</summary>
     private static Trigger? GetTrigger(string prefix, string condition, string cardName)
     {
         condition = condition.ToLowerInvariant();
@@ -1132,6 +1148,7 @@ internal static class GoldfishOracle
         };
     }
 
+    /// <summary>Converts the named card types into a mask for rule matching.</summary>
     internal static CardType Types(string text)
     {
         CardType types = CardType.None;
@@ -1155,11 +1172,14 @@ internal static class GoldfishOracle
         return types;
     }
 
+    /// <summary>Checks whether a matched amount is expressed using the variable X.</summary>
     private static bool IsX(Match match, string group) =>
         match.Groups[group].Value.Equals("X", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Gets the short form used to refer to the card within its own Oracle text.</summary>
     internal static string ShortName(string name) => name.Split(',')[0];
 
+    /// <summary>Converts a supported numeric word or digit sequence into its value.</summary>
     internal static int Count(string text) => text.ToLowerInvariant() switch
     {
         "a" or "an" or "one" => 1,

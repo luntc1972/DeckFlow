@@ -3,8 +3,10 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Coordinates table spell answers and removal during combat and combo attempts.</summary>
 internal sealed partial class TableGame
 {
+    /// <summary>Enumerates eligible opponents in table order for a response window.</summary>
     private IEnumerable<Seat> AnsweringSeats(Seat caster)
     {
         int start = Array.IndexOf(Order, _active?.Position ?? caster.Position);
@@ -18,6 +20,7 @@ internal sealed partial class TableGame
         }
     }
 
+    /// <summary>Offers legal counters and protection for the pending spell's chosen target.</summary>
     private bool AnswerSpell(Seat caster, GoldfishCard spell, bool wins = false, TableRemoval.Target target = default)
     {
         if (Finished)
@@ -62,9 +65,11 @@ internal sealed partial class TableGame
         return false;
     }
 
+    /// <summary>Identifies a surviving commander or registered combo piece worth protecting.</summary>
     private static bool IsCorePermanent(Seat owner, Permanent permanent) =>
         !permanent.Removed && (owner.Player.IsCommander(permanent.Id) || owner.Player.Policy.IsPiece(permanent.Id));
 
+    /// <summary>Checks whether the removal spell can answer a relevant opposing threat.</summary>
     private bool CanReserveTargetedRemoval(Seat seat, GoldfishCard card)
     {
         if (!card.Types.HasFlag(CardType.Instant) || card.TableInteraction.Kind != TableRemoval.Kind.Targeted)
@@ -85,6 +90,7 @@ internal sealed partial class TableGame
         return false;
     }
 
+    /// <summary>Tries to pay for and cast a supported counter against the pending spell.</summary>
     private static bool TryCounterSpell(Seat seat, Seat caster, GoldfishCard spell)
     {
         GoldfishPlayer player = seat.Player;
@@ -113,6 +119,7 @@ internal sealed partial class TableGame
         return false;
     }
 
+    /// <summary>Pays a supported counterspell's additional creature sacrifice cost.</summary>
     private static bool TryPayCounterspellSacrifice(GoldfishPlayer player, GoldfishCard answer)
     {
         if (!TableCounterspell.CanSacrificeBlueCreature(answer))
@@ -132,6 +139,7 @@ internal sealed partial class TableGame
         return true;
     }
 
+    /// <summary>Pays for and resolves pending combo spells while allowing legal opposing answers.</summary>
     private bool ResolveComboPieces(Seat caster, ReadOnlySpan<int> pending, List<Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
     {
         GoldfishPlayer player = caster.Player;
@@ -186,6 +194,7 @@ internal sealed partial class TableGame
         return ComboIntact(caster, pieces, tapPieces);
     }
 
+    /// <summary>Checks that the required creatures and other combo pieces remain available.</summary>
     private bool ComboIntact(Seat caster, List<Permanent> pieces, ReadOnlySpan<int> tapPieces)
     {
         if (Finished || caster.Loss is not null)
@@ -204,9 +213,11 @@ internal sealed partial class TableGame
         return true;
     }
 
+    /// <summary>Checks whether the next combo piece is still available in a permitted source zone.</summary>
     private static bool ComboPieceAvailable(GoldfishPlayer player, int id) =>
         id < player.CommanderCount ? !player.CommanderInPlay[id] : player.Hand.Contains(id);
 
+    /// <summary>Builds the combined mana reserve for combo spells that are still pending.</summary>
     private static Cost? RemainingCost(GoldfishPlayer player, ReadOnlySpan<int> pending)
     {
         if (pending.IsEmpty)
@@ -228,6 +239,7 @@ internal sealed partial class TableGame
         return new Cost { Generic = generic, Life = life, Symbols = symbols };
     }
 
+    /// <summary>Allows opponents to try to remove a permanent required by the current combo.</summary>
     private bool AnswerComboWithRemoval(Seat caster, List<Permanent> pieces)
     {
         if (Finished || caster.Loss is not null || pieces.Count == 0)
@@ -250,6 +262,7 @@ internal sealed partial class TableGame
         return false;
     }
 
+    /// <summary>Opens a precombat removal window for commanders with supported attack triggers.</summary>
     private bool AnswerAttackTriggerCommanders(Seat attacker, Permanent[] ready)
     {
         bool attempted = false;
@@ -290,15 +303,18 @@ internal sealed partial class TableGame
         return attempted;
     }
 
+    /// <summary>Identifies effect profiles that can produce a supported attack trigger.</summary>
     private static bool HasAttackTrigger(Permanent commander) =>
         commander.Card.Effects.Any(effect => commander.IsActive(effect)
             && (GoldfishEffects.Matches(effect.Trigger, Trigger.SelfAttack) || effect.Trigger == Trigger.CommanderEntersOrAttacks))
         || (commander.Card.Search is { } search && search.MinimumCharge <= commander.Charge
             && GoldfishEffects.Matches(search.Trigger, Trigger.SelfAttack));
 
+    /// <summary>Attempts legal instant removal against a specified opposing permanent.</summary>
     internal static bool TryInstantRemoval(Seat seat, Seat owner, Permanent permanent)
         => TryInstantRemoval(seat, owner, permanent, out _);
 
+    /// <summary>Attempts legal instant removal against a specified opposing permanent.</summary>
     private static bool TryInstantRemoval(Seat seat, Seat owner, Permanent permanent, out bool cast)
     {
         cast = false;
@@ -338,6 +354,7 @@ internal sealed partial class TableGame
         return false;
     }
 
+    /// <summary>Eliminates remaining opponents for the seat that completed a proven immediate-win combo.</summary>
     private void WinByCombo(Seat caster)
     {
         foreach (Seat seat in Seats)

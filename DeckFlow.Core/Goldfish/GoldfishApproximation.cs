@@ -1,8 +1,10 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Evaluates modeled effects whose quantities depend on an estimate.</summary>
 internal sealed record GoldfishApproximation(
     decimal Base, GoldfishApproximationInput? Input, decimal PerInput, decimal Chance, decimal? Low, decimal? High)
 {
+    /// <summary>Converts an estimated quantity into a whole game amount.</summary>
     internal static int WholeAmount(decimal amount) => (int)decimal.Round(amount, 0, MidpointRounding.AwayFromZero);
 
     internal int MaximumBase => (int)decimal.Ceiling(Base);
@@ -11,6 +13,7 @@ internal sealed record GoldfishApproximation(
 
     internal int MaximumLifeLoss => Chance == 0 ? 0 : PerInput > 0 ? AmountCap : MaximumBase;
 
+    /// <summary>Resolves the estimate using the current simulation context.</summary>
     internal int Resolve(int input, Random random)
     {
         decimal amount = Math.Min(AmountCap, Base + PerInput * input);

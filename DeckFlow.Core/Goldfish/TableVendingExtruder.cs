@@ -3,27 +3,32 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Replays the supported Vending Machine, Manufactor, and Extruder engine.</summary>
 internal sealed partial class TableGame
 {
     private const string VendingMachineName = "Nuka-Cola Vending Machine";
     private const string ManufactorOracle = "If you would create a Clue, Food, or Treasure token, instead create one of each.";
 
+    /// <summary>Identifies the exact three-card artifact engine.</summary>
     internal static bool IsVendingExtruderLoop(GoldfishCombo combo) =>
         combo.CardNames.Count == 3
         && combo.CardNames.Contains(VendingMachineName, StringComparer.OrdinalIgnoreCase)
         && combo.CardNames.Contains(ManufactorName, StringComparer.OrdinalIgnoreCase)
         && combo.CardNames.Contains(ExtruderName, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Checks that Vending Machine has the supported Food replacement pathway.</summary>
     private static bool IsNativeVendingMachine(GoldfishCard card) =>
         card.Name == VendingMachineName && card.Types.HasFlag(CardType.Artifact)
         && card.Effects.Any(effect => effect.Kind == EffectKind.Treasure && effect.Trigger == Trigger.TokenSacrificed
             && effect.TokenType == GoldfishTokenType.Food && effect.Amount == 1 && effect.TokensEnterTapped);
 
+    /// <summary>Checks that Academy Manufactor has the modeled artifact-token replacement.</summary>
     private static bool IsNativeManufactor(GoldfishCard card) =>
         card.Name == ManufactorName && card.Types.HasFlag(CardType.Artifact)
         && card.OracleText.Trim() == ManufactorOracle
         && card.Effects.Any(effect => effect.Kind == EffectKind.ReplaceClueFoodTreasure && effect.Trigger == Trigger.Continuous);
 
+    /// <summary>Attempts the finite artifact loop with the existing Altar or Ballista payoff.</summary>
     private bool TryVendingExtruderPayoff(Seat caster, string payoff)
     {
         GoldfishPlayer player = caster.Player;
@@ -83,6 +88,7 @@ internal sealed partial class TableGame
         return true;
     }
 
+    /// <summary>Sacrifices one Food and resolves the resulting tokens before applying Extruder's counter.</summary>
     private bool TryVendingExtruderActivation(Seat caster, Permanent target, Permanent? altar)
     {
         GoldfishPlayer player = caster.Player;

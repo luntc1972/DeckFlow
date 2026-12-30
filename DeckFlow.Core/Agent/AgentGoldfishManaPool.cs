@@ -7,10 +7,12 @@ internal sealed class AgentGoldfishManaPool
 {
     private readonly List<ManaColor[][]> sources;
 
+    /// <summary>Tracks available mana and the options for spending each unit.</summary>
     internal AgentGoldfishManaPool() : this([])
     {
     }
 
+    /// <summary>Initializes a pool with its available mana choices.</summary>
     private AgentGoldfishManaPool(List<ManaColor[][]> sources)
     {
         this.sources = sources;
@@ -18,6 +20,7 @@ internal sealed class AgentGoldfishManaPool
 
     internal int Available => sources.Sum(options => options.Max(option => option.Length));
 
+    /// <summary>Adds the source’s spendable mana to the pool.</summary>
     internal void Add(ManaColor[][] options)
     {
         if (options.Length > 0 && options[0].Length > 0)
@@ -26,6 +29,7 @@ internal sealed class AgentGoldfishManaPool
         }
     }
 
+    /// <summary>Attempts to cover the colored and generic portions of a spell cost.</summary>
     internal bool TryPay(int total, IReadOnlyList<ManaColor> pips, out AgentGoldfishManaPool remainder)
     {
         remainder = this;
@@ -65,6 +69,7 @@ internal sealed class AgentGoldfishManaPool
         return true;
     }
 
+    /// <summary>Finds units that satisfy the required colored symbols.</summary>
     private bool PayColored(ManaColor[] required, int pip, int generic)
     {
         if (pip == required.Length)
@@ -105,6 +110,7 @@ internal sealed class AgentGoldfishManaPool
         return false;
     }
 
+    /// <summary>Spends the remaining units on the generic portion of the cost.</summary>
     private void PayGeneric(int generic)
     {
         if (generic == 0)
@@ -141,9 +147,11 @@ internal sealed class AgentGoldfishManaPool
         sources.RemoveAll(options => options[0].Length == 0);
     }
 
+    /// <summary>Consumes a single unit that satisfies the payment constraint.</summary>
     private static ManaColor[] SpendOne(ManaColor[] option, int matching) =>
         [.. option.AsSpan(0, matching), .. option.AsSpan(matching + 1)];
 
+    /// <summary>Checks whether two units have interchangeable spending options.</summary>
     private static bool SameOptions(ManaColor[][] left, ManaColor[][] right)
     {
         if (left.Length != right.Length)

@@ -56,6 +56,7 @@ public sealed record TableReport(int Games, IReadOnlyList<SeatResult> Seats, dou
         }
     }
 
+    /// <summary>Calculates the proportion of a seat's reviewed cards that appeared in play.</summary>
     private static double PlayedShare(SeatResult seat) =>
         seat.ApproximateCoverage is { ApproximateCopies: int simplified } coverage
             ? (double)(coverage.FullCopies + simplified) / coverage.NonlandCopies

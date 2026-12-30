@@ -6,10 +6,12 @@ using ColorMask = DeckFlow.Core.Goldfish.GoldfishCard.ManaColor;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Converts printed mana symbols into costs the simulator can evaluate.</summary>
 internal static class GoldfishCostParser
 {
     private static readonly Regex Symbols = new(@"\G\{([A-Z0-9/]{1,12})\}", RegexOptions.Compiled);
 
+    /// <summary>Parses generic, colored, hybrid, and life payments from a printed mana cost.</summary>
     internal static Cost Parse(string? printed)
     {
         if (string.IsNullOrWhiteSpace(printed))
@@ -94,6 +96,7 @@ internal static class GoldfishCostParser
         };
     }
 
+    /// <summary>Maps a printed mana letter to its corresponding color mask.</summary>
     internal static ColorMask Color(string symbol) => symbol switch
     {
         "W" => ColorMask.White,

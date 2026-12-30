@@ -312,6 +312,7 @@ public static class GoldfishKeywordTable
     /// <summary>Finds a keyword's support, ignoring capitalization and a trailing parameter.</summary>
     public static Status Lookup(string keyword) => Find(keyword)?.Status ?? Status.NotPlayed;
 
+    /// <summary>Looks up the model's support classification for a printed keyword.</summary>
     internal static Row? Find(string keyword)
     {
         string name = keyword.Trim();

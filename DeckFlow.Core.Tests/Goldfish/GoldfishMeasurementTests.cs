@@ -401,11 +401,13 @@ public sealed class GoldfishMeasurementTests
     private static GoldfishDecision ScriptedDecision => new(1, GoldfishDecisionKind.Cast, 1, GoldfishCastingPass.Main,
         0, [new(0, "Default"), new(1, "First"), new(2, "Second"), new(3, "Third")], GoldfishThreat.Normal);
 
+    /// <summary>Adds a scripted answer to the rival profile for measurement.</summary>
     private static GoldfishGame WithRivalAnswer(GoldfishDeck deck, GoldfishChooser chooser, GoldfishRival.Answer answer,
         Func<int, double>? roll = null) =>
         new(deck, PodProfile.ForBracket(3), 1, 0, null,
             Script with { RivalAnswers = [[answer], [], []], RivalRoll = roll ?? Script.RivalRoll }, chooser: chooser);
 
+    /// <summary>Checks which opponent the simulator treats as the next threat.</summary>
     private static void AssertNextThreat(GoldfishPlayer player, GoldfishRecorder chooser, GoldfishThreat threat)
     {
         var decision = ScriptedDecision;
@@ -426,17 +428,21 @@ public sealed class GoldfishMeasurementTests
         ],
     };
 
+    /// <summary>Creates a drain spell with the specified value for the fixture.</summary>
     private static GoldfishCard Drain(string name, int cost) => Spell(name, cost) with
     {
         Effects = [new Effect(EffectKind.OpponentLifeLoss, Trigger.Resolution, 1)],
     };
 
+    /// <summary>Builds a scripted simulation with the supplied sequence of cards.</summary>
     private static GoldfishGame Scripted(GoldfishDeck deck, GoldfishChooser chooser) =>
         new(deck, null, 1, 0, null, Script, chooser: chooser);
 
+    /// <summary>Creates an option that holds the card for the measurement run.</summary>
     private static GoldfishChooser Hold() => new ChooseWith(decision =>
         decision.Kind == GoldfishDecisionKind.Cast ? -1 : decision.DefaultId);
 
+    /// <summary>Captures the report fields compared by the fixture.</summary>
     private static string Snapshot(GoldfishGame game)
     {
         var player = game.Player!;
@@ -446,10 +452,13 @@ public sealed class GoldfishMeasurementTests
             string.Join(",", game.Rivals.Select(rival => rival.Life)));
     }
 
+    /// <summary>Adapts a test delegate to the simulator's chooser.</summary>
     private sealed class ChooseWith(Func<GoldfishDecision, int> choose, Action? complete = null) : GoldfishChooser
     {
+        /// <summary>Delegates the selection to the configured test policy.</summary>
         internal override int Choose(GoldfishDecision decision) => choose(decision);
 
+        /// <summary>Runs the completion callback after the final recorded decision.</summary>
         internal override void Complete() => complete?.Invoke();
     }
 }

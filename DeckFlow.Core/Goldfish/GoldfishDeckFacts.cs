@@ -2,8 +2,10 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Caches deck characteristics consulted repeatedly during play.</summary>
 internal sealed class GoldfishDeckFacts
 {
+    /// <summary>Indexes the deck’s cards and supported abilities for quick checks.</summary>
     internal GoldfishDeckFacts(GoldfishDeck deck)
     {
         Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).ToArray());

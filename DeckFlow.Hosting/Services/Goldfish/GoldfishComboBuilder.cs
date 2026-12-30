@@ -7,6 +7,7 @@ using static DeckFlow.Core.Goldfish.GoldfishComboResult;
 
 namespace DeckFlow.Web.Services.Goldfish;
 
+/// <summary>Turns catalog combinations into deck-specific simulation candidates.</summary>
 internal static class GoldfishComboBuilder
 {
     private static readonly Dictionary<string, GoldfishComboResult> ResultKinds = new(StringComparer.OrdinalIgnoreCase)
@@ -45,6 +46,7 @@ internal static class GoldfishComboBuilder
         @"^infinite (?<symbols>(?:\{[WUBRGC]\}\s*)+) mana$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    /// <summary>Builds the lines available to the supplied deck.</summary>
     internal static (IReadOnlyList<GoldfishCombo> Combos, IReadOnlyList<GoldfishSkippedCombo> Skipped) Build(
         CommanderSpellbookResult? result, IReadOnlyList<GoldfishCard> deckCards, ScryfallCardNameIndex index)
     {
@@ -109,6 +111,7 @@ internal static class GoldfishComboBuilder
         return (combos, skipped);
     }
 
+    /// <summary>Maps a catalog result to its modeled payoff.</summary>
     private static GoldfishComboResult ClassifyResult(string result)
     {
         result = result.Trim();

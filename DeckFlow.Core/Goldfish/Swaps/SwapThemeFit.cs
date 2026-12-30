@@ -3,6 +3,7 @@ using DeckFlow.Core.CutLab;
 
 namespace DeckFlow.Core.Goldfish.Swaps;
 
+/// <summary>Describes the proposed swap’s fit with the deck’s existing themes.</summary>
 internal sealed class SwapThemeFit
 {
     private static readonly (string Slug, string Label, string CardLabel)[] Themes =
@@ -14,6 +15,7 @@ internal sealed class SwapThemeFit
         ("treasure", "Treasure", "Treasure"),
     ];
 
+    /// <summary>Collects the deck characteristics used to assess theme fit.</summary>
     internal SwapThemeFit(SwapEvidence evidence)
     {
         var implied = CutLabLocalThemeMatcher.ImpliedThemes(evidence.CommanderTexts);
@@ -36,6 +38,7 @@ internal sealed class SwapThemeFit
                 > incoming.Count(card => card.Labels.Contains(theme.Label)))
             .Select(theme => theme.CardLabel).ToArray();
 
+        // Explains how the replacement interacts with the deck’s themes.
         (string Name, string[] Labels)[] Describe(IReadOnlyList<SwapCardFacts> cards) =>
             cards.Select(card => (card.Name, themes.Where(theme => theme.Slug == "legendary"
                     ? HasLegendary(card.TypeLine)
@@ -46,6 +49,7 @@ internal sealed class SwapThemeFit
     internal IReadOnlyList<string> Descriptions { get; }
     internal IReadOnlyList<string> LostThemes { get; }
 
+    /// <summary>Checks whether the relevant cards include a legendary permanent.</summary>
     private static bool HasLegendary(string text) =>
         Regex.IsMatch(text, @"\blegendary\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 }

@@ -26,6 +26,7 @@ public sealed class ConditionalManaTests
     });
     private static readonly GoldfishCard Walker = ProfileCard(Card("Walker", "Legendary Planeswalker — Test", "", "{R}", 1));
 
+    /// <summary>Verifies that Mox Amber uses colors from eligible permanents controlled by the pilot.</summary>
     [Fact]
     public void Available_MoxAmber_TracksOnlyEligibleControlledPermanentColors()
     {
@@ -54,6 +55,7 @@ public sealed class ConditionalManaTests
         });
     }
 
+    /// <summary>Verifies that Mox Opal counts the pilot's artifact tokens toward metalcraft.</summary>
     [Fact]
     public void Available_MoxOpal_TracksOwnArtifactsIncludingResourceTokens()
     {
@@ -78,6 +80,7 @@ public sealed class ConditionalManaTests
         });
     }
 
+    /// <summary>Verifies that payment uses Mox Opal before sacrificing the Treasure needed to keep metalcraft and an answer reserve.</summary>
     [Fact]
     public void Pay_OpalWouldLoseMetalcraft_UsesOpalAndPreservesTreasureForTheAnswer()
     {
@@ -100,11 +103,14 @@ public sealed class ConditionalManaTests
         });
     }
 
+    /// <summary>Constructs the test's colored mana cost.</summary>
     private static Cost Colored(ManaColor color) => new() { Symbols = [new Symbol(color, 0)] };
 
+    /// <summary>Profiles a fixture card with the stated Oracle text and types.</summary>
     private static GoldfishCard ProfileCard(DeckFlow.Core.Manabase.ScryfallCardData data) =>
         Profile(data).Library.Single(card => card.Name == data.Name);
 
+    /// <summary>Starts the table and positions the fixture cards for a conditional-mana check.</summary>
     private static TableGame Setup(params GoldfishCard[] cards)
     {
         GoldfishDeck[] decks = TableTestDecks.Create();

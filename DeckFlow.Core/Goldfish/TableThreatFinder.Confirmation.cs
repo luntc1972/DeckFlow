@@ -1,10 +1,13 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Runs paired counterfactual trials to confirm candidate threats.</summary>
 internal sealed partial class TableThreatFinder
 {
+    /// <summary>Discovers candidates and confirms their effects with paired table replays.</summary>
     internal IReadOnlyList<TableThreatSeat> Analyze(int seed, TableThreatSettings settings, CancellationToken token) =>
         Analyze(seed, settings, token, Record, RecordPairs);
 
+    /// <summary>Discovers candidates and confirms their effects with paired table replays.</summary>
     internal IReadOnlyList<TableThreatSeat> Analyze(int seed, TableThreatSettings settings, CancellationToken token,
         Func<int, CancellationToken, int, int?, int, TableRecordedGames> record,
         Func<Threat, int, int, TableThreatSettings, CancellationToken, TableThreatPairs> recordPairs)
@@ -43,6 +46,7 @@ internal sealed partial class TableThreatFinder
         }).ToArray());
     }
 
+    /// <summary>Records the outcomes for a threat's present and absent replay pairs.</summary>
     internal TableThreatPairs RecordPairs(Threat threat, int seed, int first, TableThreatSettings settings,
         CancellationToken token)
     {
@@ -66,6 +70,7 @@ internal sealed partial class TableThreatFinder
         return pairs;
     }
 
+    /// <summary>Runs two standardized scenarios per sample to compare the threat's presence.</summary>
     private byte[] PlayPairs(Threat threat, int seed, int first, int count, CancellationToken token)
     {
         var rows = new byte[count * TableThreatPairs.RowSize];
@@ -74,6 +79,7 @@ internal sealed partial class TableThreatFinder
         int offset = 0;
         int nextCard = 0;
 
+        // Records one card's observation or outcome for paired threat confirmation.
         void RecordCard(TableGame.Seat seat, int id)
         {
             if (seat.Position == threat.Seat && _eligible[seat.Position][id])
@@ -101,6 +107,7 @@ internal sealed partial class TableThreatFinder
         return rows[..offset];
     }
 
+    /// <summary>Tests whether removing a candidate changes outcomes enough to report a confirmed threat.</summary>
     internal TableConfirmedThreat? Confirm(Threat threat, TableThreatPairs pairs, CancellationToken token,
         int? shuffleSeed = null)
     {
@@ -123,6 +130,7 @@ internal sealed partial class TableThreatFinder
         };
     }
 
+    /// <summary>Counts paired outcomes overall and for the requested early-card slices.</summary>
     internal (TableThreatPairs.Sample Total, TableThreatPairs.Sample[] Early) CountPairs(
         int seat, TableThreatPairs pairs, CancellationToken token, int? shuffleSeed)
     {
@@ -132,6 +140,7 @@ internal sealed partial class TableThreatFinder
         return (total, early);
     }
 
+    /// <summary>Summarizes the seat's own cards observed in confirmed threat scenarios.</summary>
     internal IReadOnlyList<TableThreatOwnCard> OwnCards(int seat, TableThreatPairs.Sample total,
         TableThreatPairs.Sample[] early)
     {

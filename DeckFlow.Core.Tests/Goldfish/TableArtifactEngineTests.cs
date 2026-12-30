@@ -188,6 +188,7 @@ public sealed class TableArtifactEngineTests
         });
     }
 
+    /// <summary>Builds a deterministic Lonis and Extruder table with the selected payoff and optional opposing answer or reshuffler.</summary>
     private static TableGame CreateGame(GoldfishCard payoff, bool reshuffler = false, GoldfishCard? answer = null)
     {
         var decks = TableTestDecks.Create();
@@ -204,6 +205,7 @@ public sealed class TableArtifactEngineTests
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
     }
 
+    /// <summary>Places a test permanent on the battlefield with its requested entry time.</summary>
     private static GoldfishPlayer.Permanent Add(GoldfishPlayer player, GoldfishCard card, int id, int? entered = null)
     {
         var permanent = new GoldfishPlayer.Permanent(card, id, entered ?? player.Driver.Turn, false, false, 0);

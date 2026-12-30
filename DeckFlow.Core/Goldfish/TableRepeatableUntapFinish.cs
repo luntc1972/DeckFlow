@@ -4,6 +4,7 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Validates and executes the proven repeatable untap finish supported by the table simulator.</summary>
 internal sealed partial class TableGame
 {
     private const int RepeatableUntapMana = 5;
@@ -35,6 +36,7 @@ internal sealed partial class TableGame
 
     private int _lastRepeatableUntapAttemptTurn;
 
+    /// <summary>Attempts the finite win after checking pieces, payment, and legal responses.</summary>
     private bool TryRepeatableUntapFinish(Seat caster)
     {
         if (!ReferenceEquals(caster, _active) || caster.Loss is not null || !caster.MainPhase
@@ -65,6 +67,7 @@ internal sealed partial class TableGame
         return true;
     }
 
+    /// <summary>Locates the live pieces required by a supported untap loop.</summary>
     private List<Permanent>? FindRepeatableUntapPieces(Seat caster)
     {
         GoldfishPlayer player = caster.Player;
@@ -117,10 +120,12 @@ internal sealed partial class TableGame
             : null;
     }
 
+    /// <summary>Finds an eligible untapped piece that can pay its required activation cost.</summary>
     private static Permanent? FindReadyPiece(GoldfishPlayer player, string name) =>
         player.Board.Find(permanent => !permanent.Removed && !permanent.Tapped && permanent.Id >= 0
             && permanent.Card.Name == name && player.Ready(permanent));
 
+    /// <summary>Determines the land's available mana for funding repeat activations.</summary>
     private static int RepeatableLandMana(GoldfishCard card, int creatures)
     {
         if (card.Name == "Gaea's Cradle" && card.OracleText.Trim() == "{T}: Add {G} for each creature you control.")
@@ -139,20 +144,24 @@ internal sealed partial class TableGame
         return mana.Success ? mana.Groups["mana"].Captures.Count : 0;
     }
 
+    /// <summary>Checks the printed Oracle lines for the exact supported ability wording.</summary>
     private static bool HasOracleLine(GoldfishCard card, string line) =>
         card.OracleText.Split('\n', StringSplitOptions.TrimEntries).Contains(line, StringComparer.Ordinal);
 
+    /// <summary>Detects an opposing reaction that the finish proof cannot safely account for.</summary>
     private static bool HasUnresolvedFinishResponse(GoldfishCard card) =>
         UnresolvedHandAbility.IsMatch(card.OracleText)
         || card.Types.HasFlag(CardType.Instant) && card.TableInteraction.Kind != TableRemoval.Kind.Targeted
         && (card.IsTargetedRemoval || card.IsSweeper || UnresolvedFinishEffect.IsMatch(card.OracleText)
             || UnresolvedFinishResponse.IsMatch(card.OracleText));
 
+    /// <summary>Detects a battlefield effect that can invalidate the modeled finish.</summary>
     private static bool HasUnresolvedFinishEffect(Permanent permanent, bool opposing) =>
         !permanent.Removed && ((permanent.Card.Types & (CardType.Aura | CardType.Equipment)) != CardType.None
             || UnresolvedFinishEffect.IsMatch(permanent.Card.OracleText)
             || opposing && HasNonManaActivation(permanent.Card.OracleText));
 
+    /// <summary>Identifies activated abilities that can affect the proof beyond supplying mana.</summary>
     private static bool HasNonManaActivation(string oracleText)
     {
         if (!oracleText.Contains(':'))

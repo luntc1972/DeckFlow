@@ -6,8 +6,10 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Verifies when Heroic Intervention and indestructibility affect table removal and combat.</summary>
 public sealed class TableProtectionTests
 {
+    /// <summary>Checks that Heroic Intervention protects a threatened commander only when the pilot can pay for it.</summary>
     [Theory]
     [InlineData(2, true, true)]
     [InlineData(1, true, false)]
@@ -56,6 +58,7 @@ public sealed class TableProtectionTests
         });
     }
 
+    /// <summary>Checks that protection applies to permanents present on resolution and expires at the turn boundary.</summary>
     [Fact]
     public void Protection_OnlyCoversExistingPermanentsUntilTheTurnEnds()
     {
@@ -94,6 +97,7 @@ public sealed class TableProtectionTests
         });
     }
 
+    /// <summary>Distinguishes lethal combat damage from effects that reduce the protected creature's toughness to zero.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -133,12 +137,15 @@ public sealed class TableProtectionTests
         });
     }
 
+    /// <summary>Creates a deterministic protection fixture with the supplied spells and creatures.</summary>
     private static TableGame Game(GoldfishDeck[] decks) =>
         new(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
 
+    /// <summary>Profiles the printed instant used in the table protection interaction.</summary>
     private static GoldfishCard ReadInstant(string name, string oracle, string cost, int manaValue) =>
         Assert.Single(Profile(Card(name, "Instant", oracle, cost, manaValue)).Library, card => card.Name == name);
 
+    /// <summary>Builds the creature victim or attacker with the fixture's specified stats.</summary>
     private static GoldfishCard Creature() => new()
     {
         Name = "Test creature",

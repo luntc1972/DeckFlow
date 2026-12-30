@@ -1,5 +1,6 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Stores the paired present and absent outcomes used to confirm card effects.</summary>
 internal sealed class TableThreatPairs
 {
     internal const int RowSize = 1 + PodRules.HandSize + TableGame.EarlyDrawCount;
@@ -7,6 +8,7 @@ internal sealed class TableThreatPairs
 
     internal int Count { get; private set; }
 
+    /// <summary>Appends a batch of paired scenario outcomes.</summary>
     internal void Add(byte[] rows)
     {
         if (rows.Length > 0)
@@ -17,9 +19,11 @@ internal sealed class TableThreatPairs
     }
 
     // Why: Keeping both winners in one byte lets the shuffle move them together.
+    /// <summary>Packs the present and absent winners into one compact row.</summary>
     internal static byte Encode(int? present, int? absent) =>
         (byte)(((present.GetValueOrDefault(-1) + 1) << 3) | (absent.GetValueOrDefault(-1) + 1));
 
+    /// <summary>Counts a seat's winners and exposure across the paired samples.</summary>
     internal void CountOutcomes(int seat, Sample[] early, ref Sample total, CancellationToken token, int? shuffleSeed)
     {
         byte[]? shuffled = shuffleSeed is int seed ? ShuffledWinners(seed, token) : null;
@@ -45,6 +49,7 @@ internal sealed class TableThreatPairs
         }
     }
 
+    /// <summary>Permutes the recorded winner outcomes for a control comparison.</summary>
     private byte[] ShuffledWinners(int seed, CancellationToken token)
     {
         var winners = new byte[Count];
@@ -63,6 +68,7 @@ internal sealed class TableThreatPairs
         return winners;
     }
 
+    /// <summary>Stores the counts for a subset of paired scenarios.</summary>
     internal struct Sample
     {
         internal int Count { get; private set; }
@@ -76,6 +82,7 @@ internal sealed class TableThreatPairs
         internal double VarianceOfMean => (ChangedWinners / (double)Count - Change * Change) / (Count - 1);
         internal double StandardError => Math.Sqrt(VarianceOfMean);
 
+        /// <summary>Accumulates this seat's wins for another present and absent game pair.</summary>
         internal void Add(bool presentWon, bool absentWon)
         {
             Count++;
@@ -84,6 +91,7 @@ internal sealed class TableThreatPairs
             ChangedWinners += presentWon != absentWon ? 1 : 0;
         }
 
+        /// <summary>Subtracts the counts of a subset from a paired outcome sample.</summary>
         internal readonly Sample Minus(Sample early) => new()
         {
             Count = Count - early.Count,

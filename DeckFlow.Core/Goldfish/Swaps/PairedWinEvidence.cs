@@ -13,6 +13,7 @@ public sealed record PairedWinEvidence(PairedWinCounts Counts, PairedWinInterval
     /// <summary>Pairs where either side accessed a verified changed slot by the headline turn, when available.</summary>
     public int? AccessedEither => AccessedOutcomes?.Games;
 
+    /// <summary>Counts matched games by which version of the deck won.</summary>
     internal static PairedWinEvidence FromOutcomes(ReadOnlySpan<bool> before, ReadOnlySpan<bool> after,
         int comparisons, bool provablyIdentical, SwapAccessCatalog.Pair? access = null)
     {
@@ -46,6 +47,7 @@ public sealed record PairedWinEvidence(PairedWinCounts Counts, PairedWinInterval
         };
     }
 
+    /// <summary>Accumulates joint and discordant results for two deck variants.</summary>
     private struct OutcomeCounts
     {
         private int _both;
@@ -53,6 +55,7 @@ public sealed record PairedWinEvidence(PairedWinCounts Counts, PairedWinInterval
         private int _afterOnly;
         private int _games;
 
+        /// <summary>Tallies one pair of game outcomes.</summary>
         internal void Add(bool before, bool after)
         {
             _games++;
@@ -70,6 +73,7 @@ public sealed record PairedWinEvidence(PairedWinCounts Counts, PairedWinInterval
             }
         }
 
+        /// <summary>Returns the accumulated counts for interval estimation.</summary>
         internal readonly PairedWinCounts ToCounts() =>
             new(_both, _beforeOnly, _afterOnly, _games - _both - _beforeOnly - _afterOnly);
     }

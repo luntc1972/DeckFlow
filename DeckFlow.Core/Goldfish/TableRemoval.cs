@@ -5,6 +5,7 @@ using Seat = DeckFlow.Core.Goldfish.TableGame.Seat;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Reads supported removal wording and applies eligible removal targets in table games.</summary>
 internal static class TableRemoval
 {
     private const string ExileWithLifeGain = "Exile target creature. Its controller gains life equal to its power.";
@@ -37,6 +38,7 @@ internal static class TableRemoval
     [Flags]
     internal enum Victims { None = 0, Creature = 1, Artifact = 2, Enchantment = 4, Planeswalker = 8, Land = 16, Nonland = 32, Any = 64 }
 
+    /// <summary>Describes the legal victims and resolution mode for a modeled removal spell.</summary>
     internal readonly record struct Interaction(
         Kind Kind, Victims Types = Victims.None, bool Exile = false, bool Nonartifact = false, int? ToughnessLimit = null,
         bool ControllerGainsLifeEqualToPower = false, bool ReducesToughness = false,
@@ -44,6 +46,7 @@ internal static class TableRemoval
     {
         internal bool IsSupported => Kind is TableRemoval.Kind.Targeted or TableRemoval.Kind.Sweep or TableRemoval.Kind.PlayerBounce;
 
+        /// <summary>Checks the permanent's types and protections against the removal's requirements.</summary>
         internal bool Matches(Seat owner, Permanent permanent, Seat? caster = null, GoldfishEffects.BoardStats? stats = null)
         {
             if (Kind == TableRemoval.Kind.Targeted && caster != owner && TableProtection.IsActive(owner.Player, permanent))
@@ -70,10 +73,13 @@ internal static class TableRemoval
         }
     }
 
+    /// <summary>Builds a culture-invariant regex for the supported removal wording.</summary>
     private static Regex Pattern(string pattern) => new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    /// <summary>Holds the selected seat or permanent and the removal mode that will resolve against it.</summary>
     internal readonly record struct Target(Seat? Controller, Permanent? Permanent, Interaction Removal, Seat? Caster = null)
     {
+        /// <summary>Rechecks the chosen objects and applies their supported destruction, exile, or bounce effect.</summary>
         internal void Resolve()
         {
             if (Removal.Kind == Kind.OpponentsBounce && Caster is { Loss: null } overloadCaster)
@@ -151,12 +157,15 @@ internal static class TableRemoval
         }
     }
 
+    /// <summary>Recognizes exile wording with life gain based on the removed creature's power.</summary>
     internal static bool IsExileWithLifeGain(string line) =>
         line.Equals(ExileWithLifeGain, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Recognizes supported bounce wording that selects a player or that player's whole board.</summary>
     internal static bool IsPlayerBounce(string text) =>
         text.Trim().TrimEnd('.').Replace('’', '\'').Equals(PlayerBounce, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Builds a removal profile from the card's supported printed clauses and modes.</summary>
     internal static Interaction Profile(string text, bool spell, bool targeted, bool sweeper, string cardName, bool hasXCost)
     {
         if (spell && text.Trim().Replace('’', '\'').ReplaceLineEndings("\n").Equals(RiftOracle, StringComparison.OrdinalIgnoreCase))
@@ -206,6 +215,7 @@ internal static class TableRemoval
         return new(Kind.Unsupported);
     }
 
+    /// <summary>Parses a removal clause into its target requirements and battlefield effect.</summary>
     private static Interaction ReadRemoval(string sentence, string cardName)
     {
         Match match = Targeting.Match(sentence);
@@ -255,6 +265,7 @@ internal static class TableRemoval
         return default;
     }
 
+    /// <summary>Translates printed victim types into the table's supported target filters.</summary>
     private static Victims ReadTypes(string description, bool plural)
     {
         Victims types = Victims.None;
@@ -287,8 +298,10 @@ internal static class TableRemoval
         return types;
     }
 
+    /// <summary>Identifies whether the clause moves the affected permanent to exile.</summary>
     private static bool IsExile(Match match) => match.Groups[1].Value.Equals("exile", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Checks whether the removal reader accounts for the supplied Oracle clause.</summary>
     private static bool ReadsEffect(string sentence, string cardName, bool hasXCost)
     {
         GoldfishOracle.Effects([(Trigger.Resolution, sentence, 0, 0, false)], cardName, hasXCost, out _, out var reads);
@@ -310,6 +323,7 @@ internal static class TableRemoval
         return true;
     }
 
+    /// <summary>Selects a suitable legal permanent for the caster's supported removal.</summary>
     internal static Target Find(TableGame game, Seat caster, GoldfishCard spell)
     {
         if (spell.TableInteraction.Kind is not (Kind.Targeted or Kind.PlayerBounce))

@@ -2,8 +2,10 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Uses the resources left after the pilot’s main play sequence.</summary>
 internal static class GoldfishLeftovers
 {
+    /// <summary>Tries remaining legal plays until the pilot can make no further progress.</summary>
     internal static void Play(GoldfishPlayer player)
     {
         while (!player.Driver.Finished)
@@ -28,6 +30,7 @@ internal static class GoldfishLeftovers
         }
     }
 
+    /// <summary>Searches for a spell the remaining mana can cover.</summary>
     private static int FindSpell(GoldfishPlayer player)
     {
         int best = -1;
@@ -57,6 +60,7 @@ internal static class GoldfishLeftovers
 
         return best;
 
+        // Evaluates one candidate against the current best follow-up.
         void Consider(int id)
         {
             var card = player.Card(id);

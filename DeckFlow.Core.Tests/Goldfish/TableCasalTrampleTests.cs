@@ -8,8 +8,10 @@ using ScryfallFaceData = DeckFlow.Core.Manabase.ScryfallFaceData;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Verifies Casal's combat transformation and the table's modeled trample assignments.</summary>
 public sealed class TableCasalTrampleTests
 {
+    /// <summary>Checks the paid attack transformation preserves the permanent and reverses at upkeep.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -74,6 +76,7 @@ public sealed class TableCasalTrampleTests
         Assert.True(checkedReversion);
     }
 
+    /// <summary>Verifies lethal damage is assigned to the blocker before excess damage and commander damage reach the player.</summary>
     [Theory]
     [InlineData("Trample", false)]
     [InlineData("Flying, trample", true)]
@@ -106,6 +109,7 @@ public sealed class TableCasalTrampleTests
         });
     }
 
+    /// <summary>Checks that poison depends on damage that actually reaches the defending player.</summary>
     [Fact]
     public void Attack_InfectAndToxicUseOnlyTrampledPlayerDamage()
     {
@@ -137,10 +141,12 @@ public sealed class TableCasalTrampleTests
         });
     }
 
+    /// <summary>Builds a creature profile from supplied Oracle text and printed stats.</summary>
     private static GoldfishCard ReadCreature(string name, string oracle, int power, int toughness) =>
         Profile(Card(name, "Creature", oracle, "{2}{G}", 3) with { Power = power.ToString(), Toughness = toughness.ToString() })
             .Library.First(card => card.Name == name);
 
+    /// <summary>Constructs the two-faced Casal fixture with the supported attack and upkeep abilities.</summary>
     private static GoldfishCard Casal()
     {
         const string front = "Casal, Lurkwood Pathfinder";
@@ -163,6 +169,7 @@ public sealed class TableCasalTrampleTests
         }).Library.First(card => card.Name == name);
     }
 
+    /// <summary>Places a profiled creature on the battlefield and returns its combat permanent.</summary>
     private static Permanent Place(TableGame.Seat owner, int id)
     {
         GoldfishCard card = owner.Player.Card(id);

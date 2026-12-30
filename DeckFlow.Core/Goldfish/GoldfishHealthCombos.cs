@@ -2,6 +2,7 @@ using static DeckFlow.Core.Goldfish.GoldfishStatistics;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Records when indexed combo pieces are drawn or assembled in a simulation.</summary>
 internal sealed class GoldfishHealthCombos(GoldfishDeckFacts facts)
 {
     private readonly Piece[][] _attempts = facts.ComboAttempts.Select(attempt => attempt.CardNames
@@ -18,6 +19,7 @@ internal sealed class GoldfishHealthCombos(GoldfishDeckFacts facts)
 
     internal bool Supported => _attempts.Length > 0;
 
+    /// <summary>Initializes combo tracking for a game and indexes the pieces in its starting library.</summary>
     internal void Open(GoldfishPlayer player, ReadOnlySpan<int> library)
     {
         _assembledTurn = 0;
@@ -56,6 +58,7 @@ internal sealed class GoldfishHealthCombos(GoldfishDeckFacts facts)
         }
     }
 
+    /// <summary>Checks current combo progress and records missing pieces when requested.</summary>
     internal IReadOnlyCollection<string> Record(GoldfishPlayer player, bool countMissing)
     {
         _missing.Clear();
@@ -108,6 +111,7 @@ internal sealed class GoldfishHealthCombos(GoldfishDeckFacts facts)
         return _missing;
     }
 
+    /// <summary>Finalizes combo observations through the recorded game endpoint.</summary>
     internal void Finish(int turn, Outcome result, int lastStarted)
     {
         int assembled = _assembledTurn == 0 && result == Outcome.Combo ? turn : _assembledTurn;
@@ -122,10 +126,13 @@ internal sealed class GoldfishHealthCombos(GoldfishDeckFacts facts)
         }
     }
 
+    /// <summary>Returns the measured share of games with an assembled combo by the requested turn.</summary>
     internal double? AssembledShare(int turn, int games) => Share(_assembled, turn, games);
 
+    /// <summary>Returns the measured share of games with combo pieces drawn by the requested turn.</summary>
     internal double? DrawsShare(int turn, int games) => Share(_drawn, turn, games);
 
+    /// <summary>Converts the cumulative observation count into a share of the sampled games.</summary>
     private double? Share(int[] counts, int turn, int games)
     {
         if (!Supported)
@@ -142,5 +149,6 @@ internal sealed class GoldfishHealthCombos(GoldfishDeckFacts facts)
         return GoldfishHealth.Share(total, games);
     }
 
+    /// <summary>Identifies an indexed combo piece and the deck slots that can fill it.</summary>
     private sealed record Piece(string Name, int[] Ids);
 }

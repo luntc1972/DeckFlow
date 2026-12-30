@@ -9,6 +9,7 @@ namespace DeckFlow.Core.Agent;
 [JsonDerivedType(typeof(AgentGoldfishTutor), "tutor")]
 public abstract record AgentGoldfishEffect
 {
+    /// <summary>Describes an effect recognized by the agent’s goldfish rules parser.</summary>
     private protected AgentGoldfishEffect(AgentGoldfishEffectSource source)
     {
         Source = source;

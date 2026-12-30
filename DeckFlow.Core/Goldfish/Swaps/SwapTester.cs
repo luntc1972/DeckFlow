@@ -19,6 +19,7 @@ public static class SwapTester
         CancellationToken ct = default) =>
         Run(current, variants, bracket, seed, ScreenGamesPerBatch, ConfirmGamesPerBatch, ct);
 
+    /// <summary>Runs matched trials for the current deck and each proposed variant.</summary>
     internal static SwapTestResult Run(GoldfishDeck current, IReadOnlyList<SwapVariant> variants, int bracket, int seed,
         int screenGamesPerBatch, int confirmGamesPerBatch, CancellationToken ct)
     {
@@ -70,11 +71,13 @@ public static class SwapTester
         return new SwapTestResult(turn, delay, screened, confirmed);
     }
 
+    /// <summary>Rechecks a single variant against the original deck under matched conditions.</summary>
     internal static SwapMeasurement Confirm(GoldfishDeck current, SwapVariant variant, int headlineTurn, int? delay,
         int bracket, int seed, int gamesPerBatch, CancellationToken ct) =>
         Confirm(current, [variant], headlineTurn, ConfirmationDelays(delay), PodProfile.ForBracket(bracket),
             seed, gamesPerBatch, ct, includeHealth: false)[variant.Id];
 
+    /// <summary>Measures the change attributable to each card against a shared baseline.</summary>
     internal static SwapContribution MeasureContribution(GoldfishDeck current, GoldfishDeck variant, GoldfishDeck baseline,
         int headlineTurn, int bracket, int seed, int gamesPerBatch, CancellationToken ct)
     {
@@ -83,6 +86,7 @@ public static class SwapTester
         return new(measured["Outgoing"].Headline, measured["Incoming"].Headline);
     }
 
+    /// <summary>Builds a comparison deck without the outgoing cards’ modeled contribution.</summary>
     internal static GoldfishDeck? ContributionBaseline(GoldfishDeck current, IReadOnlyList<string> outgoing)
     {
         var comparer = StringComparer.OrdinalIgnoreCase;
@@ -111,10 +115,12 @@ public static class SwapTester
         return new GoldfishDeck(current.Commanders, library, combos);
     }
 
+    /// <summary>Selects opponent timing scenarios around the requested delay.</summary>
     private static int[] ConfirmationDelays(int? delay) => delay is int middle
         ? new[] { 0, Math.Max(0, middle - 2), middle, Math.Min(MaximumDelay, middle + 2) }.Distinct().ToArray()
         : [0];
 
+    /// <summary>Rechecks the selected variants across the confirmation scenarios.</summary>
     private static Dictionary<string, SwapMeasurement> Confirm(GoldfishDeck current, SwapVariant[] variants, int headlineTurn,
         int[] delays, PodProfile profile, int seed, int gamesPerBatch, CancellationToken ct, bool includeHealth = true,
         bool includePairedEvidence = true)
@@ -172,18 +178,22 @@ public static class SwapTester
     }
 
     // Card IDs follow deck slots, which stay aligned when a swap replaces a card.
+    /// <summary>Orders the original deck and variants for paired trials.</summary>
     private static GoldfishDeck[] ComparisonDecks(GoldfishDeck current, IReadOnlyList<SwapVariant> variants) =>
         [current with { BreakTiesBySlot = true }, .. variants.Select(variant => variant.Deck with { BreakTiesBySlot = true })];
 
+    /// <summary>Configures cancellation and concurrency for simulation batches.</summary>
     private static ParallelOptions CreateParallelOptions(CancellationToken ct) => new()
     {
         CancellationToken = ct,
         MaxDegreeOfParallelism = Math.Max(1, (int)(Environment.ProcessorCount * 2L / 3)),
     };
 
+    /// <summary>Allocates a per-deck record of wins for the batch.</summary>
     private static bool[][] CreateOutcomeBuffers(int decks, int gamesPerBatch) =>
         Enumerable.Range(0, decks).Select(_ => new bool[Batches * gamesPerBatch]).ToArray();
 
+    /// <summary>Collects results for each deck over the same range of game indices.</summary>
     private static PodResult[][] MeasureBatches(GoldfishDeck[] decks, PodProfile? profile, int[] delays, int seed,
         int firstGame, int gamesPerBatch, CancellationToken ct, bool[][]? recordedWins = null,
         int? recordedWinByTurn = null, SwapAccessCatalog? access = null)
@@ -207,18 +217,22 @@ public static class SwapTester
         return results;
     }
 
+    /// <summary>Chooses the turn used to headline the comparison.</summary>
     internal static int HeadlineTurn(IReadOnlyList<double> cumulativeWins, int games) =>
         // Use the full turn limit when the current deck never wins so later variant wins count.
         cumulativeWins[^1] == 0
             ? cumulativeWins.Count
             : Enumerable.Range(1, cumulativeWins.Count).MinBy(turn => Math.Abs(2 * cumulativeWins[turn - 1] - games));
 
+    /// <summary>Computes the change in performance relative to the original deck.</summary>
     private static SwapDifference Difference(PodResult[] before, PodResult[] after, Func<PodResult, double> metric) =>
         SwapDifference.From(before.Zip(after, (current, variant) => metric(variant) - metric(current)).ToArray());
 
     // Each turn's cumulative win fraction removes games from the count still waiting to win.
+    /// <summary>Bounds the finish turn so unfinished games remain comparable.</summary>
     private static double CappedWinTurn(PodResult pod) => PodRules.TurnLimit + 1 - pod.CumulativeWins.Sum();
 
+    /// <summary>Combines observations from multiple batches into a single estimate.</summary>
     private static SwapTotals Pool(PodResult[] batches)
     {
         // Recover counts before summing to avoid accumulating roundoff from the reported fractions.

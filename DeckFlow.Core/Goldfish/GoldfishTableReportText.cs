@@ -100,6 +100,7 @@ public static class GoldfishTableReportText
         return text.ToString();
     }
 
+    /// <summary>Describes table rules and the limits of the interaction model.</summary>
     private static void AppendExplanation(StringBuilder text, TableDeckExplanation explanation)
     {
         AppendExamples(text, "Plan cards", explanation.FinishCards, DescribeFinish,
@@ -111,6 +112,7 @@ public static class GoldfishTableReportText
             card => $"{card.Name} ({card.Role})", card => card.Role);
     }
 
+    /// <summary>Adds representative game outcomes to the multiplayer report.</summary>
     private static void AppendExamples<T>(StringBuilder text, string label, IReadOnlyList<T> entries,
         Func<T, string> describe, Func<T, string>? role = null)
     {
@@ -127,6 +129,7 @@ public static class GoldfishTableReportText
         text.AppendLine($"{label} ({entries.Count}){examples}.");
     }
 
+    /// <summary>Describes the cause and timing of a game’s finish.</summary>
     private static string DescribeFinish(TableDeckExplanation.FinishCard card)
     {
         string? reading = card.ReadingStatus switch
@@ -139,14 +142,17 @@ public static class GoldfishTableReportText
         return details.Length == 0 ? card.Name : $"{card.Name} ({details})";
     }
 
+    /// <summary>Names the pieces credited with a combo finish.</summary>
     private static string DescribeCombo(IReadOnlyList<string> pieces)
     {
         string names = string.Join(" + ", pieces.Take(MaximumComboPieces));
         return pieces.Count > MaximumComboPieces ? $"{names} + {pieces.Count - MaximumComboPieces} more" : names;
     }
 
+    /// <summary>Formats the value independently of the machine’s locale.</summary>
     private static string Invariant(FormattableString value) => value.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>Describes how the seat was eliminated.</summary>
     private static string DescribeLoss(TableLoss loss)
     {
         string cause = loss.Cause switch

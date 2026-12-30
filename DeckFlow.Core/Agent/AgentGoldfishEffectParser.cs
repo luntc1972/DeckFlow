@@ -109,8 +109,10 @@ public static class AgentGoldfishEffectParser
     }
 
     // Why: The goldfish does not pay additional casting costs, so neither ritual path can grant this mana.
+    /// <summary>Detects mandatory extra costs that prevent modeling a spell at its printed price.</summary>
     internal static bool HasRequiredAdditionalCost(string text) => RequiredAdditionalCost.IsMatch(text);
 
+    /// <summary>Extracts supported effects from one rules statement.</summary>
     private static bool ParseStatement(
         string statement,
         AgentGoldfishProducerKind? producerKind,
@@ -155,6 +157,7 @@ public static class AgentGoldfishEffectParser
         return hasResidual;
     }
 
+    /// <summary>Interprets a single clause within a rules statement.</summary>
     private static (AgentGoldfishEffect? Effect, int Length, bool HasModifier) ParseClause(
         string text, AgentGoldfishProducerKind? producerKind, int? ritualManaValue)
     {
@@ -204,6 +207,7 @@ public static class AgentGoldfishEffectParser
         return default;
     }
 
+    /// <summary>Checks for an activation cost beyond tapping the source.</summary>
     private static bool HasNonTapCost(string statement)
     {
         int colon = statement.IndexOf(':');
@@ -211,6 +215,7 @@ public static class AgentGoldfishEffectParser
             || statement.IndexOf(':', colon + 1) >= 0);
     }
 
+    /// <summary>Classifies how the source produces mana.</summary>
     private static AgentGoldfishProducerKind? GetProducerKind(string[] types)
     {
         if (HasType(types, "Land"))
@@ -226,15 +231,19 @@ public static class AgentGoldfishEffectParser
         return HasType(types, "Artifact") ? AgentGoldfishProducerKind.Rock : null;
     }
 
+    /// <summary>Checks a type line for the requested card type.</summary>
     private static bool HasType(string[] types, string type) => types.Contains(type, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Converts a single mana symbol into its color.</summary>
     private static IReadOnlyList<ManaColor> SingleColor(ManaColor color) => [color];
 
+    /// <summary>Collects the colors offered by the mana ability.</summary>
     private static IReadOnlyList<ManaColor> ReadColors(string symbols) =>
         Array.AsReadOnly(ManaSymbol.Matches(symbols)
             .Select(match => ManaCostParser.MapSymbol(match.Value.ToUpperInvariant())!.Value)
             .ToArray());
 
+    /// <summary>Extracts a supported draw quantity from rules text.</summary>
     private static bool TryDrawCount(Match draw, out int count)
     {
         string quantity = draw.Groups["count"].Value;
@@ -255,6 +264,7 @@ public static class AgentGoldfishEffectParser
         return count >= 0 || int.TryParse(quantity, NumberStyles.None, CultureInfo.InvariantCulture, out count);
     }
 
+    /// <summary>Identifies restrictions on spending the produced mana.</summary>
     private static AgentGoldfishTutorRestriction GetRestriction(string restriction) => restriction.ToLowerInvariant() switch
     {
         "basic land" => AgentGoldfishTutorRestriction.BasicLand,
@@ -268,6 +278,7 @@ public static class AgentGoldfishEffectParser
         _ => AgentGoldfishTutorRestriction.AnyCard
     };
 
+    /// <summary>Removes parenthetical reminders before matching rules text.</summary>
     private static string StripReminderText(string text)
     {
         var remaining = new StringBuilder(text.Length);

@@ -15,6 +15,7 @@ public sealed class HalflingManaTests
         ProducedMana = ["W", "U", "B", "R", "G", "C"],
     }).Library.Single(card => card.Name == "Delighted Halfling");
 
+    /// <summary>Verifies that Halfling's colored mana is restricted to legendary spells and cannot fund the ordinary answer reserve.</summary>
     [Fact]
     public void Pay_HalflingCannotColorAnOrdinarySpellOrItsAnswerReserve()
     {
@@ -38,6 +39,7 @@ public sealed class HalflingManaTests
         });
     }
 
+    /// <summary>Verifies that only the legendary colored payment mode protects the spell from being countered.</summary>
     [Theory]
     [InlineData("{4}{U}", true)]
     [InlineData("{4}{C}", false)]
@@ -70,6 +72,7 @@ public sealed class HalflingManaTests
         });
     }
 
+    /// <summary>Creates a table fixture with Halfling, the spell, and the opposing answer.</summary>
     private static TableGame Setup(GoldfishCard spell, GoldfishCard? answer = null)
     {
         GoldfishDeck[] decks = TableTestDecks.Create();

@@ -3,15 +3,18 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Plans and commits supported mana abilities with discard costs.</summary>
 internal sealed partial class GoldfishMana
 {
     private static readonly Cost BogWitchSeed = new() { Symbols = [new Symbol(ManaColor.Black)] };
 
+    /// <summary>Tests whether a legal Skirge or Bog Witch activation can fund the payment.</summary>
     internal bool CanPayAfterDiscardMana(Cost cost, int tax = 0, Cost? reserve = null, int excluded = -1,
         ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int effectLife = 0) =>
         CanPayAfterSkirge(cost, tax, reserve, excluded, unavailable, pending, effectLife)
         || FindBogWitchPlan(cost, tax, reserve, excluded, unavailable, pending, effectLife) is not null;
 
+    /// <summary>Commits one useful discard-mana activation with its modeled costs.</summary>
     internal bool TryActivateDiscardManaFor(Cost cost, int tax = 0, Cost? reserve = null, int excluded = -1,
         ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int effectLife = 0)
     {
@@ -48,6 +51,7 @@ internal sealed partial class GoldfishMana
         return player.ActivateDiscardMana(discard, 3);
     }
 
+    /// <summary>Finds a ready Witch and forecasts payment after the exact black seed is spent.</summary>
     private Permanent? FindBogWitchPlan(Cost cost, int tax, Cost? reserve, int excluded,
         ReadOnlySpan<int> unavailable, ReadOnlySpan<int> pending, int effectLife)
     {
@@ -95,6 +99,7 @@ internal sealed partial class GoldfishMana
         return null;
     }
 
+    /// <summary>Debits the forecast seed source so the target spell cannot reuse its spent mana.</summary>
     private bool SpendForecastWitchSeed(int used, ref int floating)
     {
         Mana remaining = _sources[used] with { Amount = _sources[used].Amount - 1 };
@@ -126,6 +131,7 @@ internal sealed partial class GoldfishMana
         return true;
     }
 
+    /// <summary>Inserts hypothetical floating mana before the persistent sources used for reserve checks.</summary>
     private void AddForecastFloating(Mana mana, int index)
     {
         Add(mana);

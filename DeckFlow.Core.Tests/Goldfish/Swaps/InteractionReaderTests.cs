@@ -5,11 +5,13 @@ using Xunit;
 
 namespace DeckFlow.Core.Tests.Goldfish.Swaps;
 
+/// <summary>Verifies interaction capabilities derived from Oracle text and owner corrections.</summary>
 public sealed class InteractionReaderTests
 {
     private const InteractionTarget Nonland = InteractionTarget.Creature | InteractionTarget.Artifact
         | InteractionTarget.Enchantment | InteractionTarget.Planeswalker;
 
+    /// <summary>Checks that named type exclusions preserve other targets allowed by the interaction.</summary>
     [Theory]
     [InlineData("noncreature permanent", InteractionTarget.Creature)]
     [InlineData("nonartifact permanent", InteractionTarget.Artifact)]
@@ -23,6 +25,7 @@ public sealed class InteractionReaderTests
         Assert.Equal((Nonland | InteractionTarget.Land) & ~excluded, card.Hits);
     }
 
+    /// <summary>Verifies that broad permanent targets and separately listed card types remain recognized.</summary>
     [Theory]
     [InlineData("nonland permanent", Nonland)]
     [InlineData("noncreature artifact", InteractionTarget.Artifact)]
@@ -34,6 +37,7 @@ public sealed class InteractionReaderTests
         Assert.Equal(expected, card.Hits);
     }
 
+    /// <summary>Classifies planeswalker loyalty removal as reusable and limited to sorcery timing.</summary>
     [Theory]
     [InlineData("+1")]
     [InlineData("-2")]
@@ -48,6 +52,7 @@ public sealed class InteractionReaderTests
         Assert.False(card.InstantSpeed);
     }
 
+    /// <summary>Checks that ordinary activated removal remains reusable at instant speed.</summary>
     [Fact]
     public void OrdinaryActivatedRemovalRemainsInstantSpeedAndReusable()
     {
@@ -57,6 +62,7 @@ public sealed class InteractionReaderTests
         Assert.True(card.Reusable);
     }
 
+    /// <summary>Rejects a narrow counter as coverage for a counter that can target any spell.</summary>
     [Theory]
     [InlineData("Counter target noncreature spell.")]
     [InlineData("Counter target creature spell.")]
@@ -70,6 +76,7 @@ public sealed class InteractionReaderTests
         Assert.False(InteractionReader.Covers(limited, unlimited));
     }
 
+    /// <summary>Accepts either a broad counter or one with equivalent restrictions as replacement coverage.</summary>
     [Theory]
     [InlineData("Counter target spell.")]
     [InlineData("Counter target noncreature spell.")]
@@ -82,6 +89,7 @@ public sealed class InteractionReaderTests
         Assert.True(InteractionReader.Covers(ReadInteraction("Replacement", "Instant", text), limited));
     }
 
+    /// <summary>Checks that a broad clause or explicit owner correction can supply counterspell coverage.</summary>
     [Theory]
     [InlineData("Counter target noncreature spell. Counter target spell.", false)]
     [InlineData("Counter that spell.", false)]
@@ -95,6 +103,7 @@ public sealed class InteractionReaderTests
         Assert.True(InteractionReader.Covers(replacement, unlimited));
     }
 
+    /// <summary>Builds the profiled card and reads its supported interaction capabilities.</summary>
     private static InteractionCard ReadInteraction(string name, string type, string oracle,
         (InteractionJob Jobs, InteractionTarget Hits)? correction = null) =>
         Assert.IsType<InteractionCard>(InteractionReader.Read(new DeckCardEntry
@@ -103,6 +112,7 @@ public sealed class InteractionReaderTests
             Quantity = 1
         }, [], correction));
 
+    /// <summary>Verifies the interaction profile recognized from the supplied printed Oracle examples.</summary>
     [Theory]
     [InlineData("Swan Song", "Instant", "Counter target enchantment, instant, or sorcery spell. Its controller creates a 2/2 blue Bird creature token with flying.",
         InteractionJob.StopSpell, InteractionTarget.Spell)]
@@ -150,6 +160,7 @@ public sealed class InteractionReaderTests
         Assert.False(card?.Reusable ?? false);
     }
 
+    /// <summary>Checks the expected coverage for the profiled interaction text.</summary>
     [Theory]
     [InlineData("Oblivion Ring", "{2}{W}", "Enchantment", "When this enchantment enters, exile another target nonland permanent.\nWhen this enchantment leaves the battlefield, return the exiled card to the battlefield under its owner's control.",
         InteractionJob.RemoveOne, Nonland, 3, false, false, false)]
@@ -218,6 +229,7 @@ public sealed class InteractionReaderTests
         Assert.Equal(reusable, card.Reusable);
     }
 
+    /// <summary>Checks that the reader examines interaction text on both parts of an Adventure card.</summary>
     [Fact]
     public void ReadsBothAdventureFaces()
     {
@@ -252,6 +264,7 @@ public sealed class InteractionReaderTests
         Assert.False(card.InstantSpeed);
     }
 
+    /// <summary>Recognizes removal printed on the spell half of an Adventure card.</summary>
     [Fact]
     public void ReadsRemovalOnAnAdventureSpell()
     {
@@ -284,6 +297,7 @@ public sealed class InteractionReaderTests
         Assert.False(card.Reusable);
     }
 
+    /// <summary>Checks that replacement coverage preserves the required role, targets, cost, and timing.</summary>
     [Theory]
     [InlineData(InteractionJob.RemoveOne, InteractionTarget.Artifact, 2, true, true, true, true)]
     [InlineData(InteractionJob.StopSpell, InteractionTarget.Artifact, 2, true, true, true, false)]

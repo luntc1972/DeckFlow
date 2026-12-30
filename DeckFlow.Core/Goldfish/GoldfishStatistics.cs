@@ -1,5 +1,6 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Accumulates game outcomes and derives summary statistics.</summary>
 internal sealed class GoldfishStatistics(Memory<bool> recordedWins = default, int? recordedWinByTurn = null,
     GoldfishAccessCapture access = default)
 {
@@ -30,9 +31,11 @@ internal sealed class GoldfishStatistics(Memory<bool> recordedWins = default, in
     internal int Stopped { get; set; }
     internal int RivalWinsStopped { get; set; }
 
+    /// <summary>Determines whether an outcome counts as a win in this setting.</summary>
     internal static bool IsWin(Outcome outcome) =>
         outcome is Outcome.Combo or Outcome.Combat or Outcome.CommanderDamage or Outcome.Drain;
 
+    /// <summary>Incorporates another set of simulation observations.</summary>
     internal void Add(Outcome result, int turn)
     {
         Games++;
@@ -52,6 +55,7 @@ internal sealed class GoldfishStatistics(Memory<bool> recordedWins = default, in
 
     internal bool TracksSlotAccess => !access.Slots.IsEmpty;
 
+    /// <summary>Records the game’s access to the monitored deck slots.</summary>
     internal void RecordSlotAccess(int id, int turn)
     {
         if (turn <= recordedWinByTurn)
@@ -60,6 +64,7 @@ internal sealed class GoldfishStatistics(Memory<bool> recordedWins = default, in
         }
     }
 
+    /// <summary>Adds one game to the outcome and finish-turn distributions.</summary>
     internal void AddGame(Outcome result, int turn, GoldfishRival[] rivals, PodArchetype? losingOpponent)
     {
         int won = IsWin(result) ? 1 : 0;
@@ -100,6 +105,7 @@ internal sealed class GoldfishStatistics(Memory<bool> recordedWins = default, in
         }
     }
 
+    /// <summary>Summarizes performance against each modeled opponent archetype.</summary>
     internal IReadOnlyList<PodArchetypeResult> ArchetypeResults(int bracket, bool randomPod)
     {
         var results = new List<PodArchetypeResult>();
@@ -129,6 +135,7 @@ internal sealed class GoldfishStatistics(Memory<bool> recordedWins = default, in
         return results.AsReadOnly();
     }
 
+    /// <summary>Estimates the win rate at the requested mix of opponent profiles.</summary>
     private double ReweightedWinRate(int archetype, double odds, double targetOdds)
     {
         double present = targetOdds / odds;
@@ -145,6 +152,7 @@ internal sealed class GoldfishStatistics(Memory<bool> recordedWins = default, in
         return wins / games;
     }
 
+    /// <summary>Computes the proportion of trials won by each turn.</summary>
     internal double[] CumulativeWins()
     {
         var result = new double[PodRules.TurnLimit];
@@ -158,10 +166,12 @@ internal sealed class GoldfishStatistics(Memory<bool> recordedWins = default, in
         return result;
     }
 
+    /// <summary>Finds the lower quartile, median and upper quartile of a turn distribution.</summary>
     internal (double First, double Median, double Third)? Quartiles() =>
         Wins == 0 ? null : (Quantile(_winsByTurn, Wins, .25), Quantile(_winsByTurn, Wins, .5),
             Quantile(_winsByTurn, Wins, .75));
 
+    /// <summary>Computes the Wilson interval for an observed proportion.</summary>
     internal static (double Lower, double Upper) Wilson(int wins, int games)
     {
         const double z = 1.959963984540054;
@@ -173,6 +183,7 @@ internal sealed class GoldfishStatistics(Memory<bool> recordedWins = default, in
             wins == games ? 1 : Math.Min(1, center + radius));
     }
 
+    /// <summary>Finds the turn at the requested cumulative rank in a frequency table.</summary>
     internal static double Quantile(int[] counts, int total, double fraction)
     {
         double rank = (total - 1) * fraction;

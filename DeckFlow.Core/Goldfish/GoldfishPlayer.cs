@@ -2,8 +2,10 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Maintains one pilot's library, hand, battlefield, and turn state.</summary>
 internal sealed partial class GoldfishPlayer
 {
+    /// <summary>Represents one battlefield object, with its card slot, current face, and counters.</summary>
     internal sealed class Permanent(GoldfishCard card, int id, int turn, bool land, bool tapped, int power, int? ownerTurns = null)
     {
         private readonly GoldfishCard _frontFace = card;
@@ -19,12 +21,14 @@ internal sealed partial class GoldfishPlayer
         internal bool Tapped { get; set; } = tapped;
         internal int FirstTapTurn { get; set; } = -1;
         internal int Charge { get; set; }
+        /// <summary>Checks whether a permanent has reached an effect's required charge tier.</summary>
         internal bool IsActive(Effect effect) => Charge >= effect.MinimumCharge;
         internal bool Removed { get; set; }
         internal bool Creature => AnimatedBasePower.HasValue || (!Land && (LeavesAfterCombat || IsCreatureAtCharge(Card, Charge)));
         internal bool Artifact => (Card.Types & CardType.Artifact) != 0;
         internal int? AnimatedBasePower { get; set; }
         internal GoldfishTokenType? ResourceToken { get; init; }
+        /// <summary>Determines whether a printed or stationed permanent is a creature at the given charge.</summary>
         internal static bool IsCreatureAtCharge(GoldfishCard card, int charge) =>
             card.IsCreature || (card.Station?.CreatureTier is int tier && charge >= tier);
         internal int Power { get; set; } = power;
@@ -50,6 +54,7 @@ internal sealed partial class GoldfishPlayer
 
         internal bool HasTrample => TemporaryTrample || (Card.TrampleCharge is int charge && Charge >= charge);
 
+        /// <summary>Changes the displayed face and adjusts power by the difference in printed power.</summary>
         internal void SetFace(GoldfishCard? face)
         {
             if (_transformedFace != face)
@@ -92,6 +97,7 @@ internal sealed partial class GoldfishPlayer
 
     private Random ApproximationRandom => _approximation ??= new Random(_approximationSeed);
 
+    /// <summary>Creates the pilot with its deck facts, random streams, and play policy.</summary>
     internal GoldfishPlayer(IGoldfishDriver driver, GoldfishDeck deck, Random shuffle, Random policy, int approximationSeed,
         GoldfishScript? script, GoldfishTriggerQueue? triggers = null, GoldfishHealthRecorder? health = null, bool playLeftovers = false, GoldfishChooser? chooser = null)
     {
@@ -170,6 +176,7 @@ internal sealed partial class GoldfishPlayer
     internal List<Permanent> Board { get; } = new(24);
     internal int CommanderCount => _casts.Length;
 
+    /// <summary>Checks whether the slot belongs to a commander in this deck.</summary>
     internal bool IsCommander(int id) => id >= 0 && id < CommanderCount;
     internal bool[] CommanderInPlay { get; } = new bool[2];
     internal int CreatureCount
@@ -208,26 +215,35 @@ internal sealed partial class GoldfishPlayer
 
     internal IReadOnlyList<GoldfishCard> Cards => _cards;
 
+    /// <summary>Looks up the card represented by a deck slot.</summary>
     internal GoldfishCard Card(int id) => _cards[id];
     internal bool HasWalkingBallista { get; }
 
+    /// <summary>Checks whether the commander has yet to be cast from its origin.</summary>
     internal bool IsFirstCommanderCast(int id) => id < CommanderCount && _casts[id] == 0;
 
+    /// <summary>Returns the generic tax owed for prior casts of this commander.</summary>
     private int Tax(int id) => id < CommanderCount ? _casts[id] * PodRules.CommanderTax : 0;
 
+    /// <summary>Checks whether the spell's commander-dependent free cast permission applies.</summary>
     internal bool CastsFreeWithCommander(GoldfishCard card) =>
         card.FreeWithCommander && (CommanderInPlay[0] || CommanderInPlay[1]);
 
+    /// <summary>Checks whether a free cast permission also leaves no commander tax to pay.</summary>
     internal bool PaysNoManaWithCommander(int id) => CastsFreeWithCommander(Card(id)) && Tax(id) == 0;
 
+    /// <summary>Enumerates hand slots with currently free answers ahead of the ordinary order.</summary>
     internal IEnumerable<int> HandWithFreeAnswersFirst() =>
         HasFreeWithCommander ? Hand.OrderByDescending(PaysNoManaWithCommander) : Hand;
 
+    /// <summary>Gets the spell's effective cost and any separate commander tax.</summary>
     internal Cost CostToPay(int id, out int tax) => CostToPay(id, out tax, out _);
 
+    /// <summary>Totals the generic, colored, and tax portions of a cost for planning.</summary>
     internal static double ManaNeeded(Cost cost, int tax) =>
         cost.Generic + cost.Symbols.Count + tax;
 
+    /// <summary>Uses the effective payment after a discount and printed mana value otherwise.</summary>
     internal static double ManaNeeded(GoldfishCard card, Cost cost, int tax, bool discounted) =>
         discounted ? ManaNeeded(cost, tax) : card.ManaValue + tax;
 
@@ -235,6 +251,7 @@ internal sealed partial class GoldfishPlayer
     internal bool MayCast(int id, bool fromTop = false) =>
         !Driver.ChecksCastingRestrictions || Driver.MayCastSpell(Card(id), !fromTop && Hand.Contains(id));
 
+    /// <summary>Resolves alternative costs, Ballista's chosen X, commander tax, and eligible reductions.</summary>
     internal Cost CostToPay(int id, out int tax, out bool discounted, int walkingBallistaX = 1, Cost? alternativeCost = null)
     {
         discounted = false;
@@ -295,6 +312,7 @@ internal sealed partial class GoldfishPlayer
         return cost with { Generic = generic };
     }
 
+    /// <summary>Checks whether a spell's characteristics meet a cost reducer's filter.</summary>
     private static bool MatchesSpell(GoldfishSpellFilter filter, GoldfishCard card) => filter switch
     {
         GoldfishSpellFilter.All => true,
@@ -321,10 +339,13 @@ internal sealed partial class GoldfishPlayer
     internal bool HasArtifactBlueMana { get; }
     internal bool AfterCombat { get; private set; }
 
+    /// <summary>Checks whether the permanent can act through summoning sickness.</summary>
     internal bool Ready(Permanent permanent) => !permanent.Creature
         || permanent.Card.HasHaste || permanent.Entered < _lastTurn;
+    /// <summary>Uses the scripted combat roll when supplied and the pilot's random stream otherwise.</summary>
     internal double CombatRoll() => _script?.CombatRoll?.Invoke() ?? PolicyRandom.NextDouble();
 
+    /// <summary>Builds and shuffles the library, then chooses an opening hand and bottoms mulligan cards.</summary>
     internal void Open()
     {
         for (int mulligans = 0; ; mulligans++)
@@ -356,6 +377,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Runs a pilot turn with trigger setup, ordinary play, and cleanup.</summary>
     internal void TakeTurn()
     {
         BeginTriggerTurn();
@@ -371,13 +393,16 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Identifies an untapped creature's first eligible tap on its controller's turn.</summary>
     private bool IsFirstCreatureTap(Permanent permanent) =>
         _hasFirstTapUntap && _inOwnTurn && permanent.Creature && !permanent.Tapped
         && permanent.FirstTapTurn != Driver.Turn;
 
+    /// <summary>Checks whether the first-tap effect can leave this creature untapped.</summary>
     internal bool TapIsFree(Permanent permanent) =>
         IsFirstCreatureTap(permanent) && Board.Any(source => source.Card.UntapsFirstTap);
 
+    /// <summary>Marks a permanent tapped and applies supported first-tap and tap-counter effects.</summary>
     internal void Tap(Permanent permanent)
     {
         if (HasCounterRules && !permanent.Tapped)
@@ -397,6 +422,7 @@ internal sealed partial class GoldfishPlayer
         permanent.Tapped = true;
     }
 
+    /// <summary>Starts the pilot's turn, untaps its permanents, and fires upkeep effects.</summary>
     internal void StartOwnTurn()
     {
         _tapCounterBonus = 0;
@@ -414,6 +440,7 @@ internal sealed partial class GoldfishPlayer
         Fire(Trigger.TurnStart);
     }
 
+    /// <summary>Runs draw, precombat and postcombat main phases, combat, and end-step effects.</summary>
     internal void PlayOwnTurn()
     {
         Driver.SetMainPhase(false);
@@ -492,6 +519,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Attempts the supported postcombat casts that can use newly available creature mana.</summary>
     private bool CastAfterCombat()
     {
         GoldfishCastResult result = HasLegendaryCreatureMana && Mana.CanTapLegendaryCreature
@@ -501,6 +529,7 @@ internal sealed partial class GoldfishPlayer
             && HasConvoke && Policy.CastNext(convokeOnly: true) == GoldfishCastResult.Progress);
     }
 
+    /// <summary>Clears turn-scoped permissions and effects and removes permanents scheduled to leave.</summary>
     internal void EndTurnState()
     {
         _tapCounterBonus = 0;
@@ -526,6 +555,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Clears the pilot's remaining battlefield, hand, and library after elimination.</summary>
     internal void LeaveTable()
     {
         Board.Clear();
@@ -534,6 +564,7 @@ internal sealed partial class GoldfishPlayer
         _remaining = 0;
     }
 
+    /// <summary>Discards the excess hand cards together and repeats if cleanup triggers draw more.</summary>
     internal void DiscardToHandSize()
     {
         while (Hand.Count > PodRules.HandSize)
@@ -542,6 +573,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Moves cards from the top of the library to hand and queues the applicable draw events.</summary>
     internal void Draw(int count, bool opening = false, int lifeLoss = 0)
     {
         int drawn = 0;
@@ -585,6 +617,7 @@ internal sealed partial class GoldfishPlayer
         ResolveTriggers();
     }
 
+    /// <summary>Reveals the top card and applies the available land or free-cast route.</summary>
     internal void RevealTop(bool allowFreeCast = true)
     {
         if (_remaining == 0)
@@ -613,6 +646,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Puts a land on the battlefield with its entry tap state and fires landfall.</summary>
     internal void EnterLand(int id, bool forceTapped = false)
     {
         GoldfishCard card = Card(id);
@@ -629,6 +663,7 @@ internal sealed partial class GoldfishPlayer
         Fire(Trigger.Landfall);
     }
 
+    /// <summary>Commits a cast from its permitted origin and resolves it if the table does not stop it.</summary>
     internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false,
         bool fromTop = false, Permanent? historicPermission = null, int walkingBallistaX = 1)
     {
@@ -676,6 +711,7 @@ internal sealed partial class GoldfishPlayer
         return true;
     }
 
+    /// <summary>Removes the spell from its origin and records its cast before any response resolves.</summary>
     internal void TakeFromOrigin(int id)
     {
         CardsTakenFromOrigin++;
@@ -738,6 +774,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Evaluates an approximate effect from the current state and its random stream.</summary>
     internal int ResolveAmount(GoldfishApproximation approximation, Permanent? source)
     {
         int input = approximation.Input switch
@@ -753,9 +790,11 @@ internal sealed partial class GoldfishPlayer
         return approximation.Resolve(input, ApproximationRandom);
     }
 
+    /// <summary>Resolves a spell, including battlefield entry and the applicable native effects.</summary>
     internal void Resolve(int id, bool entersTapped = false, bool free = false, int charge = 0, int powerCounters = 0) =>
         ResolvePlacement(id, entersTapped, free, charge, powerCounters);
 
+    /// <summary>Places a resolving or directly deployed card and applies its supported entry state and effects.</summary>
     private Permanent? ResolvePlacement(int id, bool entersTapped = false, bool free = false, int charge = 0,
         int powerCounters = 0, bool indestructible = false)
     {
@@ -808,6 +847,7 @@ internal sealed partial class GoldfishPlayer
         return permanent;
     }
 
+    /// <summary>Checks whether an approximate effect is eligible when its source enters the battlefield.</summary>
     internal bool FiresOnEntry(GoldfishCard card, Effect effect, ref int? entryCharge, bool isCommander)
     {
         if (effect.Approximation is null)
@@ -838,6 +878,7 @@ internal sealed partial class GoldfishPlayer
         return entryCharge.Value >= effect.MinimumCharge;
     }
 
+    /// <summary>Creates an attacking token copy and publishes or defers its token-entry events.</summary>
     internal Permanent CopyAttacking(Permanent original, bool deferTokenBatch = false)
     {
         GoldfishCard card = original.Card;
@@ -859,6 +900,7 @@ internal sealed partial class GoldfishPlayer
         return copy;
     }
 
+    /// <summary>Chooses and spends a supported protection card when responding to an interaction.</summary>
     internal bool Protect(Answer allowed, bool stopWin = false)
     {
         // Only prioritize answers when a free card is in hand so other decks keep their recorded play.
@@ -906,6 +948,7 @@ internal sealed partial class GoldfishPlayer
         return true;
     }
 
+    /// <summary>Dispatches a trigger through the queue or directly for decks that need no queue.</summary>
     internal void Fire(Trigger trigger)
     {
         if (_triggers is not null)
@@ -932,6 +975,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Chooses the modeled permanent that opposing removal should target.</summary>
     internal Permanent? RemovalTarget()
     {
         Permanent? best = null;
@@ -954,6 +998,7 @@ internal sealed partial class GoldfishPlayer
         return best;
     }
 
+    /// <summary>Removes a permanent and runs creature death events when the driver batches them.</summary>
     internal void Remove(Permanent permanent)
     {
         if (BatchDeaths && permanent.Creature)
@@ -966,6 +1011,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Removes the battlefield object and updates commander presence and removal totals.</summary>
     internal void RemoveFromBoard(Permanent permanent)
     {
         Board.Remove(permanent);
@@ -977,6 +1023,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Removes a battlefield permanent and returns the eligible card to hand.</summary>
     internal void ReturnToHand(Permanent permanent)
     {
         RemoveFromBoard(permanent);
@@ -987,6 +1034,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Removes all controlled creatures, batching their deaths when supported.</summary>
     internal int SweepCreatures()
     {
         if (BatchDeaths)
@@ -1012,19 +1060,23 @@ internal sealed partial class GoldfishPlayer
     internal ReadOnlySpan<int> Library => _library.AsSpan(0, _remaining);
     internal int MulliganBottomCount { get; private set; }
 
+    /// <summary>Swaps two positions in the remaining library.</summary>
     internal void SwapLibraryCards(int first, int second) =>
         (_library[first], _library[second]) = (_library[second], _library[first]);
 
+    /// <summary>Removes a selected library slot and records that the pilot accessed it.</summary>
     internal void SetAside(int index)
     {
         RecordSlotAccess(_library[index]);
         Array.Copy(_library, index + 1, _library, index, --_remaining - index);
     }
 
+    /// <summary>Checks for a live ability that permits an ordinary land play from the top.</summary>
     internal bool CanPlayLandFromTop() => _hasLandsFromTop && Board.Any(permanent =>
         !permanent.Land && permanent.Card.Effects.Any(effect => effect.Kind == EffectKind.LandsFromTop
             && permanent.IsActive(effect)));
 
+    /// <summary>Finds an unused permanent that grants permission to play the historic top card.</summary>
     internal Permanent? HistoricTopSource(int id)
     {
         if (!_hasHistoricFromTop || id < 0 || id != TopCard || !Card(id).IsHistoric)
@@ -1036,6 +1088,7 @@ internal sealed partial class GoldfishPlayer
             && permanent.Card.Effects.Any(effect => effect.Kind == EffectKind.HistoricFromTop && permanent.IsActive(effect)));
     }
 
+    /// <summary>Consumes the top-card permission, plays the land, and grants Food for historic play.</summary>
     internal void PlayLandFromTop(int id, Permanent? historicPermission)
     {
         TakeTopForPlay(historicPermission);
@@ -1046,6 +1099,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Removes the top card and records use of its historic play permission.</summary>
     private void TakeTopForPlay(Permanent? historicPermission)
     {
         RemoveTop();
@@ -1057,6 +1111,7 @@ internal sealed partial class GoldfishPlayer
 
     internal int TopCard => _remaining == 0 ? -1 : _library[_remaining - 1];
 
+    /// <summary>Records access to the top slot and removes it from the remaining library.</summary>
     internal void RemoveTop()
     {
         RecordSlotAccess(TopCard);
@@ -1067,6 +1122,7 @@ internal sealed partial class GoldfishPlayer
 
     internal int? MillComboSource { get; private set; }
 
+    /// <summary>Removes up to the requested number of library cards without a draw or discard.</summary>
     internal void MillFromTop(int count, int? comboSource = null)
     {
         if (_remaining > 0 && _remaining <= count)
@@ -1077,14 +1133,17 @@ internal sealed partial class GoldfishPlayer
         _remaining = Math.Max(0, _remaining - count);
     }
 
+    /// <summary>Records when a paired simulation first accessed the given deck slot.</summary>
     internal void RecordSlotAccess(int id) => SlotAccess?.RecordSlotAccess(id, Driver.Turn);
 
+    /// <summary>Appends a card to the top of the remaining library.</summary>
     internal void PutOnTop(int id)
     {
         MillComboSource = null;
         _library[_remaining++] = id;
     }
 
+    /// <summary>Shuffles the remaining library with this pilot's deck random stream.</summary>
     internal void Shuffle()
     {
         if (_script?.KeepDeckOrder != true)

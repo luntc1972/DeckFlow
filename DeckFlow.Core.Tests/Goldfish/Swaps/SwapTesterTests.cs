@@ -6,11 +6,13 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Verifies reproducible paired simulations, aligned slot evidence, and swap confirmation outcomes.</summary>
 public sealed class SwapTesterTests
 {
     private const int Bracket = 3;
     private const int Seed = 71;
 
+    /// <summary>Compares results from separate batches with the same cases run in one simulation.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -57,6 +59,7 @@ public sealed class SwapTesterTests
         }
     }
 
+    /// <summary>Checks that the paired outcome cutoff matches the solo curve and the overall pod win rate.</summary>
     [Fact]
     public void PairedOutcomeCutoff_MirrorsSoloCurveAndOverallPodRate()
     {
@@ -78,6 +81,7 @@ public sealed class SwapTesterTests
         Assert.Equal((double)pod.Wins / pod.Games, (double)podWins.Count(won => won) / pod.Games);
     }
 
+    /// <summary>Checks that card access includes the opening hand and ends at the selected turn.</summary>
     [Fact]
     public void SlotAccess_TracksTurnZeroAndStopsAtHeadline()
     {
@@ -96,6 +100,7 @@ public sealed class SwapTesterTests
         Assert.DoesNotContain(deck.Commanders.Count + PodRules.HandSize, game.Player!.Library.ToArray());
     }
 
+    /// <summary>Checks that cards seen during a rejected opening hand still count toward access.</summary>
     [Fact]
     public void SlotAccess_IncludesCardsSeenInRejectedOpeningHand()
     {
@@ -122,6 +127,7 @@ public sealed class SwapTesterTests
         Assert.Equal((byte)((1 << PodRules.HandSize) - 1), access[0]);
     }
 
+    /// <summary>Checks that revealed and selected slots count without counting unseen cards that were only inspected internally.</summary>
     [Fact]
     public void SlotAccess_RecordsRevealedAndSelectedCardsInsteadOfLibraryInspections()
     {
@@ -155,6 +161,7 @@ public sealed class SwapTesterTests
         Assert.Equal(7, access[0]);
     }
 
+    /// <summary>Checks that an unplayed top card counts only when the player has active permission to see it.</summary>
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -201,6 +208,7 @@ public sealed class SwapTesterTests
         Assert.Equal(permissionActive ? (byte)1 : (byte)0, access[0]);
     }
 
+    /// <summary>Checks that verified replacement metadata aligns duplicate slots and rejects unverified comparisons.</summary>
     [Fact]
     public void PreparedReplacementMetadata_MatchesDuplicateSlotsAndRejectsUnverifiedDecks()
     {
@@ -224,6 +232,7 @@ public sealed class SwapTesterTests
             .AccessSlotsAgainst(before));
     }
 
+    /// <summary>Checks that streamed access results reuse the baseline slot data and align by game.</summary>
     [Fact]
     public void AccessedOutcomes_SharesBaselineSlotBitsAndPairsByGame()
     {
@@ -257,10 +266,12 @@ public sealed class SwapTesterTests
         Assert.Equal(new PairedWinCounts(1, 1, 0, 0), secondEvidence.AccessedOutcomes);
         Assert.Null(Measure(2).AccessedOutcomes);
 
+        // Runs the paired swap measurement using the deck or aligned-slot fixture and supplied variants.
         PairedWinEvidence Measure(int variant) => PairedWinEvidence.FromOutcomes(
             beforeWins, afterWins, comparisons: 3, provablyIdentical: false, capture.ForVariant(variant));
     }
 
+    /// <summary>Checks that a verified replacement can report solo access even though normal-pace access was not measured.</summary>
     [Fact]
     public void Confirm_AlignedReplacement_ReportsSoloAccessWithoutNormalPaceAccess()
     {
@@ -277,6 +288,7 @@ public sealed class SwapTesterTests
         Assert.Null(Assert.IsType<PairedWinEvidence>(measured.PairedNormalPace).AccessedEither);
     }
 
+    /// <summary>Checks that identical deck lists produce no paired win-rate difference.</summary>
     [Fact]
     public void SameDeckGivesExactlyZero()
     {
@@ -303,6 +315,7 @@ public sealed class SwapTesterTests
         Assert.Null(normalPace.AccessedOutcomes);
     }
 
+    /// <summary>Checks that equal overall win totals can still contain improvements and regressions in individual pairs.</summary>
     [Fact]
     public void PairedCounts_EqualMarginals_PreserveBothDirectionsOfDiscordance()
     {
@@ -315,6 +328,7 @@ public sealed class SwapTesterTests
         Assert.True(evidence.Interval.Upper > 0);
     }
 
+    /// <summary>Checks that distinct decks with zero observed wins still report uncertainty.</summary>
     [Fact]
     public void Run_DistinctDecksWithNoWins_RetainsUncertainty()
     {
@@ -330,6 +344,7 @@ public sealed class SwapTesterTests
         });
     }
 
+    /// <summary>Checks that renaming a functionally identical land preserves paired results.</summary>
     [Fact]
     public void Run_EquivalentLandRename_LeavesPairedMeasurementsIdentical()
     {
@@ -375,6 +390,7 @@ public sealed class SwapTesterTests
         Assert.Equal(new SwapContribution(zero, zero), contribution);
     }
 
+    /// <summary>Checks that a rename which breaks an exact tutor target can produce a measured regression.</summary>
     [Fact]
     public void Run_RenameBreaksNamedTutor_ReportsLoss()
     {
@@ -394,6 +410,7 @@ public sealed class SwapTesterTests
         Assert.True(result.Confirmed["rename"].Headline.IsLoss);
     }
 
+    /// <summary>Checks that rerunning the same deck comparison with the same seed reproduces the outcome.</summary>
     [Fact]
     public void SameSeedGivesSameResult()
     {
@@ -403,6 +420,7 @@ public sealed class SwapTesterTests
         Assert.Equal(Snapshot(Measure(deck, variants)), Snapshot(Measure(deck, variants)));
     }
 
+    /// <summary>Checks that the stronger comparison card produces a positive measured change.</summary>
     [Fact]
     public void BetterCardIsAGain()
     {
@@ -418,6 +436,7 @@ public sealed class SwapTesterTests
         Assert.Equal(measurement.Headline.Mean, paired.Counts.Difference, 12);
     }
 
+    /// <summary>Checks that contribution measures the outgoing and incoming card effects separately.</summary>
     [Fact]
     public void ContributionSeparatesTheOutgoingAndIncomingSpeed()
     {
@@ -437,6 +456,7 @@ public sealed class SwapTesterTests
         Assert.True(contribution.Incoming.IsGain);
     }
 
+    /// <summary>Checks that functionally equivalent swap cards receive equal measured contributions.</summary>
     [Fact]
     public void EquallyStrongCardsHaveEqualContributions()
     {
@@ -452,6 +472,7 @@ public sealed class SwapTesterTests
         Assert.Equal(contribution.Outgoing, contribution.Incoming);
     }
 
+    /// <summary>Checks that the neutral contribution baseline no longer completes the combo using the removed piece.</summary>
     [Fact]
     public void ContributionBaselineCannotWinWithTheRemovedComboPiece()
     {
@@ -468,6 +489,7 @@ public sealed class SwapTesterTests
         Assert.Null(SwapTester.ContributionBaseline(current, [Blank.Name]));
     }
 
+    /// <summary>Checks that uncertainty is calculated from paired batch differences.</summary>
     [Fact]
     public void MarginUsesBatchDifferences()
     {
@@ -480,6 +502,7 @@ public sealed class SwapTesterTests
         Assert.False(new SwapDifference(-.02, .02).IsLoss);
     }
 
+    /// <summary>Checks selection of the curve turn nearest a half win share, using the earlier turn for a tie.</summary>
     [Fact]
     public void HeadlineTurnIsNearestHalfAndEarlierOnTies()
     {
@@ -489,6 +512,7 @@ public sealed class SwapTesterTests
         Assert.Equal(4, SwapTester.HeadlineTurn([0, 0, 0, 1, 1], 20));
     }
 
+    /// <summary>Checks that normal-pace confirmation still runs when the baseline has no wins.</summary>
     [Fact]
     public void Run_NoBaselineWins_StillMeasuresNormalPaceConfirmation()
     {
@@ -507,6 +531,7 @@ public sealed class SwapTesterTests
         Assert.Equal(normal.WinRate.Mean, paired.Counts.Difference, 12);
     }
 
+    /// <summary>Checks that screened comparisons report normal pace and separate delay sensitivities.</summary>
     [Theory]
     [InlineData(null, new[] { 0 })]
     [InlineData(0, new[] { 0, 2 })]
@@ -523,6 +548,7 @@ public sealed class SwapTesterTests
         Assert.Equal(expectedDelays, result.Opponents.Select(opponent => opponent.Delay));
     }
 
+    /// <summary>Compares swap health metrics with those from an equivalent single-deck run.</summary>
     [Fact]
     public void HealthEqualsASingleGoldfishRun()
     {
@@ -549,6 +575,7 @@ public sealed class SwapTesterTests
         }
     }
 
+    /// <summary>Checks that six screened variants retain only five places in confirmation.</summary>
     [Fact]
     public void SixVariantsConfirmFive()
     {
@@ -562,6 +589,7 @@ public sealed class SwapTesterTests
         Assert.Contains("attacker", result.Confirmed.Keys);
     }
 
+    /// <summary>Verifies that maintaining interaction coverage helps a variant qualify for confirmation.</summary>
     [Theory]
     [InlineData(4, 4, 2)]
     [InlineData(5, 1, 4)]
@@ -589,6 +617,7 @@ public sealed class SwapTesterTests
             result.Confirmed.Keys.Where(id => id.StartsWith("other-", StringComparison.Ordinal)));
     }
 
+    /// <summary>Rejects an invalid starting game index.</summary>
     [Theory]
     [InlineData(-1, false)]
     [InlineData(1, true)]
@@ -598,6 +627,7 @@ public sealed class SwapTesterTests
             GoldfishSimulator.Run(NoWinDeck(), new() { Games = 100, FirstGame = firstGame, Learn = learn }));
     }
 
+    /// <summary>Checks the reproducible result pinned to this simulator version.</summary>
     [Fact]
     public void SimulatorVersion_PinnedResult()
     {
@@ -616,14 +646,18 @@ public sealed class SwapTesterTests
         Assert.Equal(expectedVariantWinPercent, variantWinPercent, precision: 10);
     }
 
+    /// <summary>Runs the paired swap measurement using the deck or aligned-slot fixture and supplied variants.</summary>
     private static SwapTestResult Measure(GoldfishDeck deck, SwapVariant[] variants) =>
         SwapTester.Run(deck, variants, Bracket, Seed, 20, 5, default);
 
+    /// <summary>Constructs a deck with explicit slot identities for aligned replacement tests.</summary>
     private static GoldfishDeck DeckWithSlots(params GoldfishCard[] slots) =>
         new([Blank], [.. slots, .. Enumerable.Repeat(Blank, 60 - slots.Length)], []);
 
+    /// <summary>Builds a deck that cannot win the fixture race.</summary>
     private static GoldfishDeck NoWinDeck() => new([Blank], Enumerable.Repeat(Blank, 60).ToArray(), []);
 
+    /// <summary>Creates a deck with the requested number of copies of its attacker.</summary>
     private static GoldfishDeck AttackerDeck(int copies = 1)
     {
         var attacker = Spell("Attacker", 0) with

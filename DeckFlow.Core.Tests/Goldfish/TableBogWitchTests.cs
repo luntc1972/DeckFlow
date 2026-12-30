@@ -64,6 +64,7 @@ public sealed class TableBogWitchTests
         });
     }
 
+    /// <summary>Profiles the supplied printed Bog Witch fixture text through the production reader.</summary>
     private static GoldfishCard Read(string name, string type, string text, string cost, int manaValue) =>
         Assert.Single(Profile(Card(name, type, text, cost, manaValue)).Library, card => card.Name == name);
 }

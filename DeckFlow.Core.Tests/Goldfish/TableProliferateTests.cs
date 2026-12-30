@@ -4,6 +4,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Verifies the modeled proliferate replacement and reports the uncovered Storm clause.</summary>
 public sealed class TableProliferateTests
 {
     private static readonly GoldfishCard Tekuthal = Assert.Single(GoldfishCardProfilerTests.Profile(

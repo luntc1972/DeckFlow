@@ -4,6 +4,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises Bristly Bill's landfall and counter-doubling interactions.</summary>
 public sealed class GoldfishBillTests
 {
     private static readonly GoldfishCard Bill = Assert.Single(GoldfishCardProfilerTests.Profile(
@@ -58,6 +59,7 @@ public sealed class GoldfishBillTests
         Assert.Equal(paid ? 5 : 0, player.Board.Count(piece => piece.Land && piece.Tapped));
     }
 
+    /// <summary>Creates a creature card with the requested initial power.</summary>
     private static GoldfishCard Creature(string name, int power) => Spell(name, 0) with
     {
         IsCreature = true,
@@ -66,6 +68,7 @@ public sealed class GoldfishBillTests
         Power = power,
     };
 
+    /// <summary>Starts a game with the cards needed to exercise Bill's ability.</summary>
     private static GoldfishPlayer CreatePlayer()
     {
         var script = new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true };
@@ -74,6 +77,7 @@ public sealed class GoldfishBillTests
         return player;
     }
 
+    /// <summary>Places a creature on the battlefield for the counter test.</summary>
     private static GoldfishPlayer.Permanent AddCreature(GoldfishPlayer player, GoldfishCard card, int id)
     {
         var permanent = new GoldfishPlayer.Permanent(card, id, 0, false, false, card.Power);

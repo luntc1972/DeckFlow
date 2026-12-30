@@ -129,6 +129,7 @@ public sealed class GoldfishModelFixTests
         AssertScenario(4, scenarios.LowWinRate);
         AssertScenario(6, scenarios.HighWinRate);
 
+        // Checks the expected outcome and diagnostic measurements for a model fix.
         void AssertScenario(int amount, double winRate)
         {
             var deck = DrainDeck(commander with { Effects = [new(EffectKind.OpponentLifeLoss, Trigger.TurnStart, amount)] });
@@ -139,6 +140,7 @@ public sealed class GoldfishModelFixTests
             Assert.Equal(delayed, winRate);
         }
 
+        // Builds a drain deck with the selected modeled payoff.
         static GoldfishDeck DrainDeck(GoldfishCard card) => new([card], Enumerable.Repeat(Land, 60).ToArray(), []);
     }
 
@@ -189,6 +191,7 @@ public sealed class GoldfishModelFixTests
         Assert.Equal("$[0].effects[0].kind: unknown effect kind.", Assert.Single(result.Errors));
     }
 
+    /// <summary>Creates an approximate effect with the supplied estimate.</summary>
     internal static GoldfishCard Approximate(GoldfishCard card, params Effect[] effects) => card with
     {
         Effects = effects,
@@ -196,6 +199,7 @@ public sealed class GoldfishModelFixTests
         Lines = [new("Uncertain effect.", GoldfishLineStatus.Approximate) { ApproximationReason = "Estimated for the test." }],
     };
 
+    /// <summary>Runs the model-fix fixture without opponents.</summary>
     private static GoldfishGame Solo(GoldfishDeck deck) =>
         new(deck, null, 1, 0, null, new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true });
 }

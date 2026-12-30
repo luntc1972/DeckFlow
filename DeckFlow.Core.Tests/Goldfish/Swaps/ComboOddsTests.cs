@@ -5,6 +5,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Tests.Goldfish.Swaps;
 
+/// <summary>Verifies exact combination odds, overlapping tutor matching, and incomplete combo reporting.</summary>
 public sealed class ComboOddsTests
 {
     private static readonly GoldfishCard A = new() { Name = "A", Types = CardType.Creature, ManaValue = 2 };
@@ -12,6 +13,7 @@ public sealed class ComboOddsTests
     private static readonly GoldfishCard Filler = new() { Name = "Filler" };
     private static readonly GoldfishCard TutorCard = new() { Name = "Tutor", Search = new(CardType.None, null, Destination.Hand) };
 
+    /// <summary>Compares the measured two-piece combination with the exact draw probability.</summary>
     [Fact]
     public void TwoCardComboMatchesExactOdds()
     {
@@ -22,6 +24,7 @@ public sealed class ComboOddsTests
         Assert.Equal(ten.Natural, ten.WithTutors);
     }
 
+    /// <summary>Counts a commander piece as available before drawing library cards.</summary>
     [Fact]
     public void CommanderPieceIsAlwaysSeen()
     {
@@ -29,6 +32,7 @@ public sealed class ComboOddsTests
         Assert.All(result.Rows, row => Assert.Equal((1d, 1d), (row.Natural, row.WithTutors)));
     }
 
+    /// <summary>Verifies that one available tutor cannot supply both missing combo pieces.</summary>
     [Fact]
     public void OneTutorCannotFindTwoPieces()
     {
@@ -39,6 +43,7 @@ public sealed class ComboOddsTests
         Assert.Equal(sawEitherPiece.Rows.Select(row => row.Natural), result.Rows.Select(row => row.WithTutors));
     }
 
+    /// <summary>Checks that equivalent overlapping tutor assignments produce the same odds in either order.</summary>
     [Fact]
     public void OverlappingTutorsAreMatchedInEitherOrder()
     {
@@ -50,6 +55,7 @@ public sealed class ComboOddsTests
         Assert.Equal(broadFirst.Rows.ToArray(), narrowFirst.Rows.ToArray());
     }
 
+    /// <summary>Checks that cutting the final copy preserves the baseline odds and eliminates the variant's complete combination.</summary>
     [Fact]
     public void CuttingTheOnlyPieceKeepsTheBeforeOdds()
     {
@@ -62,6 +68,7 @@ public sealed class ComboOddsTests
         Assert.Equal(original.Rows.ToArray(), Measure(before, combos).Rows.ToArray());
     }
 
+    /// <summary>Reports the unread tutor without treating it as access to a combo piece.</summary>
     [Fact]
     public void UnreadTutorIsNamedNotCounted()
     {
@@ -71,6 +78,7 @@ public sealed class ComboOddsTests
         Assert.Equal(unread.Name, Assert.Single(result.TutorsNotCounted));
     }
 
+    /// <summary>Reports an unsupported X-cost tutor without counting hypothetical targets.</summary>
     [Fact]
     public void XCostTutorIsNamedNotCounted()
     {
@@ -80,6 +88,7 @@ public sealed class ComboOddsTests
         Assert.Equal(xTutor.Name, Assert.Single(result.TutorsNotCounted));
     }
 
+    /// <summary>Counts an explicitly supplied owner target even when the tutor's printed search is unread.</summary>
     [Fact]
     public void OwnerTargetsCountAnUnreadTutor()
     {
@@ -91,6 +100,7 @@ public sealed class ComboOddsTests
         Assert.All(result.Rows, row => Assert.Equal(1d, row.WithTutors));
     }
 
+    /// <summary>Verifies that exchanging a card for itself produces identical odds.</summary>
     [Fact]
     public void SelfSwapGivesTheSameOdds()
     {
@@ -100,6 +110,7 @@ public sealed class ComboOddsTests
         Assert.Equal(first.Rows.ToArray(), second.Rows.ToArray());
     }
 
+    /// <summary>Checks that a parsed tutor only matches cards within its type and mana-value restrictions.</summary>
     [Fact]
     public void ParsedSearchHonoursTypeAndManaValue()
     {
@@ -115,6 +126,7 @@ public sealed class ComboOddsTests
         }
     }
 
+    /// <summary>Verifies that an empty combo list yields no odds rows.</summary>
     [Fact]
     public void NoCombosGivesZeroRows()
     {
@@ -125,11 +137,14 @@ public sealed class ComboOddsTests
         Assert.Equal("Unknown", Assert.Single(result.TutorsNotCounted));
     }
 
+    /// <summary>Creates sixty copies of the supplied fixture card.</summary>
     private static GoldfishCard[] Copies(GoldfishCard card) => Enumerable.Repeat(card, 60).ToArray();
 
+    /// <summary>Constructs a test deck with explicit command-zone and library cards.</summary>
     private static GoldfishDeck Deck(IReadOnlyList<GoldfishCard> commanders, IReadOnlyList<GoldfishCard> library) =>
         new(commanders, library, []);
 
+    /// <summary>Runs the combo-odds calculation for the supplied deck, combinations, and comparison settings.</summary>
     private static ComboOddsResult Measure(GoldfishDeck deck, IReadOnlyList<IReadOnlyList<string>> combos,
         IReadOnlyList<string>? tutors = null, IReadOnlyDictionary<string, IReadOnlyList<string>>? targets = null,
         int games = 1_000) =>

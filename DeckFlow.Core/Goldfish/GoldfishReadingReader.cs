@@ -70,6 +70,7 @@ public static class GoldfishReadingReader
     public static string NormalizeLine(string line) =>
         string.Join(" ", line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
+    /// <summary>Selects one reading per Oracle line and reports duplicate interpretations.</summary>
     private static List<GoldfishReading> KeepReadings(List<GoldfishReading> readings, List<string> errors, List<string> warnings)
     {
         var kept = new List<GoldfishReading>();
@@ -107,6 +108,7 @@ public static class GoldfishReadingReader
         return kept;
     }
 
+    /// <summary>Checks the combined effects and amounts allowed for each card.</summary>
     private static void ValidateCardLimits(List<GoldfishReading> readings, List<string> errors)
     {
         var cards = new Dictionary<string, (int Effects, int Drain)>(StringComparer.OrdinalIgnoreCase);
@@ -128,6 +130,7 @@ public static class GoldfishReadingReader
         }
     }
 
+    /// <summary>Parses and validates a single Oracle-line reading and its declared outcome.</summary>
     private static GoldfishReading ReadEntry(JsonElement entry, string path, int entryIndex)
     {
         var fields = Fields(entry, path);
@@ -180,6 +183,7 @@ public static class GoldfishReadingReader
         ["spellsCostLess"] = (EffectKind.SpellsCostLess, true),
     };
 
+    /// <summary>Returns the external name used for a supported approximate effect kind.</summary>
     internal static string ApproximateKindName(EffectKind kind)
     {
         if (kind == EffectKind.TargetOpponentLifeLoss)
@@ -198,6 +202,7 @@ public static class GoldfishReadingReader
         return JsonNamingPolicy.CamelCase.ConvertName(kind.ToString());
     }
 
+    /// <summary>Parses an effect and validates its trigger, options, and limits.</summary>
     private static Effect ReadEffect(JsonElement entry, string path, bool approximate)
     {
         var fields = Fields(entry, path);
@@ -315,11 +320,13 @@ public static class GoldfishReadingReader
         };
     }
 
+    /// <summary>Totals the drain contributed by the supplied effects for limit validation.</summary>
     private static int DrainAmount(IEnumerable<Effect> effects) =>
         effects.Where(effect => effect.Kind is EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss).Sum(effect => effect.Approximation is { } approximation
             ? approximation.Input.HasValue ? GoldfishApproximation.AmountCap : approximation.MaximumBase
             : effect.Amount);
 
+    /// <summary>Reads the scaling, chance, and comparison bounds of an approximate effect.</summary>
     private static GoldfishApproximation ReadApproximation(Dictionary<string, JsonElement> fields, string path, decimal amount, bool lasting)
     {
         if (lasting && (amount != decimal.Truncate(amount) ||
@@ -355,6 +362,7 @@ public static class GoldfishReadingReader
         return new(amount, input, perInput, chance, low, high);
     }
 
+    /// <summary>Reads a decimal-valued property within the specified bounds.</summary>
     private static decimal DecimalNumber(Dictionary<string, JsonElement> fields, string name, int max, string path)
     {
         JsonElement value = Take(fields, name, path);
@@ -363,6 +371,7 @@ public static class GoldfishReadingReader
             : throw Invalid(path + "." + name, $"expected a number from 0 to {max}");
     }
 
+    /// <summary>Collects the properties of a JSON object and rejects duplicate names.</summary>
     private static Dictionary<string, JsonElement> Fields(JsonElement element, string path)
     {
         if (element.ValueKind != JsonValueKind.Object)
@@ -382,9 +391,11 @@ public static class GoldfishReadingReader
         return fields;
     }
 
+    /// <summary>Reads and removes a required property from the remaining fields.</summary>
     private static JsonElement Take(Dictionary<string, JsonElement> fields, string name, string path) =>
         fields.Remove(name, out JsonElement value) ? value : throw Invalid(path + "." + name, "missing property");
 
+    /// <summary>Reads a required JSON string property.</summary>
     private static string Text(Dictionary<string, JsonElement> fields, string name, string path)
     {
         JsonElement value = Take(fields, name, path);
@@ -393,6 +404,7 @@ public static class GoldfishReadingReader
             : throw Invalid(path + "." + name, "expected a nonempty string");
     }
 
+    /// <summary>Reads a required integer property within the specified limit.</summary>
     private static int Number(Dictionary<string, JsonElement> fields, string name, int max, string path)
     {
         JsonElement value = Take(fields, name, path);
@@ -401,6 +413,7 @@ public static class GoldfishReadingReader
             : throw Invalid(path + "." + name, $"expected an integer from 0 to {max}");
     }
 
+    /// <summary>Reads a required JSON boolean property.</summary>
     private static bool Boolean(Dictionary<string, JsonElement> fields, string name, string path) =>
         Take(fields, name, path).ValueKind switch
         {
@@ -409,6 +422,7 @@ public static class GoldfishReadingReader
             _ => throw Invalid(path + "." + name, "expected a boolean"),
         };
 
+    /// <summary>Rejects fields that were not consumed by the expected schema.</summary>
     private static void CheckRemaining(Dictionary<string, JsonElement> fields, string path)
     {
         if (fields.Count > 0)
@@ -417,5 +431,6 @@ public static class GoldfishReadingReader
         }
     }
 
+    /// <summary>Constructs a validation error tied to a location in the supplied JSON.</summary>
     private static FormatException Invalid(string path, string problem) => new($"{path}: {problem}.");
 }

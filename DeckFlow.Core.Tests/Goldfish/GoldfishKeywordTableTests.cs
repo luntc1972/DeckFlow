@@ -4,8 +4,10 @@ using static DeckFlow.Core.Goldfish.GoldfishKeywordTable;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Verifies the keyword inventory and the lookup of its entries.</summary>
 public sealed class GoldfishKeywordTableTests
 {
+    /// <summary>Checks the keyword inventory for duplicate names and rule numbers.</summary>
     [Fact]
     public void InventoryHasUniqueNamesAndRuleNumbers()
     {
@@ -21,6 +23,7 @@ public sealed class GoldfishKeywordTableTests
             row => Assert.False(string.IsNullOrWhiteSpace(row.Note)));
     }
 
+    /// <summary>Finds supported keywords with parameters and handles unknown names.</summary>
     [Theory]
     [InlineData("wArD {2}", Status.Played)]
     [InlineData("Ward—Pay 3 life", Status.Played)]

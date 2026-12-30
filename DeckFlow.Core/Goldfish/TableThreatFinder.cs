@@ -1,7 +1,9 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Discovers candidate threats from card observations and winner data.</summary>
 internal sealed partial class TableThreatFinder
 {
+    /// <summary>Represents a candidate card and its associated table outcome statistics.</summary>
     internal sealed record Threat(int Seat, int Owner, string CardName, double EarlyWinRate,
         double OtherWinRate, double Cost, double StandardError, int EarlyGames, int OtherGames)
     {
@@ -12,6 +14,7 @@ internal sealed partial class TableThreatFinder
     private readonly bool[][] _eligible;
     private readonly bool _enableRepeatableUntapFinish;
 
+    /// <summary>Initializes the deck and card indexes used for discovery and confirmation.</summary>
     internal TableThreatFinder(IReadOnlyList<GoldfishDeck> decks, bool enableRepeatableUntapFinish = false)
     {
         if (decks.Count != TableSimulator.SeatCount)
@@ -33,11 +36,13 @@ internal sealed partial class TableThreatFinder
 
     internal IReadOnlyList<TableThreatExclusions> Exclusions { get; }
 
+    /// <summary>Runs and records the baseline games used for threat discovery.</summary>
     internal TableRecordedGames Record(int seed, CancellationToken cancellationToken, int gameCount = TableThreatSettings.DefaultDiscoveryGames,
         int? workers = null, int firstGame = TableThreatSettings.DefaultDiscoveryFirstGame) =>
         TableRecordedGames.Record(_decks, _eligible, seed, firstGame, gameCount,
             workers ?? TableThreatSettings.DefaultWorkers, cancellationToken);
 
+    /// <summary>Finds candidates from recorded outcomes, optionally using shuffled winners as a control.</summary>
     internal Threat[] Find(TableRecordedGames games, CancellationToken cancellationToken, int? shuffleSeed = null)
     {
         byte[] winners = games.Winners(cancellationToken);
@@ -49,6 +54,7 @@ internal sealed partial class TableThreatFinder
         return Find(games, winners, cancellationToken);
     }
 
+    /// <summary>Finds candidates from recorded outcomes, optionally using shuffled winners as a control.</summary>
     private Threat[] Find(TableRecordedGames games, byte[] winners, CancellationToken cancellationToken)
     {
         int[] wins = new int[TableSimulator.SeatCount + 1];
@@ -78,6 +84,7 @@ internal sealed partial class TableThreatFinder
         return threats.ToArray();
     }
 
+    /// <summary>Finds cards from one rival that correlate with the current seat's loss rate.</summary>
     private void FindAgainst(int seat, int owner, int totalWins, int totalGames, int[][] early,
         List<Threat> candidates)
     {
@@ -115,6 +122,7 @@ internal sealed partial class TableThreatFinder
         }
     }
 
+    /// <summary>Builds the deck's eligible card set and records reasons for exclusions.</summary>
     private static (bool[] Eligible, TableThreatExclusions Exclusions) Classify(GoldfishDeck deck)
     {
         IReadOnlyList<GoldfishCard> cards = deck.Facts.Cards;

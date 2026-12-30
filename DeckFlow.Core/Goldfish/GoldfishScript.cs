@@ -1,6 +1,7 @@
 namespace DeckFlow.Core.Goldfish;
 
 // Deck order and rival inputs can be controlled independently in exact game tests.
+/// <summary>Specifies deterministic choices for a scripted simulation.</summary>
 internal sealed record GoldfishScript
 {
     internal bool KeepDeckOrder { get; init; }

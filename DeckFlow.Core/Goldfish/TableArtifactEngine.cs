@@ -4,6 +4,7 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Connects validated artifact engines to finite table payoffs.</summary>
 internal sealed partial class TableGame
 {
     private const string LonisName = "Lonis, Genetics Expert";
@@ -16,6 +17,7 @@ internal sealed partial class TableGame
         @"\b(?:graveyard from (?:anywhere|[^.\n]*library)|would be put into [^.\n]*graveyard|is milled|are milled)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    /// <summary>Lists the supported finishers available for a recognized artifact combo.</summary>
     internal static IEnumerable<string> ArtifactEnginePayoffs(GoldfishCombo combo, IReadOnlyList<GoldfishCard> cards)
     {
         bool lonis = combo.CardNames.Count == 2 && combo.CardNames.Contains(LonisName, StringComparer.OrdinalIgnoreCase)
@@ -37,19 +39,24 @@ internal sealed partial class TableGame
         }
     }
 
+    /// <summary>Checks that the card has the creature type and printed triggers required by the Lonis engine.</summary>
     private static bool IsLonis(GoldfishCard card) => card.Name == LonisName && card.IsCreature
         && HasOracleLine(card, "Whenever one or more +1/+1 counters are put on Lonis, investigate that many times.")
         && HasOracleLine(card, "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.");
 
+    /// <summary>Checks the artifact creature and sacrifice ability required by the Extruder engine.</summary>
     private static bool IsExtruder(GoldfishCard card) => card.Name == ExtruderName && card.IsCreature
         && card.Types.HasFlag(CardType.Artifact) && HasOracleLine(card, "Sacrifice an artifact: Put a +1/+1 counter on target creature.");
 
+    /// <summary>Identifies Altar of the Brood by its artifact type and exact milling ability.</summary>
     private static bool IsMillAltar(GoldfishCard card) => card.Name == AltarName && card.Types.HasFlag(CardType.Artifact)
         && HasOracleLine(card, "Whenever another permanent you control enters, each opponent mills a card.");
 
+    /// <summary>Requires a live Extruder that entered this turn or survived after paying Echo.</summary>
     private bool IsUsableExtruder(Permanent piece) => piece.Creature && !piece.Removed && IsExtruder(piece.Card)
         && (piece.Entered == Turn || piece.EchoPaid);
 
+    /// <summary>Tries the bounded Lonis and Extruder loop with its supported finishers.</summary>
     private bool TryLonisExtruderPayoff(Seat caster, string payoff)
     {
         GoldfishPlayer player = caster.Player;
@@ -130,6 +137,7 @@ internal sealed partial class TableGame
         return true;
     }
 
+    /// <summary>Returns the largest remaining library among the player's living opponents.</summary>
     private int RemainingOpponentCards(Seat caster)
     {
         int remaining = 0;
@@ -144,6 +152,7 @@ internal sealed partial class TableGame
         return remaining;
     }
 
+    /// <summary>Checks whether the modeled loop can safely empty the opposing libraries.</summary>
     private bool CanMillTable(Seat caster, Permanent? modeledReplacement = null)
     {
         if (caster.Player.Board.Count(piece => !piece.Removed && IsMillAltar(piece.Card)) > 1)

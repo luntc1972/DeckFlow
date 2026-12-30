@@ -2,8 +2,10 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Resolves attacking creatures in a solo simulation.</summary>
 internal static class GoldfishCombat
 {
+    /// <summary>Applies attack triggers and damage for the current combat.</summary>
     internal static void Attack(GoldfishPlayer player)
     {
         player.Fire(Trigger.CombatStart);

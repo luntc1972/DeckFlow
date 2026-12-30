@@ -3,6 +3,7 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Solo results and bracket comparisons for one Commander deck.</summary>
 public sealed class GoldfishReport
 {
+    /// <summary>Bundles simulation outcomes and model coverage for presentation.</summary>
     internal GoldfishReport(PodResult solo, PodResult[] pods, IReadOnlyList<string> unmodelledCardNames, GoldfishCoverage coverage,
         PodResult[]? pacePods = null, int rivalDelay = 0, PodArchetype[]? pod = null)
     {

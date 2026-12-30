@@ -3,10 +3,12 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Resolves supported library searches and the destination of each result.</summary>
 internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _policy, GoldfishCombos _combos)
 {
     private IGoldfishDriver Driver => _player.Driver;
 
+    /// <summary>Dispatches the search according to its target requirements.</summary>
     internal void Resolve(GoldfishCard spell, Trigger trigger = Trigger.Resolution, int charge = 0, bool free = false)
     {
         if (Driver.Finished)
@@ -80,6 +82,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         }
     }
 
+    /// <summary>Checks whether a land qualifies by basic type or a named subtype.</summary>
     private int BasicOrNamed(Tutor tutor)
     {
         int bestBasic = tutor.BasicLand ? BestLand(_policy.LandColors(), basicsOnly: true) : -1;
@@ -133,6 +136,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         return bestBasic;
     }
 
+    /// <summary>Chooses an eligible land for the current mana needs.</summary>
     private int BestLand(ManaColor colors, bool basicsOnly, ManaColor types = ManaColor.None)
     {
         int bestIndex = -1;
@@ -161,8 +165,10 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         return bestIndex;
     }
 
+    /// <summary>Locates a Spacecraft meeting the search conditions.</summary>
     internal int FindSpacecraft() => BestTutorTarget(new Tutor(CardType.Spacecraft, null, Destination.Battlefield));
 
+    /// <summary>Puts the selected Spacecraft into play with its charge counters.</summary>
     internal void PutChargedSpacecraft(int index, int charge)
     {
         int id = _player.Library[index];
@@ -171,6 +177,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         _player.Shuffle();
     }
 
+    /// <summary>Finds an eligible artifact for the upgrade effect.</summary>
     internal int? FindArtifactUpgrade(double minimum)
     {
         int index = BestTutorTarget(new Tutor(CardType.Artifact, null, Destination.Battlefield),
@@ -178,6 +185,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         return index >= 0 ? _player.Library[index] : null;
     }
 
+    /// <summary>Moves the chosen artifact upgrade to its destination.</summary>
     internal void PutArtifactUpgrade(int id)
     {
         // Death triggers may move the chosen card or shift its library position.
@@ -194,6 +202,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         }
     }
 
+    /// <summary>Ranks eligible library cards for the current tutor.</summary>
     private int BestTutorTarget(Tutor tutor, bool resolve = false, double? artifactUpgradeFrom = null)
     {
         ReadOnlySpan<int> library = _player.Library;
@@ -271,6 +280,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         return positions[_policy.Choose(GoldfishDecisionKind.Tutor, GoldfishCastingPass.None, bestId, options)];
     }
 
+    /// <summary>Moves the chosen tutor result out of the library.</summary>
     private void PutTutorTarget(int id, Tutor tutor)
     {
         GoldfishCard card = _player.Card(id);

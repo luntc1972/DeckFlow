@@ -18,6 +18,7 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         Run(prepared, bracket, seed, SwapTester.ScreenGamesPerBatch, SwapTester.ConfirmGamesPerBatch,
             ownerCorrections, tutorTargets, cancellationToken);
 
+    /// <summary>Coordinates the original and replacement deck simulations.</summary>
     internal SwapTestReport Run(PreparedSwapTest prepared, int bracket, int seed, int screenGamesPerBatch,
         int confirmGamesPerBatch,
         IReadOnlyDictionary<string, (InteractionJob Jobs, InteractionTarget Hits)>? ownerCorrections = null,
@@ -100,6 +101,7 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         return new(result.HeadlineTurn, result.OpponentDelay, before, reports.AsReadOnly());
     }
 
+    /// <summary>Rechecks swaps whose initial results indicated a disadvantage.</summary>
     internal static SwapMeasurement? ConfirmUnfavourable(GoldfishDeck current, PreparedVariant variant,
         SwapTestResult result, int bracket, int seed, int gamesPerBatch, CancellationToken cancellationToken)
     {
@@ -115,15 +117,18 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
                 result.OpponentDelay, bracket, seed, gamesPerBatch, cancellationToken);
     }
 
+    /// <summary>Identifies the substitutions that changed the deck.</summary>
     private static IEnumerable<CardSwap> ChangedSwaps(PreparedVariant variant) =>
         variant.Swaps.Where(swap => !string.Equals(swap.Out, swap.In, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Lists catalog combinations the simulator cannot execute.</summary>
     private static IReadOnlyList<IReadOnlyList<string>> UnsupportedCombos(PreparedVariant variant)
     {
         return variant.SkippedCombos.Where(combo => combo.NoSupportedPayoff)
             .Select(combo => combo.CardNames).ToArray();
     }
 
+    /// <summary>Finds the combos present in one list but absent from the other.</summary>
     private static IReadOnlyList<IReadOnlyList<string>> ExceptCombos(IReadOnlyList<IReadOnlyList<string>> combos,
         IReadOnlyList<IReadOnlyList<string>> other)
     {
@@ -131,6 +136,7 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         return combos.Where(combo => !otherSets.Any(set => set.SetEquals(combo))).ToArray();
     }
 
+    /// <summary>Estimates combo access for the comparison.</summary>
     private static ComboOddsResult MeasureOdds(PreparedVariant variant, IReadOnlyList<IReadOnlyList<string>> combos,
         IReadOnlyDictionary<string, IReadOnlyList<string>> targets, int seed)
     {
@@ -143,9 +149,11 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         return ComboOdds.Measure(variant.Deck, combos, tutors, targets, seed);
     }
 
+    /// <summary>Collects the interaction affected by the replacements.</summary>
     private static InteractionCard? FindInteraction(InteractionSummary summary, string name) =>
         summary.Cards.FirstOrDefault(card => string.Equals(card.Name, name, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Extracts the card facts used to compare interaction.</summary>
     private static SwapCardFacts CardFacts(string name, PreparedVariant variant, InteractionSummary summary,
         IReadOnlySet<string> pieces,
         IReadOnlyDictionary<string, IReadOnlyList<string>> targets)
@@ -165,10 +173,12 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         };
     }
 
+    /// <summary>Checks the card’s printed abilities for a supported search.</summary>
     private static bool IsTutor(ScryfallCardData card, IReadOnlyDictionary<string, IReadOnlyList<string>> targets,
         bool allowDetectedTutor = true) =>
         targets.ContainsKey(card.Name) || (allowDetectedTutor && IsTutor(card));
 
+    /// <summary>Recognizes tutor wording in a line of rules text.</summary>
     private static bool IsTutor(ScryfallCardData card)
     {
         string type = card.TypeLine ?? string.Empty;
@@ -176,6 +186,7 @@ public sealed class SwapTestRunner(ISwapInteractionService interaction) : ISwapT
         return DeckStatClassifier.IsTutorCard(type, texts) && !texts.Any(text => DeckStatClassifier.IsRampCard(type, text));
     }
 
+    /// <summary>Enumerates the relevant faces’ rules text for classification.</summary>
     private static IReadOnlyList<string> OracleTexts(ScryfallCardData card) =>
         CardFaceOracleTexts.From(card) is { Count: > 0 } faces ? faces : [card.OracleText ?? string.Empty];
 }

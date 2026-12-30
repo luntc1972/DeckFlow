@@ -14,6 +14,7 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
 {
     private const int MaxDeckSourceChars = 100_000;
 
+    /// <summary>Resolves deck entries and optional swap candidates and returns the card index and lookup warnings.</summary>
     internal async Task<(List<DeckCardEntry> Entries, List<(DeckEntry Entry, string OfficialName)> Known, List<string> Warnings,
         ScryfallCardNameIndex Index, IReadOnlyList<ScryfallCard> CollectionCards)> LoadAsync(
         string deckSource, string? commander, bool tableDeck, CancellationToken cancellationToken,
@@ -139,9 +140,11 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
         return (resolved, known, warnings, index, cards);
     }
 
+    /// <summary>Asks the configured resolver for a fallback when the collection lookup misses a name.</summary>
     internal Task<ScryfallCard?> SearchFallbackCardAsync(string name, CancellationToken cancellationToken) =>
         resolver.SearchFallbackCardAsync(name, cancellationToken);
 
+    /// <summary>Matches complete names face by face and optionally accepts aliases for single-face requests.</summary>
     internal static bool MatchesRequestedName(string requestedName, string candidateName, bool allowProviderAlias = false)
     {
         if (!requestedName.Contains("//", StringComparison.Ordinal) && !requestedName.Contains(" / ", StringComparison.Ordinal))
@@ -157,9 +160,11 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
             && requestedFaces.Zip(candidateFaces, CardNormalizer.EqualsIgnoringAccents).All(matches => matches);
     }
 
+    /// <summary>Splits both supported double-faced card name separators and trims each face.</summary>
     private static string[] SplitFaces(string name) =>
         name.Replace(" / ", "//", StringComparison.Ordinal).Split("//", StringSplitOptions.TrimEntries);
 
+    /// <summary>Checks the deck section without treating differences in capitalization as different boards.</summary>
     private static bool IsBoard(DeckEntry entry, string board) =>
         string.Equals(entry.Board, board, StringComparison.OrdinalIgnoreCase);
 }

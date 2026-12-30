@@ -13,6 +13,7 @@ public sealed class GhostCounselTests
             + "\n{T}: Each opponent loses 1 life and you gain 1 life.", "{2}{W}{W}{B}{B}", 6))
         .Library.Single(card => card.Name == "Niv-Mizzet, Ghost Counsel");
 
+    /// <summary>Verifies that Niv taps only after summoning sickness and that the resulting life gain can buy a draw.</summary>
     [Fact]
     public void Activate_GhostCounselTapsAfterSummoningSickness_DrainsAndDraws()
     {
@@ -49,6 +50,7 @@ public sealed class GhostCounselTests
         Assert.Equal(GoldfishCardStatus.Full, Niv.ReadingStatus);
     }
 
+    /// <summary>Verifies that Niv spends the gained life only when the pilot can complete the optional draw.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -78,6 +80,7 @@ public sealed class GhostCounselTests
         });
     }
 
+    /// <summary>Builds the table fixture with Ghost Counsel and the requested draw capacity.</summary>
     private static TableGame CreateGame()
     {
         var decks = TableTestDecks.Create();

@@ -1,7 +1,9 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Routes table discard effects and the abilities they trigger.</summary>
 internal sealed partial class TableGame
 {
+    /// <summary>Queues each eligible seat's discard listeners for a completed discard.</summary>
     private void QueueTableDiscards(Seat discarder, int count)
     {
         foreach (int position in Order)
@@ -14,6 +16,7 @@ internal sealed partial class TableGame
         }
     }
 
+    /// <summary>Makes each living opposing seat discard the requested number of cards.</summary>
     private void DiscardFromOpponents(Seat caster, int count)
     {
         Span<int> discarded = stackalloc int[TableSimulator.SeatCount];

@@ -3,6 +3,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises native poison effects and their table loss attribution.</summary>
 public sealed class GoldfishPoisonEffectsTests
 {
     private static readonly GoldfishCard Prologue = Assert.Single(GoldfishCardProfilerTests.Profile(
@@ -62,5 +63,6 @@ public sealed class GoldfishPoisonEffectsTests
         Assert.All(game.Rivals, rival => Assert.Equal(10, rival.Poison));
     }
 
+    /// <summary>Constructs the scripted opening used by the poison fixtures.</summary>
     private static GoldfishScript Script() => new() { KeepDeckOrder = true, KeepOpeningHand = true };
 }

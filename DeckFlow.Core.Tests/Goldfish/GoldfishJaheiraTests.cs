@@ -4,6 +4,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises Jaheira's resource-token mana and reserve accounting.</summary>
 public sealed class GoldfishJaheiraTests
 {
     internal static readonly GoldfishCard Jaheira = Assert.Single(GoldfishCardProfilerTests.Profile(
@@ -53,6 +54,7 @@ public sealed class GoldfishJaheiraTests
         }
     }
 
+    /// <summary>Preserves mana for a held answer even when many individual token sources are available.</summary>
     [Fact]
     public void Pay_ManyPhysicalTokenSources_PreservesTheAnswerReserve()
     {
@@ -67,9 +69,11 @@ public sealed class GoldfishJaheiraTests
         Assert.True(player.Mana.Pay(green, spend: false));
     }
 
+    /// <summary>Builds a test cost for the requested colored symbols.</summary>
     private static Cost Color(ManaColor color, int quantity = 1) =>
         new() { Symbols = Enumerable.Repeat(new Symbol(color), quantity).ToArray() };
 
+    /// <summary>Creates a player with the specified token-mana fixtures.</summary>
     private static GoldfishPlayer CreatePlayer()
     {
         var script = new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true };

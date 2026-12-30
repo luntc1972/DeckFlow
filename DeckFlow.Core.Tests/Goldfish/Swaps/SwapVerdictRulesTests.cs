@@ -4,8 +4,10 @@ using Xunit;
 
 namespace DeckFlow.Core.Tests.Goldfish.Swaps;
 
+/// <summary>Verifies recommendation precedence, interaction coverage, and paired speed thresholds.</summary>
 public sealed class SwapVerdictRulesTests
 {
+    /// <summary>Checks that lost interaction without clear speed improvement leaves the decision to the owner.</summary>
     [Theory]
     [InlineData(false, "creature removal from Swords to Plowshares")]
     [InlineData(true, "creature removal from Swords to Plowshares and protection from B")]
@@ -24,6 +26,7 @@ public sealed class SwapVerdictRulesTests
             answer.Reasons[0]);
     }
 
+    /// <summary>Checks that lost interaction does not erase an existing clear speed result or an unread-card warning.</summary>
     [Theory]
     [InlineData(.02, false, SwapVerdict.FasterYourCall)]
     [InlineData(-.02, false, SwapVerdict.Worse)]
@@ -36,6 +39,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(expected, SwapVerdictRules.Decide(evidence).Verdict);
     }
 
+    /// <summary>Checks that a self-swap verdict takes priority over confirmation status and interaction evidence.</summary>
     [Fact]
     public void Rule0SelfSwapOverridesConfirmationAndInteraction()
     {
@@ -47,6 +51,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Empty(answer.Notes);
     }
 
+    /// <summary>Checks that an unconfirmed comparison remains unconfirmed even when card text is unread.</summary>
     [Fact]
     public void Rule1UnconfirmedOverridesUnread()
     {
@@ -54,6 +59,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(SwapVerdict.NotConfirmed, SwapVerdictRules.Decide(evidence with { Measured = null }).Verdict);
     }
 
+    /// <summary>Checks that an outside tutor can affect the verdict through an unsupported combo it finds.</summary>
     [Theory]
     [InlineData(false, SwapVerdict.Change)]
     [InlineData(true, SwapVerdict.CannotTell)]
@@ -63,6 +69,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(expected, SwapVerdictRules.Decide(evidence with { HasUnsupportedCombo = unsupported }).Verdict);
     }
 
+    /// <summary>Checks that changing a required unsupported combo piece is sufficient without a tutor change.</summary>
     [Fact]
     public void Rule2UnsupportedComboPieceIsEnoughWithoutTutor()
     {
@@ -70,6 +77,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(SwapVerdict.CannotTell, SwapVerdictRules.Decide(evidence).Verdict);
     }
 
+    /// <summary>Checks that the unread-card restriction applies to ordinary nonland cards without a known interaction role.</summary>
     [Theory]
     [InlineData(false, SwapVerdict.CannotTell)]
     [InlineData(true, SwapVerdict.Change)]
@@ -79,6 +87,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(expected, SwapVerdictRules.Decide(evidence).Verdict);
     }
 
+    /// <summary>Checks that unresolved incoming interaction prevents an unconditional verdict on a measured gain.</summary>
     [Fact]
     public void PairedGainWithUnresolvedIncomingInteractionTextIsInconclusive()
     {
@@ -99,6 +108,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Contains("Not read on New: Its controller draws a card.", answer.Notes);
     }
 
+    /// <summary>Uses known interaction metadata to compare cards whose other text is unread.</summary>
     [Fact]
     public void Rule3InteractionWithNothingReadCanStillBeCompared()
     {
@@ -106,6 +116,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(SwapVerdict.Change, SwapVerdictRules.Decide(evidence).Verdict);
     }
 
+    /// <summary>Checks that changing the headline turn leaves the recommendation inconclusive.</summary>
     [Fact]
     public void Rule4HeadlineChangeInRecommendationIsCannotTell()
     {
@@ -115,6 +126,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Contains("less favourable", answer.Reasons[0]);
     }
 
+    /// <summary>Checks that the adverse interval is still reported when the comparison keeps its tradeoff verdict.</summary>
     [Fact]
     public void AdverseIntervalRemainsVisibleWhenTheTradeoffVerdictIsUnchanged()
     {
@@ -139,6 +151,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Contains(answer.Reasons, reason => reason.Contains("adverse reading") && reason.Contains("-6 to -2 percentage points"));
     }
 
+    /// <summary>Checks that adverse opponent evidence can make the recommendation inconclusive.</summary>
     [Fact]
     public void UnfavourableOpponentLossIsCannotTell()
     {
@@ -152,6 +165,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(SwapVerdict.Change, SwapVerdictRules.Decide(evidence with { Unfavourable = measured with { Headline = new(.03, .001) } }).Verdict);
     }
 
+    /// <summary>Checks that the loss rules account for incoming interaction and unread effects.</summary>
     [Theory]
     [InlineData(false, false, SwapVerdict.Worse)]
     [InlineData(true, false, SwapVerdict.YourCall)]
@@ -165,6 +179,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(expected, SwapVerdictRules.Decide(evidence).Verdict);
     }
 
+    /// <summary>Checks that full interaction coverage does not override a clear headline speed loss.</summary>
     [Fact]
     public void Rule5HeadlineLossTakesPriorityOverFullCoverage()
     {
@@ -172,6 +187,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(SwapVerdict.Worse, SwapVerdictRules.Decide(evidence).Verdict);
     }
 
+    /// <summary>Reports a loss against delayed opponents as sensitivity without changing an equivalent headline verdict.</summary>
     [Fact]
     public void DelayedLossAddsSensitivityWithoutOverridingEquivalentHeadline()
     {
@@ -182,6 +198,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Contains(answer.Notes, note => note.Contains("delayed by 3 turns as a sensitivity scenario"));
     }
 
+    /// <summary>Checks that distinct replacement interactions cover the outgoing roles regardless of their input order.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -194,6 +211,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(SwapVerdict.Change, SwapVerdictRules.Decide(evidence).Verdict);
     }
 
+    /// <summary>Checks that one replacement cannot cover several cuts and unread outgoing effects remain visible.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -205,6 +223,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(SwapVerdict.YourCall, SwapVerdictRules.Decide(evidence).Verdict);
     }
 
+    /// <summary>Checks the verdict for added interaction without a clear speed improvement.</summary>
     [Fact]
     public void Rule7InteractionComesInWithoutSpeedGain()
     {
@@ -212,6 +231,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(SwapVerdict.YourCall, SwapVerdictRules.Decide(evidence).Verdict);
     }
 
+    /// <summary>Checks that normal-pace loss prevents an unconditional recommendation when interaction coverage is partial.</summary>
     [Theory]
     [InlineData(0, SwapVerdict.Worse)]
     [InlineData(.02, SwapVerdict.YourCall)]
@@ -231,6 +251,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Contains(answer.Notes, note => note.Contains("sensitivity scenario") && note.Contains("+2.9 to +3.1 percentage points"));
     }
 
+    /// <summary>Checks that normal-pace adverse evidence counts as a loss only beyond the stated interval threshold.</summary>
     [Theory]
     [InlineData(-.0101, SwapVerdict.YourCall)]
     [InlineData(-.01, SwapVerdict.Change)]
@@ -245,6 +266,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(expected, answer.Verdict);
     }
 
+    /// <summary>Checks that equivalent coverage alone does not justify changing the deck.</summary>
     [Theory]
     [InlineData(.001, SwapVerdict.NoRealDifference)]
     [InlineData(.03, SwapVerdict.CannotTell)]
@@ -256,6 +278,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(expected, answer.Verdict);
     }
 
+    /// <summary>Checks that an unread outgoing effect turns a measured speed gain into a faster tradeoff.</summary>
     [Fact]
     public void Rule8GainWithUnreadOutgoingTextIsFasterYourCall()
     {
@@ -263,6 +286,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(SwapVerdict.FasterYourCall, SwapVerdictRules.Decide(evidence).Verdict);
     }
 
+    /// <summary>Checks that a measured gain includes the warning for unread incoming text.</summary>
     [Theory]
     [InlineData(false, SwapVerdict.CannotTell)]
     [InlineData(true, SwapVerdict.FasterYourCall)]
@@ -275,6 +299,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Contains("Not read on New: Draw an extra card.", answer.Notes);
     }
 
+    /// <summary>Checks ordering of notes and confirms that adding estimate notes leaves the verdict intact.</summary>
     [Theory]
     [InlineData(false, SwapVerdict.CannotTell)]
     [InlineData(true, SwapVerdict.FasterYourCall)]
@@ -297,6 +322,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(baseline.Notes.Concat([outgoingEstimate, incomingEstimate]).ToArray(), answer.Notes.ToArray());
     }
 
+    /// <summary>Checks that the example faster swap reports a tradeoff and names the artifact removal it loses.</summary>
     [Fact]
     public void KellanStyleSwapIsFasterYourCallAndNamesArtifactRemoval()
     {
@@ -306,6 +332,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Contains("Artifact removal from Kellan.", answer.GivesUp);
     }
 
+    /// <summary>Checks that a meaningful difference is determined by the paired interval endpoints.</summary>
     [Theory]
     [InlineData(.0101, .03, SwapVerdict.Change)]
     [InlineData(.01, .03, SwapVerdict.CannotTell)]
@@ -323,6 +350,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(expected, SwapVerdictRules.Decide(Evidence([Card("Old")], [Card("New")], measured)).Verdict);
     }
 
+    /// <summary>Checks that a zero legacy margin is not treated as a measured uncertainty interval.</summary>
     [Fact]
     public void LegacyFlatZeroMarginSuppliesNoUsableInterval()
     {
@@ -332,6 +360,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Contains(answer.Reasons, reason => reason.Contains("usable win-rate interval"));
     }
 
+    /// <summary>Checks that perfect paired agreement still needs an interval narrow enough for equivalence.</summary>
     [Theory]
     [InlineData(100, SwapVerdict.CannotTell)]
     [InlineData(10000, SwapVerdict.NoRealDifference)]
@@ -348,6 +377,7 @@ public sealed class SwapVerdictRulesTests
             Assert.Contains($"0 of {games} matched games differed at the tested turn.", answer.Notes);
     }
 
+    /// <summary>Checks that an otherwise flat result remains inconclusive when ordinary effects are unread.</summary>
     [Fact]
     public void Rule9FlatWithUnreadNonInteractionIsCannotTell()
     {
@@ -358,6 +388,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Contains("Opponents: not measurable for this deck.", clear.Notes);
     }
 
+    /// <summary>Checks that losing historic support downgrades an unconditional change while preserving other verdicts.</summary>
     [Theory]
     [InlineData(.02, "historic", "Artifact", "Sorcery", SwapVerdict.FasterYourCall)]
     [InlineData(.02, "historic", "Artifact", "Legendary Creature", SwapVerdict.Change)]
@@ -379,6 +410,7 @@ public sealed class SwapVerdictRulesTests
             Assert.Equal("The swap wins sooner more often, with a tradeoff.", answer.Reasons[0]);
     }
 
+    /// <summary>Checks that a lost historic theme does not replace a stronger adverse result.</summary>
     [Fact]
     public void HistoricLossDoesNotOverrideUnfavourableComparison()
     {
@@ -390,6 +422,7 @@ public sealed class SwapVerdictRulesTests
         Assert.Equal(SwapVerdict.CannotTell, SwapVerdictRules.Decide(evidence).Verdict);
     }
 
+    /// <summary>Checks that full interaction coverage still leaves a historic tradeoff to the owner when speed is unchanged.</summary>
     [Fact]
     public void CoveredInteractionWithHistoricLossAndNoClearSpeedGainIsYourCall()
     {
@@ -403,23 +436,29 @@ public sealed class SwapVerdictRulesTests
             answer.Reasons[0]);
     }
 
+    /// <summary>Builds the verdict evidence for the supplied interaction roles and card readings.</summary>
     internal static SwapEvidence Evidence(SwapCardFacts[] outgoing, SwapCardFacts[] incoming, SwapMeasurement? measurement = null) =>
         new(outgoing, incoming, measurement ?? Measurement(), null, Summary(), Summary(), false, [], HeadlineTurn: 5);
 
+    /// <summary>Creates the baseline or variant result summary used by verdict fixtures.</summary>
     internal static InteractionSummary Summary() => new([], new Dictionary<InteractionJob, int>(),
         new Dictionary<InteractionTarget, int>(), 0, 0, new Dictionary<string, int>(), []);
 
+    /// <summary>Constructs a paired measurement with explicit estimates and uncertainty endpoints.</summary>
     internal static SwapMeasurement Measurement(double mean = 0, double margin = .001)
     {
         var totals = new SwapTotals(100, [], (0, 0, 0, 0));
         return new(new(mean, margin), new(0, .001), [], null, null, totals, totals);
     }
 
+    /// <summary>Creates a named fixture card with the relevant interaction, type, or reading data.</summary>
     internal static SwapCardFacts Card(string name) => new(name, GoldfishCardStatus.Full, [], false, false, null, false, 2, "Sorcery");
 
+    /// <summary>Creates a fixture card whose relevant behavior is unread.</summary>
     internal static SwapCardFacts Unread(string name) =>
         Card(name) with { Reading = GoldfishCardStatus.Partial, UnreadLines = ["Draw an extra card."] };
 
+    /// <summary>Creates a removal interaction profile with the requested targets, cost, and timing.</summary>
     internal static SwapCardFacts Removal(string name, InteractionTarget hits = InteractionTarget.Artifact) =>
         Card(name) with { Interaction = new(name, InteractionJob.RemoveOne, hits, 2, false, true, false, FromOwner: false) };
 }

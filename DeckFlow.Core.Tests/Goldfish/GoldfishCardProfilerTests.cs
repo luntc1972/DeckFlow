@@ -6,12 +6,14 @@ using ColorMask = DeckFlow.Core.Goldfish.GoldfishCard.ManaColor;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises the conversion of card facts and Oracle wording into goldfish profiles.</summary>
 public sealed class GoldfishCardProfilerTests
 {
     private static ScryfallCardData Forest => Card("Forest", "Basic Land — Forest", "({T}: Add {G}.)")
         with
     { ProducedMana = ["G"] };
 
+    /// <summary>Profiles basic lands, tapped lands, and modal land faces.</summary>
     [Fact]
     public void ProfilesBasicTappedAndModalLands()
     {
@@ -59,6 +61,7 @@ public sealed class GoldfishCardProfilerTests
         Assert.Equal(ColorMask.Green, Assert.Single(recovery.CastingCost.Symbols).Colors);
     }
 
+    /// <summary>Recognizes permanents' own tap mana and unconditional one-shot mana.</summary>
     [Fact]
     public void UsesOwnTapAbilitiesAndUnconditionalRituals()
     {
@@ -106,6 +109,7 @@ public sealed class GoldfishCardProfilerTests
         Assert.False(deck.Library[5].IsPermanent);
     }
 
+    /// <summary>Distinguishes land ramp from restricted and unrestricted tutor effects.</summary>
     [Fact]
     public void SeparatesLandRampFromRestrictedAndUnrestrictedTutors()
     {
@@ -135,6 +139,7 @@ public sealed class GoldfishCardProfilerTests
         Assert.Equal(new Tutor(CardType.Artifact, 1, Destination.Hand), deck.Library[7].Search);
     }
 
+    /// <summary>Recognizes Worldly Tutor as a creature search to the library top.</summary>
     [Fact]
     public void ReadsWorldlyTutorAsCreatureTutorToLibraryTop()
     {
@@ -145,6 +150,7 @@ public sealed class GoldfishCardProfilerTests
         Assert.Equal(GoldfishLineStatus.Read, Assert.Single(card.Lines).Status);
     }
 
+    /// <summary>Leaves a tutor unread when its full set of top-of-library effects is unsupported.</summary>
     [Fact]
     public void DoesNotReadTutorThatPutsOtherCardsOnTop()
     {
@@ -154,6 +160,7 @@ public sealed class GoldfishCardProfilerTests
         Assert.Null(card.Search);
     }
 
+    /// <summary>Distinguishes targeted removal, sweepers, and answers worth holding.</summary>
     [Fact]
     public void SeparatesRemovalSweepersAndHeldAnswers()
     {
@@ -178,6 +185,7 @@ public sealed class GoldfishCardProfilerTests
         Assert.True(deck.Library[5].HasBoardProtection);
     }
 
+    /// <summary>Profiles threats while recognizing only supported effect triggers.</summary>
     [Fact]
     public void ProfilesThreatsAndOnlySupportedEffectTriggers()
     {
@@ -230,6 +238,7 @@ public sealed class GoldfishCardProfilerTests
         Assert.True(deck.Library[10].HasVigilance);
     }
 
+    /// <summary>Preserves unresolved and unmodeled cards while validating legal deck counts.</summary>
     [Fact]
     public void KeepsUnresolvedAndUnmodelledCardsAndValidatesDeckCounts()
     {
@@ -247,6 +256,7 @@ public sealed class GoldfishCardProfilerTests
         Assert.Throws<InvalidOperationException>(() => new GoldfishDeck(deck.Commanders, Enumerable.Repeat(deck.Library[0], 100).ToArray(), []));
     }
 
+    /// <summary>Profiles signet and Petal mana, typed searches, and Treasure production.</summary>
     [Fact]
     public void ProfilesSignetsPetalTypedSearchesAndTreasure()
     {
@@ -280,6 +290,7 @@ public sealed class GoldfishCardProfilerTests
         Assert.Contains(new Effect(EffectKind.Treasure, Trigger.SelfAttack, 1), deck.Library[7].Effects);
     }
 
+    /// <summary>Excludes reminder text from creature reading status.</summary>
     [Theory]
     [InlineData("", GoldfishCardStatus.Full)]
     [InlineData("Flying, reach", GoldfishCardStatus.Full)]
@@ -297,6 +308,7 @@ public sealed class GoldfishCardProfilerTests
         }
     }
 
+    /// <summary>Keeps unsupported riders unread when another instruction on the line is recognized.</summary>
     [Theory]
     [InlineData("Draw a card, then discard a card.")]
     [InlineData("Destroy target creature. Discard a card.")]
@@ -308,6 +320,7 @@ public sealed class GoldfishCardProfilerTests
         Assert.Equal(GoldfishLineStatus.PartlyRead, Assert.Single(card.Lines).Status);
     }
 
+    /// <summary>Verifies that native readers cover the supported Oracle instructions.</summary>
     [Fact]
     public void ExistingReadersCoverSupportedInstructions()
     {
@@ -328,6 +341,7 @@ public sealed class GoldfishCardProfilerTests
         });
     }
 
+    /// <summary>Marks known land entry text and modeled landfall effects as read.</summary>
     [Fact]
     public void LandEntryAndSupportedLandfallAreRead()
     {
@@ -343,6 +357,7 @@ public sealed class GoldfishCardProfilerTests
         Assert.Equal(Trigger.Landfall, Assert.Single(deck.Library[1].Effects).Trigger);
     }
 
+    /// <summary>Retains the matching source line index for each interpreted effect.</summary>
     [Fact]
     public void EffectsKeepTheirSourceLineIndexes()
     {
@@ -354,6 +369,7 @@ public sealed class GoldfishCardProfilerTests
             card.Lines.Select(line => line.Status));
     }
 
+    /// <summary>Profiles a fixture deck containing the supplied card descriptions.</summary>
     internal static GoldfishDeck Profile(params ScryfallCardData[] cards)
     {
         var entries = cards.Select(card => new DeckCardEntry { Card = card, Quantity = 1 }).ToList();
@@ -367,6 +383,7 @@ public sealed class GoldfishCardProfilerTests
         return GoldfishCardProfiler.Profile(entries);
     }
 
+    /// <summary>Builds Scryfall-style card facts for the profiler fixtures.</summary>
     internal static ScryfallCardData Card(string name, string type, string oracle, string? cost = null, double value = 0) =>
         new() { Name = name, TypeLine = type, OracleText = oracle, ManaCost = cost, Cmc = value };
 }

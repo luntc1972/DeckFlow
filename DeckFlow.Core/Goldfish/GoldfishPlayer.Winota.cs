@@ -2,6 +2,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Resolves Winota attack looks against the pilot's physical library and battlefield.</summary>
 internal sealed partial class GoldfishPlayer
 {
     private readonly bool _hasWinotaAttack;
@@ -9,6 +10,7 @@ internal sealed partial class GoldfishPlayer
     internal int WinotaSources => _hasWinotaAttack ? Board.Count(source =>
         !source.Removed && source.Card.Effects.Any(effect => effect.Kind == EffectKind.WinotaAttack && source.IsActive(effect))) : 0;
 
+    /// <summary>Looks at up to six cards and may put an eligible Human onto the battlefield tapped and attacking.</summary>
     internal Permanent? ResolveWinotaLook(bool canAttackChosenDefender)
     {
         Span<int> looked = stackalloc int[Math.Min(_remaining, 6)];

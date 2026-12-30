@@ -3,6 +3,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCardProfiler;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Recognizes the interaction described by a card’s rules text.</summary>
 internal static class GoldfishAnswerWording
 {
     private static readonly Regex CounterTarget = Pattern(@"\bcounter target (?<types>[\w, ]{1,120}?) spell\b");
@@ -20,6 +21,7 @@ internal static class GoldfishAnswerWording
         $@"\b(?:{PermanentTypes})\b(?!(?: or (?:{PermanentTypes})){{0,4}} spell\b)");
     private static readonly Regex ExcludedTarget = Pattern(@"\b(?:you control|you own|cards?|graveyards?)\b");
 
+    /// <summary>Identifies wording that can counter a spell.</summary>
     internal static bool IsCounterspell(string sentence)
     {
         Match match = CounterTarget.Match(sentence);
@@ -34,6 +36,7 @@ internal static class GoldfishAnswerWording
             || RepeatedSpellTypes.IsMatch(sentence);
     }
 
+    /// <summary>Identifies wording that can remove a permanent.</summary>
     internal static bool IsRemoval(string sentence) =>
         RemovalTarget.Matches(sentence).Any(match =>
         {

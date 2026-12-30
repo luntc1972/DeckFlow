@@ -3,6 +3,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Profiles and resolves the modeled transformation of Ral, Monsoon Mage.</summary>
 internal static class GoldfishRal
 {
     private const string Front = "Ral, Monsoon Mage";
@@ -11,6 +12,7 @@ internal static class GoldfishRal
         + "If you win the flip, you may exile Ral. If you do, return him to the battlefield transformed under his owner's control.";
     private const string Entry = "Ral enters with an additional loyalty counter on him for each instant and sorcery spell you've cast this turn.";
 
+    /// <summary>Recognizes Ral's cast-triggered coin flip and verifies the supported back-face entry rule.</summary>
     internal static bool Read(ScryfallCardData raw, string[] lines, ref IReadOnlyList<Effect> effects,
         ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
     {
@@ -33,6 +35,7 @@ internal static class GoldfishRal
         return true;
     }
 
+    /// <summary>Builds the modeled planeswalker face used after Ral transforms.</summary>
     internal static GoldfishCard BackFace(ScryfallCardData raw, GoldfishCard front) => front with
     {
         Name = Back,
@@ -49,17 +52,21 @@ internal static class GoldfishRal
         OracleText = raw.CardFaces![1].OracleText!,
     };
 
+    /// <summary>Marks Ral's supported planeswalker entry rule as read.</summary>
     internal static GoldfishOracleLine ReadLoyaltyLine(GoldfishOracleLine line) =>
         IsLoyaltyEntry(line.Text) ? line with { Status = GoldfishLineStatus.Read } : line;
 
+    /// <summary>Recognizes the back-face rule that adds loyalty for spells cast this turn.</summary>
     private static bool IsLoyaltyEntry(string text) => text.Trim().Replace(Back, "Ral", StringComparison.Ordinal)
         .Replace(" enters the battlefield ", " enters ", StringComparison.Ordinal) == Entry;
 }
 
+/// <summary>Resolves Ral's native transformation for the controlling player.</summary>
 internal sealed partial class GoldfishPlayer
 {
     private int _ralInstantSorceryCasts;
 
+    /// <summary>Resolves the coin flip and updates Ral's battlefield state on transformation.</summary>
     internal void ResolveRalFlip(Permanent source)
     {
         if (!_inOwnTurn)

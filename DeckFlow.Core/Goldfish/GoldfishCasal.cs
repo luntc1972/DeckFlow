@@ -5,6 +5,7 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Models Casal’s transformed face and combat trigger.</summary>
 internal static class GoldfishCasal
 {
     private const string Front = "Casal, Lurkwood Pathfinder";
@@ -18,6 +19,7 @@ internal static class GoldfishCasal
 
     private static readonly Cost AttackCost = new() { Generic = 1, Symbols = [new Symbol(ManaColor.Green)] };
 
+    /// <summary>Identifies the transformed face used during combat.</summary>
     internal static GoldfishCard? BackFace(ScryfallCardData raw, GoldfishCard card)
     {
         if (raw.CardFaces is not [var front, var back] || front.Name != Front || back.Name != Back
@@ -45,10 +47,12 @@ internal static class GoldfishCasal
         };
     }
 
+    /// <summary>Recognizes the supported Casal ability in a line of rules text.</summary>
     internal static GoldfishOracleLine ReadLine(GoldfishOracleLine line)
         => line.Text is Attack or BackKeywords or Transform or Upkeep
             ? line with { Status = GoldfishLineStatus.Read } : line;
 
+    /// <summary>Applies Casal’s trigger when the transformed permanent attacks.</summary>
     internal static void AttackWithCasal(GoldfishPlayer player, Permanent creature)
     {
         if (creature.Removed || creature.Card.CasalBackFace is not { } back

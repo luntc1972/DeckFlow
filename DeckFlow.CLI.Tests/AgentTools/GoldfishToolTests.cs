@@ -18,8 +18,10 @@ using Xunit;
 
 namespace DeckFlow.Core.Tests.AgentTools;
 
+/// <summary>Exercises Goldfish tool requests, reports, combo coverage, and saved card readings.</summary>
 public sealed class GoldfishToolTests
 {
+    /// <summary>Verifies that an ordinary request includes the default brackets and a readable packet.</summary>
     [Fact]
     public async Task DefaultBracketsReturnResultsAndReadableReport()
     {
@@ -75,6 +77,7 @@ public sealed class GoldfishToolTests
         Assert.Equal(new[] { "Test Commander" }, fixture.FallbackRequests);
     }
 
+    /// <summary>Verifies that a request can select a single bracket.</summary>
     [Fact]
     public async Task OneBracketCanBeSelected()
     {
@@ -114,6 +117,7 @@ public sealed class GoldfishToolTests
         }
     }
 
+    /// <summary>Verifies that repeated bracket options are accepted.</summary>
     [Fact]
     public async Task BracketsCanBeRepeated()
     {
@@ -126,6 +130,7 @@ public sealed class GoldfishToolTests
         Assert.Equal(new[] { 3, 5 }, brackets.Order());
     }
 
+    /// <summary>Verifies that invalid tool options return input errors.</summary>
     [Theory]
     [InlineData("--pod aggro,combo", "--pod requires three of: aggro, midrange, combo, control.")]
     [InlineData("--pod aggro,combo,stax", "--pod requires three of: aggro, midrange, combo, control.")]
@@ -188,6 +193,7 @@ public sealed class GoldfishToolTests
         Assert.Empty(fixture.LoadedSources);
     }
 
+    /// <summary>Verifies that a named pod appears in JSON without generic mixed-pod estimates.</summary>
     [Theory]
     [InlineData("aggro,combo,control")]
     [InlineData("  AgGrO , COMBO, control  ")]
@@ -275,6 +281,7 @@ public sealed class GoldfishToolTests
             seat => AssertSeat(seat, 3, "Commander second"),
             seat => AssertSeat(seat, 4, "Commander third"));
 
+        // Check the expected deck and report fields for one named seat.
         static void AssertSeat(JsonElement seat, int position, string name)
         {
             Assert.Equal(position, seat.GetProperty("position").GetInt32());
@@ -346,6 +353,7 @@ public sealed class GoldfishToolTests
             seat => Assert.Contains(seat.GetProperty("unmodelledCards").EnumerateArray(), card => card.GetString() == "Combo Piece"));
     }
 
+    /// <summary>Verifies that the tool reports a missing commander as invalid input.</summary>
     [Fact]
     public async Task MissingCommanderReturnsInputError()
     {
@@ -354,6 +362,7 @@ public sealed class GoldfishToolTests
         Assert.Contains("needs one or two commanders", fixture.Error);
     }
 
+    /// <summary>Verifies that the combo lookup retains the supplied deck order and name spellings.</summary>
     [Fact]
     public async Task PodComboLookupPreservesDeckSpellingAndOrder()
     {
@@ -365,6 +374,7 @@ public sealed class GoldfishToolTests
             fixture.SpellbookEntries.Select(entry => entry.Name));
     }
 
+    /// <summary>Verifies that an explicit commander override moves the named library card into the command zone.</summary>
     [Fact]
     public async Task CommanderOverridePromotesNamedLibraryCard()
     {
@@ -375,6 +385,7 @@ public sealed class GoldfishToolTests
         Assert.Contains(fixture.SpellbookEntries, entry => entry.Name == "Test Commander" && entry.Board == "mainboard");
     }
 
+    /// <summary>Verifies that a failed Spellbook lookup is visible as a tool warning.</summary>
     [Fact]
     public async Task UnavailableSpellbookReturnsWarning()
     {
@@ -385,6 +396,7 @@ public sealed class GoldfishToolTests
         Assert.Contains("Combo lookup was unavailable", Warning(json));
     }
 
+    /// <summary>Verifies that unread lines are included in coverage JSON and announced early in the packet.</summary>
     [Fact]
     public async Task CoverageJsonIncludesUnreadLinesAndThePacketWarnsFirst()
     {
@@ -403,6 +415,7 @@ public sealed class GoldfishToolTests
             json.RootElement.GetProperty("packet").GetString()!);
     }
 
+    /// <summary>Verifies that an unresolved library card retains its slot in the sixty-card count.</summary>
     [Fact]
     public async Task UnresolvedLibraryCardStillCountsTowardSixtyCards()
     {
@@ -415,6 +428,7 @@ public sealed class GoldfishToolTests
         Assert.Equal(new[] { "Unknown Card" }, fixture.FallbackRequests);
     }
 
+    /// <summary>Verifies that commander resolution errors identify the card before reporting library size.</summary>
     [Fact]
     public async Task UnresolvedCommanderIsNamedBeforeLibrarySizeValidation()
     {
@@ -423,6 +437,7 @@ public sealed class GoldfishToolTests
         Assert.Contains("Could not resolve commander 'Test Commander'.", fixture.Error);
     }
 
+    /// <summary>Verifies that the simulation retains the eligible named winning combos.</summary>
     [Fact]
     public async Task OnlyNamedWinningCombosAreIncluded()
     {
@@ -450,6 +465,7 @@ public sealed class GoldfishToolTests
         Assert.True(data.GetProperty("solo").GetProperty("wins").GetProperty("combo").GetInt32() > 0);
     }
 
+    /// <summary>Verifies that a matching death-trigger loop can win through Zulaport Cutthroat.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -464,6 +480,7 @@ public sealed class GoldfishToolTests
             hasPayoff ? null : "no payoff in the deck for infinite death triggers");
     }
 
+    /// <summary>Verifies that unsupported combo results appear in the skipped-combo evidence.</summary>
     [Theory]
     [InlineData("Infinite lifeloss for up to two target opponents")]
     [InlineData("Infinite lifeloss for target opponent")]
@@ -475,6 +492,7 @@ public sealed class GoldfishToolTests
         await AssertComboResult(result, null, "the result is not one the simulator can win with");
     }
 
+    /// <summary>Verifies that infinite mana needs an eligible repeatable draw outlet.</summary>
     [Theory]
     [InlineData("Infinite {C} mana", "{4}", false, true)]
     [InlineData("Infinite colorless mana", "{2}{U}", false, false)]
@@ -494,6 +512,7 @@ public sealed class GoldfishToolTests
         await AssertComboResult(result, payoff, wins ? null : $"no payoff in the deck for {result.ToLowerInvariant()}");
     }
 
+    /// <summary>Verifies that the packet bounds its skipped examples while JSON preserves every reason.</summary>
     [Fact]
     public async Task SkippedComboPacketNamesOnlyFiveAndJsonKeepsAllReasons()
     {
@@ -531,6 +550,7 @@ public sealed class GoldfishToolTests
         Assert.DoesNotContain("Missing Sixth", packet);
     }
 
+    /// <summary>Checks the expected inclusion or omission of a fixture combo result.</summary>
     private static async Task AssertComboResult(string result, ScryfallCard? payoff, string? skippedReason)
     {
         using var fixture = new Fixture
@@ -572,6 +592,7 @@ public sealed class GoldfishToolTests
         [{"card":"Combo Piece","line":"You get a poison counter.","outcome":"cannot be expressed"}]
         """;
 
+    /// <summary>Verifies that imported readings persist, reload, and use a common seed in comparisons.</summary>
     [Fact]
     public async Task ImportedReadingsAreSavedReusedAndComparedAtTheSameSeed()
     {
@@ -616,6 +637,7 @@ public sealed class GoldfishToolTests
         Assert.Equal(baseline.RootElement.GetRawText(), ignored.RootElement.GetRawText());
     }
 
+    /// <summary>Verifies that an inactive reading path preserves the existing packet and JSON bytes.</summary>
     [Fact]
     public async Task NoReadingInForceKeepsMarkdownAndJsonByteIdentical()
     {
@@ -635,6 +657,7 @@ public sealed class GoldfishToolTests
         Assert.False(data.GetProperty("solo").TryGetProperty("winRateWithoutReadings", out _));
     }
 
+    /// <summary>Verifies that invalid imported readings abort before any saved file is written.</summary>
     [Theory]
     [InlineData("malformed")]
     [InlineData("oversized")]
@@ -659,6 +682,7 @@ public sealed class GoldfishToolTests
         Assert.False(File.Exists(fixture.SavedPath));
     }
 
+    /// <summary>Verifies that a malformed saved file is ignored without rewriting it.</summary>
     [Theory]
     [InlineData("malformed")]
     [InlineData("oversized")]
@@ -692,6 +716,7 @@ public sealed class GoldfishToolTests
         Assert.Equal(original, await File.ReadAllBytesAsync(fixture.SavedPath));
     }
 
+    /// <summary>Verifies that saved readings become stale when the card's Oracle text changes.</summary>
     [Fact]
     public async Task ChangedOracleTextMakesSavedReadingStaleEvenWhenItsLineStillMatches()
     {
@@ -718,6 +743,7 @@ public sealed class GoldfishToolTests
         Assert.Single(reused.RootElement.GetProperty("data").GetProperty("appliedReadings").EnumerateArray());
     }
 
+    /// <summary>Verifies that an unmatched imported Oracle line warns and is excluded from saved readings.</summary>
     [Fact]
     public async Task ImportedReadingWithAnObsoleteLineWarnsAndIsNotSaved()
     {
@@ -731,6 +757,7 @@ public sealed class GoldfishToolTests
         Assert.False(File.Exists(fixture.SavedPath));
     }
 
+    /// <summary>Verifies that incompatible reading options are rejected together.</summary>
     [Theory]
     [InlineData("--ai-brief --no-ai-cards")]
     [InlineData("--ai-brief --ai-cards unused.json")]
@@ -744,6 +771,7 @@ public sealed class GoldfishToolTests
         Assert.Contains("mutually exclusive", fixture.Error);
     }
 
+    /// <summary>Verifies that a reading brief prepares data and labels its keyword lookups without running a simulation.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -788,6 +816,7 @@ public sealed class GoldfishToolTests
         Assert.Empty(Directory.EnumerateFileSystemEntries(fixture.DataDirectory));
     }
 
+    /// <summary>Verifies that cancellation during preparation reaches the caller.</summary>
     [Fact]
     public async Task BriefPropagatesCancellationDuringLookup()
     {
@@ -808,6 +837,7 @@ public sealed class GoldfishToolTests
         Assert.Single(fixture.LookupRequests);
     }
 
+    /// <summary>Verifies that service-side readings affect output without writing local reading files.</summary>
     [Fact]
     public async Task WebServiceAppliesReadingsWithoutWritingFiles()
     {
@@ -844,6 +874,7 @@ public sealed class GoldfishToolTests
             "Deck 1 because cards the simulator cannot read do nothing, and --ai-brief lists the cards to read.", result.Report.Notes);
     }
 
+    /// <summary>Verifies that importing replaces the matching normalized line while retaining other saved entries.</summary>
     [Fact]
     public async Task ImportReplacesTheSameNormalizedLineAndPreservesOtherReadings()
     {
@@ -863,6 +894,7 @@ public sealed class GoldfishToolTests
         Assert.Equal(2, json.RootElement.GetProperty("data").GetProperty("appliedReadings").GetArrayLength());
     }
 
+    /// <summary>Verifies that a mixed import keeps exact entries aligned with their source JSON.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -889,6 +921,7 @@ public sealed class GoldfishToolTests
         Assert.Equal(2, reloaded.RootElement.GetProperty("data").GetProperty("appliedReadings").GetArrayLength());
     }
 
+    /// <summary>Verifies that current exact reading text wins when saved and imported entries compete.</summary>
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -983,6 +1016,7 @@ public sealed class GoldfishToolTests
             reloaded.RootElement.GetProperty("data").GetProperty("appliedReadings").GetRawText());
     }
 
+    /// <summary>Profiles one fixture card and returns its native Goldfish representation.</summary>
     private static GoldfishDeck ProfileSingleCard(ScryfallCardData card) => GoldfishCardProfiler.Profile([
         new() { Card = card, Quantity = 1 },
         new() { Card = Card("Forest", "Basic Land — Forest", "({T}: Add {G}.)") with { ProducedMana = ["G"] }, Quantity = 59 },
@@ -994,6 +1028,7 @@ public sealed class GoldfishToolTests
         },
     ]);
 
+    /// <summary>Creates the requested card fixture with the supplied Oracle text and printing characteristics.</summary>
     private static ScryfallCardData Card(string name, string type, string oracle, string? cost = null, double value = 0) =>
         new() { Name = name, TypeLine = type, OracleText = oracle, ManaCost = cost, Cmc = value };
 
@@ -1012,11 +1047,13 @@ public sealed class GoldfishToolTests
         Types = GoldfishCard.CardType.Land,
     };
 
+    /// <summary>Creates an approximate reading payload for the specified fixture card and line.</summary>
     internal static string ApproximateReading(string line) => $$"""
         {"card":"Combo Piece","line":"{{line}}","outcome":"approximate","reason":"Estimated value.",
          "effects":[{"kind":"draw","trigger":"resolution","amount":1.3}]}
         """;
 
+    /// <summary>Verifies that merging saved and imported readings enforces the combined card limit.</summary>
     [Fact]
     public async Task MergeRejectsACombinedSetThatExceedsTheCardLimit()
     {
@@ -1035,40 +1072,50 @@ public sealed class GoldfishToolTests
         Assert.Equal(before, await File.ReadAllBytesAsync(fixture.SavedPath));
     }
 
+    /// <summary>Creates a drain reading payload for the supplied card and Oracle line.</summary>
     private static string DrainReading(string line, int amount) => $$"""
         {"card":"Combo Piece","line":"{{line}}","outcome":"effects",
          "effects":[{"kind":"drain","trigger":"resolution","amount":{{amount}},"opponents":"each"}]}
         """;
 
+    /// <summary>Creates one fixture rules entry for a brief lookup.</summary>
     private static MechanicLookupResult Rule(string name, string number, string matchType) =>
         new(name, true, name, number, matchType, "Invented rule text.", "Invented summary.", "https://example.test", null);
 
+    /// <summary>Adapts the real Goldfish service for fixture preparation, settings, and execution checks.</summary>
     private sealed class TestGoldfishService(GoldfishPodService service, bool prepareOnly, GoldfishLearnSettings? settings)
         : IGoldfishPodService
     {
+        /// <summary>Prepares a one-deck request through the wrapped service.</summary>
         public Task<GoldfishPreparedDeck> PrepareAsync(string deckSource, string? commander = null, CancellationToken cancellationToken = default) =>
             service.PrepareAsync(deckSource, commander, cancellationToken);
 
+        /// <summary>Prepares a named table request through the wrapped service.</summary>
         public Task<IReadOnlyList<GoldfishPreparedDeck>> PrepareTableAsync(IReadOnlyList<string> deckSources,
             CancellationToken cancellationToken = default) => service.PrepareTableAsync(deckSources, cancellationToken);
 
+        /// <summary>Rejects any unexpected table simulation during the service test.</summary>
         public Task<GoldfishTableResult> RunTableAsync(IReadOnlyList<GoldfishPreparedDeck> prepared, TableOptions options,
             CancellationToken cancellationToken = default, IReadOnlyList<GoldfishReadingResult>? readings = null) =>
             throw new InvalidOperationException("The simulator must not start.");
 
+        /// <summary>Rejects a source-string simulation that bypasses preparation.</summary>
         public Task<GoldfishPodResult> RunAsync(string deckSource, GoldfishOptions options, string? commander = null,
             CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null) =>
             throw new InvalidOperationException("The simulator must not start.");
 
+        /// <summary>Runs the prepared deck with fixture learning settings unless the test permits preparation only.</summary>
         public Task<GoldfishPodResult> RunAsync(GoldfishPreparedDeck prepared, GoldfishOptions options,
             CancellationToken cancellationToken = default, GoldfishReadingResult? readings = null) =>
             prepareOnly ? throw new InvalidOperationException("The simulator must not start.")
                 : service.RunAsync(prepared, options with { LearnSettings = settings }, cancellationToken, readings);
     }
 
+    /// <summary>Creates a fixture warning for report assertions.</summary>
     private static string Warning(JsonDocument json) =>
         Assert.Single(json.RootElement.GetProperty("warnings").EnumerateArray()).GetString()!;
 
+    /// <summary>Hosts an isolated Goldfish tool invocation with stub deck, card, and combo resolution.</summary>
     internal sealed class Fixture : IDisposable, IDeckEntryLoader, IScryfallCardResolver, ICommanderSpellbookService, ICompleteComboLookup, IMechanicLookupService
     {
         private static readonly ScryfallCard Commander = new(
@@ -1109,12 +1156,14 @@ public sealed class GoldfishToolTests
         public List<string> FallbackRequests { get; } = [];
         public IReadOnlyList<DeckEntry> SpellbookEntries { get; private set; } = [];
 
+        /// <summary>Invokes the tool with the fixture source and requested arguments.</summary>
         public async Task<int> InvokeAsync(string arguments = "", int? games = 100, string deckArguments = "--deck -")
         {
             string gameOption = games is int count ? $"--games {count}" : "";
             return await InvokeToolAsync($"goldfish --knowledge-source local {deckArguments} {gameOption} {arguments}");
         }
 
+        /// <summary>Runs the selected tool request and captures its structured result.</summary>
         public async Task<int> InvokeToolAsync(string arguments)
         {
             _stdout.GetStringBuilder().Clear();
@@ -1128,12 +1177,14 @@ public sealed class GoldfishToolTests
             return await root.InvokeAsync($"tool {arguments}");
         }
 
+        /// <summary>Records the requested keyword or mechanic and returns its configured fixture data.</summary>
         public Task<MechanicLookupResult> LookupAsync(string mechanicName, CancellationToken cancellationToken = default)
         {
             LookupRequests.Add(mechanicName);
             return Task.FromResult(Lookup?.Invoke(mechanicName) ?? throw new InvalidOperationException("Invented lookup failure."));
         }
 
+        /// <summary>Runs the underlying service directly for service-level assertions.</summary>
         public async Task<GoldfishPodResult> RunServiceAsync()
         {
             await using var host = BuildHost(new(AgentKnowledgeSource.Local, DataDirectory, AgentToolInvocation.DefaultContentRoot, null));
@@ -1143,8 +1194,10 @@ public sealed class GoldfishToolTests
                 readings: GoldfishReadingReader.Read(DrawReading));
         }
 
+        /// <summary>Deserializes the structured Goldfish result from a successful tool response.</summary>
         public JsonDocument ReadResult() => JsonDocument.Parse(_stdout.ToString());
 
+        /// <summary>Builds the test host with deterministic deck, card, and Spellbook providers.</summary>
         internal ServiceProvider BuildHost(AgentToolHostOptions options)
         {
             var services = new ServiceCollection();
@@ -1175,6 +1228,7 @@ public sealed class GoldfishToolTests
             return services.BuildServiceProvider();
         }
 
+        /// <summary>Loads the configured fixture deck for the supplied source reference.</summary>
         public Task<DeckSourceLoadResult> LoadFromSourceAsync(string deckSource,
             UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
             CancellationToken cancellationToken = default)
@@ -1216,6 +1270,7 @@ public sealed class GoldfishToolTests
             return Task.FromResult(new DeckSourceLoadResult(entries, null));
         }
 
+        /// <summary>Returns fixture cards for the requested collection identifiers.</summary>
         public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(
             RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted)
         {
@@ -1247,6 +1302,7 @@ public sealed class GoldfishToolTests
             });
         }
 
+        /// <summary>Returns a fixture card through fallback name resolution.</summary>
         public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
         {
             FallbackRequests.Add(cardName);
@@ -1258,12 +1314,15 @@ public sealed class GoldfishToolTests
             return Task.FromResult(ProvideCommanderInFallback && cardName == Commander.Name ? Commander : null);
         }
 
+        /// <summary>Resolves the requested single card through the fixture source.</summary>
         public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
+        /// <summary>Returns a fixture card through fallback printing resolution.</summary>
         public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
+        /// <summary>Returns the configured Spellbook fixture response.</summary>
         public Task<CommanderSpellbookResult?> FindCombosAsync(
             IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken = default)
         {
@@ -1271,17 +1330,21 @@ public sealed class GoldfishToolTests
             return Task.FromResult(SpellbookResult);
         }
 
+        /// <summary>Returns the configured combo result or a completed empty scan.</summary>
         public async Task<CommanderSpellbookResult?> FindAllCombosAsync(
             IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken = default) =>
             await FindCombosAsync(entries, cancellationToken)
             ?? new CommanderSpellbookResult([], []) { IncludedComboScanComplete = true };
 
+        /// <summary>Rejects the unused direct deck-loading path.</summary>
         public Task<List<DeckEntry>> LoadAsync(DeckLoadRequest request, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        /// <summary>Rejects any unexpected call to commander deck-size validation.</summary>
         public void ValidateCommanderDeckSize(string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100) =>
             throw new NotSupportedException();
 
+        /// <summary>Releases the fixture and deletes its temporary files.</summary>
         public void Dispose()
         {
             _stdout.Dispose();
@@ -1289,6 +1352,7 @@ public sealed class GoldfishToolTests
             Directory.Delete(DataDirectory, recursive: true);
         }
 
+        /// <summary>Builds a deck entry with the supplied card name and quantity.</summary>
         private static DeckEntry Entry(string name, int quantity, string board = "mainboard") => new()
         {
             Name = name,

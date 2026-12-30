@@ -2,8 +2,10 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Matches catalog combinations to deck slots and tests their availability in play.</summary>
 internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<GoldfishCombos.Attempt> attempts)
 {
+    /// <summary>Describes a candidate line and its required pieces.</summary>
     internal sealed record Attempt(GoldfishCombo Combo, IReadOnlyList<string> CardNames, string? Payoff, int MinimumCharge,
         bool UsesArtifactEngine = false, bool UsesBillLonis = false, bool UsesTookVending = false);
 
@@ -11,6 +13,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
     private int _lastAttempt;
     private readonly List<Symbol> _symbols = new(12);
 
+    /// <summary>Prepares the combinations that the pilot can attempt.</summary>
     internal static IReadOnlyList<Attempt> BuildAttempts(IReadOnlyList<GoldfishCard> cards, IReadOnlyList<GoldfishCombo> combos)
     {
         var attempts = new List<Attempt>();
@@ -40,6 +43,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         return attempts.AsReadOnly();
     }
 
+    /// <summary>Adds lines eligible for consideration in multiplayer games.</summary>
     internal static IReadOnlyList<Attempt> AddTableAttempts(IReadOnlyList<Attempt> attempts, IReadOnlyList<GoldfishCard> cards,
         IReadOnlyList<GoldfishCombo> combos)
     {
@@ -71,6 +75,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         return tableAttempts?.AsReadOnly() ?? attempts;
     }
 
+    /// <summary>Checks whether the card participates in a modeled line.</summary>
     internal bool IsPiece(string name)
     {
         foreach (Attempt combo in _attempts)
@@ -87,6 +92,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         return false;
     }
 
+    /// <summary>Identifies the piece still needed for a candidate line.</summary>
     internal int MissingFor(string name)
     {
         int best = int.MaxValue;
@@ -119,6 +125,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         return best;
     }
 
+    /// <summary>Checks whether a line is close enough to influence pilot decisions.</summary>
     internal bool HasNearCombo()
     {
         foreach (Attempt attempt in _attempts)
@@ -140,6 +147,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         return false;
     }
 
+    /// <summary>Attempts a supported finish using available cards and resources.</summary>
     internal bool TryWin(bool boardOnly = false)
     {
         if (_lastAttempt == player.Driver.Turn)
@@ -315,6 +323,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         return false;
     }
 
+    /// <summary>Locates a matching piece for the candidate line.</summary>
     private int Find(string name, out GoldfishPlayer.Permanent? permanent, ReadOnlySpan<int> excluded = default, int minimumCharge = 0)
     {
         permanent = null;
@@ -352,6 +361,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         return best;
     }
 
+    /// <summary>Determines the charge available when the piece enters.</summary>
     private int EntryCharge(GoldfishCard card, ReadOnlySpan<int> pending)
     {
         int charge = 0;
@@ -367,5 +377,6 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         return GoldfishStation.EntryCharge(player, card, charge);
     }
 
+    /// <summary>Tests a candidate card against a required combo piece.</summary>
     private static bool Matches(string left, string? right) => StringComparer.OrdinalIgnoreCase.Equals(left, right);
 }

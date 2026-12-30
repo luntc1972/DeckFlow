@@ -2,6 +2,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Dispatches battlefield and turn events and resolves their modeled effects.</summary>
 internal sealed partial class GoldfishPlayer
 {
     private readonly GoldfishTriggerQueue? _triggers;
@@ -22,12 +23,14 @@ internal sealed partial class GoldfishPlayer
     internal bool BatchDeaths { get; }
     internal bool HasActivations { get; }
 
+    /// <summary>Resets the trigger queue's event budget for the new turn.</summary>
     internal void BeginTriggerTurn()
     {
         _triggers?.BeginTurn();
         BeginTurnState();
     }
 
+    /// <summary>Initializes turn-scoped counters and permission tracking.</summary>
     internal void BeginTurnState()
     {
         if (_hasFirstChargeEvents)
@@ -41,6 +44,7 @@ internal sealed partial class GoldfishPlayer
         NonartifactSpellsCastThisTurn = 0;
     }
 
+    /// <summary>Queues eligible battlefield listeners for the given event and context.</summary>
     internal void QueueTrigger(Trigger trigger, Permanent? subject = null, int amount = 0, GoldfishTokenType? tokenType = null,
         int? casterPosition = null, Permanent? skipSource = null)
     {
@@ -58,6 +62,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Notifies the supported listeners when counters are placed on a creature.</summary>
     internal void NotifyPowerCountersAdded(Permanent source, int amount, bool resolve)
     {
         if (_triggers is null || Driver.Finished || source.Removed
@@ -74,6 +79,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Matches a single source's effects to the event and queues their resolution context.</summary>
     private void QueueListener(Permanent source, Trigger trigger, Permanent? subject, int amount = 0,
         GoldfishTokenType? tokenType = null, int? casterPosition = null)
     {
@@ -138,8 +144,10 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Drains the trigger queue when the driver has enabled queued resolution.</summary>
     internal void ResolveTriggers() => _triggers?.Resolve();
 
+    /// <summary>Queues and resolves an event that applies only to the specified source.</summary>
     private void FireSourceEvent(Permanent source, Trigger trigger)
     {
         if (_triggers is null || Driver.Finished
@@ -152,6 +160,7 @@ internal sealed partial class GoldfishPlayer
         ResolveTriggers();
     }
 
+    /// <summary>Adds to existing supported counter types on the pilot's permanents and to modeled poison.</summary>
     internal void Proliferate()
     {
         var permanents = Board.ToArray();
@@ -205,6 +214,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Reveals the top card, taking a land into hand or adding a counter to the exploring creature.</summary>
     internal void Explore(Permanent creature)
     {
         int id = TopCard;
@@ -220,6 +230,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Fires the declared attacker's supported effects and commander attack events.</summary>
     internal void FireAttackTriggers(Permanent creature)
     {
         GoldfishCasal.AttackWithCasal(this, creature);
@@ -228,6 +239,7 @@ internal sealed partial class GoldfishPlayer
         CommanderEnteredOrAttacked(creature);
     }
 
+    /// <summary>Queues effects listening for a controlled commander's entry or attack.</summary>
     internal void CommanderEnteredOrAttacked(Permanent commander)
     {
         if (_hasCommanderEvents && IsCommander(commander.Id))
@@ -240,6 +252,7 @@ internal sealed partial class GoldfishPlayer
     // Cap each multiplication so repeated doubling cannot overflow.
     internal const int CounterLimit = 1000;
 
+    /// <summary>Computes the number of counters to place after the supported modifiers.</summary>
     internal int CounterAmount(GoldfishCard card, int amount, int tapBonus = 0)
     {
         if (!HasCounterRules || amount <= 0)
@@ -262,6 +275,7 @@ internal sealed partial class GoldfishPlayer
         return Math.Max(amount, (int)adjusted);
     }
 
+    /// <summary>Adds charge counters and checks whether the first-charge event applies.</summary>
     internal void AddCharge(Permanent source, int amount)
     {
         if (amount > 0)
@@ -271,6 +285,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Fires the first qualifying charge event for the permanent this turn.</summary>
     private void FireFirstCharge(Permanent source)
     {
         if (_hasFirstChargeEvents && source.LastChargeTurn != _chargeEventTurn)
@@ -282,6 +297,7 @@ internal sealed partial class GoldfishPlayer
 
     internal IReadOnlyList<int> PlayableExile => _playableExile is null ? Array.Empty<int>() : _playableExile;
 
+    /// <summary>Uses an eligible temporary exile permission to play a land.</summary>
     internal bool PlayExiledLand()
     {
         int index = _playableExile?.FindIndex(id => Card(id).IsLand) ?? -1;
@@ -297,6 +313,7 @@ internal sealed partial class GoldfishPlayer
         return true;
     }
 
+    /// <summary>Exiles the top card with permission to play it during the current turn.</summary>
     internal void ExilePlayableTop()
     {
         if (TopCard >= 0)
@@ -307,6 +324,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Exiles the requested cards and puts eligible permanents onto the battlefield.</summary>
     internal void ExilePermanents(int count)
     {
         int[] exiled = new int[Math.Min(count, _remaining)];
@@ -335,6 +353,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Reveals cards for the supported land-search effect and handles the remaining cards.</summary>
     internal void RevealLands(int count, bool tapped)
     {
         var lands = new List<int>(count);
@@ -367,15 +386,18 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Checks that the chosen ally is still a creature and a legal modeled target.</summary>
     internal bool CanTargetMarthaAlly(Permanent target) => !target.Removed && target.Creature && Board.Contains(target)
         && !HasMarthaTargetRestrictions();
 
+    /// <summary>Detects board text that prevents a safe choice of an optional ally.</summary>
     private bool HasMarthaTargetRestrictions() =>
         Board.Any(permanent => !permanent.Removed && (permanent.Card.OracleText.Contains("shroud", StringComparison.OrdinalIgnoreCase)
             || permanent.Card.OracleText.Contains("protection from blue", StringComparison.OrdinalIgnoreCase)
             || permanent.Card.OracleText.Contains("protection from everything", StringComparison.OrdinalIgnoreCase)
             || permanent.Card.OracleText.Contains("can't be the target", StringComparison.OrdinalIgnoreCase)));
 
+    /// <summary>Chooses a ready ally for Martha's temporary unblockable effect.</summary>
     private Permanent? PickMarthaCombatTarget(Permanent source)
     {
         return HasMarthaTargetRestrictions() ? null
@@ -385,6 +407,7 @@ internal sealed partial class GoldfishPlayer
                 .FirstOrDefault();
     }
 
+    /// <summary>Chooses an eligible creature to receive the supported targeted counter.</summary>
     private Permanent? PickCounterTarget(Permanent source, bool another)
     {
         Permanent? target = null;
@@ -415,6 +438,7 @@ internal sealed partial class GoldfishPlayer
         return target;
     }
 
+    /// <summary>Publishes a creature entry and resolves the queued listeners.</summary>
     internal void CreatureEntered(Permanent permanent, bool isToken = false, bool deferTokenBatch = false)
     {
         QueueCreatureEntered(permanent, isToken);
@@ -426,6 +450,7 @@ internal sealed partial class GoldfishPlayer
         ResolveTriggers();
     }
 
+    /// <summary>Publishes the entries of a batch of creature tokens together.</summary>
     internal void CreatureTokenBatchEntered(int first, int count)
     {
         if (count == 0)
@@ -441,6 +466,7 @@ internal sealed partial class GoldfishPlayer
         FinishCreatureTokenBatch(TookFoodReplacementCount);
     }
 
+    /// <summary>Queues the supported listeners for a single creature's entry.</summary>
     private void QueueCreatureEntered(Permanent permanent, bool isToken)
     {
         QueueAltarEntries(permanent);
@@ -456,6 +482,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Queues creature death events, removes the creatures, and resolves their triggers.</summary>
     internal void RemoveCreatures(IReadOnlyList<Permanent> dying)
     {
         QueueCreatureDeaths(dying);
@@ -467,6 +494,7 @@ internal sealed partial class GoldfishPlayer
         ResolveTriggers();
     }
 
+    /// <summary>Queues eligible death listeners against the battlefield state before removal.</summary>
     internal void QueueCreatureDeaths(IReadOnlyList<Permanent> dying)
     {
         if (_triggers?.HasRoom != false && !Driver.Finished)
@@ -492,6 +520,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Queues the supported effects of a creature dealing combat damage.</summary>
     internal void QueueCombatDamage(Permanent source, int amount)
     {
         if (_triggers?.BeginEvent() == true)
@@ -500,6 +529,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Applies the life gain and resolves the resulting listeners.</summary>
     internal void GainLife(int amount)
     {
         if (amount > 0)
@@ -509,6 +539,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Applies the supported opponent life loss and any resulting gain for the pilot.</summary>
     internal void Drain(Effect effect, int amount, int? casterPosition)
     {
         if (Driver.DrainOpponents(effect.Kind == EffectKind.TargetOpponentLifeLoss, amount, casterPosition) is not int lost)
@@ -520,6 +551,7 @@ internal sealed partial class GoldfishPlayer
         ResolveTriggers();
     }
 
+    /// <summary>Exiles cards until a legal card is found, then offers the supported free cast.</summary>
     internal void Discover(int value)
     {
         int found = -1;
@@ -558,6 +590,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Uses remaining land plays while the pilot has legal land candidates.</summary>
     private void PlayAdditionalLands(ref int landPlays)
     {
         int top = TopCard;
@@ -585,6 +618,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Counts extra land plays granted by active permanents.</summary>
     private int AdditionalLandPlays()
     {
         int plays = 0;

@@ -251,10 +251,12 @@ public sealed partial class TableThreatTests
         Assert.Equal(cancellation.Token, error.CancellationToken);
     }
 
+    /// <summary>Builds a pod fixture that exercises card observations across mulligans.</summary>
     private static GoldfishDeck[] MulliganPod() => Enumerable.Range(0, 4).Select(_ => new GoldfishDeck([Blank],
         Enumerable.Range(1, 60).Select(id => Blank with { Name = $"Card {id:D2}", IsModelled = id > 2 }).ToArray(), []))
         .ToArray();
 
+    /// <summary>Creates a table with a known card whose effect can be measured as a threat.</summary>
     private static GoldfishDeck[] ThreatPod()
     {
         GoldfishDeck[] decks = Create();
@@ -263,6 +265,7 @@ public sealed partial class TableThreatTests
         return decks;
     }
 
+    /// <summary>Builds a direct life-loss fixture card for controlled table races.</summary>
     private static GoldfishCard Drain(string name, int cost) =>
         Creature(name, 1, new Effect(EffectKind.OpponentLifeLoss, Trigger.Resolution, 40)) with
         {
@@ -270,8 +273,10 @@ public sealed partial class TableThreatTests
             ManaValue = cost,
         };
 
+    /// <summary>Creates a deterministic deck in the requested card order.</summary>
     private static GoldfishScript Ordered() => new() { KeepDeckOrder = true };
 
+    /// <summary>Supplies the card placements for a controlled opening hand.</summary>
     private static (int[][] Hands, int[][] Libraries) Opening(TableGame game)
     {
         int[][]? hands = null;
@@ -289,6 +294,7 @@ public sealed partial class TableThreatTests
         return (hands!, libraries!);
     }
 
+    /// <summary>Applies a scripted terminal result to a table used in threat analysis.</summary>
     private static void EndGame(TableGame game, TableGame.Seat active)
     {
         game.ApplyLifeBatch(game.Seats.Where(seat => seat != active)

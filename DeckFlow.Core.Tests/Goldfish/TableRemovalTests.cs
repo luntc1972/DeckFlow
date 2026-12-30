@@ -320,6 +320,7 @@ public sealed class TableRemovalTests
 
     private const string SwordsOracle = "Exile target creature. Its controller gains life equal to its power.";
 
+    /// <summary>Checks that the creature exile and life-gain combination requires the supported wording.</summary>
     [Theory]
     [InlineData(SwordsOracle + " Draw a card unless it was tapped.")]
     [InlineData("Exile target creature. Its controller gains life equal to its toughness.")]
@@ -334,6 +335,7 @@ public sealed class TableRemovalTests
         Assert.False(card.TableInteraction.ControllerGainsLifeEqualToPower);
     }
 
+    /// <summary>Verifies that the production profile recognizes both Swords to Plowshares instructions.</summary>
     [Fact]
     public void Profile_SwordsToPlowshares_ModelsCreatureExileAndLifeGain()
     {
@@ -344,12 +346,14 @@ public sealed class TableRemovalTests
         Assert.Equal(GoldfishCardStatus.Full, card.ReadingStatus);
     }
 
+    /// <summary>Checks that recognizing exile leaves an unsupported extra instruction marked unread.</summary>
     [Fact]
     public void Profile_ExileWithUnmodeledLine_KeepsPartialCoverage()
     {
         Assert.Equal(GoldfishCardStatus.Partial, Removal(SwordsOracle + "\nUnmodeled bonus.").ReadingStatus);
     }
 
+    /// <summary>Uses the exiled creature's current power and controller for the life-gain rider.</summary>
     [Theory]
     [InlineData(false, 6)]
     [InlineData(true, 6)]
@@ -393,6 +397,7 @@ public sealed class TableRemovalTests
         });
     }
 
+    /// <summary>Checks that neither exile nor the life-gain rider resolves when the spell is countered.</summary>
     [Fact]
     public void Cast_CounteredCreatureExile_KeepsTargetAndLife()
     {
@@ -422,6 +427,7 @@ public sealed class TableRemovalTests
         });
     }
 
+    /// <summary>Checks that failing to find a creature also leaves life totals unchanged.</summary>
     [Fact]
     public void Cast_NoCreatureTarget_DoesNotChangeLife()
     {
@@ -446,6 +452,7 @@ public sealed class TableRemovalTests
         });
     }
 
+    /// <summary>Checks that solo play does not synthesize a creature target or life-gain event.</summary>
     [Fact]
     public void Cast_SoloCreatureExile_DoesNotInventTargetOrLifeGain()
     {
@@ -461,6 +468,7 @@ public sealed class TableRemovalTests
 
     private const string RiverRebukeOracle = "Return all nonland permanents target player controls to their owner's hand.";
 
+    /// <summary>Verifies that the printed target-player nonland bounce wording is covered.</summary>
     [Fact]
     public void Profile_TargetPlayerNonlandBounce_FullyReadsSpell()
     {
@@ -473,6 +481,7 @@ public sealed class TableRemovalTests
             .TableInteraction.IsSupported);
     }
 
+    /// <summary>Checks that only eligible permanents controlled by the selected player are returned.</summary>
     [Fact]
     public void Cast_TargetPlayerNonlandBounce_ReturnsCardsFromOnlyOneBoard()
     {
@@ -520,6 +529,7 @@ public sealed class TableRemovalTests
         });
     }
 
+    /// <summary>Checks that a successful counter leaves the selected player's board in place.</summary>
     [Fact]
     public void Cast_CounteredTargetPlayerNonlandBounce_LeavesTargetBoardAlone()
     {
@@ -548,6 +558,7 @@ public sealed class TableRemovalTests
         });
     }
 
+    /// <summary>Verifies that the pilot keeps the bounce spell when there is no worthwhile opposing board.</summary>
     [Fact]
     public void Cast_TargetPlayerNonlandBounceWithNoOpposingBoard_SavesTheSpell()
     {
@@ -571,9 +582,11 @@ public sealed class TableRemovalTests
         });
     }
 
+    /// <summary>Creates the profiled removal spell used by the relevant target and resolution fixture.</summary>
     private static GoldfishCard Removal(string text, string type = "Instant") =>
         Profile(Card("Table interaction", type, text, "{1}", 1)).Library.Single(card => card.Name == "Table interaction");
 
+    /// <summary>Builds a fixture deck containing the chosen removal spell.</summary>
     private static TableGame WithSpell(GoldfishCard spell, GoldfishCard? commander = null, GoldfishCard? counter = null)
     {
         GoldfishDeck[] decks = Create();
@@ -586,6 +599,7 @@ public sealed class TableRemovalTests
         return new TableGame(decks, 7, 0, [2, 0, 3, 1], new GoldfishScript { KeepOpeningHand = true });
     }
 
+    /// <summary>Sets up the scripted table state needed before the removal is cast.</summary>
     private static Permanent Prepare(TableGame.Seat seat)
     {
         seat.Player.Hand.Clear();
@@ -594,6 +608,7 @@ public sealed class TableRemovalTests
         return seat.Player.Board[^1];
     }
 
+    /// <summary>Places the requested fixture permanent on the selected battlefield.</summary>
     private static Permanent Add(TableGame game, int seat, int power, CardType extraType = CardType.None,
         bool isCreature = true, int? toughness = null)
     {

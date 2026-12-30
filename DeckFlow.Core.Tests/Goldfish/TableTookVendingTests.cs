@@ -154,11 +154,13 @@ public sealed class TableTookVendingTests
         });
     }
 
+    /// <summary>Seeds exactly the requested number of tapped Foods with Took's replacement active.</summary>
     private static void AddTappedFoods(GoldfishPlayer player, int count)
     {
         player.MakeTokens(GoldfishTokenType.Food, count - 1, tapped: true);
     }
 
+    /// <summary>Creates a deterministic Took and Vending table with the chosen payoff and optional disruption.</summary>
     private static TableGame CreateGame(GoldfishCard payoff, bool reshuffler = false, GoldfishCard? answer = null)
     {
         var decks = TableTestDecks.Create();
@@ -176,6 +178,7 @@ public sealed class TableTookVendingTests
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
     }
 
+    /// <summary>Places a fixture creature or artifact on the selected battlefield.</summary>
     private static GoldfishPlayer.Permanent Add(GoldfishPlayer player, GoldfishCard card, int id)
     {
         var permanent = new GoldfishPlayer.Permanent(card, id, player.Driver.Turn, false, false, card.Power);
@@ -183,6 +186,7 @@ public sealed class TableTookVendingTests
         return permanent;
     }
 
+    /// <summary>Profiles the printed combo piece or payoff used in the Took and Vending fixture.</summary>
     private static GoldfishCard Read(string name, string type, string oracle, string mana) =>
         Profile(Card(name, type, oracle, mana, 3)).Library.Single(card => card.Name == name);
 }

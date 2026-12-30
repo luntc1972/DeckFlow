@@ -7,11 +7,13 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Verifies Cyclonic Rift's supported normal and overloaded casting and resolution rules.</summary>
 public sealed class TableCyclonicRiftTests
 {
     private const string RiftOracle = "Return target nonland permanent you don't control to its owner's hand."
         + "\nOverload {6}{U} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")";
 
+    /// <summary>Checks that the pilot pays the selected Rift cost and returns the appropriate permanents.</summary>
     [Theory]
     [InlineData(1, true, false, false)]
     [InlineData(2, true, true, false)]
@@ -68,6 +70,7 @@ public sealed class TableCyclonicRiftTests
         });
     }
 
+    /// <summary>Checks that overloaded Rift returns opposing nonland permanents even when they have hexproof.</summary>
     [Theory]
     [InlineData(2, false)]
     [InlineData(7, true)]
@@ -100,6 +103,7 @@ public sealed class TableCyclonicRiftTests
         });
     }
 
+    /// <summary>Checks that a free Rift leaves mana available and uses its ordinary single target.</summary>
     [Fact]
     public void Cast_FreeRiftUsesOnlyItsNormalTargetWithoutSpendingMana()
     {
@@ -132,6 +136,7 @@ public sealed class TableCyclonicRiftTests
         });
     }
 
+    /// <summary>Verifies that overload changes the payment while the counterspell uses Rift's printed mana value.</summary>
     [Fact]
     public void CastNext_OverloadedRiftCanBeCounteredAtItsPrintedManaValue()
     {
@@ -168,6 +173,7 @@ public sealed class TableCyclonicRiftTests
         });
     }
 
+    /// <summary>Checks that only the exact printed Rift receives the supported table profile and solo cannot invent a target.</summary>
     [Fact]
     public void Profile_ExactRiftDoesNotEnableOtherBounceAndSoloStillHasNoTarget()
     {
@@ -179,9 +185,11 @@ public sealed class TableCyclonicRiftTests
         Assert.False(game.Player.Driver.CanPlay(rift));
     }
 
+    /// <summary>Builds a card profile from Cyclonic Rift's printed target and overload wording.</summary>
     private static GoldfishCard Rift() =>
         Assert.Single(Profile(Card("Cyclonic Rift", "Instant", RiftOracle, "{1}{U}", 2)).Library, card => card.Name == "Cyclonic Rift");
 
+    /// <summary>Places a fixture permanent on a player's battlefield for the bounce test.</summary>
     private static Permanent Place(TableGame.Seat owner, int id)
     {
         GoldfishCard card = owner.Player.Card(id);

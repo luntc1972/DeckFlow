@@ -4,6 +4,7 @@ using static DeckFlow.Core.Tests.Goldfish.TableTestDecks;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Verifies paired threat confirmation and its control runs.</summary>
 public sealed partial class TableThreatTests
 {
     private const string OwnCard = "Race the drain";
@@ -162,6 +163,7 @@ public sealed partial class TableThreatTests
         Assert.InRange(listed, 0, 3);
     }
 
+    /// <summary>Constructs known paired outcome rows for threat confirmation controls.</summary>
     private static TableThreatPairs FixedControlPairs(int seat, int seed)
     {
         const int count = 256;
@@ -182,6 +184,7 @@ public sealed partial class TableThreatTests
         return pairs;
     }
 
+    /// <summary>Builds a pod whose competing decks provide a repeatable threat-confirmation scenario.</summary>
     private static GoldfishDeck[] RacingPod(bool simplified = false)
     {
         var decks = Create();

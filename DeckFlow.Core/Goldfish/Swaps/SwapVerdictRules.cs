@@ -8,11 +8,13 @@ public static class SwapVerdictRules
 
     internal const double DifferenceTolerance = 1e-9;
 
+    /// <summary>Stores the range of measured outcomes used by the verdict.</summary>
     internal static PairedWinInterval? Bounds(PairedWinEvidence? paired, SwapDifference? legacy) =>
         paired?.Interval ?? (legacy is { Margin: > 0 } estimate
             ? new PairedWinInterval(estimate.Mean - estimate.Margin, estimate.Mean + estimate.Margin)
             : null);
 
+    /// <summary>Selects the uncertainty bounds for the normal opponent pace.</summary>
     internal static PairedWinInterval? NormalPaceBounds(SwapMeasurement measurement) =>
         Bounds(measurement.PairedNormalPace, measurement.Opponents.FirstOrDefault(test => test.Delay == 0).WinRate);
 
@@ -38,6 +40,7 @@ public static class SwapVerdictRules
         var themes = new SwapThemeFit(evidence);
 
         var adverseNormalPace = evidence.Unfavourable is { } scenario ? NormalPaceBounds(scenario) : null;
+        // Explains why the comparison received this verdict.
         SwapAnswer Explain(SwapVerdict verdict, string reason) =>
             SwapReason.Explain(evidence, measured, verdict, reason, uncovered, themes,
                 adverseNormalPace is { Upper: < -MinimumDifference } ? adverseNormalPace : null);
@@ -80,6 +83,7 @@ public static class SwapVerdictRules
 
         return Explain(result.Verdict, result.Reason);
 
+        // Applies evidence and coverage requirements to the proposed change.
         (SwapVerdict Verdict, string Reason) Evaluate(SwapMeasurement measurement)
         {
             var headline = Bounds(measurement.PairedHeadline, measurement.Headline);
@@ -134,6 +138,7 @@ public static class SwapVerdictRules
         }
     }
 
+    /// <summary>Identifies comparisons involving a combo the engine cannot play.</summary>
     internal static bool InvolvesUnsupportedCombo(SwapEvidence evidence)
     {
         var cards = evidence.Out.Concat(evidence.In);
@@ -141,9 +146,11 @@ public static class SwapVerdictRules
             || (evidence.HasUnsupportedCombo && cards.Any(card => card.IsTutor));
     }
 
+    /// <summary>Detects unread abilities outside the interaction model.</summary>
     private static bool HasUnreadNonInteraction(SwapCardFacts card) =>
         card.Interaction is null && card.UnreadLines.Count > 0;
 
+    /// <summary>Identifies interaction that the simulation does not cover.</summary>
     internal static List<InteractionCard> UncoveredInteraction(InteractionCard[] outgoing, InteractionCard[] incoming)
     {
         var matched = new int[incoming.Length];
@@ -158,6 +165,7 @@ public static class SwapVerdictRules
         return uncovered;
 
         // Move a prior match if its original has another available replacement.
+        // Matches a candidate against the relevant comparison rule.
         bool Match(int original, bool[] visited)
         {
             for (int replacement = 0; replacement < incoming.Length; replacement++)

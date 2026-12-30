@@ -12,6 +12,7 @@ public sealed record GoldfishScenarios(double LowWinRate, double HighWinRate)
 
     internal string Summary => FormattableString.Invariant($"Scenarios — low win rate {LowWinRate:0.0%}, high win rate {HighWinRate:0.0%}.");
 
+    /// <summary>Creates a deck variant with alternate effect estimates.</summary>
     internal static GoldfishDeck WithAmounts(GoldfishDeck deck, bool low)
     {
         if (!deck.Coverage.HasApproximateCards)
@@ -19,10 +20,12 @@ public sealed record GoldfishScenarios(double LowWinRate, double HighWinRate)
             return deck;
         }
 
+        // Applies the selected scenario to the card’s modeled effects.
         GoldfishCard AdjustCard(GoldfishCard card) => card.HasApproximateReading
             ? card with { Effects = Array.AsReadOnly(card.Effects.Select(WithAmount).ToArray()) }
             : card;
 
+        // Substitutes a scenario amount for the affected estimate.
         GoldfishCard.Effect WithAmount(GoldfishCard.Effect effect)
         {
             if (effect.Approximation is not { } approximation || (low ? approximation.Low : approximation.High) is not { } amount)
@@ -36,6 +39,7 @@ public sealed record GoldfishScenarios(double LowWinRate, double HighWinRate)
         return new GoldfishDeck(deck.Commanders.Select(AdjustCard).ToArray(), deck.Library.Select(AdjustCard).ToArray(), deck.Combos);
     }
 
+    /// <summary>Replaces the effect quantity while preserving its other rules.</summary>
     internal static GoldfishCard.Effect ReplaceAmount(GoldfishCard.Effect effect, GoldfishApproximation approximation,
         decimal amount) => effect with
         {

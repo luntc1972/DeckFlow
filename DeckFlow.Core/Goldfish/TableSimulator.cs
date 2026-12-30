@@ -13,6 +13,7 @@ public static class TableSimulator
     public static TableReport Run(IReadOnlyList<GoldfishDeck> decks, TableOptions options, CancellationToken cancellationToken = default) =>
         Run(decks, options, new TableThreatSettings(), cancellationToken);
 
+    /// <summary>Runs the requested table simulations and aggregates their seat outcomes.</summary>
     internal static TableReport Run(IReadOnlyList<GoldfishDeck> decks, TableOptions options,
         TableThreatSettings threatSettings, CancellationToken cancellationToken)
     {
@@ -99,6 +100,7 @@ public static class TableSimulator
         bool hasApproximateCards = decks.Any(deck => deck.Coverage.HasApproximateCards);
         GoldfishScenarios[]? scenarios = hasApproximateCards ? BuildScenarios() : null;
 
+        // Creates the seeded scenarios used to run the table games reproducibly.
         GoldfishScenarios[] BuildScenarios()
         {
             int[] low = ScenarioWins(low: true);
@@ -108,6 +110,7 @@ public static class TableSimulator
                 .ToArray();
         }
 
+        // Collects the winning seat outcomes from the scenario runs.
         int[] ScenarioWins(bool low)
         {
             var adjusted = decks.Select(deck => GoldfishScenarios.WithAmounts(deck, low)).ToArray();
@@ -162,6 +165,7 @@ public static class TableSimulator
         };
     }
 
+    /// <summary>Enumerates completed table games for the requested simulation options.</summary>
     private static IEnumerable<TableGame> PlayGames(
         IReadOnlyList<GoldfishDeck> decks, TableOptions options, CancellationToken cancellationToken)
     {
@@ -174,6 +178,7 @@ public static class TableSimulator
         }
     }
 
+    /// <summary>Lists deck cards whose relevant behavior still needs a reading.</summary>
     private static IReadOnlyList<string> Unmodelled(GoldfishDeck deck) => Array.AsReadOnly(deck.Commanders.Concat(deck.Library)
         .Where(card => TableCounterspell.IsCounter(card)
             ? !TableCounterspell.IsSupported(card)
@@ -181,6 +186,7 @@ public static class TableSimulator
         .Select(card => card.Name)
         .Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
 
+    /// <summary>Accumulates one seat's results across all completed games.</summary>
     private sealed class SeatTotals
     {
         internal int Wins { get; set; }
@@ -203,6 +209,7 @@ public static class TableSimulator
         internal int[] WinTurns { get; } = new int[PodRules.TurnLimit + 1];
         internal Dictionary<(TableLossCause Cause, int? ResponsibleSeat), int> Losses { get; } = new();
 
+        /// <summary>Converts accumulated seat totals into the final report values and rates.</summary>
         internal SeatResult Report(int games, IReadOnlyList<string> unmodelled)
         {
             (double lower, double upper) = GoldfishStatistics.Wilson(Wins, games);
@@ -229,6 +236,7 @@ public static class TableSimulator
             };
         }
 
+        /// <summary>Reads the requested percentile of the seat's recorded winning turns.</summary>
         private double? WinTurn(double fraction) => Wins == 0 ? null : GoldfishStatistics.Quantile(WinTurns, Wins, fraction);
     }
 }

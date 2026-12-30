@@ -55,6 +55,7 @@ public static class GoldfishSimulator
             scenarios = Array.AsReadOnly(low.Zip(high, (lowRate, highRate) => new GoldfishScenarios(lowRate, highRate)).ToArray());
         }
 
+        // Runs a scenario using the supplied deck, settings and seed.
         double[] RunScenario(bool low)
         {
             var scenarioDeck = GoldfishScenarios.WithAmounts(deck, low);
@@ -95,6 +96,7 @@ public static class GoldfishSimulator
         return report;
     }
 
+    /// <summary>Trains the pilot on alternative plays and measures the resulting policy.</summary>
     private static GoldfishLearnReport[] Learn(GoldfishDeck deck, GoldfishOptions options, PodProfile[] profiles,
         CancellationToken token)
     {
@@ -102,6 +104,7 @@ public static class GoldfishSimulator
         return profiles.Select(profile => learning.Run(profile.Bracket, token)).ToArray();
     }
 
+    /// <summary>Collects game outcomes for one simulation setting.</summary>
     internal static PodResult SimulateSetting(GoldfishDeck deck, GoldfishOptions options, PodProfile? profile,
         int delay, CancellationToken cancellationToken)
     {
@@ -110,10 +113,12 @@ public static class GoldfishSimulator
     }
 
     // Record one flag per original game; wipe twins do not add to these statistics.
+    /// <summary>Runs paired games under matched random inputs.</summary>
     internal static PodResult SimulatePairedSetting(GoldfishDeck deck, GoldfishOptions options, PodProfile? profile,
         int delay, Memory<bool> recordedWins, int? recordedWinByTurn, CancellationToken cancellationToken) =>
         SimulatePairedSetting(deck, options, profile, delay, recordedWins, recordedWinByTurn, default, cancellationToken);
 
+    /// <summary>Collects paired outcomes for the requested game range.</summary>
     internal static PodResult SimulatePairedSetting(GoldfishDeck deck, GoldfishOptions options, PodProfile? profile,
         int delay, Memory<bool> recordedWins, int? recordedWinByTurn, GoldfishAccessCapture access,
         CancellationToken cancellationToken)
@@ -128,6 +133,7 @@ public static class GoldfishSimulator
             recordedWins: recordedWins, recordedWinByTurn: recordedWinByTurn, access: access).Pod;
     }
 
+    /// <summary>Validates the starting index before allocating a simulation range.</summary>
     private static void ValidateFirstGame(GoldfishOptions options)
     {
         if (options.FirstGame < 0 || options.FirstGame > int.MaxValue - (options.Games - 1)
@@ -137,6 +143,7 @@ public static class GoldfishSimulator
         }
     }
 
+    /// <summary>Plays the requested trials and aggregates their outcomes.</summary>
     private static (PodResult Pod, GoldfishWipeResult? Wipe) Simulate(
         GoldfishDeck deck, GoldfishOptions options, PodProfile? profile, CancellationToken cancellationToken,
         PodResult? solo = null, int delay = 0, bool measureWipes = false,
@@ -166,12 +173,14 @@ public static class GoldfishSimulator
             wipes?.Report(profile?.Bracket));
     }
 
+    /// <summary>Stores the opposing seats selected for a trial.</summary>
     internal sealed class OpponentLineup
     {
         private readonly IReadOnlyList<(PodProfile Profile, double Odds)>? _archetypes;
         private readonly PodProfile[]? _namedLineup;
         private readonly int _seed;
 
+        /// <summary>Initializes the lineup from the requested pod composition.</summary>
         internal OpponentLineup(PodProfile? profile, GoldfishOptions options)
         {
             var archetypes = profile is null ? null : PodProfile.ArchetypesForBracket(profile.Bracket);
@@ -184,10 +193,12 @@ public static class GoldfishSimulator
 
         internal bool IsMixed => _namedLineup is null;
 
+        /// <summary>Samples the opponent profiles used in this matchup.</summary>
         internal PodProfile[]? Draw(int game) =>
             _archetypes is null ? null : DrawLineup(_archetypes, _namedLineup, _seed, game);
     }
 
+    /// <summary>Builds the opponent lineup for a simulated game.</summary>
     internal static PodProfile[] DrawLineup(IReadOnlyList<(PodProfile Profile, double Odds)> archetypes,
         PodProfile[]? namedLineup, int seed, int game)
     {
@@ -217,6 +228,7 @@ public static class GoldfishSimulator
         return lineup;
     }
 
+    /// <summary>Computes the share of solo trials won by the specified deadline.</summary>
     internal static double SoloWinRateAtClock(IReadOnlyList<double> cumulativeWins, double clock) =>
         cumulativeWins[Math.Min((int)clock, cumulativeWins.Count) - 1];
 }

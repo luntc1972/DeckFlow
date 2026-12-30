@@ -4,6 +4,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises Extruder's native Echo upkeep cost.</summary>
 public sealed class GoldfishExtruderTests
 {
     private static readonly GoldfishCard Extruder = Assert.Single(GoldfishCardProfilerTests.Profile(
@@ -103,6 +104,7 @@ public sealed class GoldfishExtruderTests
         });
     }
 
+    /// <summary>Creates a table fixture for Extruder with the supplied cards.</summary>
     private static TableGame CreateGame()
     {
         GoldfishDeck[] decks = TableTestDecks.Create();
@@ -110,6 +112,7 @@ public sealed class GoldfishExtruderTests
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
     }
 
+    /// <summary>Places the named fixture card on the player's battlefield.</summary>
     private static GoldfishPlayer.Permanent Add(GoldfishPlayer player, GoldfishCard card, int id)
     {
         var permanent = new GoldfishPlayer.Permanent(card, id, player.Driver.Turn, false, false, card.Power, player.Driver.OwnTurns);

@@ -6,6 +6,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises Arcum's artifact upgrade ability and its casting and targeting constraints.</summary>
 public sealed class GoldfishArtifactSearchTests
 {
     private const string Ability = "{T}: Target artifact creature's controller sacrifices it. "
@@ -14,6 +15,7 @@ public sealed class GoldfishArtifactSearchTests
     private static readonly GoldfishCard Arcum = ProfileArcum(Ability);
     private static readonly GoldfishScript Ordered = new() { KeepOpeningHand = true, KeepDeckOrder = true };
 
+    /// <summary>Recognizes only the complete tap and sacrifice ability.</summary>
     [Fact]
     public void ReadsOnlyTheCompleteTapAbility()
     {
@@ -32,6 +34,7 @@ public sealed class GoldfishArtifactSearchTests
         Assert.DoesNotContain(nearMiss.Effects, effect => effect.Kind == EffectKind.ArtifactSearch);
     }
 
+    /// <summary>Chooses the highest mana value among eligible noncreature artifact upgrades.</summary>
     [Fact]
     public void TradesForTheHighestManaValueNoncreatureArtifact()
     {
@@ -57,6 +60,7 @@ public sealed class GoldfishArtifactSearchTests
         Assert.Contains(player.Library.ToArray(), id => player.Card(id).Name == cheap.Name);
     }
 
+    /// <summary>Preserves Spacecraft entry charge and excludes artifact creature search results.</summary>
     [Fact]
     public void FetchesSpacecraftWithPrintedEntryChargeAndRejectsCreatureCards()
     {
@@ -76,6 +80,7 @@ public sealed class GoldfishArtifactSearchTests
         Assert.Contains(player.Library.ToArray(), id => player.Card(id).Name == creature.Name);
     }
 
+    /// <summary>Lets Arcum station normally when no eligible upgrade is available.</summary>
     [Theory]
     [InlineData(true, 2)]
     [InlineData(true, 1)]
@@ -103,6 +108,7 @@ public sealed class GoldfishArtifactSearchTests
         Assert.Equal(Arcum.Power, ship.Charge);
     }
 
+    /// <summary>Chooses a low-value sacrifice, preferring a tapped creature when otherwise tied.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -133,6 +139,7 @@ public sealed class GoldfishArtifactSearchTests
         Assert.All(new[] { protectedCommander, protectedPiece, chargedShip, expensive }, permanent => Assert.False(permanent.Removed));
     }
 
+    /// <summary>Prevents same-turn activation from a summoning-sick Arcum.</summary>
     [Fact]
     public void SummoningSickArcumCanActivateOnTheNextTurn()
     {
@@ -170,6 +177,7 @@ public sealed class GoldfishArtifactSearchTests
         Assert.True(activatedNextTurn);
     }
 
+    /// <summary>Fires death triggers for the sacrifice and entry triggers for the fetched artifact.</summary>
     [Fact]
     public void FiresSacrificedCreaturesDeathAndFetchedArtifactsEntersEffects()
     {
@@ -193,6 +201,7 @@ public sealed class GoldfishArtifactSearchTests
         Assert.Contains(player.Hand, id => player.Card(id).Name == drawn.Name);
     }
 
+    /// <summary>Favors the required combo artifact over a higher mana value upgrade.</summary>
     [Fact]
     public void PrefersComboPieceOverHigherManaValue()
     {
@@ -209,6 +218,7 @@ public sealed class GoldfishArtifactSearchTests
         Assert.Contains(player.Library.ToArray(), id => player.Card(id).Name == expensive.Name);
     }
 
+    /// <summary>Allows an unread artifact upgrade when it fills the missing combo slot.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -234,6 +244,7 @@ public sealed class GoldfishArtifactSearchTests
         Assert.Contains(player.Library.ToArray(), id => player.Card(id).Name == remaining.Name);
     }
 
+    /// <summary>Skips an unread upgrade outside a combo.</summary>
     [Fact]
     public void DoesNotTradeForAnUnreadArtifactOutsideACombo()
     {
@@ -249,6 +260,7 @@ public sealed class GoldfishArtifactSearchTests
         Assert.Contains(player.Library.ToArray(), id => player.Card(id).Name == unread.Name);
     }
 
+    /// <summary>Allows the first-tap untap effect to pay for a second upgrade.</summary>
     [Fact]
     public void FirstTapUntapAllowsTwoTradesInOneTurn()
     {
@@ -272,6 +284,7 @@ public sealed class GoldfishArtifactSearchTests
         Assert.Equal(before - 2, player.Library.Length);
     }
 
+    /// <summary>Restricts the sacrifice and search to the active controller's battlefield and library.</summary>
     [Fact]
     public void FourDeckGameTradesOnlyFromTheActivePlayersBoardAndLibrary()
     {
@@ -317,6 +330,7 @@ public sealed class GoldfishArtifactSearchTests
         Assert.True(traded);
     }
 
+    /// <summary>Handles a death-trigger draw that removes the planned search result.</summary>
     [Fact]
     public void DeathDrawCanTakeTheChosenCardBeforeTheSearchResolves()
     {
@@ -343,20 +357,25 @@ public sealed class GoldfishArtifactSearchTests
         Assert.Equal(before - 1, player.Library.Length);
     }
 
+    /// <summary>Builds an Arcum profile from the supplied Oracle text.</summary>
     private static GoldfishCard ProfileArcum(string oracle) =>
         Assert.Single(Profile(Card("Arcum Dagsson", "Legendary Creature — Human Artificer", oracle, "{3}{U}", 4)
             with
         { Power = "2", Toughness = "2" }).Library, card => card.Name == "Arcum Dagsson");
 
+    /// <summary>Creates a noncreature artifact fixture with the named cost.</summary>
     private static GoldfishCard Artifact(string name, int manaValue) =>
         Spell(name, manaValue) with { IsPermanent = true, Types = CardType.Artifact };
 
+    /// <summary>Creates an artifact creature fixture with the named cost.</summary>
     private static GoldfishCard ArtifactCreature(string name, int manaValue) =>
         Artifact(name, manaValue) with { IsCreature = true, Types = CardType.Artifact | CardType.Creature, Power = 2 };
 
+    /// <summary>Builds a fixture deck containing the specified library cards.</summary>
     private static GoldfishDeck WithLibrary(params GoldfishCard[] cards) =>
         Deck([Arcum], [.. Enumerable.Repeat(Blank, 7), .. cards]);
 
+    /// <summary>Opens the simulation with the supplied artifact search fixture.</summary>
     private static GoldfishPlayer Open(GoldfishDeck deck)
     {
         var player = new GoldfishGame(deck, null, 1, 0, null, Ordered).Player!;
@@ -365,12 +384,14 @@ public sealed class GoldfishArtifactSearchTests
         return player;
     }
 
+    /// <summary>Builds a table seeded for artifact upgrading.</summary>
     private static TableGame Table(GoldfishDeck ownDeck, GoldfishDeck? rivalDeck = null)
     {
         rivalDeck ??= Deck([Blank], []);
         return new TableGame([ownDeck, rivalDeck, rivalDeck, rivalDeck], 1, 0, [0, 1, 2, 3], Ordered);
     }
 
+    /// <summary>Places an artifact or creature fixture on the battlefield.</summary>
     private static GoldfishPlayer.Permanent Add(GoldfishPlayer player, GoldfishCard card, int id = -1)
     {
         var permanent = new GoldfishPlayer.Permanent(card, id, -1, false, false, card.Power);

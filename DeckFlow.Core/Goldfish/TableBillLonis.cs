@@ -4,6 +4,7 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Implements the bounded Bristly Bill and Lonis artifact-engine finishes.</summary>
 internal sealed partial class TableGame
 {
     private const string BillName = "Bristly Bill, Spine Sower";
@@ -20,11 +21,13 @@ internal sealed partial class TableGame
         @"\b(?:triggers an additional time|(?:when|whenever)\b[^.,\n]*\b(?:counters?|artifacts?|tokens?|permanents?)\b)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    /// <summary>Recognizes the exact Bill and Lonis combo with either supported fuel card.</summary>
     internal static bool IsBillLonisLoop(GoldfishCombo combo) =>
         combo.CardNames.Count == 3 && combo.CardNames.Contains(BillName, StringComparer.OrdinalIgnoreCase)
         && combo.CardNames.Contains(LonisName, StringComparer.OrdinalIgnoreCase)
         && (UsesManufactor(combo) || combo.CardNames.Contains(JaheiraName, StringComparer.OrdinalIgnoreCase));
 
+    /// <summary>Lists supported finishers when the deck contains the exact Bill and Lonis pieces.</summary>
     internal static IEnumerable<string> BillLonisPayoffs(GoldfishCombo combo, IReadOnlyList<GoldfishCard> cards)
     {
         if (!IsBillLonisLoop(combo) || !cards.Any(IsBill) || !cards.Any(IsLonis)
@@ -44,17 +47,21 @@ internal sealed partial class TableGame
         }
     }
 
+    /// <summary>Identifies the Bill and Lonis variant funded by Academy Manufactor.</summary>
     private static bool UsesManufactor(GoldfishCombo combo) =>
         combo.CardNames.Contains(ManufactorName, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Checks Bristly Bill's creature type and exact counter-doubling activation.</summary>
     private static bool IsBill(GoldfishCard card) => card.Name == BillName && card.IsCreature
         && HasOracleLine(card, "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.");
 
+    /// <summary>Recognizes the Academy Manufactor or Jaheira ability that funds repeat activations.</summary>
     private static bool IsBillFuel(GoldfishCard card, bool manufactor) => card.IsCreature && (
         manufactor ? card.Name == ManufactorName && card.Types.HasFlag(CardType.Artifact)
             && HasOracleLine(card, "If you would create a Clue, Food, or Treasure token, instead create one of each.")
         : card.Name == JaheiraName && HasOracleLine(card, "Tokens you control have \"{T}: Add {G}.\""));
 
+    /// <summary>Attempts to pay for and replay a funded Bill and Lonis finish.</summary>
     private bool TryBillLonisPayoff(Seat caster, GoldfishCombo combo, string payoff)
     {
         if (caster != _active || !caster.MainPhase || caster.Loss is not null || Finished || _queue.IsResolving)
@@ -144,6 +151,7 @@ internal sealed partial class TableGame
         return true;
     }
 
+    /// <summary>Taps the newly made eligible Clues that fund the next activation through Jaheira.</summary>
     private static bool TapFreshBillClues(GoldfishPlayer player)
     {
         if (!player.Mana.CanTapTokenMana)
@@ -175,6 +183,7 @@ internal sealed partial class TableGame
         return true;
     }
 
+    /// <summary>Computes the required number of safe doublings and verifies the chosen payoff.</summary>
     private bool PlanBillLoop(Seat caster, IReadOnlyList<Permanent> pieces, bool mill, Permanent? replacement,
         Span<LifeChange> shots, out int rounds)
     {
@@ -222,12 +231,15 @@ internal sealed partial class TableGame
             && player.Board.All(piece => !IsCounteredBillCreature(piece) || FitsBillCounters(player, piece, factor));
     }
 
+    /// <summary>Checks that the planned token production stays within the tracked count range.</summary>
     private static bool FitsBillTokens(GoldfishPlayer player, GoldfishTokenType type, long increase) =>
         player.TokenCount(type) + increase <= int.MaxValue;
 
+    /// <summary>Identifies a live creature with a positive counter count that Bill can double.</summary>
     private static bool IsCounteredBillCreature(Permanent piece) =>
         !piece.Removed && piece.Creature && piece.PowerCounters > 0;
 
+    /// <summary>Checks that the planned creature counters and power fit the modeled counter rules.</summary>
     private static bool FitsBillCounters(GoldfishPlayer player, Permanent piece, long factor)
     {
         long finalCounters = piece.PowerCounters * factor;
@@ -237,6 +249,7 @@ internal sealed partial class TableGame
             && player.CounterAmount(piece.Card, (int)largestIncrease) == largestIncrease;
     }
 
+    /// <summary>Detects extra triggers or replacements that can invalidate the bounded loop.</summary>
     private static bool HasUnresolvedBillEffect(GoldfishCard card) =>
         UnresolvedBillLoopEffect.IsMatch(card.OracleText) || card.Effects.Any(effect =>
             effect.Trigger is Trigger.TokenMade or Trigger.AnyTokenMade or Trigger.TokenBatchEntered or Trigger.TokenSacrificed or Trigger.ClueSacrificed);

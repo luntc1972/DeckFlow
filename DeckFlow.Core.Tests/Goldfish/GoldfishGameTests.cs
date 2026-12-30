@@ -7,8 +7,10 @@ using RivalAnswer = DeckFlow.Core.Goldfish.GoldfishRival.Answer;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises solo and opposed goldfish rules, turn choices, and combo attempts.</summary>
 public sealed class GoldfishGameTests
 {
+    /// <summary>Matches the explicit baseline opponents to the implicit baseline result.</summary>
     [Theory]
     [InlineData(3)]
     [InlineData(4)]
@@ -27,6 +29,7 @@ public sealed class GoldfishGameTests
         }
     }
 
+    /// <summary>Applies each opponent's own grace period and delay when sweeping.</summary>
     [Theory]
     [InlineData(3)]
     [InlineData(4)]
@@ -49,6 +52,7 @@ public sealed class GoldfishGameTests
         Assert.All(game.Rivals, rival => Assert.Equal(0, rival.Pressure));
     }
 
+    /// <summary>Reserves answers according to the fastest living opponent.</summary>
     [Fact]
     public void HoldingAnswersTracksTheFastestLivingOpponent()
     {
@@ -65,6 +69,7 @@ public sealed class GoldfishGameTests
         Assert.False(driver.ShouldHoldAnswers);
     }
 
+    /// <summary>Uses the attempting opponent's profile for retries and losses from a win attempt.</summary>
     [Fact]
     public void RetryAndWinAttemptLossUseTheAttemptingOpponentsProfile()
     {
@@ -89,6 +94,7 @@ public sealed class GoldfishGameTests
         Assert.Equal(stats.RivalWins, stats.ArchetypeResults(4, false).Sum(row => row.WinAttemptLosses));
     }
 
+    /// <summary>Attributes opposing damage losses while leaving self-inflicted losses unattributed.</summary>
     [Fact]
     public void DamageLossIsAttributedAndSelfInflictedLossIsNot()
     {
@@ -124,6 +130,7 @@ public sealed class GoldfishGameTests
         CombatRoll = () => .99,
     };
 
+    /// <summary>Lets the tutor find a needed payoff when all listed combo pieces are held.</summary>
     [Fact]
     public void TutorFindsPayoffWhenComboPiecesAreAlreadyHeld()
     {
@@ -139,6 +146,7 @@ public sealed class GoldfishGameTests
         Assert.Equal(1, game.Turn);
     }
 
+    /// <summary>Includes a separate payoff's cost with the four hand pieces.</summary>
     [Fact]
     public void CombinedCostIncludesPayoffAlongsideFourHeldPieces()
     {
@@ -153,6 +161,7 @@ public sealed class GoldfishGameTests
         Assert.Contains(game.Player!.Board, permanent => permanent.Card == payoff);
     }
 
+    /// <summary>Lets the rival remove a board payoff even when the listed pieces are spells.</summary>
     [Fact]
     public void RivalCanRemoveThePayoffWhenAllListedPiecesAreSpells()
     {
@@ -172,6 +181,7 @@ public sealed class GoldfishGameTests
         Assert.DoesNotContain(game.Player!.Board, permanent => permanent.Card == payoff);
     }
 
+    /// <summary>Requires another creature for a payoff that drains on another creature's event.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -186,6 +196,7 @@ public sealed class GoldfishGameTests
         Assert.Equal(secondCreature, game.Result == Outcome.Combo);
     }
 
+    /// <summary>Requires the appropriate station charge tier before using a Spacecraft payoff.</summary>
     [Theory]
     [InlineData(1, false)]
     [InlineData(2, true)]
@@ -205,6 +216,7 @@ public sealed class GoldfishGameTests
         Assert.Equal(wins, game.Result == Outcome.Combo);
     }
 
+    /// <summary>Requires the correct drain effect for a triggered combo result.</summary>
     [Theory]
     [InlineData(GoldfishComboResult.CreatureEnters, Trigger.OtherCreatureEnters, true)]
     [InlineData(GoldfishComboResult.CreatureLeaves, Trigger.CreatureDies, false)]
@@ -227,6 +239,7 @@ public sealed class GoldfishGameTests
         Assert.Equal(wins, game.Result == Outcome.Combo);
     }
 
+    /// <summary>Creates a drain payoff fixture for the listed trigger.</summary>
     private static GoldfishCard DrainPayoff(Trigger trigger) => Spell("Payoff", 1) with
     {
         IsPermanent = true,
@@ -234,6 +247,7 @@ public sealed class GoldfishGameTests
         Effects = [new Effect(EffectKind.TargetOpponentLifeLoss, trigger, 1)],
     };
 
+    /// <summary>Finds the missing combo card without charging for a piece already in play.</summary>
     [Fact]
     public void TutorCompletesComboAndBoardPieceIsNotChargedAgain()
     {
@@ -276,6 +290,7 @@ public sealed class GoldfishGameTests
         Assert.Equal(Outcome.None, missingColor.Result);
     }
 
+    /// <summary>Keeps the scripted opposed win from occurring before the solo win.</summary>
     [Fact]
     public void ScriptedPodWinIsNoEarlierThanSoloWin()
     {
@@ -394,6 +409,7 @@ public sealed class GoldfishGameTests
         Assert.Equal(castsCreature, game.Player!.Board.Any(permanent => permanent.Card == creature));
     }
 
+    /// <summary>Requires the rival to draw and fund its available answer.</summary>
     [Fact]
     public void RivalMustDrawAndPayForItsSingleAnswer()
     {
@@ -414,6 +430,7 @@ public sealed class GoldfishGameTests
         Assert.False(rival.Use(RivalAnswer.Counterspell, 1));
     }
 
+    /// <summary>Counts countered commander casts toward tax and keeps partner taxes separate.</summary>
     [Fact]
     public void CommanderTaxCountsCounteredCastsAndTracksPartnersSeparately()
     {
@@ -438,6 +455,7 @@ public sealed class GoldfishGameTests
         Assert.False(player.CommanderInPlay[0]);
     }
 
+    /// <summary>Restarts the relevant clock after a sweeper and delays the bracket-three win.</summary>
     [Fact]
     public void SweeperRestartsClockAndDelaysBracketThreeWin()
     {
@@ -457,6 +475,7 @@ public sealed class GoldfishGameTests
         });
     }
 
+    /// <summary>Requires haste or an earlier entry before a creature can use its tap mana.</summary>
     [Fact]
     public void CreatureManaRequiresHasteOrAnEarlierTurn()
     {
@@ -472,6 +491,7 @@ public sealed class GoldfishGameTests
         Assert.Equal(1, Play(Deck([Blank], [Land, birds with { HasHaste = true }, payoff])).Turn);
     }
 
+    /// <summary>Holds a ritual until it enables a spell currently beyond reach.</summary>
     [Fact]
     public void RitualWaitsForAnOtherwiseUnaffordableSpell()
     {
@@ -484,6 +504,7 @@ public sealed class GoldfishGameTests
         Assert.Equal(2, delayed.Turn);
     }
 
+    /// <summary>Leaves a ritual in hand when there is no spell it can enable.</summary>
     [Fact]
     public void RitualWithoutAFollowUpStaysInHand()
     {
@@ -493,6 +514,7 @@ public sealed class GoldfishGameTests
         Assert.Contains(player.Hand, id => player.Card(id) == ritual);
     }
 
+    /// <summary>Blocks the planned follow-up when a countered ritual produces no mana.</summary>
     [Fact]
     public void CounteredRitualDoesNotPayForItsFollowUp()
     {
@@ -512,6 +534,7 @@ public sealed class GoldfishGameTests
         Assert.Equal(Outcome.None, game.Result);
     }
 
+    /// <summary>Uses two real rituals to fund the turn-six combo.</summary>
     [Fact]
     public void TwoRitualsCanPayForAComboDrawnOnTurnSix()
     {
@@ -527,6 +550,7 @@ public sealed class GoldfishGameTests
         Assert.Equal(6, game.Turn);
     }
 
+    /// <summary>Plays the scripted removal creature and commander through normal casting.</summary>
     [Fact]
     public void RemovalCreatureAndCommanderAreCast()
     {
@@ -545,6 +569,7 @@ public sealed class GoldfishGameTests
         Assert.Contains(player.Board, permanent => permanent.Card == creature);
     }
 
+    /// <summary>Resolves a sweeper permanent without applying a nonexistent creature sweep.</summary>
     [Fact]
     public void SweeperPermanentCastsWithoutKillingCreatures()
     {
@@ -562,6 +587,7 @@ public sealed class GoldfishGameTests
         Assert.Contains(player.Board, permanent => permanent.Card == sweeper);
     }
 
+    /// <summary>Allows separate attacks to eliminate two rivals in one solo turn.</summary>
     [Fact]
     public void AttackersCanKillTwoOpponentsOnTheSameTurn()
     {
@@ -579,6 +605,7 @@ public sealed class GoldfishGameTests
         Assert.Equal(2, game.Turn);
     }
 
+    /// <summary>Plays a useful late-drawn mana rock and land-ramp spell.</summary>
     [Fact]
     public void ManaRockAndLandRampAreCastWhenDrawnAfterTurnFive()
     {
@@ -596,6 +623,7 @@ public sealed class GoldfishGameTests
         Assert.Contains(player.Board, permanent => permanent.Land);
     }
 
+    /// <summary>Prevents a modal land's spell face from also resolving after it is played as a land.</summary>
     [Fact]
     public void ModalLandUsesItsDropAndItsSpellFaceCannotAlsoResolve()
     {
@@ -613,6 +641,7 @@ public sealed class GoldfishGameTests
         Assert.True(Assert.Single(player.Board).Land);
     }
 
+    /// <summary>Fires the attack trigger only for a declared attacker.</summary>
     [Fact]
     public void AttackTriggerRequiresADeclaredAttack()
     {
@@ -628,6 +657,7 @@ public sealed class GoldfishGameTests
         Assert.Equal(2, game.Turn);
     }
 
+    /// <summary>Finds the permitted nonbasic land and spends the created Treasure only once.</summary>
     [Fact]
     public void TypedRampFindsLegalNonbasicAndTreasurePaysOnce()
     {
@@ -669,6 +699,7 @@ public sealed class GoldfishGameTests
         Assert.Contains(game.Player!.Hand, id => game.Player!.Card(id) == redDrain);
     }
 
+    /// <summary>Runs a fixture game with the supplied deck and settings.</summary>
     private static GoldfishGame Play(GoldfishDeck deck, PodProfile? profile = null)
     {
         var game = new GoldfishGame(deck, profile, 1, 0, new GoldfishStatistics(), Script);

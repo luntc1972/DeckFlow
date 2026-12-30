@@ -146,6 +146,7 @@ public sealed class TableDiscardTests
         Assert.All(game.Seats, seat => Assert.Equal(40, seat.Life));
     }
 
+    /// <summary>Creates a scripted table for discard and opposing discard-trigger measurements.</summary>
     private static TableGame Game(bool keepOpening = true)
     {
         var decks = TableTestDecks.Create();
@@ -153,6 +154,7 @@ public sealed class TableDiscardTests
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = keepOpening });
     }
 
+    /// <summary>Installs the requested discard listeners before the fixture action.</summary>
     private static void SetListeners(GoldfishPlayer player)
     {
         Add(player, Feast, 1);
@@ -160,9 +162,11 @@ public sealed class TableDiscardTests
         Add(player, Tinybones, 3);
     }
 
+    /// <summary>Adds a permanent to a controlled discard fixture board.</summary>
     private static void Add(GoldfishPlayer player, GoldfishCard card, int id) =>
         player.Board.Add(new GoldfishPlayer.Permanent(card, id, player.Driver.Turn, false, false, card.Power));
 
+    /// <summary>Profiles the printed spell or permanent used to produce the discard observation.</summary>
     private static GoldfishCard Read(string name, string type, string text, string cost) =>
         Assert.Single(Profile(Card(name, type, text, cost, 4)).Library, card => card.Name == name);
 }

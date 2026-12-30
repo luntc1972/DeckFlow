@@ -86,6 +86,7 @@ public static class AgentGoldfishSimulator
             flood += result.LandFlood ? 1 : 0;
         }
 
+        // Computes a trial count as a fraction of the sample.
         AgentGoldfishProportion Share(int count) => new(
             (double)count / settings.TrialCount, AgentGoldfishInterval.WilsonScore95(count, settings.TrialCount));
 
@@ -114,6 +115,7 @@ public static class AgentGoldfishSimulator
         };
     }
 
+    /// <summary>Holds the fixed inputs for one reproducible trial.</summary>
     internal sealed record TrialSetup(
         IReadOnlyList<AgentGoldfishCardCopy> Library,
         IReadOnlyList<AgentGoldfishCardCopy> Hand,
@@ -121,8 +123,10 @@ public static class AgentGoldfishSimulator
         IReadOnlyDictionary<Guid, int>? CommanderCasts = null,
         int? KeptHandSize = null);
 
+    /// <summary>Captures the trial’s state at a turn boundary.</summary>
     internal sealed record TrialTurn(bool Assembled, bool Castable, int ManaAvailable, int ManaRemaining);
 
+    /// <summary>Stores the outcomes measured during one trial.</summary>
     internal sealed record TrialResult(
         IReadOnlyList<TrialTurn> Turns, int? FirstAssembledTurn, bool Mulliganed, bool LandScrew, bool LandFlood);
 
@@ -148,6 +152,7 @@ public static class AgentGoldfishSimulator
             setup.CommanderCasts, new Random(TrialSeed(0, 0)), setup.KeptHandSize.HasValue).Play(maximumTurn);
     }
 
+    /// <summary>Builds a stable identity for the input used by the trial.</summary>
     private static string Fingerprint(
         IReadOnlyList<AgentGoldfishDeckCard> deck,
         IReadOnlyList<CardModel> models,
@@ -187,6 +192,7 @@ public static class AgentGoldfishSimulator
         return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
     }
 
+    /// <summary>Derives a reproducible random seed for the trial index.</summary>
     private static int TrialSeed(int block, int trial)
     {
         unchecked
@@ -204,6 +210,7 @@ public static class AgentGoldfishSimulator
         }
     }
 
+    /// <summary>Randomizes library order using the trial’s random stream.</summary>
     private static void Shuffle<T>(IList<T> cards, Random random)
     {
         for (int i = cards.Count - 1; i > 0; i--)
@@ -213,6 +220,7 @@ public static class AgentGoldfishSimulator
         }
     }
 
+    /// <summary>Bottoms excess cards after choosing to keep a mulligan.</summary>
     private static void BottomToKeep(List<Card> hand, List<Card> library, int keep)
     {
         Card[] bottom = hand.OrderBy(card => card.Model.IsLand)
@@ -226,13 +234,16 @@ public static class AgentGoldfishSimulator
         }
     }
 
+    /// <summary>Represents a card instance used in the trial.</summary>
     private sealed record Card(AgentGoldfishCardCopy Identity, int Order, CardModel Model, bool IsCommander)
     {
         internal Guid Id => Identity.CardId;
     }
 
+    /// <summary>Caches card characteristics shared across trials.</summary>
     private sealed class CardModel
     {
+        /// <summary>Extracts the characteristics used for play and search decisions.</summary>
         internal CardModel(AgentGoldfishDeckCard card, ManaSource? source, OneShotMana? oneShot)
         {
             AgentCardFaceFacts? face = card.Facts?.Faces?.FirstOrDefault();
@@ -277,12 +288,16 @@ public static class AgentGoldfishSimulator
         internal AgentGoldfishTutor[] Tutors { get; }
         internal AgentGoldfishRitual? Ritual { get; }
 
+        /// <summary>Tests the card for the requested type.</summary>
         internal bool HasType(string type) => Types.Contains(type, StringComparer.OrdinalIgnoreCase);
+        /// <summary>Checks whether the card has the land subtype a search requires.</summary>
         internal bool HasLandSubtype(string type) => LandSubtypes.Contains(type, StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>Stores the precomputed deck model used to start trials.</summary>
     private sealed class PreparedDeck
     {
+        /// <summary>Prepares the deck’s card models for repeated games.</summary>
         internal PreparedDeck(
             IReadOnlyList<AgentGoldfishDeckCard> deck,
             IReadOnlyCollection<Guid> commanderCardIds,
@@ -335,6 +350,7 @@ public static class AgentGoldfishSimulator
         internal (Guid Id, int Quantity)[] Requirements { get; }
         internal HashSet<Guid> PackageIds { get; }
 
+        /// <summary>Creates a fresh game state for the trial.</summary>
         internal TrialState Start(Random random)
         {
             Card[] order = (Card[])Library.Clone();
@@ -361,6 +377,7 @@ public static class AgentGoldfishSimulator
         }
     }
 
+    /// <summary>Tracks cards, mana and package access during a single game.</summary>
     private sealed class TrialState
     {
         private readonly PreparedDeck deck;
@@ -374,6 +391,7 @@ public static class AgentGoldfishSimulator
         private int turn;
         private int? firstAssembledTurn;
 
+        /// <summary>Initializes the trial with its own library and random stream.</summary>
         internal TrialState(
             PreparedDeck deck,
             List<Card> library,
@@ -393,6 +411,7 @@ public static class AgentGoldfishSimulator
             this.mulliganed = mulliganed;
         }
 
+        /// <summary>Plays through the trial’s configured turn horizon.</summary>
         internal TrialResult Play(int maximumTurn)
         {
             var turns = new TrialTurn[maximumTurn];
@@ -426,8 +445,10 @@ public static class AgentGoldfishSimulator
             return new TrialResult(Array.AsReadOnly(turns), firstAssembledTurn, mulliganed, screw, flood);
         }
 
+        /// <summary>Counts lands available for the current decision.</summary>
         private int LandCount() => battlefield.Count(entry => entry.Card.Model.IsLand);
 
+        /// <summary>Selects and makes the turn’s land drop.</summary>
         private void PlayLand(AgentGoldfishManaPool pool)
         {
             ManaColor[] desiredColors = Candidates()
@@ -448,6 +469,7 @@ public static class AgentGoldfishSimulator
             }
         }
 
+        /// <summary>Evaluates the modeled conditions for a tapped land entry.</summary>
         private bool LandEntersTapped(Card card)
         {
             if (card.Model.LandSource is not { } source)
@@ -466,6 +488,7 @@ public static class AgentGoldfishSimulator
             };
         }
 
+        /// <summary>Registers a permanent’s available mana production.</summary>
         private void AddManaSource(AgentGoldfishManaPool pool, Card card, int entryTurn)
         {
             if (entryTurn < turn || (!LandEntersTapped(card) && card.Model.Producer?.Kind != AgentGoldfishProducerKind.Dork))
@@ -474,6 +497,7 @@ public static class AgentGoldfishSimulator
             }
         }
 
+        /// <summary>Applies supported entry effects when a permanent resolves.</summary>
         private void EnterBattlefield(AgentGoldfishManaPool pool, Card card)
         {
             AddManaSource(pool, card, turn);
@@ -481,8 +505,10 @@ public static class AgentGoldfishSimulator
             RecordAssembly();
         }
 
+        /// <summary>Pairs a candidate spell with the information needed to cast it.</summary>
         private readonly record struct Spell(Card Card, bool FromCommandZone, int Cost);
 
+        /// <summary>Enumerates spells available for the next casting decision.</summary>
         private IEnumerable<Spell> Candidates() => hand.Where(card => card.Model.IsCastableSpell)
             .Select(card => new Spell(card, false, card.Model.ManaValue))
             .Concat(commandZone.Where(card => card.Model.IsCastableSpell).Select(card =>
@@ -490,6 +516,7 @@ public static class AgentGoldfishSimulator
             .OrderBy(spell => spell.Cost)
             .ThenBy(spell => spell.Card.Order);
 
+        /// <summary>Attempts the next spell in the pilot’s priority order.</summary>
         private bool CastNext(ref AgentGoldfishManaPool pool)
         {
             Spell[] candidates = Candidates()
@@ -532,6 +559,7 @@ public static class AgentGoldfishSimulator
             return CastFirst(ordinary.Where(entry => entry.Priority == 4).Select(entry => entry.Spell), ref pool);
         }
 
+        /// <summary>Ranks a spell for the pilot’s current plan.</summary>
         private int CastPriority(Card card)
         {
             if (card.Model.Producer is not null)
@@ -552,6 +580,7 @@ public static class AgentGoldfishSimulator
             return deck.PackageIds.Contains(card.Id) ? 3 : 4;
         }
 
+        /// <summary>Casts the first eligible spell from the ordered candidates.</summary>
         private bool CastFirst(IEnumerable<Spell> spells, ref AgentGoldfishManaPool pool)
         {
             foreach (Spell spell in spells)
@@ -567,6 +596,7 @@ public static class AgentGoldfishSimulator
             return false;
         }
 
+        /// <summary>Applies the supported effects of a successfully cast spell.</summary>
         private void Resolve(Spell spell, AgentGoldfishManaPool pool)
         {
             Card card = spell.Card;
@@ -599,6 +629,7 @@ public static class AgentGoldfishSimulator
             }
         }
 
+        /// <summary>Transfers cards from the library into the trial hand.</summary>
         private void Draw(int requested)
         {
             int count = Math.Min(requested, library.Count);
@@ -607,6 +638,7 @@ public static class AgentGoldfishSimulator
             RecordAssembly();
         }
 
+        /// <summary>Resolves a search using the tutor’s eligibility rules.</summary>
         private void Tutor(AgentGoldfishManaPool pool, AgentGoldfishTutor tutor)
         {
             int index = FindTutorTarget(tutor);
@@ -630,6 +662,7 @@ public static class AgentGoldfishSimulator
             Shuffle(library, random);
         }
 
+        /// <summary>Chooses a library card satisfying the tutor’s constraints.</summary>
         private int FindTutorTarget(AgentGoldfishTutor tutor)
         {
             foreach ((Guid id, int quantity) in deck.Requirements)
@@ -649,6 +682,7 @@ public static class AgentGoldfishSimulator
             return -1;
         }
 
+        /// <summary>Checks a prospective search result against the required qualities.</summary>
         private static bool Matches(CardModel card, AgentGoldfishTutorRestriction restriction) => restriction switch
         {
             AgentGoldfishTutorRestriction.AnyCard => true,
@@ -663,13 +697,17 @@ public static class AgentGoldfishSimulator
             _ => false
         };
 
+        /// <summary>Counts relevant copies currently in play.</summary>
         private int CountInPlay(Guid id) => hand.Count(card => card.Id == id && !card.IsCommander)
             + CountOnBattlefield(id);
 
+        /// <summary>Counts battlefield copies matching the specified card criteria.</summary>
         private int CountOnBattlefield(Guid id) => battlefield.Count(entry => entry.Card.Id == id);
 
+        /// <summary>Checks whether all required package pieces are available.</summary>
         private bool IsAssembled() => deck.Requirements.All(piece => CountInPlay(piece.Id) >= piece.Quantity);
 
+        /// <summary>Records the point when the package comes together.</summary>
         private void RecordAssembly()
         {
             if (firstAssembledTurn is null && IsAssembled())
@@ -678,6 +716,7 @@ public static class AgentGoldfishSimulator
             }
         }
 
+        /// <summary>Tests whether available mana covers the outstanding package costs.</summary>
         private bool CanPayRemainingPackage(AgentGoldfishManaPool pool)
         {
             int total = 0;

@@ -10,6 +10,7 @@ public sealed record SwapVariant(string Id, GoldfishDeck Deck)
 
     private AccessAlignment? Alignment { get; init; }
 
+    /// <summary>Creates a variant from a replacement deck prepared by the caller.</summary>
     internal static SwapVariant ForPreparedReplacement(string id, GoldfishDeck before, GoldfishDeck after,
         IReadOnlyList<(string Outgoing, string Incoming)> replacements)
     {
@@ -45,10 +46,12 @@ public sealed record SwapVariant(string Id, GoldfishDeck Deck)
         return unmatched.Count == 0 ? candidate with { Alignment = new(before, after, slots.AsReadOnly()) } : candidate;
     }
 
+    /// <summary>Matches monitored slots in the variant to the original deck.</summary>
     internal IReadOnlyList<int>? AccessSlotsAgainst(GoldfishDeck deck) =>
         Alignment is { } alignment && ReferenceEquals(alignment.Before, deck) && ReferenceEquals(alignment.After, Deck)
             ? alignment.Slots
             : null;
 
+    /// <summary>Stores the alignment between outgoing and incoming slots.</summary>
     private sealed record AccessAlignment(GoldfishDeck Before, GoldfishDeck After, IReadOnlyList<int> Slots);
 }

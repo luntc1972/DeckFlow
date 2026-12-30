@@ -2,8 +2,10 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Maintains typed resource tokens and pays their supported activation or sacrifice costs.</summary>
 internal sealed partial class GoldfishPlayer
 {
+    /// <summary>Describes a resource token's modeled activation cost, result amount, and usage limit.</summary>
     private sealed record TokenUse(Cost Cost, int ResultAmount, int Limit = int.MaxValue);
 
     private static readonly TokenUse[] TokenUses =
@@ -21,14 +23,17 @@ internal sealed partial class GoldfishPlayer
     private readonly bool _hasArtifactTokenReplacement;
     private bool _trackArtifactTokens;
 
+    /// <summary>Counts the tokens of a type currently eligible for their own modeled ability.</summary>
     internal int TokenCount(GoldfishTokenType type) => _trackArtifactTokens
         ? Board.Count(permanent => CanSpendToken(permanent, type))
         : _tokens[(int)type];
 
+    /// <summary>Counts controlled tokens that are not currently creatures.</summary>
     internal int NoncreatureTokenCount() => _trackArtifactTokens
         ? Board.Count(permanent => permanent.ResourceToken is not null && !permanent.Creature && !permanent.Removed)
         : _tokens.Sum();
 
+    /// <summary>Chooses a resource token using the pilot's life, hand, and available mana.</summary>
     internal GoldfishTokenType ChooseClueFoodTreasure()
     {
         if (Mana.Available >= 2)
@@ -49,10 +54,12 @@ internal sealed partial class GoldfishPlayer
 
     internal int ArtifactCount => Board.Count(permanent => permanent.Artifact && !permanent.Removed) + (_trackArtifactTokens ? 0 : _tokens.Sum());
 
+    /// <summary>Counts all controlled resource tokens of a type, including tapped copies.</summary>
     internal int ResourceTokenCount(GoldfishTokenType type) => _trackArtifactTokens
         ? Board.Count(permanent => permanent.ResourceToken == type)
         : _tokens[(int)type];
 
+    /// <summary>Adjusts the token count through its pooled or physical representation.</summary>
     internal void SetTokenCount(GoldfishTokenType type, int amount)
     {
         if (!_trackArtifactTokens)
@@ -72,6 +79,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Pays a typed sacrifice cost if enough tokens exist, then resolves sacrifice listeners.</summary>
     internal bool TrySacrificeTokens(GoldfishTokenType type, int count)
     {
         if (count < 0 || ResourceTokenCount(type) < count)
@@ -89,6 +97,7 @@ internal sealed partial class GoldfishPlayer
         return true;
     }
 
+    /// <summary>Removes resource tokens eligible for the stated cost.</summary>
     private void RemoveResourceTokens(GoldfishTokenType type, int count, bool requiresAbilityPayment)
     {
         if (!_trackArtifactTokens)
@@ -116,9 +125,11 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Checks whether a tracked resource token can pay for its own modeled ability.</summary>
     private bool CanSpendToken(Permanent permanent, GoldfishTokenType type) =>
         permanent.ResourceToken == type && (type == GoldfishTokenType.Clue || (!permanent.Tapped && Ready(permanent)));
 
+    /// <summary>Creates physical battlefield resources with the requested tap state.</summary>
     private void AddTrackedTokens(GoldfishTokenType type, int count, bool tapped)
     {
         GoldfishCard card = ArtifactTokens[(int)type];
@@ -128,6 +139,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Materializes pooled resources before play begins tracking individual tokens.</summary>
     private void TrackExistingResourceTokens()
     {
         // Decks with battlefield consumers track from the start. A direct tapped-token
@@ -152,10 +164,12 @@ internal sealed partial class GoldfishPlayer
         ? Board.Count(source => !source.Removed && source.Card.Effects.Any(effect =>
             effect.Kind == EffectKind.ReplaceFoodWithFoodAndTreasure && source.IsActive(effect))) : 0;
 
+    /// <summary>Counts active Academy Manufactor replacement effects.</summary>
     private int CountManufactorReplacements() => _hasArtifactTokenReplacement
         ? Board.Count(source => !source.Removed && source.Card.Effects.Any(effect =>
             effect.Kind == EffectKind.ReplaceClueFoodTreasure && source.IsActive(effect))) : 0;
 
+    /// <summary>Creates a resource token batch after applying the supported replacement effects.</summary>
     internal void MakeTokens(GoldfishTokenType type, int count, bool tapped = false, bool applyTook = true, bool reportBatch = true)
     {
         if (count <= 0)
@@ -210,6 +224,7 @@ internal sealed partial class GoldfishPlayer
         MakeArtifactTokens(counts, tapped, reportBatch);
     }
 
+    /// <summary>Places each typed token in the batch and queues the resulting creation events.</summary>
     private void MakeArtifactTokens(ReadOnlySpan<int> counts, bool tapped, bool reportBatch)
     {
         for (int index = 0; index < counts.Length; index++)
@@ -252,6 +267,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Publishes the correct sacrifice events for the resource type and quantity.</summary>
     private void QueueResourceSacrifices(GoldfishTokenType type, int count)
     {
         if (type == GoldfishTokenType.Clue)
@@ -267,13 +283,16 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Publishes Treasure sacrifice events after the mana payment is committed.</summary>
     internal void TreasurePaymentCommitted(int count) =>
         QueueTokenEvents(Trigger.TokenSacrificed, GoldfishTokenType.Treasure, count);
 
+    /// <summary>Attempts the pilot's standard Clue activations.</summary>
     internal void UseClues() => UseTokens(GoldfishTokenType.Clue);
 
     private readonly bool _hasMarthaClueEvasion;
 
+    /// <summary>Attempts a single precombat Clue activation when Martha can improve an attack.</summary>
     private void UseClueForMartha()
     {
         if (_hasMarthaClueEvasion && TokenCount(GoldfishTokenType.Clue) > 0
@@ -284,6 +303,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Pays for and resolves the selected resource token abilities up to the usage limit.</summary>
     internal void UseTokens(GoldfishTokenType type, int limit = int.MaxValue, Cost? reserve = null)
     {
         TokenUse use = TokenUses[(int)type];
@@ -333,6 +353,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Queues typed token events while relevant listeners and queue capacity remain.</summary>
     private bool QueueTokenEvents(Trigger trigger, GoldfishTokenType type, int count)
     {
         if (!_hasTokenEvents || count == 0)

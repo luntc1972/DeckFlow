@@ -17,6 +17,7 @@ public sealed class GoldfishSwapServiceTests
 {
     private const int IslandCount = 58;
 
+    /// <summary>Checks that removing two basic land copies preserves the library and the aligned contribution slots.</summary>
     [Fact]
     public async Task Review10TwoBasicCutsPreserveLibraryAndContributionPositions()
     {
@@ -34,6 +35,7 @@ public sealed class GoldfishSwapServiceTests
         Assert.Equal(expected, baseline.Library.Select(card => card.Name));
     }
 
+    /// <summary>Checks that the error reports how many basic copies the request tried to remove.</summary>
     [Fact]
     public async Task Review10RemovingMoreBasicCopiesThanAvailableReportsTheAttemptedCount()
     {
@@ -46,6 +48,7 @@ public sealed class GoldfishSwapServiceTests
         Assert.Contains("in one variant", error.Message);
     }
 
+    /// <summary>Rejects two cuts for a singleton when only one copy is available.</summary>
     [Fact]
     public async Task RemovingTheSameSingletonTwiceStillFails()
     {
@@ -85,6 +88,7 @@ public sealed class GoldfishSwapServiceTests
         Assert.Empty(variant.SkippedCombos);
     }
 
+    /// <summary>Checks that repeated full-face collection data resolves the combo's single-face name.</summary>
     [Fact]
     public async Task RepeatedFaceCollectionNameCountsComboWithSingleFaceName()
     {
@@ -151,6 +155,7 @@ public sealed class GoldfishSwapServiceTests
             name => Assert.Contains(name, comboNames));
     }
 
+    /// <summary>Verifies that combo lookup receives canonical names after deck cards are resolved.</summary>
     [Fact]
     public async Task ComboLookupReceivesOfficialNamesForResolvedDeckCards()
     {
@@ -307,9 +312,11 @@ public sealed class GoldfishSwapServiceTests
         Assert.Equal("Unknown", Assert.Single(result.Variants).Deck.Library.Last().Name);
     }
 
+    /// <summary>Creates a Spellbook response listing the two named cards as a winning combo.</summary>
     private static CommanderSpellbookResult WinsWith(string first, string second) =>
         new([new SpellbookCombo([first, second], ["Win the game"], "")], []);
 
+    /// <summary>Checks that a rejected banned incoming card is identified by its official name.</summary>
     [Theory]
     [InlineData("banned")]
     [InlineData("legal")]
@@ -322,6 +329,7 @@ public sealed class GoldfishSwapServiceTests
         Assert.Equal<string>(status == "banned" ? ["Candidate"] : [], result.IllegalIncoming);
     }
 
+    /// <summary>Checks that a banned card discovered through name fallback is reported using its official name.</summary>
     [Theory]
     [InlineData("banned")]
     [InlineData("legal")]
@@ -341,6 +349,7 @@ public sealed class GoldfishSwapServiceTests
         Assert.Single(fixture.FallbackRequests);
     }
 
+    /// <summary>Checks that a banned card resolved through the deck fallback still uses its official name.</summary>
     [Theory]
     [InlineData("banned")]
     [InlineData("legal")]
@@ -360,6 +369,7 @@ public sealed class GoldfishSwapServiceTests
         Assert.Equal("Pièce", Assert.Single(fixture.FallbackRequests));
     }
 
+    /// <summary>Checks that repeated banned cards are listed once in request order.</summary>
     [Fact]
     public async Task PrepareAsync_BannedIncoming_ListsDistinctNamesInFirstSeenOrder()
     {
@@ -382,6 +392,7 @@ public sealed class GoldfishSwapServiceTests
         Assert.Equal<string>(["Other", "Candidate"], result.IllegalIncoming);
     }
 
+    /// <summary>Checks that an exact full name in fallback wins over a sibling returned by the collection lookup.</summary>
     [Theory]
     [InlineData("Front // Alternate")]
     [InlineData("Frönt / Altérnate")]
@@ -403,6 +414,7 @@ public sealed class GoldfishSwapServiceTests
         Assert.Contains(variant.Deck.Library, card => card.Name == "Front // Alternate");
     }
 
+    /// <summary>Rejects a full-name request when the provider returns a different card with the same front.</summary>
     [Fact]
     public async Task PrepareAsync_ProviderReturnsSiblingForIncomingCompleteName_RejectsSwap()
     {
@@ -420,6 +432,7 @@ public sealed class GoldfishSwapServiceTests
         Assert.Empty(fixture.ComboRequests);
     }
 
+    /// <summary>Treats a full-name cut or keep as absent when only a different back face is in the deck.</summary>
     [Theory]
     [InlineData("Front // Missing", false)]
     [InlineData("Frönt / Missing", false)]
@@ -436,6 +449,7 @@ public sealed class GoldfishSwapServiceTests
         Assert.Empty(fixture.ComboRequests);
     }
 
+    /// <summary>Checks that an exact fallback resolves the baseline slot and a failed match leaves a blank draw.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -467,6 +481,7 @@ public sealed class GoldfishSwapServiceTests
         }
     }
 
+    /// <summary>Checks that front-face aliases and accented full names resolve to the same unique split card.</summary>
     [Fact]
     public async Task PrepareAsync_FrontAliasesAndAccentedCompleteName_ResolveTheUniqueSplitCard()
     {
@@ -478,6 +493,7 @@ public sealed class GoldfishSwapServiceTests
         Assert.Empty(fixture.FallbackRequests);
     }
 
+    /// <summary>Supplies controlled deck loading, card lookup, legality, and combo lookup for swap preparation tests.</summary>
     private sealed class Fixture : IDeckEntryLoader, IScryfallCardResolver, ICompleteComboLookup
     {
         private static readonly ScryfallCard[] Cards =
@@ -505,14 +521,17 @@ public sealed class GoldfishSwapServiceTests
         public List<string[]> CollectionRequests { get; } = [];
         public List<IReadOnlyList<DeckEntry>> ComboRequests { get; } = [];
 
+        /// <summary>Runs preparation for a single outgoing and incoming card pair.</summary>
         public Task<PreparedSwapTest> PrepareAsync(string outgoing, string incoming) =>
             PrepareAsync([[new(outgoing, incoming)]]);
 
+        /// <summary>Runs preparation for the supplied variants and optional keep list.</summary>
         public Task<PreparedSwapTest> PrepareAsync(IReadOnlyList<IReadOnlyList<CardSwap>> variants,
             IReadOnlyList<string>? keep = null) =>
             new GoldfishSwapService(new GoldfishCardLoader(this, this), this)
                 .PrepareAsync(new SwapRequest("deck", null, variants, keep ?? []));
 
+        /// <summary>Returns the fixture deck and commander entries for a deck-source request.</summary>
         public Task<DeckSourceLoadResult> LoadFromSourceAsync(string deckSource,
             UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
             CancellationToken cancellationToken = default)
@@ -540,6 +559,7 @@ public sealed class GoldfishSwapServiceTests
             return Task.FromResult(new DeckSourceLoadResult(entries, null));
         }
 
+        /// <summary>Returns the fixture's batched Scryfall collection response.</summary>
         public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(
             RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted)
         {
@@ -562,6 +582,7 @@ public sealed class GoldfishSwapServiceTests
             });
         }
 
+        /// <summary>Captures the resolved card names and returns the configured Spellbook response.</summary>
         public Task<CommanderSpellbookResult?> FindAllCombosAsync(
             IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken = default)
         {
@@ -569,6 +590,7 @@ public sealed class GoldfishSwapServiceTests
             return Task.FromResult(Combos);
         }
 
+        /// <summary>Looks up the fixture's controlled exact-name fallback result.</summary>
         public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
         {
             FallbackRequests.Add(cardName);
@@ -577,21 +599,27 @@ public sealed class GoldfishSwapServiceTests
                 : null);
         }
 
+        /// <summary>Rejects unexpected single-card lookup requests in this batch lookup fixture.</summary>
         public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
+        /// <summary>Rejects unexpected printing-based fallback requests in the name lookup fixture.</summary>
         public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
+        /// <summary>Rejects raw requests because the fixture supplies deck entries through its source-loading method.</summary>
         public Task<List<DeckEntry>> LoadAsync(DeckLoadRequest request, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        /// <summary>Rejects direct size validation because the fixture supplies the prepared deck entries.</summary>
         public void ValidateCommanderDeckSize(string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100) =>
             throw new NotSupportedException();
 
+        /// <summary>Builds a deck entry with the requested name, quantity, and board.</summary>
         private static DeckEntry Entry(string name, int quantity = 1, string board = "mainboard") =>
             new() { Name = name, NormalizedName = name.ToLowerInvariant(), Board = board, Quantity = quantity };
 
+        /// <summary>Builds a Scryfall card fixture with the supplied official name, type, and colors.</summary>
         public static ScryfallCard Card(string name, string type = "Artifact", IReadOnlyList<string>? colors = null) =>
             new(name, "{0}", type, null, null, null, [], colors?.ToArray() ?? [], null, null, null);
     }

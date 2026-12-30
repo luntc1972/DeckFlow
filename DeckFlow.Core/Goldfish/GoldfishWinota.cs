@@ -2,6 +2,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Recognizes Winota's native attack trigger and its Human test.</summary>
 internal static class GoldfishWinota
 {
     private const string Name = "Winota, Joiner of Forces";
@@ -9,6 +10,7 @@ internal static class GoldfishWinota
         + "You may put a Human creature card from among them onto the battlefield tapped and attacking. "
         + "It gains indestructible until end of turn. Put the rest of the cards on the bottom of your library in a random order.";
 
+    /// <summary>Adds Winota's attack effect when the profile matches the supported Oracle trigger.</summary>
     internal static void Read(string name, bool creature, string[] lines, ref IReadOnlyList<Effect> effects,
         ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
     {
@@ -26,6 +28,7 @@ internal static class GoldfishWinota
         }
     }
 
+    /// <summary>Checks the profile for the Human subtype or relevant type-changing text.</summary>
     internal static bool IsHuman(GoldfishCard creature) =>
         creature.CreatureSubtypes.Contains("Human", StringComparer.OrdinalIgnoreCase)
         || creature.OracleText.Split('\n', StringSplitOptions.TrimEntries).Any(line =>

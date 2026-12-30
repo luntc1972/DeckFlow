@@ -96,6 +96,7 @@ public sealed class TableSpellCastPayoffTests
         Assert.Empty(result.Errors);
     }
 
+    /// <summary>Builds a production profile from the printed text of a cast-trigger fixture card.</summary>
     private static GoldfishCard Read(string name, string type, string oracle, string cost, int manaValue) =>
         Assert.Single(Profile(Card(name, type, oracle, cost, manaValue)).Library, card => card.Name == name);
 }

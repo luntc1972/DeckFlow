@@ -3,6 +3,7 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Game outcomes and interaction statistics for one simulation scenario.</summary>
 public sealed class PodResult
 {
+    /// <summary>Collects the observed outcomes for a simulated pod.</summary>
     internal PodResult(int? bracket, GoldfishStatistics statistics, double? podClock, double? soloWinRateByPodClock = null, int rivalDelay = 0, bool randomPod = true)
     {
         Bracket = bracket;

@@ -11,6 +11,7 @@ public sealed class UrzaArtifactManaTests
     private static readonly GoldfishCard Urza = Profile(Card("Urza, Lord High Artificer", "Legendary Creature",
         "Tap an untapped artifact you control: Add {U}.", "{2}{U}{U}", 4)).Library.Single(card => card.Name == "Urza, Lord High Artificer");
 
+    /// <summary>Verifies that Urza can tap fresh controlled artifacts for blue while leaving a Clue on the battlefield.</summary>
     [Fact]
     public void Pay_UrzaTapsFreshOwnedArtifactsAndKeepsClueInPlay()
     {
@@ -43,6 +44,7 @@ public sealed class UrzaArtifactManaTests
         });
     }
 
+    /// <summary>Verifies that one tap cannot pay through both Urza and Sol Ring's own mana ability.</summary>
     [Fact]
     public void Pay_UrzaAndSolRing_CannotSpendBothModesOfOneTap()
     {
@@ -102,11 +104,13 @@ public sealed class UrzaArtifactManaTests
         });
     }
 
+    /// <summary>Converts the fixture mana into its color representation for assertions.</summary>
     private static Cost Colors(params ManaColor[] colors) => new()
     {
         Symbols = colors.Select(color => new Symbol(color, 0)).ToArray(),
     };
 
+    /// <summary>Starts the table fixture with Urza and the specified artifact mana sources.</summary>
     private static TableGame Setup(GoldfishCard other)
     {
         GoldfishDeck[] decks = TableTestDecks.Create();

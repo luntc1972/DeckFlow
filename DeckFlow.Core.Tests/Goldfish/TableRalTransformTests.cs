@@ -167,12 +167,14 @@ public sealed class TableRalTransformTests
         });
     }
 
+    /// <summary>Pays the card's current cost and casts it through the normal player path.</summary>
     private static bool PayAndCast(GoldfishPlayer player, int id)
     {
         Assert.True(player.Mana.Pay(player.CostToPay(id, out int tax), tax));
         return player.Cast(id);
     }
 
+    /// <summary>Creates a deterministic table for Ral's discounts and transformation.</summary>
     private static TableGame Game(Func<bool> coin)
     {
         var decks = TableTestDecks.Create();
@@ -184,6 +186,7 @@ public sealed class TableRalTransformTests
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true, CoinFlip = coin });
     }
 
+    /// <summary>Profiles a spell or face used by the Ral fixture.</summary>
     private static GoldfishCard Read(string name, string type, string text, string cost, int manaValue) =>
         Profile(Card(name, type, text, cost, manaValue)).Library.Single(card => card.Name == name);
 }

@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DeckFlow.CLI.AgentTools.Commands;
 
+/// <summary>Handles the CLI’s solo and multiplayer simulation requests.</summary>
 internal static class GoldfishTool
 {
     /// <summary>Creates the Commander goldfish command.</summary>
@@ -165,6 +166,7 @@ internal static class GoldfishTool
         return command;
     }
 
+    /// <summary>Parses the requested pod configuration into deck inputs.</summary>
     private static IReadOnlyList<PodArchetype>? ParsePod(string? value)
     {
         if (value is null)
@@ -193,12 +195,14 @@ internal static class GoldfishTool
         return archetypes;
     }
 
+    /// <summary>Extracts the deck source from a command argument.</summary>
     internal static string ReadDeckSource(string deck, TextReader stdin)
     {
         var input = AgentDeckInput.Parse(deck, stdin);
         return input.Source == DeckInputSource.PublicUrl ? input.Url : input.Text;
     }
 
+    /// <summary>Prepares the deck brief for the requested simulation.</summary>
     private static Task<string> BuildBriefAsync(IReadOnlyList<GoldfishDeck> decks, IServiceProvider services,
         CancellationToken cancellationToken)
     {
@@ -206,6 +210,7 @@ internal static class GoldfishTool
         return GoldfishBrief.BuildAsync(decks, services.GetRequiredService<IMechanicLookupService>(), logger, cancellationToken);
     }
 
+    /// <summary>Runs a simulation with the selected card readings applied.</summary>
     private static async Task<T> RunWithReadingsAsync<T>(IReadOnlyList<GoldfishDeck> decks, IServiceProvider services,
         string? importPath, bool ignoreSaved, List<string> warnings, Func<GoldfishReadingFiles.Selection?, Task<T>> run,
         CancellationToken cancellationToken)
@@ -222,6 +227,7 @@ internal static class GoldfishTool
         return result;
     }
 
+    /// <summary>Simulates the supplied decks together at one table.</summary>
     private static async Task<AgentToolOutcome> RunTableAsync(string[] decks, TableOptions options, IServiceProvider services,
         TextReader stdin, bool brief, string? importPath, bool ignoreSaved, CancellationToken cancellationToken)
     {

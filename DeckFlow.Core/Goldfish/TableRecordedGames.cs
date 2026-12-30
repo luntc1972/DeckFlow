@@ -1,5 +1,6 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Stores winners and card observations from recorded table simulation runs.</summary>
 internal sealed class TableRecordedGames
 {
     private const int CardsPerSeat = PodRules.HandSize + TableGame.EarlyDrawCount;
@@ -7,6 +8,7 @@ internal sealed class TableRecordedGames
 
     private readonly byte[][] _chunks;
 
+    /// <summary>Stores the recorded simulation chunks and counts their game rows.</summary>
     internal TableRecordedGames(byte[][] chunks)
     {
         _chunks = chunks;
@@ -15,6 +17,7 @@ internal sealed class TableRecordedGames
 
     internal int Count { get; }
 
+    /// <summary>Captures the outcome and tracked card observations for a completed game.</summary>
     internal static TableRecordedGames Record(IReadOnlyList<GoldfishDeck> decks, bool[][] eligible, int seed,
         int firstGame, int gameCount, int workers, CancellationToken cancellationToken)
     {
@@ -22,6 +25,7 @@ internal sealed class TableRecordedGames
         {
             var rows = new byte[count * RowSize];
             var nextBySeat = new int[TableSimulator.SeatCount];
+            // Stores one seat's eligible card observation for the current recorded game.
             void RecordCard(TableGame.Seat seat, int id)
             {
                 if (eligible[seat.Position][id])
@@ -48,6 +52,7 @@ internal sealed class TableRecordedGames
         return new TableRecordedGames(chunks);
     }
 
+    /// <summary>Returns the outcome rows used by threat discovery or confirmation.</summary>
     internal byte[] Winners(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -65,6 +70,7 @@ internal sealed class TableRecordedGames
         return winners;
     }
 
+    /// <summary>Counts early card observations against the applicable winner outcomes.</summary>
     internal void CountEarly(byte[] winners, int[][][] earlyByWinner, CancellationToken cancellationToken)
     {
         int index = 0;

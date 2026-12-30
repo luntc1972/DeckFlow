@@ -3,6 +3,7 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>A validated interpretation of one Oracle line.</summary>
 public sealed record GoldfishReading
 {
+    /// <summary>Carries one validated interpretation of a card's Oracle line.</summary>
     internal GoldfishReading(string card, string line, GoldfishReadingOutcome outcome, IReadOnlyList<GoldfishCard.Effect> effects,
         int entryIndex = 0, string? reason = null)
     {

@@ -62,6 +62,7 @@ public static class AgentGoldfishSettingsValidator
         return true;
     }
 
+    /// <summary>Reads a numeric simulation option from the supplied settings.</summary>
     private static AgentGoldfishSettingsRejection? ReadNumber(
         IReadOnlyDictionary<string, string>? parameters, string name, int minimum, int maximum, out int value)
     {
@@ -80,6 +81,7 @@ public static class AgentGoldfishSettingsValidator
         return CheckRange(value, name, minimum, maximum);
     }
 
+    /// <summary>Reports an option value outside its permitted range.</summary>
     private static AgentGoldfishSettingsRejection? CheckRange(int value, string name, int minimum, int maximum) =>
         value < minimum || value > maximum
             ? new AgentGoldfishSettingsRejection(AgentGoldfishSettingsRejectionReason.OutOfRange, name)

@@ -185,6 +185,7 @@ public sealed class TableWalkingBallistaTests
         }
     }
 
+    /// <summary>Creates a deterministic Ballista table with the supplied opponent interaction when applicable.</summary>
     private static TableGame CreateGame()
     {
         var decks = TableTestDecks.Create();

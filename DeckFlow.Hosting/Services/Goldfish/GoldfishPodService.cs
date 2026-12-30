@@ -86,6 +86,7 @@ public sealed class GoldfishPodService(
         CancellationToken cancellationToken = default) =>
         PrepareDeckAsync(deckSource, commander, false, cancellationToken);
 
+    /// <summary>Loads and profiles an individual seat’s deck for table simulation.</summary>
     private async Task<GoldfishPreparedDeck> PrepareDeckAsync(string deckSource, string? commander, bool tableDeck,
         CancellationToken cancellationToken)
     {

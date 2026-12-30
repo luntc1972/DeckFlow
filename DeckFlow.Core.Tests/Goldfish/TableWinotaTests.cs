@@ -4,6 +4,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Verifies Winota's declared attack triggers, library placement, and temporary combat protection.</summary>
 public sealed class TableWinotaTests
 {
     private static readonly GoldfishCard Winota = Assert.Single(GoldfishCardProfilerTests.Profile(
@@ -148,6 +149,7 @@ public sealed class TableWinotaTests
         Assert.Contains(player.Board, permanent => permanent.Card == second && permanent.Tapped);
     }
 
+    /// <summary>Creates a deterministic Winota table with the requested cards following the opening hand.</summary>
     private static TableGame Setup(GoldfishCard[] libraryAfterOpening)
     {
         GoldfishDeck[] decks = TableTestDecks.Create();
@@ -159,12 +161,14 @@ public sealed class TableWinotaTests
         });
     }
 
+    /// <summary>Creates a Human entrant with an attack trigger to detect accidental attacker declaration.</summary>
     private static GoldfishCard Human(string name) => Body(name, 3, 2) with
     {
         CreatureSubtypes = ["Human"],
         Effects = [new Effect(EffectKind.Draw, Trigger.SelfAttack, 1)],
     };
 
+    /// <summary>Builds a creature with explicit creature types and combat stats for the Winota tests.</summary>
     private static GoldfishCard Body(string name, int power, int toughness) => Spell(name, 0) with
     {
         IsPermanent = true,
@@ -175,6 +179,7 @@ public sealed class TableWinotaTests
         CreatureSubtypes = ["Bird"],
     };
 
+    /// <summary>Places a creature that can be declared as an attacker in the current combat.</summary>
     private static void AddReady(GoldfishPlayer player, GoldfishCard card, int id) =>
         player.Board.Add(new GoldfishPlayer.Permanent(card, id, -1, false, false, card.Power, ownerTurns: -1));
 }

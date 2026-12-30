@@ -1,5 +1,6 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Trains sampled play decisions and compares learned and baseline policies on paired games.</summary>
 internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions options, GoldfishLearnSettings settings)
 {
     internal const int ScreeningStart = 1_000_000;
@@ -13,8 +14,10 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
     private readonly HashSet<string> _simplified = deck.Commanders.Concat(deck.Library)
         .Where(card => card.HasApproximateReading || card.HasApproximateEffects).Select(card => card.Name).ToHashSet(StringComparer.Ordinal);
 
+    /// <summary>Reserves the starting game number for a practice round.</summary>
     internal static int PracticeStart(int round) => (round + 1) * 10_000_000;
 
+    /// <summary>Screens the deck, trains the appropriate objective, and reports matched comparisons.</summary>
     internal GoldfishLearnReport Run(int bracket, CancellationToken token, List<GoldfishLearnFit>? keptTables = null,
         Random? controlSigns = null)
     {
@@ -65,9 +68,11 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
             sampleCounts, tables.Count, result, soloComparison, helpful, changes, summary);
     }
 
+    /// <summary>Holds the fitted policy tables, sample counts, and recorded contributors.</summary>
     private sealed record Training(List<GoldfishLearnFit> Tables, List<int> SampleCounts,
         IReadOnlyDictionary<string, string[]>? Helpful);
 
+    /// <summary>Fits and retains policy tables from the selected practice objective.</summary>
     private Training Train(Games practice, bool speed, List<GoldfishLearnFit> tables, Random? controlSigns,
         CancellationToken token)
     {
@@ -113,6 +118,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
         return new(tables, sampleCounts, helpful);
     }
 
+    /// <summary>Samples game decisions and records which options improve the objective.</summary>
     private int Practice(Games games, IReadOnlyList<GoldfishLearnFit> tables, int round, bool speed,
         GoldfishLearnSample[] samples, CancellationToken token)
     {
@@ -168,6 +174,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
         return usable;
     }
 
+    /// <summary>Runs both policies on matched game numbers and tallies differences.</summary>
     private PairTally Pair(Games games, IReadOnlyList<GoldfishLearnFit> current, IReadOnlyList<GoldfishLearnFit> candidate,
         int first, int count, bool speed, bool observe, bool countChanges, CancellationToken token)
     {
@@ -215,6 +222,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
         return total;
     }
 
+    /// <summary>Selects an option from the learned policy or keeps the baseline decision.</summary>
     private int Choose(IReadOnlyList<GoldfishLearnFit> tables, GoldfishDecision decision, CancellationToken token)
     {
         int choice = decision.DefaultId;
@@ -234,17 +242,22 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
         return choice;
     }
 
+    /// <summary>Marks simplified card behavior in the report's card label.</summary>
     private string Label(string name) => _simplified.Contains(name) ? name + " (simplified)" : name;
 
+    /// <summary>Builds the display label for the option associated with a decision.</summary>
     private string OptionLabel(GoldfishDecision decision, GoldfishOption option) =>
         decision.Kind == GoldfishDecisionKind.OpeningHand || (decision.Kind == GoldfishDecisionKind.Cast && option.Id == GoldfishOption.HoldId)
             ? option.Name : Label(option.Name);
 
+    /// <summary>Adapts the learned decision function to the simulator's chooser interface.</summary>
     private sealed class PolicyChooser(Func<GoldfishDecision, int> choose) : GoldfishChooser
     {
+        /// <summary>Returns the configured policy's selection for this decision.</summary>
         internal override int Choose(GoldfishDecision decision) => choose(decision);
     }
 
+    /// <summary>Prepares reusable simulation inputs for numbered games under one opponent profile.</summary>
     private sealed class Games
     {
         private readonly GoldfishDeck _deck;
@@ -252,6 +265,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
         private readonly PodProfile? _profile;
         private readonly GoldfishSimulator.OpponentLineup _lineup;
 
+        /// <summary>Initializes the simulation inputs and seed scope used by the numbered games.</summary>
         internal Games(GoldfishDeck deck, GoldfishOptions options, PodProfile? profile)
         {
             _deck = deck;
@@ -260,6 +274,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
             _lineup = new(profile, options);
         }
 
+        /// <summary>Runs one numbered game with the supplied decision policy.</summary>
         internal Outcome Play(int number, GoldfishChooser? chooser, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
@@ -271,11 +286,14 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
         }
     }
 
+    /// <summary>Stores whether the game was won and the turn it ended.</summary>
     private readonly record struct Outcome(int Win, int Turn)
     {
+        /// <summary>Scores the outcome by wins alone or by how early a win occurred.</summary>
         internal int Score(bool speed) => speed ? Win * (PodRules.TurnLimit + 1 - Turn) : Win;
     }
 
+    /// <summary>Accumulates paired policy outcomes and recorded decision changes.</summary>
     private sealed class PairTally(GoldfishLearnObservations? opportunities, Dictionary<GoldfishLearnChange, int>? changes)
     {
         private int _todayWins;
@@ -294,6 +312,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
             _turns.Metric(_turns.Count == 0 ? null : (double)_todayWinTurns / _turns.Count,
                 _turns.Count == 0 ? null : (double)_learnedWinTurns / _turns.Count));
 
+        /// <summary>Adds one paired result to the win, turn, and objective measurements.</summary>
         internal void Add(Outcome before, Outcome after, bool speed)
         {
             _todayWins += before.Win;
@@ -308,6 +327,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
             }
         }
 
+        /// <summary>Combines measurements and observations from another batch of game pairs.</summary>
         internal void Merge(PairTally other, CancellationToken token)
         {
             _todayWins += other._todayWins;
@@ -333,6 +353,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
         }
     }
 
+    /// <summary>Accumulates the sums needed to report a sampled mean and error.</summary>
     private struct Moments
     {
         private double _sum;
@@ -343,6 +364,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
         internal double Mean => _sum / Count;
         internal double Error => Math.Sqrt(Math.Max(0, _squares - _sum * Mean) / (Count - 1) / Count);
 
+        /// <summary>Records one sample for the running count, sum, and squared sum.</summary>
         internal void Add(int value)
         {
             Count++;
@@ -350,6 +372,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
             _squares += value * value;
         }
 
+        /// <summary>Combines the running statistics from another sample group.</summary>
         internal void Merge(Moments other)
         {
             Count += other.Count;
@@ -357,6 +380,7 @@ internal sealed class GoldfishLearning(GoldfishDeck deck, GoldfishOptions option
             _squares += other._squares;
         }
 
+        /// <summary>Reports the aggregate comparison and its estimated uncertainty.</summary>
         internal GoldfishLearnMetric Metric(double? today, double? learned) =>
             new(today, learned, Count == 0 ? null : Mean,
                 HasMean ? Mean - GoldfishStatistics.Normal95Multiplier * Error : null,

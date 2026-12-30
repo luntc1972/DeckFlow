@@ -33,6 +33,7 @@ public sealed class TableVendingExtruderTests
         Toughness = 0,
     };
 
+    /// <summary>Checks that the catalog's win classification still requires an available supported table payoff.</summary>
     [Fact]
     public void BuildAttempts_VendingExtruderCatalogWin_RequiresProvedTablePayoff()
     {
@@ -46,6 +47,7 @@ public sealed class TableVendingExtruderTests
         Assert.Equal("Walking Ballista", attempt.Payoff);
     }
 
+    /// <summary>Verifies that the Ballista line requires seed Food, a live payoff, and an available Extruder.</summary>
     [Theory]
     [InlineData(true, true, true, true)]
     [InlineData(false, true, true, false)]
@@ -86,6 +88,7 @@ public sealed class TableVendingExtruderTests
         Assert.Equal(wins, game.Winner == game.Seats[0]);
     }
 
+    /// <summary>Checks that the Altar line leaves opponents alive until a draw and declines unresolved reshuffles.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -121,6 +124,7 @@ public sealed class TableVendingExtruderTests
         });
     }
 
+    /// <summary>Verifies that a legal removal response can stop the line before any Food is sacrificed.</summary>
     [Fact]
     public void CheckBoardCombo_VendingBallista_GivesRemovalAResponseBeforeTheFirstSacrifice()
     {
@@ -154,6 +158,7 @@ public sealed class TableVendingExtruderTests
         });
     }
 
+    /// <summary>Installs Vending, Manufactor, Extruder, and the requested seed Food for a controlled attempt.</summary>
     private static Permanent SeedBoard(GoldfishPlayer player, bool seed, bool freshExtruder)
     {
         player.Resolve(1);
@@ -175,6 +180,7 @@ public sealed class TableVendingExtruderTests
         return player.Board.Single(piece => piece.Id == 3);
     }
 
+    /// <summary>Creates the combo table with the selected payoff and opposing fixture cards.</summary>
     private static TableGame Setup(GoldfishCard payoff, GoldfishCard[]? other = null)
     {
         GoldfishDeck[] decks = TableTestDecks.Create();
@@ -188,6 +194,7 @@ public sealed class TableVendingExtruderTests
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
     }
 
+    /// <summary>Builds a generic table fixture card with the requested characteristics.</summary>
     private static GoldfishCard TestCard(string name, string type, string text, string cost, int manaValue) =>
         Profile(Card(name, type, text, cost, manaValue)).Library.Single(card => card.Name == name);
 }

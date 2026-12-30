@@ -40,5 +40,6 @@ public sealed record GoldfishHealth(
     /// <summary>Creature wipe results for solo games and each main bracket.</summary>
     public IReadOnlyList<GoldfishWipeResult> Wipes { get; init; } = [];
 
+    /// <summary>Converts the count into a share when there are games to measure.</summary>
     internal static double? Share(int count, int games) => games == 0 ? null : (double)count / games;
 }

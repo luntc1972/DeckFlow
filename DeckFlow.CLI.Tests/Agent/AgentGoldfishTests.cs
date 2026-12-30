@@ -9,8 +9,10 @@ using Xunit;
 
 namespace DeckFlow.Core.Tests.Agent;
 
+/// <summary>Checks agent-facing Goldfish reports, assembly estimates, and observation accounting.</summary>
 public sealed class AgentGoldfishTests
 {
+    /// <summary>Verifies that unsupported and partially read cards retain their IDs and copy counts.</summary>
     [Fact]
     public void Goldfish_UnmodeledAndPartialCards_ListedByIdAndCopy()
     {
@@ -46,6 +48,7 @@ public sealed class AgentGoldfishTests
         Assert.Equal(new AgentGoldfishCardCopy(unmodeledId, 0), Assert.Single(coverage.Unmodeled));
     }
 
+    /// <summary>Verifies that unread Oracle text keeps an otherwise modeled card in partial coverage.</summary>
     [Fact]
     public void Goldfish_ResidualOracleText_PartiallyModeledListed()
     {
@@ -63,6 +66,7 @@ public sealed class AgentGoldfishTests
         Assert.Equal(AgentGoldfishEffectSource.CardFacts, draw.Source);
     }
 
+    /// <summary>Verifies that ambiguous text is excluded from modeled effects.</summary>
     [Fact]
     public void Goldfish_AmbiguousEffect_NotModeled()
     {
@@ -89,6 +93,7 @@ public sealed class AgentGoldfishTests
         }
     }
 
+    /// <summary>Verifies the method label on the reported descriptive interval.</summary>
     [Fact]
     public void Goldfish_DescriptiveIntervals_NamedMethod()
     {
@@ -106,6 +111,7 @@ public sealed class AgentGoldfishTests
         Assert.InRange(normal.Upper!.Value, 3.96 - tolerance, 3.96 + tolerance);
     }
 
+    /// <summary>Verifies that zero variance produces no normal interval.</summary>
     [Fact]
     public void Goldfish_ZeroVariance_NoNormalInterval()
     {
@@ -119,6 +125,7 @@ public sealed class AgentGoldfishTests
 
     #region Engine and observation tests
 
+    /// <summary>Verifies that identical seeds reproduce the simulation result.</summary>
     [Fact]
     public void Goldfish_SameSeed_Deterministic()
     {
@@ -141,6 +148,7 @@ public sealed class AgentGoldfishTests
             && first.CastableByTurn.SequenceEqual(reseeded.CastableByTurn));
     }
 
+    /// <summary>Verifies that a tutor can find a missing piece and advance package assembly.</summary>
     [Fact]
     public void Goldfish_TutorFindsMissingPiece_EarlierAssembly()
     {
@@ -159,6 +167,7 @@ public sealed class AgentGoldfishTests
         Assert.Equal(2, withoutTutor.FirstAssembledTurn);
     }
 
+    /// <summary>Verifies that a positive-net ritual can enable an earlier cast.</summary>
     [Fact]
     public void Goldfish_RitualNetMana_EnablesEarlierCast()
     {
@@ -184,6 +193,7 @@ public sealed class AgentGoldfishTests
     private const string CullingTheWeakOracleText =
         "As an additional cost to cast this spell, sacrifice a creature. Add {B}{B}{B}{B}.";
 
+    /// <summary>Verifies that a conditional ritual stays unmodeled when no corresponding effect is read.</summary>
     [Theory]
     [InlineData("{2}{B}", "Add {B} for each creature card in your graveyard.")]
     [InlineData("{B}", "Until end of turn, lands you control gain \"Sacrifice this land: Add {B}.\"")]
@@ -207,6 +217,7 @@ public sealed class AgentGoldfishTests
             entry => entry.Card == copy && entry.Effects.Any(effect => effect is AgentGoldfishRitual));
     }
 
+    /// <summary>Verifies that optional or quoted cost wording does not suppress a supported ritual.</summary>
     [Theory]
     [InlineData("As an additional cost to cast this spell, you may sacrifice a creature.\nAdd {B}{B}{B}.")]
     [InlineData("The phrase \"as an additional cost to cast this spell,\" is reminder text.\nAdd {B}{B}{B}.")]
@@ -225,6 +236,7 @@ public sealed class AgentGoldfishTests
             entry => entry.Card == copy && entry.Effects.Any(effect => effect is AgentGoldfishRitual));
     }
 
+    /// <summary>Verifies that Culling the Weak cannot accelerate a cast without a creature to sacrifice.</summary>
     [Fact]
     public void Goldfish_CullingTheWeak_WithoutCreatureDoesNotEnableTurnTwoCast()
     {
@@ -240,6 +252,7 @@ public sealed class AgentGoldfishTests
         Assert.False(trial.Turns[1].Castable);
     }
 
+    /// <summary>Verifies that mana-source reporting uses the shared castability classification.</summary>
     [Fact]
     public void Goldfish_ManabaseSources_ReuseCastabilityClassification()
     {
@@ -286,10 +299,12 @@ public sealed class AgentGoldfishTests
             Assert.Equal(AgentGoldfishEffectSource.CardFacts, effect.Source);
         }
 
+        // Find the fixture's named card in the reported classification.
         static AgentGoldfishDeckCard Named(AgentGoldfishDeckCard card, string name) =>
             card with { Facts = card.Facts! with { Name = name } };
     }
 
+    /// <summary>Verifies that generic payment retains sources needed for colored costs when possible.</summary>
     [Fact]
     public void Goldfish_GenericCost_PreservesColoredSources()
     {
@@ -307,6 +322,7 @@ public sealed class AgentGoldfishTests
         Assert.True(turn.Castable);
     }
 
+    /// <summary>Verifies that an instant package piece remains available for assembly.</summary>
     [Fact]
     public void Goldfish_InstantPackagePiece_HeldForAssembly()
     {
@@ -325,6 +341,7 @@ public sealed class AgentGoldfishTests
         });
     }
 
+    /// <summary>Verifies that a card with a never-cast intent stays uncast.</summary>
     [Fact]
     public void Goldfish_NeverCastIntent_NotCast()
     {
@@ -344,6 +361,7 @@ public sealed class AgentGoldfishTests
         Assert.Equal(1, never.ManaRemaining);
     }
 
+    /// <summary>Verifies that spell slots keep their real identities and mana behavior.</summary>
     [Fact]
     public void Goldfish_SpellsKeepFullIdentity_NotManaInertFiller()
     {
@@ -361,6 +379,7 @@ public sealed class AgentGoldfishTests
         Assert.Equal(0, turn.ManaRemaining);
     }
 
+    /// <summary>Verifies that the report identifies the modeled mulligan and bottoming behavior.</summary>
     [Fact]
     public void Goldfish_Mulligan_DocumentedBottomingModel()
     {
@@ -382,6 +401,7 @@ public sealed class AgentGoldfishTests
         Assert.Equal(2, withoutTutor.FirstAssembledTurn);
     }
 
+    /// <summary>Verifies that games missing assembly contribute a separate share rather than a turn estimate.</summary>
     [Fact]
     public void Goldfish_NotAssembledShare_ReportedSeparatelyNeverAveraged()
     {
@@ -402,6 +422,7 @@ public sealed class AgentGoldfishTests
             property => property.Name.Contains("MeanTurn", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>Verifies that outcome shares cover the full sample and the report carries its settings.</summary>
     [Fact]
     public void Goldfish_Output_SharesSumToOneAndSettingsOnResult()
     {
@@ -439,6 +460,7 @@ public sealed class AgentGoldfishTests
         });
     }
 
+    /// <summary>Verifies that a Goldfish observation does not claim a comparison winner or significance verdict.</summary>
     [Fact]
     public void Goldfish_Output_NoWinnerOrSignificanceVerdict()
     {
@@ -449,9 +471,11 @@ public sealed class AgentGoldfishTests
         AgentGoldfishResult result = AgentGoldfishSimulator.Simulate(
             [piece], [], package, new AgentGoldfishSettings(package.Id, 2, 1, 0), "fixture");
 
+        // Reject property names that imply a comparative verdict.
         void CheckName(string name) => Assert.DoesNotContain(forbidden,
             term => name.Contains(term, StringComparison.OrdinalIgnoreCase));
 
+        // Check all names emitted by the reflected report shape.
         void CheckProperties(Type type)
         {
             if (type.IsGenericType)
@@ -476,6 +500,7 @@ public sealed class AgentGoldfishTests
             }
         }
 
+        // Walk serialized report fields and check their names for prohibited verdicts.
         void CheckJson(JsonElement element)
         {
             if (element.ValueKind == JsonValueKind.Object)
@@ -500,6 +525,7 @@ public sealed class AgentGoldfishTests
         CheckJson(json.RootElement);
     }
 
+    /// <summary>Verifies that a commander piece must meet its colored threshold to count as castable.</summary>
     [Fact]
     public void Goldfish_CommanderPieceColoredThreshold_AssemblyAndCastability()
     {
@@ -545,6 +571,7 @@ public sealed class AgentGoldfishTests
         Assert.False(taxed.Turns[0].Castable);
     }
 
+    /// <summary>Verifies that same-turn assembly uses the colored mana still available after prior casts.</summary>
     [Fact]
     public void Goldfish_SameTurnCasts_RemainingColoredManaPricesPiece()
     {
@@ -568,6 +595,7 @@ public sealed class AgentGoldfishTests
         Assert.True(six.Castable);
     }
 
+    /// <summary>Verifies that a tutored permanent counts toward assembly on the turn it enters.</summary>
     [Fact]
     public void Goldfish_TutorToBattlefield_AssemblyRecordedThatTurn()
     {
@@ -590,6 +618,7 @@ public sealed class AgentGoldfishTests
         Assert.Equal(0, result.Turns[0].ManaRemaining);
     }
 
+    /// <summary>Verifies that sealed settings cannot be changed by the observation call.</summary>
     [Fact]
     public async Task Goldfish_SealedSettings_FixedBeforeCallUnchangeable()
     {
@@ -634,6 +663,7 @@ public sealed class AgentGoldfishTests
         Assert.Equal(sealedSettings.Seed!.Value, result.SeedBlock);
     }
 
+    /// <summary>Verifies that both allowed endpoint settings pass validation.</summary>
     [Fact]
     public async Task Goldfish_SettingsBounds_InclusiveLimits()
     {
@@ -654,6 +684,7 @@ public sealed class AgentGoldfishTests
         }
     }
 
+    /// <summary>Verifies that invalid settings are rejected before reservation, provider calls, or charging.</summary>
     [Fact]
     public async Task Goldfish_InvalidSettings_PreflightRejectedUncharged()
     {
@@ -674,6 +705,7 @@ public sealed class AgentGoldfishTests
         await AssertInvalidGoldfishSettingsAsync(fractional);
     }
 
+    /// <summary>Verifies that a facts-provider failure consumes the reserved observation.</summary>
     [Fact]
     public async Task Goldfish_FactsFetchFailure_ChargedObservation()
     {
@@ -693,6 +725,7 @@ public sealed class AgentGoldfishTests
         Assert.Equal(1, state.GetChargedCost().Observations);
     }
 
+    /// <summary>Verifies that a sealed run charges one observation and leaves its deck source unchanged.</summary>
     [Fact]
     public async Task Goldfish_ProdSealedRun_OneChargedObserveSourceUnchanged()
     {
@@ -720,6 +753,7 @@ public sealed class AgentGoldfishTests
         Assert.Equal(2, Assert.Single(run.FetchedBatches).Count);
     }
 
+    /// <summary>Creates the fixture's Goldfish settings parameters.</summary>
     internal static Dictionary<string, string> GoldfishParameters(string trials = "2", string maxTurn = "1", string? package = "island")
     {
         var parameters = new Dictionary<string, string>
@@ -735,6 +769,7 @@ public sealed class AgentGoldfishTests
         return parameters;
     }
 
+    /// <summary>Asserts the invalid-input response and verifies it incurred no charge.</summary>
     private static async Task AssertInvalidGoldfishSettingsAsync(GoldfishFixture run)
     {
         var (code, output) = await run.ObserveAsync();
@@ -743,6 +778,7 @@ public sealed class AgentGoldfishTests
         AssertGoldfishUncharged(run);
     }
 
+    /// <summary>Asserts that no reservation, charge, or provider call was made.</summary>
     private static void AssertGoldfishUncharged(GoldfishFixture run)
     {
         var state = run.State;
@@ -752,6 +788,7 @@ public sealed class AgentGoldfishTests
         Assert.Equal(0, run.ProviderCalls);
     }
 
+    /// <summary>Creates and observes a sealed Goldfish run against deterministic card facts.</summary>
     internal sealed class GoldfishFixture : IDisposable
     {
         private static readonly Guid CommanderId = new(1, 0, 0, new byte[8]);
@@ -766,6 +803,7 @@ public sealed class AgentGoldfishTests
         internal int ProviderCalls => FetchedBatches.Count;
         internal AgentRunState State => AgentCommandException.Require(new AgentRunStore(Root, new Probe(), Clock).Open(RunId));
 
+        /// <summary>Initializes the fixture's sealed run, settings, and source revision.</summary>
         internal async Task InitAsync(IReadOnlyDictionary<string, string> parameters, int? seed = 7,
             AgentProvider knowledgeSource = AgentProvider.Local)
         {
@@ -804,11 +842,14 @@ public sealed class AgentGoldfishTests
             _facts.FetchedBatches.Clear();
         }
 
+        /// <summary>Makes the fixture facts provider fail its next fetch path.</summary>
         internal void FailFactsFetch() => _facts.FailFetch = true;
 
+        /// <summary>Invokes a Goldfish observation for the fixture revision.</summary>
         internal Task<(int Code, JsonElement Output)> ObserveAsync(params string[] args) =>
             InvokeAsync(["observe", RunId, RevisionId.ToString("D"), "goldfish", .. args]);
 
+        /// <summary>Verifies success and deserializes the returned Goldfish evidence.</summary>
         internal async Task<AgentEvidence<AgentGoldfishResult>> ObserveSuccessfullyAsync()
         {
             var (code, output) = await ObserveAsync();
@@ -817,6 +858,7 @@ public sealed class AgentGoldfishTests
                 output.GetProperty("data").Deserialize<AgentEvidence<AgentGoldfishResult>>(AgentCommandJson.Output));
         }
 
+        /// <summary>Runs the selected agent command and captures its exit code and JSON.</summary>
         internal async Task<(int Code, JsonElement Output)> InvokeAsync(params string[] args)
         {
             using var stdout = new StringWriter();
@@ -832,6 +874,7 @@ public sealed class AgentGoldfishTests
             return (code, json.RootElement.Clone());
         }
 
+        /// <summary>Constructs the Goldfish observer using the fixture's dependencies.</summary>
         private AgentObservationSession CreateObservation(AgentRunStore store, string runId, string root) =>
             new(store, runId, root, null, Clock, _ => null, async (invocation, invoke, _, token) =>
             {
@@ -847,22 +890,27 @@ public sealed class AgentGoldfishTests
                 };
             });
 
+        /// <summary>Builds the card-resolution services backed by fixture facts.</summary>
         private ServiceProvider BuildCardResolutionServices() => new ServiceCollection()
             .AddSingleton<IAgentCommanderFacts>(_facts)
             .AddSingleton<IAgentCardFacts>(_facts)
             .BuildServiceProvider();
 
+        /// <summary>Removes the temporary directory used by the sealed-run fixture.</summary>
         public void Dispose() => Directory.Delete(Root, recursive: true);
 
+        /// <summary>Provides test card facts and records the batches requested by the observer.</summary>
         private sealed class FixtureFacts : IAgentCommanderFacts, IAgentCardFacts
         {
             internal bool FailFetch { get; set; }
             internal List<IReadOnlyList<Guid>> FetchedBatches { get; } = [];
 
+            /// <summary>Returns the fixture's known facts for the requested card IDs.</summary>
             public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == CommanderId
                 ? new AgentCommanderFacts { TypeLine = "Legendary Creature — Human", OracleText = "", Keywords = [], FaceTexts = [] }
                 : null;
 
+            /// <summary>Resolves test cards while recording the batch seen by the provider.</summary>
             public Task<IReadOnlyList<AgentCardFacts>?> ResolveAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken)
             {
                 FetchedBatches.Add(ids.ToArray());
@@ -885,21 +933,27 @@ public sealed class AgentGoldfishTests
                 return Task.FromResult<IReadOnlyList<AgentCardFacts>?>(facts);
             }
 
+            /// <summary>Rejects any unexpected rulings lookup during a Goldfish observation.</summary>
             public Task<AgentCardRulings?> GetRulingsAsync(Guid canonicalId, CancellationToken cancellationToken) =>
                 throw new InvalidOperationException("Goldfish does not fetch rulings.");
         }
 
+        /// <summary>Reports a supported local fixed volume for run-root validation.</summary>
         private sealed class Probe : IAgentRunRootProbe
         {
+            /// <summary>Returns the fixture's local fixed-volume classification.</summary>
             public AgentRunRootVolume GetVolume(string fullPath) => AgentRunRootVolume.LocalFixedNtfs;
         }
 
+        /// <summary>Provides a stable current time for observation and accounting assertions.</summary>
         private sealed class FixedClock : TimeProvider
         {
+            /// <summary>Returns the clock's fixed UTC instant.</summary>
             public override DateTimeOffset GetUtcNow() => new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
         }
     }
 
+    /// <summary>Creates a card with deterministic fixture identity and modeled characteristics.</summary>
     private static AgentGoldfishDeckCard Card(
         int id, string? cost, string type = "Artifact", string text = "", int quantity = 1)
     {
@@ -914,14 +968,18 @@ public sealed class AgentGoldfishTests
         return new AgentGoldfishDeckCard(facts.CardId, quantity, facts, AgentGoldfishEffectParser.Parse(facts), false);
     }
 
+    /// <summary>Creates a fixture land that produces the supplied colors.</summary>
     private static AgentGoldfishDeckCard Land(int id, string symbols, int quantity = 1) =>
         Card(id, null, "Land", $"{{T}}: Add {symbols}.", quantity);
 
+    /// <summary>Creates a fixture tutor that routes its selected card to hand.</summary>
     private static AgentGoldfishDeckCard HandTutor(int id, string cost) =>
         Card(id, cost, "Sorcery", "Search your library for a card, put it into your hand, then shuffle.");
 
+    /// <summary>Creates an additional fixture deck copy with its own slot identity.</summary>
     private static AgentGoldfishCardCopy Copy(AgentGoldfishDeckCard card, int index = 0) => new(card.CardId, index);
 
+    /// <summary>Creates a required package from the supplied fixture cards.</summary>
     private static AgentRequiredPackage Package(params AgentGoldfishDeckCard[] cards) => new()
     {
         Id = "fixture-package",

@@ -3,6 +3,7 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Speed, interaction and pressure parameters for one rival at a Commander bracket.</summary>
 public sealed class PodProfile
 {
+    /// <summary>Describes the opposition and pace used to sample a multiplayer game.</summary>
     private PodProfile(
         int bracket,
         (int Minimum, int Mode, int Maximum) winTurns,

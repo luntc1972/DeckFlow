@@ -7,6 +7,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises the profiling, reading, and payment rules for answer spells.</summary>
 public sealed class GoldfishAnswerCardTests
 {
     private const string CommanderAlternativeCost = "If you control a commander, you may cast this spell without paying its mana cost.";
@@ -26,6 +27,7 @@ public sealed class GoldfishAnswerCardTests
         "outcome":"effects","effects":[{"kind":"draw","trigger":"resolution","amount":2}]
         """;
 
+    /// <summary>Recognizes a counterspell that can legally target an instant or sorcery.</summary>
     [Theory]
     [InlineData("Swan Song", "{U}", 1, SwanSong, 0, false)]
     [InlineData("Fierce Guardianship", "{2}{U}", 3, FierceGuardianship, 1, true)]
@@ -52,6 +54,7 @@ public sealed class GoldfishAnswerCardTests
         }
     }
 
+    /// <summary>Leaves narrow and permanent-only counters outside the generic counterspell role.</summary>
     [Theory]
     [InlineData("Instant", "Counter target creature spell.")]
     [InlineData("Instant", "Counter target instant spell.")]
@@ -67,6 +70,7 @@ public sealed class GoldfishAnswerCardTests
         Assert.False(card.Answers.HasFlag(Answer.Counterspell), $"{oracle} should not have Answer.Counterspell.");
     }
 
+    /// <summary>Identifies targeted removal and marks its supported instruction as read.</summary>
     [Theory]
     [InlineData("Cyclonic Rift", "{1}{U}", 2, CyclonicRift, 0)]
     [InlineData("Hoodwink", "{1}{U}", 2, "Return target artifact, enchantment, or land to its owner's hand.", 0, true)]
@@ -88,6 +92,7 @@ public sealed class GoldfishAnswerCardTests
         }
     }
 
+    /// <summary>Keeps unsupported targeting text outside the modeled removal role.</summary>
     [Theory]
     [InlineData("Instant", "Exile target creature you control, then return that card to the battlefield under your control.")]
     [InlineData("Instant", "Return target spell to its owner's hand.")]
@@ -109,6 +114,7 @@ public sealed class GoldfishAnswerCardTests
         }
     }
 
+    /// <summary>Restores proactive casting when a saved reading supplies a draw mode.</summary>
     [Theory]
     [InlineData("Flame of Anor", FlameOfAnor)]
     [InlineData("Modal bounce fixture", ModalBounce)]
@@ -151,6 +157,7 @@ public sealed class GoldfishAnswerCardTests
         Assert.Equal(handBeforeTurn + 2, player.Hand.Count);
     }
 
+    /// <summary>Preserves native removal when the saved reading adds no effects.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -185,6 +192,7 @@ public sealed class GoldfishAnswerCardTests
         Assert.Equal(expectedStatus, Assert.Single(after.Lines, line => line.Text == DrawMode).Status);
     }
 
+    /// <summary>Preserves the card's existing removal role while adding a draw reading.</summary>
     [Fact]
     public void SavedDrawReadingKeepsLegacyRemoval()
     {
@@ -200,6 +208,7 @@ public sealed class GoldfishAnswerCardTests
         Assert.Equal(2, Assert.Single(after.Effects).Amount);
     }
 
+    /// <summary>Applies a draw reading to the named alternative mode of the spell.</summary>
     private static GoldfishReadingApplication ApplyDrawModeReading(GoldfishDeck deck, string name, string reading)
     {
         var result = GoldfishReadingReader.Read($$"""[{"card":"{{name}}","line":"{{DrawMode}}",{{reading}}}]""");
@@ -209,6 +218,7 @@ public sealed class GoldfishAnswerCardTests
         return applied;
     }
 
+    /// <summary>Allows Fierce Guardianship to protect for free only with a live commander.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -235,6 +245,7 @@ public sealed class GoldfishAnswerCardTests
         }
     }
 
+    /// <summary>Uses one Island to pay for protection with Swan Song.</summary>
     [Fact]
     public void SwanSongProtectsWithOneIsland()
     {
@@ -247,6 +258,7 @@ public sealed class GoldfishAnswerCardTests
         Assert.True(player.Protect(Answer.Counterspell | Answer.Destroy), "Swan Song should protect with one untapped Island.");
     }
 
+    /// <summary>Lets Deadly Rollick stop a win through removal alone.</summary>
     [Fact]
     public void DeadlyRollickSometimesStopsAWinAndNeverCounters()
     {
@@ -271,6 +283,7 @@ public sealed class GoldfishAnswerCardTests
         Assert.True(successes < seedCount, "Deadly Rollick should fail to stop a win for at least one seed.");
     }
 
+    /// <summary>Restricts table Swan Song to the spell types named in its text.</summary>
     [Theory]
     [InlineData("Enchantment", true)]
     [InlineData("Instant", true)]
@@ -285,6 +298,7 @@ public sealed class GoldfishAnswerCardTests
         Assert.True(TableCounterspell.Matches(counter, spell) == expected, $"Swan Song match for {type} should be {expected}.");
     }
 
+    /// <summary>Checks whether the table report recognizes Cyclonic Rift.</summary>
     [Fact]
     public void TableReportsCyclonicRiftAsSupported()
     {
@@ -297,9 +311,11 @@ public sealed class GoldfishAnswerCardTests
         Assert.DoesNotContain(card.Name, report.Seats[2].UnmodelledCards);
     }
 
+    /// <summary>Profiles one test answer card from its Oracle and mana facts.</summary>
     private static GoldfishCard ProfileCard(string name, string type, string oracle, string cost, int value) =>
         Assert.Single(Profile(Card(name, type, oracle, cost, value)).Library, card => card.Name == name);
 
+    /// <summary>Starts a solo game with the supplied deck and answer scenario.</summary>
     private static GoldfishGame SoloGame(GoldfishDeck deck, int seed = 1) =>
         new(deck, null, seed, 0, null, new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true, CombatRoll = () => 1 });
 }

@@ -5,11 +5,14 @@ using Microsoft.Extensions.Logging;
 
 namespace DeckFlow.CLI.AgentTools.Commands;
 
+/// <summary>Builds the deck and modeling brief used by the Goldfisher command.</summary>
 internal static class GoldfishBrief
 {
+    /// <summary>Prepares a simulation brief from the supplied deck inputs.</summary>
     internal static Task<string> BuildAsync(GoldfishDeck deck, IMechanicLookupService lookup, ILogger logger, CancellationToken cancellationToken) =>
         BuildAsync([deck], lookup, logger, cancellationToken);
 
+    /// <summary>Combines deck facts and modeling choices into a simulation brief.</summary>
     internal static async Task<string> BuildAsync(IReadOnlyList<GoldfishDeck> decks, IMechanicLookupService lookup, ILogger logger,
         CancellationToken cancellationToken)
     {

@@ -5,6 +5,7 @@ using PlayerAnswer = DeckFlow.Core.Goldfish.GoldfishCard.Answer;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Runs one pilot against the goldfish model's abstract opponents.</summary>
 internal sealed class GoldfishGame : IGoldfishDriver
 {
     private readonly int _playerSeat;
@@ -13,6 +14,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
     private readonly GoldfishChooser? _chooser;
     private int _ownTurns;
 
+    /// <summary>Initializes the pilot, opponent profiles, and deterministic game streams.</summary>
     internal GoldfishGame(
         GoldfishDeck? deck, PodProfile? profile, int seed, int game, GoldfishStatistics? statistics,
         GoldfishScript? script = null, int rivalDelay = 0, IReadOnlyList<PodProfile>? lineup = null,
@@ -76,8 +78,10 @@ internal sealed class GoldfishGame : IGoldfishDriver
 
     bool IGoldfishDriver.CanAttemptCombos => true;
 
+    /// <summary>Records a loss when the pilot attempts to draw from an empty library.</summary>
     void IGoldfishDriver.EmptyLibrary() { }
 
+    /// <summary>Updates the pilot's life, dispatches life-gain events, and optionally checks for a loss.</summary>
     void IGoldfishDriver.ChangeLife(double amount, bool checkForLoss)
     {
         Life += amount;
@@ -92,6 +96,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
     }
 
+    /// <summary>Increments the recorded commander removals for this game.</summary>
     void IGoldfishDriver.RecordCommanderRemoval()
     {
         if (Statistics is { } stats)
@@ -102,17 +107,25 @@ internal sealed class GoldfishGame : IGoldfishDriver
 
     bool IGoldfishDriver.RequiresCastProgress => false;
     bool IGoldfishDriver.KeepsReserveUntapped => false;
+    /// <summary>Clears the pilot's mana pool as play moves to another phase or step.</summary>
     void IGoldfishDriver.SetMainPhase(bool active) => _player?.Mana.ClearFloating();
+    /// <summary>Accepts the draw-phase callback without an additional abstract-opponent action.</summary>
     void IGoldfishDriver.AfterDraw() { }
+    /// <summary>Accepts the interaction without assigning a concrete table target.</summary>
     bool IGoldfishDriver.ChooseInteraction(GoldfishCard card, ref TableRemoval.Target target, bool paidSweep) => true;
+    /// <summary>Reports that the abstract game has no concrete table interactions.</summary>
     bool IGoldfishDriver.SupportsInteraction(GoldfishCard card) => false;
+    /// <summary>Allows proactive spells while keeping held answers available for responses.</summary>
     bool IGoldfishDriver.CanPlay(GoldfishCard card) => !GoldfishPolicy.IsHeldAnswer(card);
+    /// <summary>Checks whether the pilot may reserve mana for an abstract-game answer.</summary>
     bool IGoldfishDriver.CanReserveFor(GoldfishCard card, int amount, int available) =>
         GoldfishPolicy.IsHeldAnswer(card) && card.IsInstantSpeed && amount <= available - 2;
 
+    /// <summary>Prioritizes a useful nonpermanent sweeper when the pilot has few creatures.</summary>
     int? IGoldfishDriver.InteractionScore(GoldfishCard card) =>
         !card.IsPermanent && card.IsSweeper ? (_player!.CreatureCount <= 1 && CanSweep ? 800 : 0) : null;
 
+    /// <summary>Applies a supported board wipe to the abstract opposing boards.</summary>
     void IGoldfishDriver.ResolveSweep(GoldfishCard card)
     {
         if (!card.IsPermanent && card.IsSweeper && !Finished)
@@ -121,6 +134,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
     }
 
+    /// <summary>Adds poison to eligible living rivals and optionally requires them to have poison already.</summary>
     void IGoldfishDriver.PoisonOpponents(int amount, bool alreadyPoisoned)
     {
         foreach (var rival in Rivals)
@@ -132,6 +146,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
     }
 
+    /// <summary>Checks whether poison has eliminated every remaining rival.</summary>
     void IGoldfishDriver.ResolvePoisonOutcome()
     {
         if (!Finished)
@@ -140,6 +155,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
     }
 
+    /// <summary>Applies the requested life loss to one or all living rivals and checks for elimination.</summary>
     int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount, int? casterPosition)
     {
         GoldfishRival? target = null;
@@ -177,6 +193,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         return lost;
     }
 
+    /// <summary>Gives the abstract rivals their modeled chance to stop the chosen combo pieces.</summary>
     bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
     {
         var player = _player!;
@@ -217,11 +234,14 @@ internal sealed class GoldfishGame : IGoldfishDriver
         return !Finished && stopped == RivalAnswer.Blank;
     }
 
+    /// <summary>Records the pilot's victory by completing a modeled combo.</summary>
     void IGoldfishDriver.WinByCombo() => Result = Outcome.Combo;
 
+    /// <summary>Checks whether the proposed attack could defeat an abstract rival.</summary>
     bool IGoldfishDriver.WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power) =>
         Rivals.Any(rival => rival.Alive && IsLethal(_player!, permanent, rival, power));
 
+    /// <summary>Chooses rival targets and resolves the pilot's modeled combat damage.</summary>
     void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers)
     {
         var player = _player!;
@@ -480,6 +500,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
     }
 
+    /// <summary>Checks whether the full declared attack can defeat the target rival.</summary>
     private static bool FullAttackIsLethal(GoldfishPlayer player, GoldfishPlayer.Permanent[] attackers, GoldfishRival target)
     {
         int life = 0;
@@ -500,6 +521,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         return false;
     }
 
+    /// <summary>Checks whether one attacker can finish the rival through life loss or poison.</summary>
     private static bool IsLethal(GoldfishPlayer player, GoldfishPlayer.Permanent attacker, GoldfishRival rival, int power)
     {
         var (life, poison, damage) = DamageEstimate(attacker, Math.Max(0, power));
@@ -508,6 +530,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
                 && damage + rival.CommanderDamage[attacker.Id] >= PodRules.CommanderDamage);
     }
 
+    /// <summary>Estimates an attacker's life damage, poison, and total damage.</summary>
     private static (int Life, int Poison, int Damage) DamageEstimate(GoldfishPlayer.Permanent attacker, int power)
     {
         int strikes = Keyword(attacker, EffectKind.DoubleStrike) > 0 ? 2 : 1;
@@ -517,6 +540,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         return (infect ? 0 : damage, poison + (infect ? damage : 0), damage);
     }
 
+    /// <summary>Returns a creature's amount for the requested modeled combat keyword.</summary>
     private static int Keyword(GoldfishPlayer.Permanent permanent, EffectKind kind)
     {
         if (permanent.Removed || permanent.Land || (!permanent.Creature && kind != EffectKind.Exalted))
@@ -536,6 +560,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         return amount;
     }
 
+    /// <summary>Runs the game until the pilot wins, loses, or reaches the turn limit.</summary>
     internal void Play(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -573,6 +598,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         _chooser?.Complete();
     }
 
+    /// <summary>Determines whether an abstract rival can stop the spell currently being cast.</summary>
     bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander)
     {
         if (!HasActiveOpponents || TableCounterspell.CannotBeCountered(spell))
@@ -602,6 +628,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         return true;
     }
 
+    /// <summary>Checks the rivals' available interaction against the pilot's attempted combo.</summary>
     private RivalAnswer StopCombo(bool permanentPiece)
     {
         RivalAnswer stopped = RivalAnswer.Blank;
@@ -636,6 +663,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
     internal bool CanSweep => Array.Exists(Rivals, static rival =>
         rival.Alive && rival.Profile is { } profile && rival.Pressure >= profile.PressureGrace);
 
+    /// <summary>Clears creatures and updates the modeled clocks affected by the board wipe.</summary>
     internal void Sweep()
     {
         foreach (GoldfishRival rival in Rivals)
@@ -650,6 +678,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         _player?.SweepCreatures();
     }
 
+    /// <summary>Records a loss if the pilot has no life left and attributes it when an opponent is known.</summary>
     private void CheckLife(PodArchetype? opponent = null)
     {
         if (Life <= 0)
@@ -659,6 +688,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
     }
 
+    /// <summary>Records a win once every abstract rival has been eliminated.</summary>
     private void CheckOpponents(Outcome method)
     {
         foreach (GoldfishRival rival in Rivals)
@@ -672,6 +702,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         Result = method;
     }
 
+    /// <summary>Checks the chance of a rival answer and commits it when the rival can use it.</summary>
     private bool UseAnswer(RivalAnswer answer, double chance)
     {
         foreach (GoldfishRival rival in Rivals)
@@ -685,6 +716,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         return false;
     }
 
+    /// <summary>Advances one rival's resources, pressure, and modeled winning attempts.</summary>
     internal void RivalTurn(int seat)
     {
         GoldfishRival rival = Rivals[seat];
@@ -729,6 +761,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         ApplyPressure(rival, profile);
     }
 
+    /// <summary>Tests whether the pilot can stop the rival's current winning attempt.</summary>
     private bool StopRivalWin(int seat)
     {
         for (int offset = 1; offset < Rivals.Length; offset++)
@@ -754,6 +787,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         return true;
     }
 
+    /// <summary>Resolves the rival's modeled combat against the pilot and its blockers.</summary>
     private void FightPlayer(GoldfishRival rival, GoldfishPlayer player)
     {
         int creatures = player.CreatureCount;
@@ -800,6 +834,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
     }
 
+    /// <summary>Applies an abstract rival's pressure to the pilot and checks for loss.</summary>
     private void ApplyPressure(GoldfishRival rival, PodProfile profile)
     {
         if (rival.Pressure <= profile.PressureGrace)

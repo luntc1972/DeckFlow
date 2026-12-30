@@ -4,6 +4,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCardProfiler;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Models Spacecraft charge requirements and the pilot's choices for adding counters.</summary>
 internal static class GoldfishStation
 {
     private static readonly Regex Tier = Pattern(@"^(?<charge>[0-9]{1,3})\+\s*\|\s*(?<text>.*)$");
@@ -14,6 +15,7 @@ internal static class GoldfishStation
     private static readonly Regex Boost = Pattern(
         @"\bstations spacecraft\b[^.\n]*\bas though (?:his|her|their|its) power were (?<factor>doubled|tripled)\b");
 
+    /// <summary>Reads a charge threshold prefix and returns the text it qualifies.</summary>
     internal static bool TryTier(string line, out int charge, out string text)
     {
         Match match = Tier.Match(line);
@@ -22,6 +24,7 @@ internal static class GoldfishStation
         return match.Success;
     }
 
+    /// <summary>Builds the charge and creature-tier profile of a Spacecraft.</summary>
     internal static StationProfile Profile(string text, int? power)
     {
         var tiers = new List<int>();
@@ -36,6 +39,7 @@ internal static class GoldfishStation
         return new StationProfile(tiers.AsReadOnly(), power.HasValue && tiers.Count > 0 ? tiers.Max() : null);
     }
 
+    /// <summary>Reads how many charge counters the supported ability places on its own Spacecraft.</summary>
     internal static int SelfCharge(string text, string cardName, out int readEnd)
     {
         Match match = Charge.Match(text);
@@ -48,12 +52,14 @@ internal static class GoldfishStation
         return amount;
     }
 
+    /// <summary>Determines the charge counters added as a Spacecraft enters.</summary>
     internal static int EntryCharge(string text)
     {
         Match match = Entry.Match(text);
         return match.Success ? GoldfishOracle.Count(match.Groups["count"].Value) : 0;
     }
 
+    /// <summary>Recognizes a multiplier that applies to charge counters.</summary>
     internal static int Multiplier(string text) => Boost.Match(text).Groups["factor"].Value.ToLowerInvariant() switch
     {
         "doubled" => 2,
@@ -61,6 +67,7 @@ internal static class GoldfishStation
         _ => 1,
     };
 
+    /// <summary>Applies the Spacecraft's charge counters as it enters the battlefield.</summary>
     internal static void AddEntryCharge(GoldfishPlayer player, GoldfishPlayer.Permanent ship, int deployed = 0)
     {
         ship.Charge = ship.Card.Station is not null
@@ -68,6 +75,7 @@ internal static class GoldfishStation
             : player.CounterAmount(ship.Card, deployed);
     }
 
+    /// <summary>Determines the charge counters added as a Spacecraft enters.</summary>
     internal static int EntryCharge(GoldfishPlayer player, GoldfishCard card, int extraCharge = 0)
     {
         int charge = card.SpacecraftEntryCharge + extraCharge;
@@ -79,9 +87,11 @@ internal static class GoldfishStation
         return player.CounterAmount(card, charge);
     }
 
+    /// <summary>Estimates a Spacecraft's threat from its modeled combat potential.</summary>
     internal static int Threat(GoldfishPlayer.Permanent permanent) =>
         permanent.Power - (permanent.Card.Station is not null && !permanent.Creature ? 1 : 0);
 
+    /// <summary>Spends eligible creature taps to station Spacecraft in the current phase.</summary>
     internal static void Play(GoldfishPlayer player, bool beforeCombat)
     {
         while (true)
@@ -123,6 +133,7 @@ internal static class GoldfishStation
         }
     }
 
+    /// <summary>Selects a Spacecraft that can benefit from receiving charge counters.</summary>
     internal static GoldfishPlayer.Permanent? ChooseChargeTarget(GoldfishPlayer player)
     {
         GoldfishPlayer.Permanent? best = null;
@@ -145,6 +156,7 @@ internal static class GoldfishStation
         return best;
     }
 
+    /// <summary>Compares the candidate Spacecraft with the current choice for adding charge.</summary>
     private static bool PrefersShip(GoldfishPlayer.Permanent ship, int needed,
         GoldfishPlayer.Permanent? best, int bestNeeded, bool breakTiesBySlot) =>
         needed > 0 && (needed < bestNeeded || (needed == bestNeeded && best is not null
@@ -152,10 +164,12 @@ internal static class GoldfishStation
                 && (breakTiesBySlot ? ship.Id.CompareTo(best.Id)
                     : StringComparer.OrdinalIgnoreCase.Compare(ship.Card.Name, best.Card.Name)) < 0))));
 
+    /// <summary>Checks whether the pilot currently has an eligible charge action.</summary>
     internal static bool CanAddCharge(GoldfishPlayer player) =>
         player.Board.Any(ship => ship.Card.Station is { } station && NextTier(ship, station) > ship.Charge
             && player.Board.Any(crew => CrewPower(player, ship, crew) > 0));
 
+    /// <summary>Determines the next supported threshold above the Spacecraft's current charge.</summary>
     private static int NextTier(GoldfishPlayer.Permanent ship, StationProfile station)
     {
         int next = station.CreatureTier is int tier && tier > ship.Charge ? tier : 0;
@@ -170,8 +184,10 @@ internal static class GoldfishStation
         return next;
     }
 
+    /// <summary>Carries the creature and charge result considered for a station action.</summary>
     private readonly record struct CrewChoice(GoldfishPlayer.Permanent? Crew, int RawCharge, int Charge, bool CanAttack);
 
+    /// <summary>Chooses an eligible creature to tap while accounting for its possible attack.</summary>
     private static GoldfishPlayer.Permanent? ChooseCrew(GoldfishPlayer player, GoldfishPlayer.Permanent ship,
         StationProfile station, int needed, bool beforeCombat, out int bestRawCharge)
     {
@@ -252,6 +268,7 @@ internal static class GoldfishStation
         return best.Crew;
     }
 
+    /// <summary>Computes the effective charge contribution of the creature being tapped.</summary>
     private static int CrewPower(GoldfishPlayer player, GoldfishPlayer.Permanent ship, GoldfishPlayer.Permanent crew) =>
         crew != ship && crew.Creature && !crew.Tapped ? Math.Max(0, GoldfishEffects.Power(player, crew)) : 0;
 }

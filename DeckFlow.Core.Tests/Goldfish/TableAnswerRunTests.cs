@@ -146,6 +146,7 @@ public sealed class TableAnswerRunTests
         });
     }
 
+    /// <summary>Checks that all seat win rates plus the no-result share account for every game.</summary>
     private static void AssertShares(TableReport report) =>
         Assert.Equal(1d, report.Seats.Sum(seat => seat.WinRate) + report.NoResultShare, 10);
 }

@@ -3,10 +3,12 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Assigns mana sources to costs while respecting color requirements.</summary>
 internal static class ManaPayment
 {
     internal const int StackSourceLimit = 128;
 
+    /// <summary>Attempts to pay a cost and records how much each source contributes.</summary>
     internal static bool TryPay(ReadOnlySpan<Mana> sources, Cost cost, Span<int> spent, int life, int extraGeneric = 0)
     {
         if (!cost.IsPayable || (cost.Life > 0 && cost.Life > life))
@@ -21,6 +23,7 @@ internal static class ManaPayment
         return Match(sources, cost.Symbols, spent, 0, generic, available);
     }
 
+    /// <summary>Checks payment while preserving enough mana for a second cost.</summary>
     internal static bool TryPayWithReserve(ReadOnlySpan<Mana> sources, Cost cost, Cost reserve, Span<int> spent, int life, int tax)
     {
         if (!cost.IsPayable || !reserve.IsPayable || cost.Life + reserve.Life > life)
@@ -38,6 +41,7 @@ internal static class ManaPayment
         return Match(sources, symbols, joint, 0, generic + reserve.Generic, available, cost.Symbols.Count, spent, generic);
     }
 
+    /// <summary>Counts the mana units still available for assignment.</summary>
     private static long AvailableUnits(ReadOnlySpan<Mana> sources)
     {
         long available = 0;
@@ -52,6 +56,7 @@ internal static class ManaPayment
         return available;
     }
 
+    /// <summary>Matches a mana requirement to an eligible source.</summary>
     private static bool Match(
         ReadOnlySpan<Mana> sources, IReadOnlyList<Symbol> symbols, Span<int> spent,
         int index, long generic, long available, int firstCount = -1, Span<int> firstSpent = default, long firstGeneric = 0)
@@ -120,5 +125,6 @@ internal static class ManaPayment
                 firstGeneric + (index < firstCount ? symbol.GenericAlternative : 0));
     }
 
+    /// <summary>Ranks mana options by how many requirements they can cover.</summary>
     private static int Flexibility(Mana source) => BitOperations.PopCount((uint)source.Colors);
 }

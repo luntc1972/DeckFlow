@@ -76,12 +76,14 @@ public static class GoldfishReadingApplicator
         }
 
         var updated = replacements.ToDictionary(pair => pair.Key, pair => ReplaceLines(pair.Key, pair.Value));
+        // Apply the selected interpretation in place of the native effects for this Oracle line.
         GoldfishCard Replace(GoldfishCard card) => updated.GetValueOrDefault(card, card);
         return new(new GoldfishDeck(deck.Commanders.Select(Replace).ToArray(), deck.Library.Select(Replace).ToArray(), deck.Combos),
             applied.AsReadOnly(), warnings.AsReadOnly())
         { AcceptedReadings = accepted.AsReadOnly() };
     }
 
+    /// <summary>Checks whether a supported native effect prevents replacing the line.</summary>
     private static bool HasProtectedEffect(GoldfishCard card, int line)
     {
         for (int index = 0; index < card.EffectLineIndexes.Count && index < card.Effects.Count; index++)
@@ -99,6 +101,7 @@ public static class GoldfishReadingApplicator
         return false;
     }
 
+    /// <summary>Builds the updated line statuses after applying the selected readings.</summary>
     private static GoldfishCard ReplaceLines(GoldfishCard card, Dictionary<int, GoldfishReading> replacements)
     {
         var lines = card.Lines.ToArray();
@@ -145,6 +148,7 @@ public static class GoldfishReadingApplicator
             IsModelled = card.HasModelledRole || effects.Count > 0,
         };
 
+        // Append the replacement effects and keep their line indexes aligned.
         void AddReading(int index)
         {
             GoldfishReading reading = replacements[index];

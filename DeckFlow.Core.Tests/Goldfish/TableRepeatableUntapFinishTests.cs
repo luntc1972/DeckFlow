@@ -109,6 +109,7 @@ public sealed class TableRepeatableUntapFinishTests
         Assert.Null(game.Winner);
     }
 
+    /// <summary>Creates a deterministic table with a deck containing the proposed repeatable finish.</summary>
     private static TableGame Game(bool enabled, GoldfishCard? removal = null)
     {
         GoldfishDeck[] decks = TableTestDecks.Create();
@@ -121,6 +122,7 @@ public sealed class TableRepeatableUntapFinishTests
             enableRepeatableUntapFinish: enabled);
     }
 
+    /// <summary>Installs the fixture pieces, lands, and answers for the finish attempt.</summary>
     private static void SetBoard(TableGame.Seat seat, int turn, string scenario)
     {
         Add(seat, Creature("Argothian Elder", "{T}: Untap two target lands."), 20, scenario == "new Elder" ? turn : 0);
@@ -183,6 +185,7 @@ public sealed class TableRepeatableUntapFinishTests
         }
     }
 
+    /// <summary>Builds a creature with the required untap-loop role and printed ability.</summary>
     private static GoldfishCard Creature(string name, string oracleText) => new()
     {
         Name = name,
@@ -193,6 +196,7 @@ public sealed class TableRepeatableUntapFinishTests
         Toughness = 1,
     };
 
+    /// <summary>Places a fixture piece on the table with its specified permanent state.</summary>
     private static Permanent Add(TableGame.Seat seat, GoldfishCard card, int id, int turn = 0)
     {
         var permanent = new Permanent(card, id, turn, card.IsLand, false, card.IsCreature ? 1 : 0);

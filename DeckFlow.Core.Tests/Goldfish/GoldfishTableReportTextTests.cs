@@ -94,6 +94,7 @@ public sealed class GoldfishTableReportTextTests
         Assert.Contains("Unread cards: Unread Spell.", lines);
         Assert.DoesNotContain(lines, line => line.StartsWith("Plan cards", StringComparison.Ordinal));
 
+        // Builds an opposing seat report for the table text fixture.
         static SeatResult OtherSeat(int position, double lower, double upper) =>
             new(0, 0, lower, upper, null, null, null, 0, [], []) { Position = position, Name = $"Commander {position}" };
     }
@@ -153,6 +154,7 @@ public sealed class GoldfishTableReportTextTests
             || line.Contains("Fourth supported answer", StringComparison.Ordinal));
     }
 
+    /// <summary>Checks that opting out of threats omits them from both text and JSON.</summary>
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

@@ -4,6 +4,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Verifies that ordinary permanent entries trigger Altar of the Brood milling.</summary>
 public sealed class TableAltarTests
 {
     private static readonly GoldfishCard Altar = Read("Altar of the Brood", "Artifact",
@@ -69,8 +70,10 @@ public sealed class TableAltarTests
         });
     }
 
+    /// <summary>Finds the card's actual hand ID so the fixture can resolve it from the deck.</summary>
     private static int Find(GoldfishPlayer player, string name) => Assert.Single(player.Hand, id => player.Card(id).Name == name);
 
+    /// <summary>Builds a card profile from the exact printed text used in the Altar fixture.</summary>
     private static GoldfishCard Read(string name, string type, string oracle, string cost, double manaValue) =>
         Assert.Single(GoldfishCardProfilerTests.Profile(GoldfishCardProfilerTests.Card(name, type, oracle, cost, manaValue)
             with

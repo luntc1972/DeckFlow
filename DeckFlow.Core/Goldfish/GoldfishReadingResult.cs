@@ -3,6 +3,7 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>The complete readings from valid JSON, or the errors that prevented reading it.</summary>
 public sealed record GoldfishReadingResult
 {
+    /// <summary>Contains the validated readings and any parsing or validation messages.</summary>
     internal GoldfishReadingResult(IReadOnlyList<GoldfishReading> readings, IReadOnlyList<string> errors, IReadOnlyList<string>? warnings = null)
     {
         Readings = readings;

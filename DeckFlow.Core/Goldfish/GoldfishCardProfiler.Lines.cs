@@ -4,6 +4,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Classifies Oracle text according to the clauses represented in a card profile.</summary>
 public static partial class GoldfishCardProfiler
 {
     private static readonly Regex SentenceBoundary = Pattern(@"[.!?]\s*");
@@ -23,9 +24,11 @@ public static partial class GoldfishCardProfiler
         + @"|creates? (?:a|an|one|two|three|[0-9]+) (?:[0-9]+/[0-9]+ )?(?:(?!(?:and|then|you)\b)[a-z]+ )+tokens?"
         + @"|(?:searches|search) (?:their|that player's) library for (?:a|one) (?:basic )?land card, (?:puts|put) (?:it|that card) onto the battlefield(?: tapped)?,? (?:then )?shuffles?))$");
 
+    /// <summary>Splits Oracle text into the normalized lines used by the profiler.</summary>
     private static string[] OracleLines(string text) =>
         text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
+    /// <summary>Determines which parts of an Oracle line the native model covers.</summary>
     private static GoldfishOracleLine ReadLine(GoldfishCard card, string type, string line,
         List<(int Start, int End)>? spans, bool land, bool backFace = false,
         (bool Counterspell, bool Removal) newAnswers = default)
@@ -169,6 +172,7 @@ public static partial class GoldfishCardProfiler
             : GoldfishLineStatus.Unread);
     }
 
+    /// <summary>Checks whether native card and interaction rules cover a complete sentence.</summary>
     private static bool ReadsSentence(GoldfishCard card, string type, string sentence,
         (bool Counterspell, bool Removal) newAnswers) =>
         sentence.Equals("You may look at the top card of your library any time", StringComparison.OrdinalIgnoreCase)
@@ -193,6 +197,7 @@ public static partial class GoldfishCardProfiler
         || (card.PowerFromLandNames && GoldfishOracle.LandNamePower.IsMatch(sentence))
         || (card.SpacecraftEntryCharge > 0 && GoldfishStation.EntryCharge(sentence) > 0);
 
+    /// <summary>Checks whether the simulator accounts for the keyword's effect.</summary>
     private static bool IsCoveredKeyword(string text) =>
         GoldfishKeywordTable.Find(text) is
         {

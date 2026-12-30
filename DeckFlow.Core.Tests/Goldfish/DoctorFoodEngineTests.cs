@@ -17,6 +17,7 @@ public sealed class DoctorFoodEngineTests
     private static readonly GoldfishCard Reed = ReadCard("Mister Fantastic, Reed Richards", "Legendary Creature",
         "Reach\nWhenever one or more tokens you control enter, you may draw a card.");
 
+    /// <summary>Verifies that Bilbo adds a tapped Treasure for each Food created in the batch.</summary>
     [Fact]
     public void MakeTokens_BilboAddsOneTappedTreasurePerFoodWithinTheSameBatch()
     {
@@ -50,6 +51,7 @@ public sealed class DoctorFoodEngineTests
         });
     }
 
+    /// <summary>Verifies that the fixture applies Academy Manufactor before Bilbo when modifying token creation.</summary>
     [Fact]
     public void MakeTokens_WithManufactorAndBilbo_AppliesManufactorBeforeBilbo()
     {
@@ -71,6 +73,7 @@ public sealed class DoctorFoodEngineTests
         });
     }
 
+    /// <summary>Verifies that Samwise makes Food for eligible nontoken creature entries and excludes its own entry.</summary>
     [Fact]
     public void Resolve_SamwiseMakesFoodOnlyForOtherOwnedNontokenCreatures()
     {
@@ -98,6 +101,7 @@ public sealed class DoctorFoodEngineTests
         });
     }
 
+    /// <summary>Starts the pilot that exercises the Food replacement effects.</summary>
     private static TableGame Setup(params GoldfishCard[] cards)
     {
         GoldfishDeck[] decks = TableTestDecks.Create();
@@ -105,6 +109,7 @@ public sealed class DoctorFoodEngineTests
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
     }
 
+    /// <summary>Profiles the specified card for a Doctor Food-engine fixture.</summary>
     private static GoldfishCard ReadCard(string name, string type, string oracle) =>
         Profile(Card(name, type, oracle, "{2}", 2)).Library.Single(card => card.Name == name);
 }

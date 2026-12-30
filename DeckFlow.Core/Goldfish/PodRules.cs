@@ -1,5 +1,6 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Defines shared game limits and reproducible random streams for a pod.</summary>
 internal static class PodRules
 {
     // Assumptions unless a source is identified.
@@ -46,8 +47,10 @@ internal static class PodRules
     internal const int FirstTableApproximationStream = 25;
     internal const int TablePlacementStream = 29;
 
+    /// <summary>Creates the random stream for the specified part of a game.</summary>
     internal static Random Stream(int seed, int game, int stream) => new(StreamSeed(seed, game, stream));
 
+    /// <summary>Derives an independent seed from the game and stream identifiers.</summary>
     internal static int StreamSeed(int seed, int game, int stream)
     {
         // Avalanche the three coordinates without the process salt used by HashCode.

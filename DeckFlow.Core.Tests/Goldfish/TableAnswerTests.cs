@@ -125,6 +125,7 @@ public sealed class TableAnswerTests
         });
     }
 
+    /// <summary>Runs the scripted ritual turn so the fixture can observe counterspell timing.</summary>
     private static void RunRitualTurn(bool extraLand, Action<GoldfishPlayer> play)
     {
         GoldfishCard mountain = Land with

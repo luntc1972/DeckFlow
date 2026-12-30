@@ -7,6 +7,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishStationTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises native rules for tapping, commander discounts, and answer choice.</summary>
 public sealed class GoldfishCardRuleTests
 {
     private const string FirstTapText =
@@ -15,6 +16,7 @@ public sealed class GoldfishCardRuleTests
     private const string ManeuverText = "Creatures you control gain indestructible until end of turn.";
     private const string GuardianshipText = "Counter target noncreature spell.";
 
+    /// <summary>Recognizes the Captain's exact tap rule and rejects lookalike abilities.</summary>
     [Theory]
     [InlineData("'")]
     [InlineData("’")]
@@ -35,6 +37,7 @@ public sealed class GoldfishCardRuleTests
         Assert.False(Assert.Single(deck.Library, card => card.Name == "Similar").UntapsFirstTap);
     }
 
+    /// <summary>Stations a Spacecraft before combat while keeping the creature ready to attack.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -55,6 +58,7 @@ public sealed class GoldfishCardRuleTests
         Assert.Equal(withCaptain ? 3 : 0, ship.Charge);
     }
 
+    /// <summary>Allows a creature that attacked to station after combat when it stayed ready.</summary>
     [Theory]
     [InlineData(false, 3)]
     [InlineData(true, 6)]
@@ -73,6 +77,7 @@ public sealed class GoldfishCardRuleTests
         Assert.True(crew.Tapped);
     }
 
+    /// <summary>Limits the extra station tap per turn and allows it again on the next turn.</summary>
     [Fact]
     public void StationsOnlyTwicePerTurnAndCanRepeatNextTurn()
     {
@@ -98,6 +103,7 @@ public sealed class GoldfishCardRuleTests
         Assert.Equal(12, ship.Charge);
     }
 
+    /// <summary>Prevents the Captain arriving late from treating the second tap as the first.</summary>
     [Fact]
     public void CaptainArrivingAfterFirstTapDoesNotUntapSecondTap()
     {
@@ -113,6 +119,7 @@ public sealed class GoldfishCardRuleTests
         Assert.True(crew.Tapped);
     }
 
+    /// <summary>Keeps an opponent-turn tap from consuming the creature's next own-turn first tap.</summary>
     [Fact]
     public void OpponentTurnTapDoesNotUseNextOwnTurnFirstTap()
     {
@@ -130,6 +137,7 @@ public sealed class GoldfishCardRuleTests
         Assert.False(crew.Tapped);
     }
 
+    /// <summary>Untaps a creature mana source once and leaves a noncreature mana source tapped.</summary>
     [Fact]
     public void CreatureManaSourceUntapsOnceButNoncreatureDoesNot()
     {
@@ -150,6 +158,7 @@ public sealed class GoldfishCardRuleTests
         Assert.False(player.Mana.Pay(cost));
     }
 
+    /// <summary>Preserves the table attacker's readiness to block after combat.</summary>
     [Fact]
     public void TableAttackerRemainsUntappedAndBlocks()
     {
@@ -181,6 +190,7 @@ public sealed class GoldfishCardRuleTests
         });
     }
 
+    /// <summary>Lets a summoning-sick creature station twice without declaring it as an attacker.</summary>
     [Fact]
     public void SummoningSickCreatureStationsTwiceButCannotAttack()
     {
@@ -197,6 +207,7 @@ public sealed class GoldfishCardRuleTests
         Assert.True(crew.Tapped);
     }
 
+    /// <summary>Checks whether the first-tap effect allows one or two paid activations.</summary>
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 2)]
@@ -223,6 +234,7 @@ public sealed class GoldfishCardRuleTests
         Assert.True(creature.Tapped);
     }
 
+    /// <summary>Recognizes free commander-dependent spells and excludes unrelated free-cast wording.</summary>
     [Fact]
     public void ProfilesFreeCommanderSpellsAndRejectsOtherFreeCastingText()
     {
@@ -238,6 +250,7 @@ public sealed class GoldfishCardRuleTests
         Assert.False(Assert.Single(deck.Library, card => card.Name == "Similar").FreeWithCommander);
     }
 
+    /// <summary>Allows Flawless Maneuver's alternative cost only with a commander in play.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -255,6 +268,7 @@ public sealed class GoldfishCardRuleTests
         Assert.Equal(!withCommander, player.Hand.Contains(1));
     }
 
+    /// <summary>Restores the printed spell cost when the commander leaves.</summary>
     [Fact]
     public void CommanderRemovalRestoresPrintedCost()
     {
@@ -268,6 +282,7 @@ public sealed class GoldfishCardRuleTests
         Assert.Equal(0, tax);
     }
 
+    /// <summary>Includes applicable commander tax even when a commander spell has a free cost.</summary>
     [Fact]
     public void FreeCommanderStillPaysCommanderTax()
     {
@@ -283,6 +298,7 @@ public sealed class GoldfishCardRuleTests
         Assert.Equal(2, GoldfishPlayer.ManaNeeded(cost, tax));
     }
 
+    /// <summary>Uses the same free casting cost in deck-health affordability probes.</summary>
     [Theory]
     [InlineData(false, 0, 1, 0)]
     [InlineData(false, 3, 0, 1)]
@@ -318,6 +334,7 @@ public sealed class GoldfishCardRuleTests
         Assert.Equal(wrongColors, recorder.Report().Turns[0].ColorStuckShare);
     }
 
+    /// <summary>Uses the commander-dependent alternative cost when countering at the table.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -352,6 +369,7 @@ public sealed class GoldfishCardRuleTests
         });
     }
 
+    /// <summary>Lets Swan Song counter a sorcery and grants the spell's controller a Bird.</summary>
     [Fact]
     public void Cast_SwanSongCountersSorcery_GrantsItsCasterABird()
     {
@@ -386,6 +404,7 @@ public sealed class GoldfishCardRuleTests
             string.Join(" | ", swanSong.Lines.Select(line => $"{line.Status}: {line.Text}")));
     }
 
+    /// <summary>Requires a blue nontoken creature to cast Flare of Denial without mana.</summary>
     [Theory]
     [InlineData(false, true, true)]
     [InlineData(true, true, false)]
@@ -424,6 +443,7 @@ public sealed class GoldfishCardRuleTests
             string.Join(" | ", flare.Lines.Select(line => $"{line.Status}: {line.Text}")));
     }
 
+    /// <summary>Recognizes Dovin's Veto's protection from being countered.</summary>
     [Fact]
     public void Profile_DovinsVeto_ReadsItsUncounterableText()
     {
@@ -434,6 +454,7 @@ public sealed class GoldfishCardRuleTests
             string.Join(" | ", veto.Lines.Select(line => $"{line.Status}: {line.Text}")));
     }
 
+    /// <summary>Keeps mana for a paid counterspell alongside a free solo answer.</summary>
     [Fact]
     public void SoloKeepsManaForPaidCounterspellAlongsideFreeAnswer()
     {
@@ -460,6 +481,7 @@ public sealed class GoldfishCardRuleTests
         Assert.DoesNotContain(1, player.Hand);
     }
 
+    /// <summary>Keeps mana for a paid table counterspell alongside a free counterspell.</summary>
     [Fact]
     public void TableKeepsManaForPaidCounterspellAlongsideFreeCounterspell()
     {
@@ -478,6 +500,7 @@ public sealed class GoldfishCardRuleTests
         Assert.Equal(paid.CastingCost, player.Policy.TableReserve());
     }
 
+    /// <summary>Prefers a free protection answer over an earlier paid answer.</summary>
     [Fact]
     public void ProtectUsesFreeAnswerBeforeAlphabeticallyEarlierPaidAnswer()
     {
@@ -493,6 +516,7 @@ public sealed class GoldfishCardRuleTests
         Assert.Equal(2, player.Mana.Available);
     }
 
+    /// <summary>Uses a paid counterspell ahead of free removal that requires a roll.</summary>
     [Fact]
     public void ProtectUsesPaidCounterspellBeforeFreeRemovalThatNeedsARoll()
     {
@@ -515,6 +539,7 @@ public sealed class GoldfishCardRuleTests
         }
     }
 
+    /// <summary>Checks free removal's chance before spending mana on the earlier removal.</summary>
     [Fact]
     public void ProtectRollsForFreeRemovalBeforeEarlierPaidRemoval()
     {
@@ -545,6 +570,7 @@ public sealed class GoldfishCardRuleTests
         Assert.InRange(successes, 1, 19);
     }
 
+    /// <summary>Preserves policy ordering when all eligible protection answers cost mana.</summary>
     [Fact]
     public void ProtectKeepsPolicyOrderWithOnlyPaidAnswers()
     {
@@ -572,6 +598,7 @@ public sealed class GoldfishCardRuleTests
         Assert.InRange(successes, 1, 19);
     }
 
+    /// <summary>Answers at the table with a free counterspell before using the earlier paid spell.</summary>
     [Fact]
     public void TableUsesFreeCounterspellBeforeEarlierPaidCounterspell()
     {
@@ -605,6 +632,7 @@ public sealed class GoldfishCardRuleTests
         Assert.True(checkedCast);
     }
 
+    /// <summary>Answers at the table with free instant removal before the earlier paid removal.</summary>
     [Fact]
     public void TableUsesFreeInstantRemovalBeforeEarlierPaidRemoval()
     {
@@ -627,6 +655,7 @@ public sealed class GoldfishCardRuleTests
         Assert.Equal(1, player.Mana.Available);
     }
 
+    /// <summary>Holds the unread free mode while permitting the corresponding paid cast.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -642,6 +671,7 @@ public sealed class GoldfishCardRuleTests
         Assert.Contains(1, health.Hand);
         Assert.DoesNotContain(2, health.Hand);
 
+        // Run the same leftovers policy with the supplied mana setting.
         GoldfishPlayer Play(bool leftovers)
         {
             var script = new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true };
@@ -658,6 +688,7 @@ public sealed class GoldfishCardRuleTests
         }
     }
 
+    /// <summary>Keeps the creature available for another convoke tap after its first tap untaps it.</summary>
     [Fact]
     public void FirstConvokeTapLeavesCreatureAvailableToConvokeAgain()
     {
@@ -676,6 +707,7 @@ public sealed class GoldfishCardRuleTests
         Assert.True(crew.Tapped);
     }
 
+    /// <summary>Applies the first-tap untap rule to the creature paying an activation cost.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -704,6 +736,7 @@ public sealed class GoldfishCardRuleTests
         Assert.Equal(!withCaptain, crew.Tapped);
     }
 
+    /// <summary>Allows a station tap on a reserved mana source only if the tap is free.</summary>
     [Theory]
     [InlineData(false, 0)]
     [InlineData(true, 3)]
@@ -735,6 +768,7 @@ public sealed class GoldfishCardRuleTests
         Assert.Equal(paid.CastingCost, player.Policy.TableReserve());
     }
 
+    /// <summary>Preserves a lethal attacker by declining an activation whose tap would consume it.</summary>
     [Theory]
     [InlineData(false, 0)]
     [InlineData(true, 1)]
@@ -771,6 +805,7 @@ public sealed class GoldfishCardRuleTests
         Card("Fierce Guardianship", "Instant", $"{FreeText}\n{GuardianshipText}", "{2}{U}", 3))
         .Library, card => card.Name == "Fierce Guardianship");
 
+    /// <summary>Runs the fixture turn with the requested temporary lands.</summary>
     internal static void PlayWithTemporaryLands(GoldfishPlayer player, ManaColor color, int count)
     {
         // Sources survive the draw step, but each scripted turn has its own mana budget.
@@ -791,9 +826,11 @@ public sealed class GoldfishCardRuleTests
         Card("Flawless Maneuver", "Instant", $"{FreeText}\n{ManeuverText}", "{2}{W}", 3))
         .Library, card => card.Name == "Flawless Maneuver");
 
+    /// <summary>Creates a solo game for the card-rule fixture deck.</summary>
     private static GoldfishGame SoloGame(GoldfishDeck deck, int seed = 1) =>
         new(deck, null, seed, 0, null, new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true, CombatRoll = () => 1 });
 
+    /// <summary>Builds a solo player and game state for the selected card interaction.</summary>
     private static GoldfishPlayer Solo(bool withCaptain)
     {
         var player = SoloGame(Deck([Blank], [withCaptain ? Captain : Blank])).Player!;
@@ -805,8 +842,10 @@ public sealed class GoldfishCardRuleTests
         return player;
     }
 
+    /// <summary>Reads the current life total of the scripted rival.</summary>
     internal static double RivalLife(GoldfishPlayer player) => ((GoldfishGame)player.Driver).Rivals.Sum(rival => rival.Life);
 
+    /// <summary>Checks which creatures attacked in the completed combat.</summary>
     private static void AssertAttacks(GoldfishPlayer player)
     {
         double life = RivalLife(player);

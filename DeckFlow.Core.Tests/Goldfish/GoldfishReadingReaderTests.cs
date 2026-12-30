@@ -3,8 +3,10 @@ using Xunit;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises validation of external Goldfisher readings and their effect payloads.</summary>
 public sealed class GoldfishReadingReaderTests
 {
+    /// <summary>Rejects malformed reading documents and unsupported entry structures.</summary>
     [Theory]
     [InlineData(null, "$")]
     [InlineData("[", "$")]
@@ -19,6 +21,7 @@ public sealed class GoldfishReadingReaderTests
     [InlineData("""[{"card":"A","line":"Line","outcome":"effects","effects":null}]""", "$[0].effects")]
     public void RejectsInvalidReadingJson(string? json, string path) => AssertError(json, path);
 
+    /// <summary>Rejects an oversized input before attempting to parse it.</summary>
     [Fact]
     public void EnforcesTheCharacterLimitBeforeParsing()
     {
@@ -27,6 +30,7 @@ public sealed class GoldfishReadingReaderTests
         AssertError(prefix + "[] ", "$");
     }
 
+    /// <summary>Rejects effect kinds, arguments, and trigger combinations outside the schema.</summary>
     [Theory]
     [InlineData("null", "")]
     [InlineData("""{"kind":"draw","trigger":"resolution","amount":null}""", ".amount")]
@@ -48,6 +52,7 @@ public sealed class GoldfishReadingReaderTests
     [InlineData("""{"kind":"draw","trigger":"turnStart","amount":1,"manaCost":1,"taps":true}""", ".manaCost")]
     public void RejectsInvalidEffectJson(string effect, string path) => AssertError($"[{Entry("First line", effect)}]", "$[0].effects[0]" + path);
 
+    /// <summary>Rejects conflicting normalized line readings without returning partial input.</summary>
     [Fact]
     public void RejectsDuplicateNormalizedLinesAndReturnsNoPartialReadings()
     {
@@ -56,6 +61,7 @@ public sealed class GoldfishReadingReaderTests
         AssertError($"[{Entry("A line", draw)}, null]", "$[1]");
     }
 
+    /// <summary>Enforces effect and cumulative drain limits on both Oracle lines and cards.</summary>
     [Fact]
     public void EnforcesEffectCountsAndTotalDrainPerLineAndCard()
     {
@@ -72,9 +78,11 @@ public sealed class GoldfishReadingReaderTests
         Assert.Equal(4, valid.Readings.Sum(reading => reading.Effects.Count));
     }
 
+    /// <summary>Builds a single reading entry around the supplied test fields.</summary>
     private static string Entry(string line, string effects, string card = "Fixture") =>
         $$"""{"card":"{{card}}","line":"{{line}}","outcome":"effects","effects":[{{effects}}]}""";
 
+    /// <summary>Checks the returned validation error for the expected reason.</summary>
     private static void AssertError(string? json, string path)
     {
         GoldfishReadingResult result = GoldfishReadingReader.Read(json);

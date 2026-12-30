@@ -264,6 +264,7 @@ public sealed class GoldfishLearningGuardTests
         Assert.Equal(count, samples.Length);
         Assert.Equal(expected, samples.Skip(batchSize).Select(sample => (sample.Current, sample.Alternative, sample.Weight)));
 
+        // Record the decision observations used to compare the trial policy.
         IEnumerable<(GoldfishLearnTerms Current, GoldfishLearnTerms Alternative, int Weight)> Observe(int start)
         {
             for (int game = start; game < start + nextCount; game++)
@@ -375,6 +376,7 @@ public sealed class GoldfishLearningGuardTests
 
     private const BindingFlags InstanceMembers = BindingFlags.Instance | BindingFlags.NonPublic;
 
+    /// <summary>Builds the reproducible game set for learning guard tests.</summary>
     private static object Games(GoldfishDeck deck, GoldfishOptions options, int? bracket)
     {
         var type = typeof(GoldfishLearning).GetNestedType("Games", BindingFlags.NonPublic)!;
@@ -382,6 +384,7 @@ public sealed class GoldfishLearningGuardTests
             [deck, options, bracket is int value ? PodProfile.ForBracket(value) : null]);
     }
 
+    /// <summary>Runs the learning policy's practice games for the supplied fixture.</summary>
     private static GoldfishLearnSample[] Practice(GoldfishLearning learning, object games,
         GoldfishLearnFit[] tables, int round, bool speed, int count)
     {
@@ -391,6 +394,7 @@ public sealed class GoldfishLearningGuardTests
         return samples[..usable];
     }
 
+    /// <summary>Compares the candidate and baseline policies against matched game seeds.</summary>
     private static GoldfishLearnComparison Compare(GoldfishLearning learning, object games,
         IReadOnlyList<GoldfishLearnFit> current, IReadOnlyList<GoldfishLearnFit> candidate, int first, int count)
     {
@@ -399,15 +403,18 @@ public sealed class GoldfishLearningGuardTests
         return Assert.IsType<GoldfishLearnComparison>(tally.GetType().GetProperty("Comparison", InstanceMembers)!.GetValue(tally));
     }
 
+    /// <summary>Trains the policy with the supplied practice configuration.</summary>
     private static void Train(GoldfishLearning learning, object games, bool speed, List<GoldfishLearnFit> kept)
     {
         var method = typeof(GoldfishLearning).GetMethod("Train", InstanceMembers)!;
         method.Invoke(learning, [games, speed, kept, null, CancellationToken.None]);
     }
 
+    /// <summary>Builds the decision features used to score the test options.</summary>
     private static GoldfishLearnFeatures Features(GoldfishDeck deck) =>
         new(deck.Commanders.Concat(deck.Library).Select(card => card.Name));
 
+    /// <summary>Selects the winning spell when the fixture decision offers it.</summary>
     private static GoldfishLearnFit PreferWinningSpell(GoldfishLearnFeatures features)
     {
         var values = new double[features.Size];
@@ -422,9 +429,11 @@ public sealed class GoldfishLearningGuardTests
         return new(values, new double[features.Size, features.Size], Enumerable.Repeat(50, features.Size).ToArray());
     }
 
+    /// <summary>Constructs a cast decision for the named fixture options.</summary>
     private static GoldfishDecision CastDecision(int turn, GoldfishOption hold, GoldfishOption[] options) =>
         new(1, GoldfishDecisionKind.Cast, turn, GoldfishCastingPass.Main, hold.Id, options, GoldfishThreat.Normal);
 
+    /// <summary>Extracts the cards reported as helpful during the learning run.</summary>
     private static string[] HelpfulCards(double gain, int castSupport, int holdSupport, double variance)
     {
         var features = new GoldfishLearnFeatures(["Spell"]);

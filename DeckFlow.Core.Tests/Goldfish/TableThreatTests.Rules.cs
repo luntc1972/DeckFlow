@@ -3,6 +3,7 @@ using DeckFlow.Core.Goldfish;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Verifies the rules applied when classifying and confirming table threats.</summary>
 public sealed partial class TableThreatTests
 {
     /// <summary>A cost below two points is rejected even when it exceeds four standard errors.</summary>
@@ -94,6 +95,7 @@ public sealed partial class TableThreatTests
         Assert.DoesNotContain("Scripted threat 1", text.ToString());
     }
 
+    /// <summary>Creates controlled discovery observations for a threat-rule fixture.</summary>
     private static (TableThreatFinder Finder, TableRecordedGames Games) ScriptDiscovery(
         int gamesPerGroup, params int[] earlyWins)
     {
@@ -119,6 +121,7 @@ public sealed partial class TableThreatTests
         return (new TableThreatFinder(decks), new TableRecordedGames([rows]));
     }
 
+    /// <summary>Creates control and intervention outcomes for paired threat comparisons.</summary>
     private static TableThreatPairs ScriptPairedLosses(int count, int losses)
     {
         var rows = new byte[count * TableThreatPairs.RowSize];

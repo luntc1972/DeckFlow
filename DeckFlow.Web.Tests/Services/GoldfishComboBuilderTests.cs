@@ -9,6 +9,7 @@ namespace DeckFlow.Web.Tests.Services;
 /// <summary>Tests the simulator's combo eligibility and skip reasons.</summary>
 public sealed class GoldfishComboBuilderTests
 {
+    /// <summary>Checks that the builder retains a combo only when the deck contains every required card.</summary>
     [Fact]
     public void Build_KeepsComboOnlyWhenEveryPieceIsInTheDeck()
     {
@@ -20,6 +21,7 @@ public sealed class GoldfishComboBuilderTests
         Assert.Equal("a piece is not in the deck", Assert.Single(skipped).Reason);
     }
 
+    /// <summary>Verifies that the builder keeps the expected reason for rejecting a combo.</summary>
     [Fact]
     public void Build_KeepsTheExistingSkipReasons()
     {
@@ -33,6 +35,7 @@ public sealed class GoldfishComboBuilderTests
         Assert.All(skipped, combo => Assert.False(combo.NoSupportedPayoff));
     }
 
+    /// <summary>Checks that only the two applicable skip reasons mark a combo as missing a supported payoff.</summary>
     [Fact]
     public void Build_MarksBothNoPayoffReasonsAndNoOthers()
     {
@@ -57,6 +60,7 @@ public sealed class GoldfishComboBuilderTests
             combo => Assert.False(combo.NoSupportedPayoff));
     }
 
+    /// <summary>Checks that the builder flags a five-piece combo only when all of its pieces are present.</summary>
     [Fact]
     public void Build_FlagsFivePieceComboOnlyWhenEveryPieceIsInTheDeck()
     {
@@ -74,6 +78,7 @@ public sealed class GoldfishComboBuilderTests
         Assert.False(Assert.Single(GoldfishComboBuilder.Build(result, cards[..^1], index).Skipped).NoSupportedPayoff);
     }
 
+    /// <summary>Runs combo classification using the fixture's deck and candidate combinations.</summary>
     private static (IReadOnlyList<GoldfishCombo> Combos, IReadOnlyList<GoldfishSkippedCombo> Skipped) Build(
         params SpellbookCombo[] included)
     {

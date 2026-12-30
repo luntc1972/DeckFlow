@@ -8,6 +8,7 @@ namespace DeckFlow.Core.Tests.Goldfish;
 /// <summary>Deathtouch participates in table blocking, trample assignment, and simultaneous deaths.</summary>
 public sealed class TableDeathtouchTests
 {
+    /// <summary>Verifies that Sheoldred's deathtouch kills a trampler except when indestructibility protects it.</summary>
     [Theory]
     [InlineData("Trample", true)]
     [InlineData("Trample, indestructible", false)]
@@ -37,6 +38,7 @@ public sealed class TableDeathtouchTests
         });
     }
 
+    /// <summary>Checks that one deathtouch damage satisfies the blocker assignment before the remaining four trample through.</summary>
     [Theory]
     [InlineData("", true)]
     [InlineData("Indestructible", false)]
@@ -64,6 +66,7 @@ public sealed class TableDeathtouchTests
         });
     }
 
+    /// <summary>Verifies that a deathtouch blocker with zero power cannot kill the attacker.</summary>
     [Fact]
     public void Attack_ZeroPowerDeathtouchBlocker_DealsNoLethalDamage()
     {
@@ -87,6 +90,7 @@ public sealed class TableDeathtouchTests
         });
     }
 
+    /// <summary>Profiles a creature with the supplied combat keywords and printed stats.</summary>
     private static GoldfishCard ReadCreature(string name, string oracle, int power, int toughness)
     {
         var card = Card(name, "Creature", oracle, "{4}", 4) with
@@ -97,6 +101,7 @@ public sealed class TableDeathtouchTests
         return Profile(card).Library.Single(profile => profile.Name == name);
     }
 
+    /// <summary>Creates the deterministic table used for the deathtouch combat cases.</summary>
     private static TableGame Setup(GoldfishCard attacker, GoldfishCard blocker)
     {
         GoldfishDeck[] decks = TableTestDecks.Create();
@@ -105,6 +110,7 @@ public sealed class TableDeathtouchTests
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
     }
 
+    /// <summary>Places a profiled combatant on the chosen battlefield.</summary>
     private static Permanent Place(TableGame.Seat seat, int id)
     {
         GoldfishCard card = seat.Player.Card(id);

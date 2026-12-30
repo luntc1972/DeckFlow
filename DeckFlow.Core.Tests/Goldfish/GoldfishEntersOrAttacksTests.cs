@@ -6,6 +6,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises native entry and attack triggers, their searches, and free casts.</summary>
 public sealed class GoldfishEntersOrAttacksTests
 {
     private const string SpockText = "Strange new worlds — Whenever Commander Spock enters or attacks, reveal the top card of your library. "
@@ -16,6 +17,7 @@ public sealed class GoldfishEntersOrAttacksTests
         + "Whenever Captain Kirk enters or attacks, search your library and/or graveyard for a basic land card or a card named Starship Enterprise, "
         + "reveal it, and put it into your hand. If you search your library this way, shuffle.";
 
+    /// <summary>Recognizes the supported entry and attack abilities by their Oracle wording.</summary>
     [Fact]
     public void OracleProfilesUseAbilityText()
     {
@@ -35,6 +37,7 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.True(pump.SpacecraftOnly);
     }
 
+    /// <summary>Places the revealed land tapped and fires its landfall event.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -55,6 +58,7 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.Empty(player.Hand);
     }
 
+    /// <summary>Reveals again when Spock attacks after the initial entry trigger.</summary>
     [Fact]
     public void SpockRevealsOnEntryAndAgainOnAttack()
     {
@@ -69,6 +73,7 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.Empty(player.Hand);
     }
 
+    /// <summary>Uses distinct land names for the free-cast threshold and keeps the new creature out of the attack.</summary>
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -88,6 +93,7 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.Equal(attack ? (double)spock.Power : 0, ((GoldfishGame)player.Driver).Rivals.Sum(rival => 40 - rival.Life));
     }
 
+    /// <summary>Fires the cast triggers even when the rival counters the free spell.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -110,6 +116,7 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.Empty(player.Hand);
     }
 
+    /// <summary>Draws a revealed answer instead of casting it on either trigger.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -125,6 +132,7 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.Equal(8, Assert.Single(player.Hand));
     }
 
+    /// <summary>Leaves Spock's entry trigger inactive when his spell is countered.</summary>
     [Fact]
     public void CounteredSpockRevealsNothing()
     {
@@ -138,6 +146,7 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.Equal(8, player.Library[^1]);
     }
 
+    /// <summary>Uses zero for an X cost when the spell is cast free.</summary>
     [Fact]
     public void FreeXSpellUsesZero()
     {
@@ -152,6 +161,7 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.Equal(9, player.Library[^1]);
     }
 
+    /// <summary>Applies devotion-based life loss to the spell cast through the free ability.</summary>
     [Fact]
     public void FreeCastAppliesDevotionBasedLifeLoss()
     {
@@ -169,6 +179,7 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.All(((GoldfishGame)player.Driver).Rivals, rival => Assert.Equal(38d, rival.Life));
     }
 
+    /// <summary>Lets Kirk find a basic or the specifically named land.</summary>
     [Theory]
     [InlineData(3, false, false, 8)]
     [InlineData(5, false, false, 10)]
@@ -195,6 +206,7 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.Equal(expected, player.Hand[^1]);
     }
 
+    /// <summary>Limits Kirk's attack search to his controller's attack.</summary>
     [Fact]
     public void KirkSearchesOnOwnAttackOnly()
     {
@@ -215,6 +227,7 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.Equal(new[] { 8, 9 }, player.Hand);
     }
 
+    /// <summary>Fires other supported entry-or-attack abilities at both events.</summary>
     [Fact]
     public void OtherEntersOrAttacksEffectsFireTwice()
     {
@@ -228,6 +241,7 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.Equal(new[] { 8, 9 }, player.Hand);
     }
 
+    /// <summary>Preserves the established solo report for a deck without this feature.</summary>
     [Fact]
     public void FeatureFreeDeckKeepsItsEstablishedSoloReport()
     {
@@ -248,11 +262,13 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.Equal(GoldfishReportText.Format(baseline, []), GoldfishReportText.Format(result, []));
     }
 
+    /// <summary>Profiles a creature with the supplied entry or attack wording.</summary>
     private static GoldfishCard ProfileCreature(string name, string text) =>
         Assert.Single(Profile(Card(name, "Legendary Creature — Human Officer", text, "{2}{U}", 3)
             with
         { Power = "2" }).Library, card => card.Name == name);
 
+    /// <summary>Starts a player with the fixture creatures and game state.</summary>
     private static GoldfishPlayer Player(GoldfishCard commander, GoldfishCard[] top, bool counter = false)
     {
         var script = new GoldfishScript
@@ -271,6 +287,7 @@ public sealed class GoldfishEntersOrAttacksTests
         return player;
     }
 
+    /// <summary>Fires the requested event for the Spock fixture.</summary>
     private static void TriggerSpock(GoldfishPlayer player, GoldfishCard spock, bool attack)
     {
         if (attack)
@@ -284,6 +301,7 @@ public sealed class GoldfishEntersOrAttacksTests
         }
     }
 
+    /// <summary>Adds lands to the controller's battlefield for the land-name calculation.</summary>
     private static void AddLands(GoldfishPlayer player, IEnumerable<string> names)
     {
         foreach (string name in names)
@@ -292,6 +310,7 @@ public sealed class GoldfishEntersOrAttacksTests
         }
     }
 
+    /// <summary>Places a card on the fixture battlefield.</summary>
     private static GoldfishPlayer.Permanent Add(GoldfishPlayer player, GoldfishCard card, int entered = 0)
     {
         var permanent = new GoldfishPlayer.Permanent(card, -1, entered, false, false, card.Power);

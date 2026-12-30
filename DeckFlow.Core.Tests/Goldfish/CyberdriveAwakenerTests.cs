@@ -8,12 +8,14 @@ namespace DeckFlow.Core.Tests.Goldfish;
 /// <summary>Cyberdrive Awakener resolves temporary artifact animation and grants static flying.</summary>
 public sealed class CyberdriveAwakenerTests
 {
+    /// <summary>Verifies that the pilot models the artifact animation and flying abilities.</summary>
     [Fact]
     public void Profile_CyberdriveAwakener_ReadsBothAbilities()
     {
         Assert.Equal(GoldfishCardStatus.Full, Awakener().ReadingStatus);
     }
 
+    /// <summary>Verifies that eligible controlled artifacts become creatures until the turn ends.</summary>
     [Fact]
     public void Resolve_AnimatesControlledArtifactLandAndRockUntilEndOfTurn()
     {
@@ -65,6 +67,7 @@ public sealed class CyberdriveAwakenerTests
         });
     }
 
+    /// <summary>Verifies that a Treasure used in combat cannot be spent once combat has removed it.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -98,6 +101,7 @@ public sealed class CyberdriveAwakenerTests
         });
     }
 
+    /// <summary>Creates the table fixture for Cyberdrive's timed animation.</summary>
     private static TableGame Setup()
     {
         GoldfishDeck[] decks = Create();
@@ -106,6 +110,7 @@ public sealed class CyberdriveAwakenerTests
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
     }
 
+    /// <summary>Builds Cyberdrive Awakener with its printed combat and entry abilities.</summary>
     private static GoldfishCard Awakener()
     {
         var data = GoldfishCardProfilerTests.Card("Cyberdrive Awakener", "Artifact Creature — Construct",
@@ -118,6 +123,7 @@ public sealed class CyberdriveAwakenerTests
         return GoldfishCardProfilerTests.Profile(data).Library.Single(card => card.Name == "Cyberdrive Awakener");
     }
 
+    /// <summary>Places a controlled artifact with the requested battlefield state.</summary>
     private static Permanent AddArtifact(GoldfishPlayer player, bool land = false, int turn = 0)
     {
         var card = new GoldfishCard { Name = "Artifact", Types = land ? CardType.Artifact | CardType.Land : CardType.Artifact };

@@ -1,5 +1,6 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Fits pilot preferences from observed differences between choices.</summary>
 internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, int[] support)
 {
     // Why: Shrink estimates for rarely seen cards and keep the solve defined when features coincide.
@@ -9,6 +10,7 @@ internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, in
     internal double[] Values { get; } = values;
     internal double[,] Covariance { get; } = covariance;
 
+    /// <summary>Estimates option weights from the supplied training samples.</summary>
     internal static GoldfishLearnFit Fit(ReadOnlySpan<GoldfishLearnSample> samples, int size, int scoreScale,
         int workers, CancellationToken token)
     {
@@ -60,9 +62,11 @@ internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, in
         return new(target, meat, support);
     }
 
+    /// <summary>Checks that the evidence for an option meets the support threshold.</summary>
     internal bool IsSupported(GoldfishLearnTerms terms) =>
         support[GoldfishLearnFeatures.SupportIndex(terms)] >= MinimumSupport;
 
+    /// <summary>Ranks the available choices using the fitted weights.</summary>
     internal int Choose((int Id, GoldfishLearnTerms Terms)[] options, int current)
     {
         var currentTerms = options.First(option => option.Id == current).Terms;
@@ -96,6 +100,7 @@ internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, in
         return best;
     }
 
+    /// <summary>Measures disagreement between a predicted and observed comparison.</summary>
     internal double Error(GoldfishLearnTerms current, GoldfishLearnTerms alternative)
     {
         Span<int> contrast = stackalloc int[6];
@@ -112,6 +117,7 @@ internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, in
         return Math.Sqrt(Math.Max(0, variance));
     }
 
+    /// <summary>Adds one sample’s contribution to the fitting equations.</summary>
     private static void Accumulate(double[,] matrix, ReadOnlySpan<int> contrast, double weight)
     {
         foreach (int row in contrast)
@@ -131,6 +137,7 @@ internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, in
         }
     }
 
+    /// <summary>Factors the coefficient matrix for reuse across solves.</summary>
     private static void Factor(double[,] matrix, CancellationToken token)
     {
         for (int row = 0; row < matrix.GetLength(0); row++)
@@ -149,6 +156,7 @@ internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, in
         }
     }
 
+    /// <summary>Solves the factored system for a set of coefficients.</summary>
     private static void Solve(double[,] factor, double[] values, CancellationToken token)
     {
         for (int i = 0; i < values.Length; i++)
@@ -174,6 +182,7 @@ internal sealed class GoldfishLearnFit(double[] values, double[,] covariance, in
         }
     }
 
+    /// <summary>Solves the system for multiple right-hand sides.</summary>
     private static void SolveColumns(double[,] factor, double[,] matrix, bool transpose, int workers,
         CancellationToken token)
     {

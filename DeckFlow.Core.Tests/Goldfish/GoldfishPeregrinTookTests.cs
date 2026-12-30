@@ -4,6 +4,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises Took's additional Food replacement and Food sacrifice.</summary>
 public sealed class GoldfishPeregrinTookTests
 {
     private static readonly GoldfishCard Took = Read("Peregrin Took", "Legendary Creature — Halfling Citizen",
@@ -78,6 +79,7 @@ public sealed class GoldfishPeregrinTookTests
         Assert.Equal(remaining, player.ResourceTokenCount(GoldfishTokenType.Food));
     }
 
+    /// <summary>Starts the player with the selected Food and token fixture cards.</summary>
     private static GoldfishPlayer CreatePlayer(bool withAcademy = false)
     {
         var script = new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true };
@@ -93,6 +95,7 @@ public sealed class GoldfishPeregrinTookTests
         return player;
     }
 
+    /// <summary>Profiles the supplied Oracle wording for a Food engine test.</summary>
     private static GoldfishCard Read(string name, string type, string oracle, string cost) =>
         Assert.Single(GoldfishCardProfilerTests.Profile(GoldfishCardProfilerTests.Card(name, type, oracle, cost, 3) with
         {

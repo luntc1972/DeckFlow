@@ -105,6 +105,7 @@ public sealed class TableSkirgeFamiliarTests
         });
     }
 
+    /// <summary>Creates a deterministic table for the Skirge Familiar mana and discard cases.</summary>
     private static TableGame Game(bool win)
     {
         var decks = TableTestDecks.Create();
@@ -113,6 +114,7 @@ public sealed class TableSkirgeFamiliarTests
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
     }
 
+    /// <summary>Places a fixture permanent on the battlefield for Skirge Familiar tests.</summary>
     private static GoldfishPlayer.Permanent Add(GoldfishPlayer player, GoldfishCard card, int id, int turn)
     {
         var permanent = new GoldfishPlayer.Permanent(card, id, turn, false, false, card.Power);
@@ -120,6 +122,7 @@ public sealed class TableSkirgeFamiliarTests
         return permanent;
     }
 
+    /// <summary>Profiles the printed spell or permanent used to test Skirge Familiar.</summary>
     private static GoldfishCard Read(string name, string type, string text, string cost, int manaValue) =>
         Assert.Single(Profile(Card(name, type, text, cost, manaValue)).Library, card => card.Name == name);
 }

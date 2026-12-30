@@ -190,6 +190,7 @@ public sealed class TableCombatTests
         Assert.All(game.Seats, seat => Assert.Equal(40d, seat.Life));
     }
 
+    /// <summary>Runs the initial scripted combat and exposes each seat for fixture assertions.</summary>
     private static void AttackFirstTurn(TableGame game) => game.Run(default, seat =>
     {
         if (game.Turn == 1)
@@ -198,6 +199,7 @@ public sealed class TableCombatTests
         }
     });
 
+    /// <summary>Checks that the table assigns only blockers that can legally block a flying attacker.</summary>
     [Theory]
     [InlineData("Flying", "", false)]
     [InlineData("Flying", "Flying", true)]
@@ -223,6 +225,7 @@ public sealed class TableCombatTests
         });
     }
 
+    /// <summary>Profiles the given creature and inserts it into the scripted combat board.</summary>
     private static Permanent AddProfiledCreature(TableGame game, int seat, string oracle, string power, string toughness)
     {
         var data = GoldfishCardProfilerTests.Card("Test creature", "Creature", oracle) with
@@ -236,6 +239,7 @@ public sealed class TableCombatTests
         return permanent;
     }
 
+    /// <summary>Places a fixture creature on the selected battlefield with its starting combat stats.</summary>
     private static Permanent Add(TableGame game, int seat, int power, int toughness, bool evasive = false, bool vigilance = false, int id = -1,
         IReadOnlyList<Effect>? effects = null)
     {

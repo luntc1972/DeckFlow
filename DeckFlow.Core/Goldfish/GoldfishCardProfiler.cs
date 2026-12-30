@@ -74,6 +74,7 @@ public static partial class GoldfishCardProfiler
         return new GoldfishDeck(commanders, library, combos ?? Array.Empty<GoldfishCombo>());
     }
 
+    /// <summary>Builds the simulator card profile and classifies its Oracle lines.</summary>
     private static GoldfishCard BuildCard(CardFact fact, ScryfallCardData card, ManaSource? land, OneShotMana? ritual)
     {
         string type = fact.TypeLine.Split('—')[0];
@@ -323,6 +324,7 @@ public static partial class GoldfishCardProfiler
         };
         return profile with { Counterspell = TableCounterspell.ReadProfile(profile) };
 
+        // Apply the front-face profile to the matching Oracle line and its recognized spans.
         GoldfishOracleLine ProfileFrontLine(GoldfishCard cardProfile, int index, bool newRemoval) =>
             ReadLine(cardProfile, fact.TypeLine, frontLines[index], reads.GetValueOrDefault(index),
                 land is not null && isLand, newAnswers: (newCounterspell, newRemoval))
@@ -330,6 +332,7 @@ public static partial class GoldfishCardProfiler
             { MinimumCharge = minimumCharge };
     }
 
+    /// <summary>Finds the minimum charge at which the permanent has trample.</summary>
     private static int? TrampleCharge(string text, bool spacecraft)
     {
         int? minimum = null;
@@ -352,11 +355,13 @@ public static partial class GoldfishCardProfiler
         return minimum;
     }
 
+    /// <summary>Selects the first casting cost the mana model can pay.</summary>
     private static Cost? FirstPayableCost(string text, Regex pattern) =>
         text.Split('\n').Select(line => pattern.Match(line.Trim()))
             .Where(match => match.Success).Select(match => GoldfishCostParser.Parse(match.Groups["cost"].Value))
             .FirstOrDefault(cost => cost.IsPayable);
 
+    /// <summary>Recognizes a mana ability whose availability depends on the battlefield.</summary>
     private static ManaCondition ReadConditionalMana(string name, string line) => (name, line.Trim()) switch
     {
         ("Mox Amber", "{T}: Add one mana of any color among legendary creatures and planeswalkers you control.") =>
@@ -366,6 +371,7 @@ public static partial class GoldfishCardProfiler
         _ => ManaCondition.None,
     };
 
+    /// <summary>Combines the source colors into a simulator mana mask.</summary>
     private static ColorMask Mask(IEnumerable<SourceColor> colors) =>
         colors.Aggregate(ColorMask.None, (mask, color) => mask | (color switch
         {
@@ -378,10 +384,12 @@ public static partial class GoldfishCardProfiler
             _ => ColorMask.None,
         }));
 
+    /// <summary>Tests for a rule word without treating a substring as a match.</summary>
     internal static bool HasWord(string text, string word) =>
         text.Split([' ', '\n', '\r', ',', '.', '—', ':', ';'], StringSplitOptions.RemoveEmptyEntries)
             .Contains(word, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Checks whether the text supplies the supported bonus for counters placed when tapping a creature.</summary>
     private static bool ReadsTapCounterBonus(string text, string cardName)
     {
         foreach (Match match in TapCounterBonus.Matches(text))
@@ -398,6 +406,7 @@ public static partial class GoldfishCardProfiler
         return false;
     }
 
+    /// <summary>Creates a culture-invariant regular expression for matching Oracle text.</summary>
     internal static Regex Pattern(string pattern) =>
         new(pattern, RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
             TimeSpan.FromMilliseconds(250));

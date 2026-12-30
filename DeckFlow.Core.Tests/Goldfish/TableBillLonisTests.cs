@@ -5,6 +5,7 @@ using static DeckFlow.Core.Tests.Goldfish.TableAnswerTestDecks;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises the exact Bill and Lonis engines with Walking Ballista and Altar of the Brood.</summary>
 public sealed class TableBillLonisTests
 {
     private static readonly GoldfishCard Bill = Body("Bristly Bill, Spine Sower", 2, 2) with
@@ -54,6 +55,7 @@ public sealed class TableBillLonisTests
         LandTypes = ManaColor.Green,
     };
 
+    /// <summary>Checks that a real mana payment, enough Lonis counters, and a seeded Ballista are required for the damage finish.</summary>
     [Theory]
     [InlineData(true, 5, 2, 3, 1, true)]
     [InlineData(false, 5, 2, 3, 1, true)]
@@ -90,6 +92,7 @@ public sealed class TableBillLonisTests
         });
     }
 
+    /// <summary>Verifies that the mill finish leaves opponents alive until they draw and declines libraries with unresolved reshuffles.</summary>
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, false)]
@@ -123,6 +126,7 @@ public sealed class TableBillLonisTests
         });
     }
 
+    /// <summary>Checks that opposing removal can break the engine after Bill's mana has been spent.</summary>
     [Fact]
     public void CheckBoardCombo_BillLonisOpponentCanBreakThePaidActivation()
     {
@@ -148,6 +152,7 @@ public sealed class TableBillLonisTests
         });
     }
 
+    /// <summary>Creates a scripted table with the selected fuel variant, seed mana, payoff, and opposing interaction.</summary>
     private static TableGame CreateGame(bool manufactor, GoldfishCard payoff, int green, int white,
         bool reshuffler = false, GoldfishCard? answer = null)
     {
@@ -173,6 +178,7 @@ public sealed class TableBillLonisTests
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
     }
 
+    /// <summary>Installs the loop pieces, counters, and lands required by a test case.</summary>
     private static void PlaceEngine(TableGame.Seat seat, int lonisCounters, int payoffCounters, int mana)
     {
         GoldfishPlayer player = seat.Player;

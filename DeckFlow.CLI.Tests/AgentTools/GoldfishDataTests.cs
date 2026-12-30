@@ -6,8 +6,10 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Tests.AgentTools;
 
+/// <summary>Checks the report data returned by one-deck Goldfish requests.</summary>
 public sealed class GoldfishDataTests
 {
+    /// <summary>Verifies that bracket scenarios appear and effects inactive in solo play are identified.</summary>
     [Fact]
     public void OneDeckReportsBracketScenariosAndInactiveSoloEffects()
     {
@@ -42,10 +44,12 @@ public sealed class GoldfishDataTests
         Assert.Equal(1d, coverage.GetProperty("Approximate").GetProperty("Share").GetDouble());
     }
 
+    /// <summary>Creates the commander used to compare bracket and solo coverage.</summary>
     private static GoldfishCard ScenarioCommander() => Approximate("Scenario Commander",
         EffectWithAmounts(EffectKind.OpponentLifeLoss, Trigger.TurnStart, 5, low: 0, high: 5),
         EffectWithAmounts(EffectKind.LifeLoss, Trigger.TurnStart, 0, low: 0, high: 10));
 
+    /// <summary>Builds an approximate fixture effect for scenario coverage.</summary>
     private static GoldfishCard Approximate(string name, params Effect[] effects) => new()
     {
         Name = name,
@@ -56,9 +60,11 @@ public sealed class GoldfishDataTests
         Lines = [new("Uncertain effect.", GoldfishLineStatus.Approximate) { ApproximationReason = "Estimated for the test." }],
     };
 
+    /// <summary>Returns the fixture effect with the requested amounts.</summary>
     private static Effect EffectWithAmounts(EffectKind kind, Trigger trigger, int amount, int? low = null, int? high = null) =>
         new(kind, trigger, amount) { Approximation = new(amount, null, 0, 1, low, high) };
 
+    /// <summary>Builds the one-deck fixture from the supplied commander and cards.</summary>
     private static GoldfishDeck Deck(GoldfishCard commander, params GoldfishCard[] cards) =>
         new([commander], [.. cards, .. Enumerable.Repeat(new GoldfishCard { Name = "Blank land", IsLand = true }, 60 - cards.Length)], []);
 }

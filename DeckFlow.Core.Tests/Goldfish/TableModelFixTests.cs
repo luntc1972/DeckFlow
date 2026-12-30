@@ -270,6 +270,7 @@ public sealed class TableModelFixTests
         });
     }
 
+    /// <summary>Runs a table report for the decks used to verify model coverage.</summary>
     private static TableReport CoverageReport(int firstExact, int firstSimplified, int otherExact, int otherSimplified)
     {
         var first = CoverageDeck("First", firstExact, firstSimplified);
@@ -277,6 +278,7 @@ public sealed class TableModelFixTests
         return TableSimulator.Run([first, other, other, other], new TableOptions { Games = 100, Seed = 42 });
     }
 
+    /// <summary>Builds a deck containing the mixture of covered and unread cards for the report.</summary>
     private static GoldfishDeck CoverageDeck(string name, int exact, int simplified)
     {
         var estimate = Approximate(Blank with { Name = "Simplified" },
@@ -287,6 +289,7 @@ public sealed class TableModelFixTests
                 .. Enumerable.Repeat(unread, 10 - exact - simplified), .. Enumerable.Repeat(Land, 51)], []);
     }
 
+    /// <summary>Creates a table for scripted drain and life-total changes.</summary>
     private static TableGame DrainGame(Trigger trigger)
     {
         var listener = Approximate(Spell("Drain listener", 0) with { IsPermanent = true },
@@ -309,5 +312,6 @@ public sealed class TableModelFixTests
         return game;
     }
 
+    /// <summary>Collects the current seat life totals for comparison.</summary>
     private static double[] Lives(TableGame game) => game.Seats.Select(seat => seat.Life).ToArray();
 }

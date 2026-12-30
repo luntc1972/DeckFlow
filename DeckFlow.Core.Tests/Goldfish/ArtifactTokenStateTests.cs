@@ -7,6 +7,7 @@ namespace DeckFlow.Core.Tests.Goldfish;
 /// <summary>Physical artifact-token state and the native Vending Machine producer.</summary>
 public sealed class ArtifactTokenStateTests
 {
+    /// <summary>Verifies that Vending Machine recognizes both Food creation and the Food-sacrifice trigger.</summary>
     [Fact]
     public void Profile_VendingMachine_ReadsTheFoodActivationAndSacrificeTrigger()
     {
@@ -22,6 +23,7 @@ public sealed class ArtifactTokenStateTests
         Assert.Equal(GoldfishTokenType.Food, treasure.TokenType);
     }
 
+    /// <summary>Verifies that the Treasure created tapped by Vending Machine only funds payment after its controller untaps.</summary>
     [Fact]
     public void SacrificingFood_VendingTreasureCannotPayUntilItsControllersUntap()
     {
@@ -58,6 +60,7 @@ public sealed class ArtifactTokenStateTests
         });
     }
 
+    /// <summary>Verifies that all three artifacts created by Academy Manufactor inherit the tapped entry state.</summary>
     [Fact]
     public void CreateTappedTreasure_AcademyManufactorReplacementsInheritTapState()
     {
@@ -96,6 +99,7 @@ public sealed class ArtifactTokenStateTests
         });
     }
 
+    /// <summary>Verifies that tapped Food can pay the separate sacrifice cost and creates three tapped Treasures.</summary>
     [Fact]
     public void SacrificeCost_ThreeTappedFoods_ProducesThreeTappedTreasures()
     {
@@ -118,6 +122,7 @@ public sealed class ArtifactTokenStateTests
         });
     }
 
+    /// <summary>Starts a pilot with the artifact-token test deck.</summary>
     private static TableGame Setup(params GoldfishCard[] cards)
     {
         GoldfishDeck[] decks = Create();
@@ -126,9 +131,11 @@ public sealed class ArtifactTokenStateTests
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
     }
 
+    /// <summary>Builds the Vending Machine fixture from its Oracle text.</summary>
     private static GoldfishCard VendingMachine() => Profile("Nuka-Cola Vending Machine", "Artifact",
         "{1}, {T}: Create a Food token.\nWhenever you sacrifice a Food, create a tapped Treasure token.", "{3}", 3);
 
+    /// <summary>Reads the specified artifact or creature into the native card model.</summary>
     private static GoldfishCard Profile(string name, string type, string oracle, string cost, int value)
     {
         var card = GoldfishCardProfilerTests.Card(name, type, oracle, cost, value);

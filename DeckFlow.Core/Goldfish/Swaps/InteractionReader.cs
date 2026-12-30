@@ -157,6 +157,7 @@ public static partial class InteractionReader
         && (!original.InstantSpeed || replacement.InstantSpeed)
         && (!original.Reusable || replacement.Reusable);
 
+    /// <summary>Checks whether the interaction costs its own source and cannot repeat.</summary>
     private static bool HasSingleUseCost(string clause, string name)
     {
         int separator = clause.IndexOf(':');
@@ -171,6 +172,7 @@ public static partial class InteractionReader
             || cost.Contains("exile " + name, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Reads the target clauses for supported spells and abilities.</summary>
     private static InteractionTarget ReadTargets(Match effect, string clause)
     {
         string target = effect.Groups["target"].Value;
@@ -195,6 +197,7 @@ public static partial class InteractionReader
         return ReadPermanentTypes(target);
     }
 
+    /// <summary>Maps target wording to the permanent types it can affect.</summary>
     private static InteractionTarget ReadPermanentTypes(string target)
     {
         InteractionTarget hits = InteractionTarget.None;
@@ -222,10 +225,12 @@ public static partial class InteractionReader
         return includesPermanents ? hits | ((Nonland | InteractionTarget.Land) & ~excluded) : hits;
     }
 
+    /// <summary>Matches language that counters a spell or ability.</summary>
     [GeneratedRegex(@"\bcounter " + Count + @"(?:target (?:(?<before>(?:(?!\b(?:unless|if)\b)[^.;:\n])+?) )?spells?\b(?: (?<after>(?:with|without|that|from|cast|unless|if)\b[^.;:\n]*?)(?=,|$|[.;:\n]))?|that spell\b)", Options)]
     private static partial Regex CounterPattern();
 
     // Bound target descriptions to the affected objects so a later effect cannot lend its types.
+    /// <summary>Matches supported permanent-removal instructions.</summary>
     [GeneratedRegex(@"\b(?:(?:destroy|exile|gain control of|(?<bounce>return)) " + Scope + Target
         + @"|the owner of " + Scope + Target + @"(?= shuffles it " + TuckDestination + @")"
         + @"|put " + Scope + Target + @"(?= " + TuckDestination + @")"
@@ -234,43 +239,56 @@ public static partial class InteractionReader
         + @"|" + Scope + Target + @"(?: an opponent controls| you control| you don't control)? gets? [-−][\dx]+/[-−][\dx]+)", Options)]
     private static partial Regex RemovalPattern();
 
+    /// <summary>Matches target restrictions that exclude a subset of objects.</summary>
     [GeneratedRegex(@"^ (?:(?:you (?:control|own)\b)|(?:from|in) (?:[^,;]*? )?(?:graveyards?|hands?|libraries|exile)\b)", Options)]
     private static partial Regex ExcludedTargetPattern();
 
+    /// <summary>Matches shrink effects whose targets are limited by control.</summary>
     [GeneratedRegex(@" you control gets? ", Options)]
     private static partial Regex OwnedShrinkTargetPattern();
 
+    /// <summary>Matches a return instruction that sends the target to hand.</summary>
     [GeneratedRegex(@"\bto [^,;]*(?:hands?|librar(?:y|ies))\b", Options)]
     private static partial Regex BounceDestinationPattern();
 
+    /// <summary>Matches the permitted target on the stack.</summary>
     [GeneratedRegex(@"\bspells?$", Options)]
     private static partial Regex SpellTargetPattern();
 
+    /// <summary>Matches the permanent types named in a target clause.</summary>
     [GeneratedRegex(@"\b(?<non>non)?(?<type>permanents?|creatures?|artifacts?|enchantments?|planeswalkers?|lands?)\b", Options)]
     private static partial Regex PermanentTypePattern();
 
+    /// <summary>Matches wording that allows an interaction to be cast for free.</summary>
     [GeneratedRegex(@"\b(?:cast (?:this spell|this card|it) without paying its mana cost|you may (?:pay \{0\}|[^{.\n]*?) rather than pay (?:this spell's|its) mana cost)\b|^evoke[—–-]\s*exile [^\n]+ from your hand\b", Options | RegexOptions.Multiline)]
     private static partial Regex FreeCastPattern();
 
     // Keep the destination and activation restriction with the clauses that they qualify.
+    /// <summary>Matches boundaries between independently interpreted interaction clauses.</summary>
     [GeneratedRegex(@"\.(?! (?:Its owner puts it |Activate [^.\n]*only as a sorcery\b))|[\n•]", Options)]
     private static partial Regex InteractionClauseSeparator();
 
+    /// <summary>Matches the charge threshold prefix on a Spacecraft line.</summary>
     [GeneratedRegex(@"^\d+\+\s*\|\s*", Options)]
     private static partial Regex StationPrefixPattern();
 
+    /// <summary>Matches a cost followed by an activated instruction.</summary>
     [GeneratedRegex(@"^(?!(?:when|whenever|at)\b)(?<cost>[^:]+):", Options)]
     private static partial Regex ActivatedAbilityPattern();
 
+    /// <summary>Matches the loyalty counter cost of a planeswalker ability.</summary>
     [GeneratedRegex(@"^(?:[+−-][0-9]+|0|X)$", Options)]
     private static partial Regex LoyaltyCostPattern();
 
+    /// <summary>Matches wording that identifies a repeatable triggered ability.</summary>
     [GeneratedRegex(@"^(?:at the beginning|whenever)\b", Options)]
     private static partial Regex RepeatableTriggerPattern();
 
+    /// <summary>Matches Aura text that disables or restricts the enchanted permanent.</summary>
     [GeneratedRegex(@"^enchant (?<target>[^.\r\n]+)\r?\n(?:(?!^enchant )[^\n]*\n)*?enchanted [^\n]*?(?:loses all (?:other )?(?:card types|types|abilities)|can['’]t (?:attack or block|block or attack))\b", Options | RegexOptions.Multiline)]
     private static partial Regex DisablingAuraPattern();
 
+    /// <summary>Matches a payment that consumes the ability's own source.</summary>
     [GeneratedRegex(@"^[^:]*\b(?:discard this card|sacrifice this (?:creature|artifact|enchantment|permanent|land)|exile this (?:creature|artifact|enchantment|permanent|land))\b[^:]*:", Options)]
     private static partial Regex SingleUseCostPattern();
 }

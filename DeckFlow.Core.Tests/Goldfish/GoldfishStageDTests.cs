@@ -5,8 +5,10 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises reading guidance and the reporting of approximate scenario results.</summary>
 public sealed class GoldfishStageDTests
 {
+    /// <summary>Confirms every example supplied in the reading brief is accepted.</summary>
     [Fact]
     public void EveryBriefExampleParses()
     {
@@ -24,6 +26,7 @@ public sealed class GoldfishStageDTests
         Assert.All(refused, pair => Assert.Contains(pair, brief));
     }
 
+    /// <summary>Counts a card as accuracy-checked only when all its approximate effects were checked.</summary>
     [Fact]
     public void ACardIsCheckedOnlyWhenAllItsApproximateEffectsAreChecked()
     {
@@ -48,6 +51,7 @@ public sealed class GoldfishStageDTests
         Assert.Equal(0.2, coverage.Share);
     }
 
+    /// <summary>Reports a middle result even when neither alternative scenario wins.</summary>
     [Fact]
     public void TableReportsMiddleWinningOutsideBothScenarios()
     {
@@ -82,10 +86,12 @@ public sealed class GoldfishStageDTests
         Assert.DoesNotContain("Nonland cards:", unchangedText);
     }
 
+    /// <summary>Builds a commander for the supplied estimate scenario.</summary>
     private static GoldfishCard ScenarioCommander() => Approximate("Scenario Commander",
         EffectWithAmounts(EffectKind.OpponentLifeLoss, Trigger.TurnStart, 5, low: 0, high: 5),
         EffectWithAmounts(EffectKind.LifeLoss, Trigger.TurnStart, 0, low: 0, high: 10));
 
+    /// <summary>Creates an approximate reading fixture with the selected settings.</summary>
     private static GoldfishCard Approximate(string name, params Effect[] effects) => new()
     {
         Name = name,
@@ -96,9 +102,11 @@ public sealed class GoldfishStageDTests
         Lines = [new("Uncertain effect.", GoldfishLineStatus.Approximate) { ApproximationReason = "Estimated for the test." }],
     };
 
+    /// <summary>Builds an effect with the specified amounts for its scenarios.</summary>
     private static Effect EffectWithAmounts(EffectKind kind, Trigger trigger, int amount, int? low = null, int? high = null) =>
         new(kind, trigger, amount) { Approximation = new(amount, null, 0, 1, low, high) };
 
+    /// <summary>Creates a test deck for the stage-D estimated comparisons.</summary>
     private static GoldfishDeck Deck(GoldfishCard commander, params GoldfishCard[] cards) =>
         new([commander], [.. cards, .. Enumerable.Repeat(new GoldfishCard { Name = "Blank land", IsLand = true }, 60 - cards.Length)], []);
 }

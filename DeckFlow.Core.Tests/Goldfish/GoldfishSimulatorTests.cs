@@ -5,8 +5,10 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises public Goldfisher reports, opponent generation, and deterministic runs.</summary>
 public sealed class GoldfishSimulatorTests
 {
+    /// <summary>Checks opponent profile odds and weighted win-turn distributions.</summary>
     [Theory]
     [InlineData(3)]
     [InlineData(4)]
@@ -27,6 +29,7 @@ public sealed class GoldfishSimulatorTests
         Assert.Equal(baseline.WinTurns.Maximum + 1, rows.Sum(row => row.Odds * row.Profile.WinTurns.Maximum), 12);
     }
 
+    /// <summary>Reproduces random lineups at the same seed and checks their seat odds.</summary>
     [Theory]
     [InlineData(3)]
     [InlineData(4)]
@@ -62,6 +65,7 @@ public sealed class GoldfishSimulatorTests
         }
     }
 
+    /// <summary>Allows repeated archetypes in a named pod and normalizes its input order.</summary>
     [Fact]
     public void NamedPodAllowsRepeatsAndIgnoresInputOrder()
     {
@@ -92,6 +96,7 @@ public sealed class GoldfishSimulatorTests
         }));
     }
 
+    /// <summary>Matches hand-computed weighting and preserves rates in a uniform sample.</summary>
     [Fact]
     public void ReweightingMatchesHandWorkedExampleAndPreservesUniformRates()
     {
@@ -122,6 +127,7 @@ public sealed class GoldfishSimulatorTests
         Assert.Equal(aggro.WinRate, aggro.HalfAsCommonWinRate.GetValueOrDefault(), 12);
     }
 
+    /// <summary>Reproduces all reported values and keeps bracket order from affecting results.</summary>
     [Fact]
     public void SeedRepeatsEveryReportedValueAndBracketOrderDoesNotMatter()
     {
@@ -138,6 +144,7 @@ public sealed class GoldfishSimulatorTests
         Assert.Equal(first.Pods.Select(pod => Snapshot(pod)), reversed.Pods.Reverse().Select(pod => Snapshot(pod)));
     }
 
+    /// <summary>Rejects a bracket outside the supported set.</summary>
     [Theory]
     [InlineData(2)]
     [InlineData(6)]
@@ -147,6 +154,7 @@ public sealed class GoldfishSimulatorTests
         Assert.Throws<ArgumentOutOfRangeException>(() => GoldfishSimulator.Run(Midrange(), new() { Brackets = [bracket] }));
     }
 
+    /// <summary>Rejects a game count outside the supported bounds.</summary>
     [Theory]
     [InlineData(99)]
     [InlineData(20_001)]
@@ -201,6 +209,7 @@ public sealed class GoldfishSimulatorTests
         Assert.Throws<ArgumentOutOfRangeException>(() => GoldfishSimulator.Run(Midrange(), new() { RivalDelay = delay }));
     }
 
+    /// <summary>Stops a simulation when cancellation is requested.</summary>
     [Fact]
     public void HonorsCancellation()
     {
@@ -208,6 +217,7 @@ public sealed class GoldfishSimulatorTests
             GoldfishSimulator.Run(Midrange(), new(), new CancellationToken(canceled: true)));
     }
 
+    /// <summary>Checks that passive opponent clocks fall in the documented bracket ranges.</summary>
     [Fact]
     public void PassivePodClocksFallInBracketRanges()
     {
@@ -222,6 +232,7 @@ public sealed class GoldfishSimulatorTests
         Assert.True(bracket3 > bracket4 && bracket4 > bracket5);
     }
 
+    /// <summary>Compares the midrange deck's wins at the harder bracket.</summary>
     [Fact]
     public void MidrangeWinsLessOftenAtBracketFive()
     {
@@ -229,6 +240,7 @@ public sealed class GoldfishSimulatorTests
         Assert.True(report.Pods[0].WinRate > report.Pods[1].WinRate);
     }
 
+    /// <summary>Checks interval and quartile calculations against hand-computed inputs.</summary>
     [Fact]
     public void WilsonAndQuartilesMatchHandComputedValues()
     {
@@ -250,8 +262,10 @@ public sealed class GoldfishSimulatorTests
     }
 
     // Include tuple fields when comparing every published value, including the interval and outcome counts.
+    /// <summary>Captures the stable report values used for fixture comparisons.</summary>
     internal static string Snapshot<T>(T value) => JsonSerializer.Serialize(value, new JsonSerializerOptions { IncludeFields = true });
 
+    /// <summary>Creates the midrange benchmark deck.</summary>
     private static GoldfishDeck Midrange()
     {
         GoldfishCard commander = Spell("Commander", 3) with
@@ -287,6 +301,7 @@ public sealed class GoldfishSimulatorTests
         Types = CardType.Land,
     };
 
+    /// <summary>Creates a modeled spell with the specified generic casting cost.</summary>
     internal static GoldfishCard Spell(string name, int generic) => new()
     {
         Name = name,
@@ -295,6 +310,7 @@ public sealed class GoldfishSimulatorTests
         IsModelled = true,
     };
 
+    /// <summary>Builds a fixture deck with the supplied opening cards and combo catalog.</summary>
     internal static GoldfishDeck Deck(GoldfishCard[] commanders, GoldfishCard[] opening, params GoldfishCombo[] combos) =>
         new(commanders, opening.Concat(Enumerable.Repeat(Blank, 60 - opening.Length)).ToArray(), combos);
 }

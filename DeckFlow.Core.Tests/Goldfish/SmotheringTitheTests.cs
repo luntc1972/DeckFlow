@@ -8,6 +8,7 @@ namespace DeckFlow.Core.Tests.Goldfish;
 /// <summary>Smothering Tithe uses each opponent's real draws and real payments.</summary>
 public sealed class SmotheringTitheTests
 {
+    /// <summary>Verifies that the drawing opponent must fund each separate Tithe payment from their own mana.</summary>
     [Fact]
     public void Draw_TitheUsesDrawingOpponentsManaPerCard()
     {
@@ -38,6 +39,7 @@ public sealed class SmotheringTitheTests
         });
     }
 
+    /// <summary>Verifies that a failed draw creates no Smothering Tithe event.</summary>
     [Fact]
     public void Draw_TitheDoesNotTriggerFromAnEmptyLibrary()
     {
@@ -59,6 +61,7 @@ public sealed class SmotheringTitheTests
         });
     }
 
+    /// <summary>Builds a table fixture with Smothering Tithe and the opposing draw state.</summary>
     private static TableGame Setup()
     {
         GoldfishCard tithe = Profile(Card("Smothering Tithe", "Enchantment",

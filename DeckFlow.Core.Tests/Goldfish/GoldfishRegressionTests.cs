@@ -276,6 +276,7 @@ public sealed class GoldfishRegressionTests
         Assert.Equal(Rolls(7), actual);
         Assert.False(Rolls(0).SequenceEqual(actual));
 
+        // Provides the deterministic rolls for the regression scenario.
         int[] Rolls(int stream)
         {
             var random = PodRules.Stream(seed, number, stream);
@@ -334,8 +335,10 @@ public sealed class GoldfishRegressionTests
         RivalWinTurn = 20,
     };
 
+    /// <summary>Runs the named solo scenario with the supplied script.</summary>
     private static GoldfishGame Solo(GoldfishDeck deck) => new(deck, null, 1, 0, null, Script);
 
+    /// <summary>Checks whether the normal casting policy cast the expected card.</summary>
     private static GoldfishPlayer AssertPolicyCast(GoldfishDeck deck, bool expectedCast)
     {
         var player = Solo(deck).Player!;
@@ -345,9 +348,11 @@ public sealed class GoldfishRegressionTests
         return player;
     }
 
+    /// <summary>Reads the loss attributed to the card's entry effect.</summary>
     private static GoldfishCard EntryLoss(GoldfishCard card, Trigger trigger) =>
         Approximate(card, new Effect(EffectKind.LifeLoss, trigger, 3) { Approximation = new(3, null, 0, 1, null, null) });
 
+    /// <summary>Checks the result when the card is cast through its entry path.</summary>
     private static void AssertEntryCast(GoldfishGame game, int life, bool expectedCast, int expectedLife)
     {
         game.Life = life;

@@ -7,6 +7,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises deck-health observation and matched wipe-recovery measurement.</summary>
 public sealed class GoldfishHealthTests
 {
     private static GoldfishScript Script => new()
@@ -20,6 +21,7 @@ public sealed class GoldfishHealthTests
         CombatRoll = () => .99,
     };
 
+    /// <summary>Preserves the established report with active readings and a specified opponent lineup.</summary>
     [Theory]
     [InlineData(null)]
     [InlineData(3)]
@@ -51,6 +53,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(baseline.ToJsonString(), measured.ToJsonString());
     }
 
+    /// <summary>Confirms health measurement leaves the outcome and final game state unchanged.</summary>
     [Fact]
     public void RecorderDoesNotChangeOutcomeOrFinalState()
     {
@@ -69,6 +72,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(plain.Player!.Board.Select(p => (p.Id, p.Tapped)), recorded.Player!.Board.Select(p => (p.Id, p.Tapped)));
     }
 
+    /// <summary>Measures mana after the first land and landfall, and counts unspent untapped sources.</summary>
     [Fact]
     public void ManaUsesFirstLandAndLandfallAndUnspentUsesUntappedSources()
     {
@@ -91,6 +95,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(0d, landfall.Turns[1].MeanUnspentMana);
     }
 
+    /// <summary>Separates color shortfalls from mana amount, life, and convoke requirements.</summary>
     [Fact]
     public void ColorProbesDistinguishColorAmountLifeAndConvoke()
     {
@@ -123,6 +128,7 @@ public sealed class GoldfishHealthTests
         Assert.Empty(convoked.ColorStuckCards);
     }
 
+    /// <summary>Excludes modal land faces from flood while counting held answer spells.</summary>
     [Fact]
     public void FloodIgnoresLandFacesButCountsHeldAnswers()
     {
@@ -133,6 +139,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(0d, Measure(new GoldfishDeck([Blank], [answer, .. Enumerable.Repeat(Land, 59)], [])).Turns[2].FloodedShare);
     }
 
+    /// <summary>Counts one low-mana turn when three mana cannot pay for the commander.</summary>
     [Fact]
     public void ThreeManaAndAnUnaffordableCommanderCountAsOneLowTurn()
     {
@@ -154,6 +161,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(0d, health.ColorStuckOnlyShare);
     }
 
+    /// <summary>Includes commander tax after a wipe in the low-mana measurement.</summary>
     [Fact]
     public void WipedCommanderTaxCountsTowardLowMana()
     {
@@ -175,6 +183,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(1d, health.Turns[5].LowManaShare);
     }
 
+    /// <summary>Requires at least three unused mana to classify a turn as flooded.</summary>
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
@@ -193,6 +202,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(0d, health.FloodedShare);
     }
 
+    /// <summary>Excludes rituals from flood and uses only eligible games in the denominator.</summary>
     [Fact]
     public void FloodingIgnoresRitualsAndUsesEligibleGames()
     {
@@ -213,6 +223,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(0d, health.RepeatedFloodedShare);
     }
 
+    /// <summary>Measures the start and mean duration of topdecking across games.</summary>
     [Fact]
     public void TopdeckingUsesFirstTurnAndMeanLengthAcrossGames()
     {
@@ -230,6 +241,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(16d, health.MeanTopdeckTurns);
     }
 
+    /// <summary>Limits named lists to five and orders tied entries consistently.</summary>
     [Fact]
     public void NamedListsTakeFiveAndOrderTiesOrdinally()
     {
@@ -258,6 +270,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(expected, missing.Report().MissingComboPieces);
     }
 
+    /// <summary>Counts draws and playable exile as seen cards while excluding search destinations.</summary>
     [Fact]
     public void CardsSeenCountsDrawsAndPlayableExileWithoutCountingSearchDestinations()
     {
@@ -283,6 +296,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(11d, exiled.Turns[1].MeanCardsSeen);
     }
 
+    /// <summary>Uses kept card copies in combo curves and carries recorded wins forward.</summary>
     [Fact]
     public void ComboCurvesUseKeptCardsAndCarryWinsForward()
     {
@@ -316,6 +330,7 @@ public sealed class GoldfishHealthTests
         Assert.Null(noCombo.Turns[0].ComboDrawsAloneShare);
     }
 
+    /// <summary>Excludes bottomed pieces and post-win draws from the combo curves.</summary>
     [Fact]
     public void BottomedPiecesAndDrawsAfterCombatWinsStayOutOfComboCurves()
     {
@@ -338,6 +353,7 @@ public sealed class GoldfishHealthTests
         });
     }
 
+    /// <summary>Measures missing combo pieces at the specified turn-ten checkpoint.</summary>
     [Theory]
     [InlineData(10, 0)]
     [InlineData(11, 1)]
@@ -361,6 +377,7 @@ public sealed class GoldfishHealthTests
         }
     }
 
+    /// <summary>Includes draws from the last turn that actually started.</summary>
     [Fact]
     public void ComboDrawsCountTheLastStartedTurn()
     {
@@ -380,6 +397,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(1d, health.Turns[5].ComboAssembledShare);
     }
 
+    /// <summary>Excludes games that ended before the relevant diagnostic checkpoint.</summary>
     [Fact]
     public void EarlyWinsAndLossesAreIneligible()
     {
@@ -396,6 +414,7 @@ public sealed class GoldfishHealthTests
         Assert.Null(recorder.Report().TopdeckingShare);
     }
 
+    /// <summary>Uses normal cast effects for leftovers while keeping excluded cards in hand.</summary>
     [Fact]
     public void LeftoversCastThroughNormalEffectsAndLeaveExcludedCardsInHand()
     {
@@ -423,6 +442,7 @@ public sealed class GoldfishHealthTests
             Assert.Contains(health.Player!.Hand, id => health.Player!.Card(id) == card));
     }
 
+    /// <summary>Stops leftover casting when its trigger wins, including completing a combo.</summary>
     [Fact]
     public void LeftoverCastCanCompleteComboAndStopsWhenCastTriggerWins()
     {
@@ -446,6 +466,7 @@ public sealed class GoldfishHealthTests
         Assert.Contains(stopped.Player!.Hand, id => stopped.Player!.Card(id) == blank);
     }
 
+    /// <summary>Applies the scripted wipe only on its scheduled turn.</summary>
     [Theory]
     [InlineData(0, 5)]
     [InlineData(1, 6)]
@@ -465,6 +486,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(Outcome.Drain, twin.Game.Result);
     }
 
+    /// <summary>Uses untapped mana to fund the wipe and skips an empty board.</summary>
     [Theory]
     [InlineData(Answer.Counterspell)]
     [InlineData(Answer.Destroy)]
@@ -505,6 +527,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(0d, result.WinRateWithWipe);
     }
 
+    /// <summary>Matches the unwiped twin when the scripted wipe finds an empty board.</summary>
     [Fact]
     public void SkippingAnEmptyWipeMatchesPlayingTheTwin()
     {
@@ -525,6 +548,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(replayed.Report(null), optimized.Report(null));
     }
 
+    /// <summary>Measures regained power only at the end of later turns of the affected player.</summary>
     [Theory]
     [InlineData(false, 2, 2)]
     [InlineData(true, 2, 1)]
@@ -542,6 +566,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(turnsToRegain, twin.Probe.TurnsToRegainPower);
     }
 
+    /// <summary>Requires a creature to recover from a wipe even if the original power was zero.</summary>
     [Fact]
     public void WipeRecoveryRequiresACreatureEvenAfterLosingZeroPower()
     {
@@ -554,6 +579,7 @@ public sealed class GoldfishHealthTests
         Assert.Null(twin.Probe.TurnsToRegainPower);
     }
 
+    /// <summary>Excludes a losing turn from wipe recovery.</summary>
     [Fact]
     public void WipeRecoveryDoesNotCountOnALosingTurn()
     {
@@ -571,6 +597,7 @@ public sealed class GoldfishHealthTests
         Assert.Null(probe.TurnsToRegainPower);
     }
 
+    /// <summary>Counts recovery on the turn the player wins by combat.</summary>
     [Fact]
     public void WipeRecoveryCountsOnTheTurnThePlayerWinsInCombat()
     {
@@ -599,6 +626,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(0d, result.WonWithoutRegainingPowerShare);
     }
 
+    /// <summary>Includes games without recovery when calculating the wipe-recovery median.</summary>
     [Fact]
     public void WipeMedianIncludesGamesThatNeverRecover()
     {
@@ -613,6 +641,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(.6d, result.RegainedPowerShare);
     }
 
+    /// <summary>Preserves the unwiped game's original win and removes the commander in the matched wipe.</summary>
     [Fact]
     public void MatchedWipePreservesTheOriginalWinAndDestroysTheCommander()
     {
@@ -628,6 +657,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(0d, result.WinRateWithWipe);
     }
 
+    /// <summary>Plays leftover spells during the matched wipe when measuring solo health.</summary>
     [Fact]
     public void MatchedWipePlaysLeftoversWhenRecordingSoloHealth()
     {
@@ -642,6 +672,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(0d, result.MeanCardsInHand);
     }
 
+    /// <summary>Uses the supplied rival settings and records only the original game's statistics.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -682,6 +713,7 @@ public sealed class GoldfishHealthTests
             Assert.Equal(IsWin(original.Result) ? 1 : 0, statistics.Wins);
             return;
 
+            // Replay the same fixture game with the selected wipe setting.
             GoldfishWipeResult Replay(int rivalDelay, IReadOnlyList<PodProfile>? profiles)
             {
                 var probe = new GoldfishWipeProbe(5, forceWipe: true);
@@ -696,6 +728,7 @@ public sealed class GoldfishHealthTests
         Assert.Fail("No eligible game changed its wipe row when the tested rival setting was dropped.");
     }
 
+    /// <summary>Uses matched wins and counts wins even when creature power did not recover.</summary>
     [Fact]
     public void WipeTallyUsesMatchedWinsAndCountsAWinWithoutRegainingPower()
     {
@@ -726,6 +759,7 @@ public sealed class GoldfishHealthTests
         Assert.Null(result.MedianTurnsToRegainPower);
     }
 
+    /// <summary>Excludes earlier seats and same-turn wins from the wipe checkpoint.</summary>
     [Fact]
     public void WipeCheckpointExcludesEarlierSeatsAndWinsOnYourTurn()
     {
@@ -745,6 +779,7 @@ public sealed class GoldfishHealthTests
         Assert.Equal(1, after.Probe.CreaturesDestroyed);
     }
 
+    /// <summary>Requires opting in to deck-health text and explains sparse coverage and unobserved combos.</summary>
     [Fact]
     public void DeckHealthTextIsOptInAndExplainsLowCoverageAndNoCombo()
     {
@@ -779,6 +814,7 @@ public sealed class GoldfishHealthTests
         Assert.DoesNotContain("NaN", measuredText, StringComparison.Ordinal);
     }
 
+    /// <summary>Explains the meanings of the combo statistics columns.</summary>
     [Fact]
     public void DeckHealthTextExplainsComboColumns()
     {
@@ -798,6 +834,7 @@ public sealed class GoldfishHealthTests
         Assert.Contains("The combo columns count all games, including those already over.", text, StringComparison.Ordinal);
     }
 
+    /// <summary>Omits warnings for a well-read deck and hides solo-only wipe interruptions.</summary>
     [Fact]
     public void WellReadHealthOmitsWarningAndHidesSoloWipeStops()
     {
@@ -837,6 +874,7 @@ public sealed class GoldfishHealthTests
         Effects = [new Effect(EffectKind.OpponentLifeLoss, Trigger.Resolution, 40)],
     };
 
+    /// <summary>Runs a paired wipe fixture under the provided settings.</summary>
     private static (GoldfishGame Game, GoldfishWipeProbe Probe) PlayWipe(GoldfishDeck deck, int turn, bool force = true,
         GoldfishScript? script = null, PodProfile? profile = null)
     {
@@ -846,6 +884,7 @@ public sealed class GoldfishHealthTests
         return (game, probe);
     }
 
+    /// <summary>Measures the requested health statistic on the fixture deck.</summary>
     private static GoldfishHealth Measure(GoldfishDeck deck)
     {
         var recorder = new GoldfishHealthRecorder(deck);
@@ -853,6 +892,7 @@ public sealed class GoldfishHealthTests
         return recorder.Report();
     }
 
+    /// <summary>Plays a health-test game with the requested scripted turn.</summary>
     private static GoldfishGame Play(GoldfishDeck deck, GoldfishHealthRecorder recorder,
         GoldfishScript? script = null, PodProfile? profile = null, bool leftovers = true)
     {
@@ -863,16 +903,19 @@ public sealed class GoldfishHealthTests
 
     private static GoldfishCard Gain => Spell("Gain", 0) with { Effects = [new Effect(EffectKind.LifeGain, Trigger.Resolution, 1)] };
 
+    /// <summary>Creates a blue fixture card with the supplied cost or effects.</summary>
     private static GoldfishCard Blue(string name, int generic) => Spell(name, generic + 1) with
     {
         CastingCost = new Cost { Generic = generic, Symbols = [new Symbol(ManaColor.Blue)] },
     };
 
+    /// <summary>Creates a search effect used by the health fixtures.</summary>
     private static GoldfishCard Search(string name, string target, Destination destination) => Spell(name, 0) with
     {
         Search = new Tutor(CardType.None, null, destination) { CardName = target },
     };
 
+    /// <summary>Creates the cast-trigger engine used in health measurement fixtures.</summary>
     private static GoldfishCard CastEngine(Effect effect) => Spell("Engine", 0) with
     {
         IsPermanent = true,

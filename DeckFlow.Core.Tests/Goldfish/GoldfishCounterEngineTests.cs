@@ -4,8 +4,10 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises the counter changes and artifact-token responses of the native counter engine.</summary>
 public sealed class GoldfishCounterEngineTests
 {
+    /// <summary>Profiles Lonis's supported counter and Clue-related abilities.</summary>
     private static GoldfishCard ReadLonis() => Assert.Single(GoldfishCardProfilerTests.Profile(
         GoldfishCardProfilerTests.Card("Lonis, Genetics Expert", "Legendary Creature — Snake Elf Detective",
             "Evolve (Whenever a creature you control enters, if that creature has greater power or toughness than this creature, put a +1/+1 counter on this creature.)"
@@ -89,6 +91,7 @@ public sealed class GoldfishCounterEngineTests
         Assert.Equal(2, player.TokenCount(GoldfishTokenType.Treasure));
     }
 
+    /// <summary>Starts a player with the cards needed for a counter-engine fixture.</summary>
     private static GoldfishPlayer CreatePlayer(GoldfishCard lonis, GoldfishCard? other = null)
     {
         var script = new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true };
@@ -98,6 +101,7 @@ public sealed class GoldfishCounterEngineTests
         return player;
     }
 
+    /// <summary>Creates a creature profile for counter placement.</summary>
     private static GoldfishCard Creature(string name, int power, int toughness) => Spell(name, 0) with
     {
         IsCreature = true,
@@ -107,6 +111,7 @@ public sealed class GoldfishCounterEngineTests
         Toughness = toughness,
     };
 
+    /// <summary>Places a creature using the specified initial counter fixture.</summary>
     private static GoldfishPlayer.Permanent AddCreature(GoldfishPlayer player, GoldfishCard card, int id)
     {
         var permanent = new GoldfishPlayer.Permanent(card, -10 - id, 0, false, false, card.Power);

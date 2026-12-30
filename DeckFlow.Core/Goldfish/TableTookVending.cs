@@ -3,6 +3,7 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Executes the bounded Peregrin Took and Vending Machine artifact finishes.</summary>
 internal sealed partial class TableGame
 {
     private const string TookName = "Peregrin Took";
@@ -11,10 +12,12 @@ internal sealed partial class TableGame
     private const int TookFoodCost = 3;
     private const int TookVendingEntries = 6;
 
+    /// <summary>Identifies the exact Peregrin Took and Vending Machine combo.</summary>
     internal static bool IsTookVendingLoop(GoldfishCombo combo) => combo.CardNames.Count == 2
         && combo.CardNames.Contains(TookName, StringComparer.OrdinalIgnoreCase)
         && combo.CardNames.Contains(VendingName, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Lists the supported payoff cards available for the Took and Vending loop.</summary>
     internal static IEnumerable<string> TookVendingPayoffs(GoldfishCombo combo, IReadOnlyList<GoldfishCard> cards)
     {
         if (!IsTookVendingLoop(combo) || !cards.Any(IsTook) || !cards.Any(IsVendingMachine))
@@ -33,16 +36,20 @@ internal sealed partial class TableGame
         }
     }
 
+    /// <summary>Checks Peregrin Took's two exact abilities required by the loop.</summary>
     private static bool IsTook(GoldfishCard card) => card.Name == TookName && card.IsCreature
         && card.OracleText.Contains("If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead.", StringComparison.Ordinal)
         && HasOracleLine(card, "Sacrifice three Foods: Draw a card.");
 
+    /// <summary>Recognizes the Vending Machine's supported Food sacrifice trigger.</summary>
     private static bool IsVendingMachine(GoldfishCard card) => card.Name == VendingName && card.Types.HasFlag(CardType.Artifact)
         && card.OracleText.Contains("Whenever you sacrifice a Food, create a tapped Treasure token.", StringComparison.Ordinal);
 
+    /// <summary>Recognizes Rosie Cotton's token-triggered counter effect for the Ballista payoff.</summary>
     private static bool IsRosie(GoldfishCard card) => card.Name == RosieName && card.IsCreature
         && card.Effects.Any(effect => effect.Kind == EffectKind.OtherCreatureCounter && effect.Trigger == Trigger.AnyTokenMade);
 
+    /// <summary>Attempts the funded Took and Vending loop with a supported payoff.</summary>
     private bool TryTookVendingPayoff(Seat caster, string payoff)
     {
         GoldfishPlayer player = caster.Player;
@@ -100,6 +107,7 @@ internal sealed partial class TableGame
         return true;
     }
 
+    /// <summary>Computes how many draw activations are needed to reach the current payoff.</summary>
     private int RequiredTookVendingDraws(Seat caster, Permanent converter, Permanent took, bool mill)
     {
         if (mill)
@@ -119,6 +127,7 @@ internal sealed partial class TableGame
         return (Math.Max(0, required - converter.PowerCounters) + perDraw - 1) / perDraw;
     }
 
+    /// <summary>Pays three Food, accounts for resulting tokens and milling, and resolves the mandatory draw.</summary>
     private bool PlayTookVendingActivation(Seat caster, bool mill)
     {
         GoldfishPlayer player = caster.Player;

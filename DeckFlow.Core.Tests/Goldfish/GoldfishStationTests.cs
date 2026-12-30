@@ -6,8 +6,10 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises Spacecraft profiling, charge progression, and pilot station choices.</summary>
 public sealed class GoldfishStationTests
 {
+    /// <summary>Reads printed charge tiers and supported charge-producing effects.</summary>
     [Fact]
     public void ProfilesPrintedTiersAndChargeEffects()
     {
@@ -47,6 +49,7 @@ public sealed class GoldfishStationTests
             && effect.Trigger == Trigger.CombatDamage && effect.MinimumCharge == 16 && effect.AmountFromDamage);
     }
 
+    /// <summary>Lets a fresh crew station while requiring a ready ship to attack.</summary>
     [Theory]
     [InlineData(false, 0)]
     [InlineData(true, 6)]
@@ -71,6 +74,7 @@ public sealed class GoldfishStationTests
         }
     }
 
+    /// <summary>Uses haste to move the newly charged ship's win one turn earlier.</summary>
     [Theory]
     [InlineData(false, 4)]
     [InlineData(true, 3)]
@@ -86,6 +90,7 @@ public sealed class GoldfishStationTests
         Assert.Equal(turn, game.Turn);
     }
 
+    /// <summary>Skips tapped creatures, creatures with zero power, and the ship itself while stationing.</summary>
     [Fact]
     public void StationSkipsTappedZeroPowerAndItselfAndStopsAtUsefulTier()
     {
@@ -112,6 +117,7 @@ public sealed class GoldfishStationTests
         Assert.Equal(6, other.Charge);
     }
 
+    /// <summary>Leaves an uncharged ship in play through a creature sweep and resets charge on recast.</summary>
     [Fact]
     public void SweepLeavesUnchargedShipAndRecastResetsCounters()
     {
@@ -126,6 +132,7 @@ public sealed class GoldfishStationTests
         Assert.Equal(0, Assert.Single(player.Board, permanent => permanent.Id == charged.Id).Charge);
     }
 
+    /// <summary>Activates the modeled pump at nine charge counters.</summary>
     [Fact]
     public void PumpTurnsOnAtNine()
     {
@@ -143,6 +150,7 @@ public sealed class GoldfishStationTests
         Assert.False(station.Creature);
     }
 
+    /// <summary>Combines the entry charge multiplier and Spacecraft anthem.</summary>
     [Fact]
     public void EntryChargeMultiplierAndSpacecraftAnthemStack()
     {
@@ -169,6 +177,7 @@ public sealed class GoldfishStationTests
         Assert.Equal(1, GoldfishEffects.Power(player, sulu));
     }
 
+    /// <summary>Allows only the vigilant attacker in the fixture to station after combat.</summary>
     [Theory]
     [InlineData(false, 0)]
     [InlineData(true, 3)]
@@ -182,6 +191,7 @@ public sealed class GoldfishStationTests
         Assert.Equal(charge, ship.Charge);
     }
 
+    /// <summary>Lets Federation Resupply find an eligible Spacecraft in the library.</summary>
     [Fact]
     public void FederationResupplyFindsSpacecraft()
     {
@@ -217,6 +227,7 @@ public sealed class GoldfishStationTests
         Assert.Equal(2, entryCharge);
     }
 
+    /// <summary>Constructs a Spacecraft with the specified starting charge profile.</summary>
     internal static GoldfishCard Ship() => Spell("Ship", 0) with
     {
         Power = 6,
@@ -225,6 +236,7 @@ public sealed class GoldfishStationTests
         Station = new StationProfile([5], 5),
     };
 
+    /// <summary>Creates the creature used to crew the test ship.</summary>
     private static GoldfishCard Creature(int power) => Spell("Crew", 0) with
     {
         Power = power,
@@ -233,10 +245,12 @@ public sealed class GoldfishStationTests
         Types = CardType.Creature,
     };
 
+    /// <summary>Starts a player with the station fixture deck.</summary>
     internal static GoldfishPlayer Player(params GoldfishCard[] library) =>
         new GoldfishGame(Deck([Blank], library), null, 1, 0, null,
             new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true }).Player!;
 
+    /// <summary>Places the requested ship or crew fixture on the battlefield.</summary>
     internal static GoldfishPlayer.Permanent Add(GoldfishPlayer player, GoldfishCard card, int entered = 0)
     {
         var permanent = new GoldfishPlayer.Permanent(card, -1, entered, false, false, card.Power);

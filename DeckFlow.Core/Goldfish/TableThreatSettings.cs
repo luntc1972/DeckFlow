@@ -1,5 +1,6 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Configures discovery, paired confirmation, and reporting thresholds for table threats.</summary>
 internal sealed record TableThreatSettings(
     int DiscoveryGames = TableThreatSettings.DefaultDiscoveryGames,
     int DiscoveryFirstGame = TableThreatSettings.DefaultDiscoveryFirstGame,

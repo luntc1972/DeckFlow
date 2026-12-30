@@ -6,6 +6,7 @@ using ManaColor = DeckFlow.Core.Goldfish.GoldfishCard.ManaColor;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises mana expiration and event isolation across phases and turns.</summary>
 public sealed class GoldfishTimingTests
 {
     private static readonly GoldfishCard Swamp = new()
@@ -24,6 +25,7 @@ public sealed class GoldfishTimingTests
     private static readonly GoldfishApproximation Counter =
         new(0, GoldfishApproximationInput.SpellsCastThisTurn, 1, 1, null, null);
 
+    /// <summary>Prevents a precombat ritual's surplus mana from funding a postcombat cast.</summary>
     [Fact]
     public void Run_PrecombatRitual_CannotPayAfterCombat()
     {
@@ -80,6 +82,7 @@ public sealed class GoldfishTimingTests
         }));
     }
 
+    /// <summary>Expires the surplus from a three-mana source across the phase boundary.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -120,6 +123,7 @@ public sealed class GoldfishTimingTests
         }));
     }
 
+    /// <summary>Resets the spell count for consecutive turns even within one table round.</summary>
     [Fact]
     public void BeginTriggerTurn_ConsecutiveTurnsInSameRound_ResetSpellCount()
     {
@@ -135,6 +139,7 @@ public sealed class GoldfishTimingTests
         Assert.Equal(0, player.ResolveAmount(Counter, null));
     }
 
+    /// <summary>Expires floating mana at combat without changing the state of its sources.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -152,6 +157,7 @@ public sealed class GoldfishTimingTests
         Assert.Equal(1, player.Mana.Treasure);
     }
 
+    /// <summary>Keeps the prior own turn's casts out of the first rival cast's turn count.</summary>
     [Fact]
     public void Play_FirstRivalCast_IgnoresOwnPreviousTurnWithinRound()
     {
@@ -167,6 +173,7 @@ public sealed class GoldfishTimingTests
         using CancellationTokenSource stop = new();
         GoldfishGame? game = null;
         int count = -1;
+        // Captures the timing observation for the scripted turn.
         double Observe(int seat)
         {
             // The draw roll precedes this rival’s cast and follows the previous rival’s triggers.

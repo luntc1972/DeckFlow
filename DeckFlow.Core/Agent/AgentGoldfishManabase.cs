@@ -20,6 +20,7 @@ internal static class AgentGoldfishManabase
     private static readonly (string Type, string Symbol)[] BasicTypes =
         [("Plains", "W"), ("Island", "U"), ("Swamp", "B"), ("Mountain", "R"), ("Forest", "G")];
 
+    /// <summary>Classifies the card’s land and mana roles from its printed facts.</summary>
     internal static ManabaseDeck Classify(IReadOnlyList<AgentGoldfishDeckCard> deck, HashSet<Guid> commanders)
     {
         string[] identity = deck.Where(card => commanders.Contains(card.CardId))
@@ -30,6 +31,7 @@ internal static class AgentGoldfishManabase
         return ManabaseClassifier.Classify(cards, payLifeUntapped: true, checkLandUntapped: true);
     }
 
+    /// <summary>Applies the manabase interpretation to the simulation card.</summary>
     internal static AgentGoldfishParseResult Apply(
         AgentGoldfishDeckCard card, ManaSource? source, OneShotMana? oneShot, bool isCreature)
     {
@@ -62,6 +64,7 @@ internal static class AgentGoldfishManabase
         return parsed;
     }
 
+    /// <summary>Attaches the recognized mana production effect to the card.</summary>
     private static AgentGoldfishParseResult WithManaEffect(
         AgentGoldfishParseResult parsed, AgentGoldfishEffect mana, string text)
     {
@@ -75,6 +78,7 @@ internal static class AgentGoldfishManabase
         return new AgentGoldfishParseResult(parsed.CardId, status, Array.AsReadOnly(effects));
     }
 
+    /// <summary>Converts the simulated card to the facts consumed by the manabase classifier.</summary>
     private static CardFact ToCardFact(AgentGoldfishDeckCard card, bool isCommander, string[] identity)
     {
         AgentCardFacts facts = card.Facts!;
@@ -103,6 +107,7 @@ internal static class AgentGoldfishManabase
 
     // Agent facts do not carry Scryfall's produced_mana. Recover the explicit output of tap
     // abilities and the intrinsic mana of typed lands. The classifier resolves fetches and timing.
+    /// <summary>Determines which mana the source can supply.</summary>
     internal static string[] ProducedMana(string text, string[] types, bool isLand, string[] identity)
     {
         IEnumerable<string> symbols = isLand
@@ -127,8 +132,10 @@ internal static class AgentGoldfishManabase
         return symbols.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
+    /// <summary>Maps a mana color to its symbol.</summary>
     private static string Symbol(ManaColor color) => color == ManaColor.Blue ? "U" : color.ToString()[..1];
 
+    /// <summary>Selects the front face’s rules text for mana classification.</summary>
     private static string FrontText(AgentCardFacts facts)
     {
         AgentCardFaceFacts? front = facts.Faces?.FirstOrDefault();

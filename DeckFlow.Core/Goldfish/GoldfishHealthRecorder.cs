@@ -5,6 +5,7 @@ using static DeckFlow.Core.Goldfish.GoldfishHealth;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Collects per-turn diagnostic measurements without changing the simulation policy.</summary>
 internal sealed class GoldfishHealthRecorder(GoldfishDeck deck)
 {
     private const int FirstCountedTurn = 4;
@@ -23,6 +24,7 @@ internal sealed class GoldfishHealthRecorder(GoldfishDeck deck)
     private int _seen, _lastStarted, _lowTurns, _floodTurns, _gameTopdeckTurns, _firstTopdeck, _unspent;
     private bool _eligibleGame, _lowThisTurn, _topdeckThisTurn, _floodThisTurn;
 
+    /// <summary>Executes the requested diagnostic simulations and combines their measurements.</summary>
     internal static (GoldfishHealth Health, GoldfishWipeResult Wipe) Run(GoldfishDeck deck, GoldfishOptions options, CancellationToken cancellationToken)
     {
         var recorder = new GoldfishHealthRecorder(deck);
@@ -36,6 +38,7 @@ internal sealed class GoldfishHealthRecorder(GoldfishDeck deck)
         return (recorder.Report(), wipes.Report(null));
     }
 
+    /// <summary>Resets per-game diagnostic state and records the starting configuration.</summary>
     internal void Open(GoldfishPlayer player, ReadOnlySpan<int> library)
     {
         _seen = player.Hand.Count;
@@ -45,10 +48,13 @@ internal sealed class GoldfishHealthRecorder(GoldfishDeck deck)
         _combos.Open(player, library);
     }
 
+    /// <summary>Records that the current game exposed another card.</summary>
     internal void SeeCard() => _seen++;
 
+    /// <summary>Initializes the diagnostic tally for a new turn.</summary>
     internal void StartTurn(int turn) => _lastStarted = turn;
 
+    /// <summary>Measures currently available mana and casting opportunities after the first land play.</summary>
     internal void AfterFirstLand(GoldfishPlayer player)
     {
         _lowThisTurn = false;
@@ -72,6 +78,7 @@ internal sealed class GoldfishHealthRecorder(GoldfishDeck deck)
             }
         }
 
+        // Probe the same position under the selected mana conditions.
         void Probe(int id)
         {
             GoldfishCard card = player.Card(id);
@@ -98,6 +105,7 @@ internal sealed class GoldfishHealthRecorder(GoldfishDeck deck)
         }
     }
 
+    /// <summary>Captures hand state before the cleanup discard.</summary>
     internal void BeforeDiscard(GoldfishPlayer player)
     {
         if (player.Driver.Finished)
@@ -111,6 +119,7 @@ internal sealed class GoldfishHealthRecorder(GoldfishDeck deck)
             player.Card(id).IsLand || player.Card(id).HasLandFace || player.Card(id).RitualMana.Amount > 0);
     }
 
+    /// <summary>Records the result of cleanup discard in the current turn's diagnostics.</summary>
     internal void AfterDiscard(GoldfishPlayer player)
     {
         if (player.Driver.Finished)
@@ -148,6 +157,7 @@ internal sealed class GoldfishHealthRecorder(GoldfishDeck deck)
         }
     }
 
+    /// <summary>Finalizes diagnostic counts and records the game result.</summary>
     internal void EndGame(int turn, Outcome result)
     {
         _games++;
@@ -179,6 +189,7 @@ internal sealed class GoldfishHealthRecorder(GoldfishDeck deck)
         }
     }
 
+    /// <summary>Builds the diagnostic report from accumulated game and turn data.</summary>
     internal GoldfishHealth Report()
     {
         var rows = new GoldfishHealthTurn[LastReportedTurn];
@@ -199,6 +210,7 @@ internal sealed class GoldfishHealthRecorder(GoldfishDeck deck)
             TopCards(_colorCards, _eligible), TopCards(_missingPieces, _missingGames), _missingGames, _combos.Supported);
     }
 
+    /// <summary>Creates a cost that removes its color requirements for a comparison probe.</summary>
     private static Cost RelaxColors(GoldfishCard card)
     {
         Cost cost = card.CastingCost;
@@ -207,17 +219,21 @@ internal sealed class GoldfishHealthRecorder(GoldfishDeck deck)
         return colored == 0 ? cost : cost with { Generic = cost.Generic + colored, Symbols = colorless };
     }
 
+    /// <summary>Increments the diagnostic count corresponding to the given key.</summary>
     private static void Increment(Dictionary<string, int> counts, string name) =>
         counts[name] = counts.GetValueOrDefault(name) + 1;
 
+    /// <summary>Returns the cards contributing most often to the measured diagnostic outcome.</summary>
     private static IReadOnlyList<GoldfishNamedShare> TopCards(Dictionary<string, int> counts, int games) =>
         Array.AsReadOnly(counts.OrderByDescending(entry => entry.Value).ThenBy(entry => entry.Key, StringComparer.Ordinal)
             .Take(5).Select(entry => new GoldfishNamedShare(entry.Key, (double)entry.Value / games)).ToArray());
 
+    /// <summary>Accumulates diagnostics observed on one numbered turn.</summary>
     private sealed class TurnTally
     {
         internal int Games, Low, Color, Flood, Topdeck, Unspent, Seen;
 
+        /// <summary>Combines the measurements from another tally into this turn's totals.</summary>
         internal void Add(bool low, bool color, bool flood, bool topdeck, int unspent, int seen)
         {
             Games++;

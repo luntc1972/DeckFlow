@@ -2,11 +2,13 @@ using System.Runtime.InteropServices;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Collects evidence about pilot choices across simulated games.</summary>
 internal sealed class GoldfishLearnObservations(GoldfishLearnFeatures features)
 {
     private readonly Dictionary<(string Card, GoldfishThreat Threat, GoldfishLearnTerms Cast, GoldfishLearnTerms Hold), int>
         _opportunities = [];
 
+    /// <summary>Adds the result of a pilot comparison to the observations.</summary>
     internal void Observe(GoldfishDecision decision, CancellationToken token)
     {
         if (decision.Kind != GoldfishDecisionKind.Cast)
@@ -26,6 +28,7 @@ internal sealed class GoldfishLearnObservations(GoldfishLearnFeatures features)
         }
     }
 
+    /// <summary>Combines observations gathered in separate batches.</summary>
     internal void Merge(GoldfishLearnObservations other, CancellationToken token)
     {
         foreach (var (key, count) in other._opportunities)
@@ -35,6 +38,7 @@ internal sealed class GoldfishLearnObservations(GoldfishLearnFeatures features)
         }
     }
 
+    /// <summary>Identifies outcomes that favor the alternative choice.</summary>
     internal IReadOnlyDictionary<string, string[]> Helpful(GoldfishLearnFit fit,
         Func<string, string> label, CancellationToken token)
     {
@@ -84,6 +88,7 @@ internal sealed class GoldfishLearnObservations(GoldfishLearnFeatures features)
             .ThenBy(entry => entry.Card, StringComparer.Ordinal).Take(5).Select(entry => label(entry.Card)).ToArray());
     }
 
+    /// <summary>Names the threat associated with the observed decision.</summary>
     internal static string ThreatName(GoldfishThreat threat) => threat switch
     {
         GoldfishThreat.AfterWipe => "After a wipe",

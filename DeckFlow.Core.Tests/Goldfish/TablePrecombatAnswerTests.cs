@@ -7,8 +7,10 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Verifies the table's removal and counterspell opportunities before a commander attacks.</summary>
 public sealed class TablePrecombatAnswerTests
 {
+    /// <summary>Checks that reserved removal can resolve before the threatening attack ability triggers.</summary>
     [Fact]
     public void Attack_UsesOneReservedInstantBeforeTheCommanderCanTrigger()
     {
@@ -51,6 +53,7 @@ public sealed class TablePrecombatAnswerTests
         });
     }
 
+    /// <summary>Checks that the response window keeps its answer when the commander cannot threaten combat.</summary>
     [Theory]
     [InlineData(Trigger.Resolution, 0, false)]
     [InlineData(Trigger.SelfAttack, 1, false)]
@@ -90,6 +93,7 @@ public sealed class TablePrecombatAnswerTests
         });
     }
 
+    /// <summary>Verifies that the commander's owner can pay for a legal counter against precombat removal.</summary>
     [Fact]
     public void Attack_CommanderOwnerCountersAnAffordablePrecombatRemoval()
     {
@@ -127,6 +131,7 @@ public sealed class TablePrecombatAnswerTests
         });
     }
 
+    /// <summary>Checks that a protected core permanent prompts a response only from an affordable counter that can target the spell.</summary>
     [Theory]
     [InlineData("Counter target spell.", true, true, true)]
     [InlineData("Counter target spell.", true, false, false)]
@@ -175,6 +180,7 @@ public sealed class TablePrecombatAnswerTests
         });
     }
 
+    /// <summary>Installs the permanent on the appropriate seat's battlefield before the response.</summary>
     private static Permanent Place(TableGame.Seat seat, int id)
     {
         GoldfishCard card = seat.Player.Card(id);

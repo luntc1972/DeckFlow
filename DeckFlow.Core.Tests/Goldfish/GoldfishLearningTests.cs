@@ -210,6 +210,7 @@ public sealed class GoldfishLearningTests
         Assert.Equal(RecordChoices(6), actual);
         Assert.False(RecordChoices(0).SequenceEqual(actual));
 
+        // Collects the policy's observed choices for the controlled game.
         (GoldfishLearnTerms Current, GoldfishLearnTerms Alternative, int Weight)[] RecordChoices(int stream)
         {
             var choices = new List<(GoldfishLearnTerms, GoldfishLearnTerms, int)>();
@@ -298,6 +299,7 @@ public sealed class GoldfishLearningTests
         }
     }
 
+    /// <summary>Constructs a small deck with predictable choices for learning tests.</summary>
     internal static GoldfishDeck ToyDeck(int cost = 6)
     {
         var decoy = Spell("Decoy", cost) with { IsPermanent = true, Effects = [new Effect(EffectKind.LifeGain, Trigger.Resolution, 1)] };
@@ -305,10 +307,12 @@ public sealed class GoldfishLearningTests
         return new([decoy], Enumerable.Repeat(Land, 46).Concat(Enumerable.Repeat(win, 14)).ToArray(), []);
     }
 
+    /// <summary>Records the opening-hand choices made by the tested policy.</summary>
     private sealed class OpeningRecorder : GoldfishChooser
     {
         internal List<GoldfishOpeningHand> Hands { get; } = [];
 
+        /// <summary>Stores the opening decision and returns the fixture's selection.</summary>
         internal override int Choose(GoldfishDecision decision)
         {
             if (decision.Kind == GoldfishDecisionKind.OpeningHand)

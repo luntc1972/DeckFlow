@@ -3,8 +3,10 @@ using Xunit;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Verifies the uncertainty calculation for differences in matched game outcomes.</summary>
 public sealed class PairedWinIntervalTests
 {
+    /// <summary>Checks the nonzero closed-form interval when all paired results agree.</summary>
     [Fact]
     public void FromCounts_NoDiscordance_ReturnsClosedFormUncertainty()
     {
@@ -23,6 +25,7 @@ public sealed class PairedWinIntervalTests
         Assert.Equal(expectedUpper, interval.Upper, 12);
     }
 
+    /// <summary>Checks that swapping the variants reverses the sign and reflects the interval.</summary>
     [Fact]
     public void FromCounts_ReversedPairs_ReflectsIntervalAndDifference()
     {
@@ -41,6 +44,7 @@ public sealed class PairedWinIntervalTests
         Assert.Equal(-positive.Upper, negative.Lower, 12);
     }
 
+    /// <summary>Checks that more simultaneous comparisons widen a sparse result's interval.</summary>
     [Fact]
     public void FromCounts_LargerFamily_WidensSparseInterval()
     {
@@ -53,6 +57,7 @@ public sealed class PairedWinIntervalTests
         Assert.True(multiple.Upper > single.Upper);
     }
 
+    /// <summary>Verifies the upper boundary when every observed improvement favors the variant.</summary>
     [Fact]
     public void FromCounts_OnlyAfterWins_ReachesUpperBoundary()
     {
@@ -63,6 +68,7 @@ public sealed class PairedWinIntervalTests
         Assert.Equal(1, interval.Upper);
     }
 
+    /// <summary>Enumerates paired samples to check the interval against its allocated coverage.</summary>
     [Theory]
     [InlineData(20, 0.01, 0.65, 1)]
     [InlineData(25, 0.08, 0.82, 3)]
@@ -90,6 +96,7 @@ public sealed class PairedWinIntervalTests
         Assert.InRange(coverage, 1 - 0.05 / comparisons - 1e-12, 1 + 1e-12);
     }
 
+    /// <summary>Rejects paired counts outside the required sample bounds.</summary>
     [Theory]
     [InlineData(0, 0, 0, 0, 1)]
     [InlineData(1, -1, 0, 2, 1)]
@@ -102,6 +109,7 @@ public sealed class PairedWinIntervalTests
         Assert.Throws<ArgumentOutOfRangeException>(() => PairedWinInterval.FromCounts(counts, comparisons));
     }
 
+    /// <summary>Calculates the probability of an exact success count for the coverage enumeration.</summary>
     private static double BinomialProbability(int successes, int trials, double probability)
     {
         double coefficient = 1;

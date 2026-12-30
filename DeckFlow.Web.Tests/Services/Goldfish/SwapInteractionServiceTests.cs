@@ -6,10 +6,12 @@ using Xunit;
 
 namespace DeckFlow.Web.Tests.Services.Goldfish;
 
+/// <summary>Verifies interaction odds, floor counts, and manual card-role corrections.</summary>
 public sealed class SwapInteractionServiceTests
 {
     private const string SwordsOracle = "Exile target creature. Its controller gains life equal to its power.";
 
+    /// <summary>Compares the reported interaction odds with the expected opening-hand calculation.</summary>
     [Theory]
     [InlineData(11, 0.714, 0.810)]
     [InlineData(10, 0.678, 0.777)]
@@ -39,6 +41,7 @@ public sealed class SwapInteractionServiceTests
         Assert.Equal(3d, floors.CommanderManaValue);
     }
 
+    /// <summary>Checks that an explicit owner correction takes precedence over automatic classification.</summary>
     [Fact]
     public void OwnerCorrectionWins()
     {
@@ -56,6 +59,7 @@ public sealed class SwapInteractionServiceTests
         Assert.Equal(0d, summary.SeenBy10);
     }
 
+    /// <summary>Checks that one card can cover several jobs without being counted twice against a floor.</summary>
     [Fact]
     public void CardWithTwoJobsCountsOncePerFloor()
     {
@@ -68,6 +72,7 @@ public sealed class SwapInteractionServiceTests
         Assert.Equal(2, summary.CountTowardFloor("interaction-targeted"));
     }
 
+    /// <summary>Checks that graveyard-only removal is not treated as ordinary table removal for floor coverage.</summary>
     [Fact]
     public void GraveyardOnlyRemovalRoleIsUnclear()
     {
@@ -79,6 +84,7 @@ public sealed class SwapInteractionServiceTests
         Assert.Equal(new[] { "Rest in Peace" }, summary.Unclear);
     }
 
+    /// <summary>Builds a deck entry with printed Oracle text and a fixture card quantity.</summary>
     private static DeckCardEntry Entry(string name, string type, string oracle, double manaValue, int quantity = 1,
         bool commander = false) =>
         new()
@@ -88,6 +94,7 @@ public sealed class SwapInteractionServiceTests
             IsCommander = commander
         };
 
+    /// <summary>Supplies the deterministic interaction floors used by service tests.</summary>
     private sealed class FloorResolver : ICutLabFloorResolver
     {
         public CutLabState? State { get; private set; }
@@ -96,6 +103,7 @@ public sealed class SwapInteractionServiceTests
 
         public IReadOnlyList<string> CommanderNames { get; private set; } = [];
 
+        /// <summary>Returns the configured interaction floors for the request.</summary>
         public IReadOnlyList<CutLabResolvedFloor> Resolve(CutLabState state, double commanderManaValue,
             IReadOnlyList<string> commanderNames)
         {

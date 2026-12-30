@@ -127,5 +127,6 @@ public sealed class TableComboTests
         Assert.Equal(2, game.Round);
     }
 
+    /// <summary>Creates an artifact permanent to serve as a card in a scripted combo.</summary>
     private static GoldfishCard Piece(string name) => Spell(name, 1) with { IsPermanent = true, Types = CardType.Artifact };
 }

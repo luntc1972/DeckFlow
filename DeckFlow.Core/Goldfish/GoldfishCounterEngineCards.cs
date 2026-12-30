@@ -4,6 +4,7 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Recognizes supported counter and token engines by card and rules text.</summary>
 internal static class GoldfishCounterEngineCards
 {
     private const string AltarName = "Altar of the Brood";
@@ -27,6 +28,7 @@ internal static class GoldfishCounterEngineCards
         @"(?:^|\n|,\s*)(?:shroud|protection from)\b|can't be the target of spells or abilities",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    /// <summary>Selects the reader for this engine and ability.</summary>
     internal static void Read(string cardName, CardType types, string[] lines, string rawOracle,
         ref IReadOnlyList<Effect> effects, ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
     {
@@ -76,6 +78,7 @@ internal static class GoldfishCounterEngineCards
         }
     }
 
+    /// <summary>Recognizes Took’s Food production and draw abilities.</summary>
     private static void ReadTook(string[] lines, ref IReadOnlyList<Effect> effects,
         ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
     {
@@ -100,6 +103,7 @@ internal static class GoldfishCounterEngineCards
         reads[draw] = [(0, lines[draw].Length)];
     }
 
+    /// <summary>Recognizes Extruder’s echo and artifact sacrifice abilities.</summary>
     private static void ReadExtruder(string[] lines, ref IReadOnlyList<Effect> effects,
         ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
     {
@@ -124,6 +128,7 @@ internal static class GoldfishCounterEngineCards
         reads[sacrifice] = [(0, lines[sacrifice].Length)];
     }
 
+    /// <summary>Recognizes Bristly Bill’s landfall and counter doubling abilities.</summary>
     private static void ReadBill(string[] lines, ref IReadOnlyList<Effect> effects,
         ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
     {
@@ -148,6 +153,7 @@ internal static class GoldfishCounterEngineCards
         reads[doubling] = [(0, lines[doubling].Length)];
     }
 
+    /// <summary>Recognizes Lonis’s evolve, investigate and Clue abilities.</summary>
     private static void ReadLonis(string[] lines, ref IReadOnlyList<Effect> effects,
         ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
     {
@@ -173,11 +179,13 @@ internal static class GoldfishCounterEngineCards
         reads[clue] = [(0, lines[clue].Length)];
     }
 
+    /// <summary>Checks the entering creature against the current evolve thresholds.</summary>
     internal static bool CanEvolve(GoldfishPlayer player, Permanent source, Permanent? entrant) =>
         entrant is { Creature: true } && entrant != source && source is { Creature: true, Removed: false }
         && (GoldfishEffects.Power(player, entrant) > GoldfishEffects.Power(player, source)
             || GoldfishEffects.Toughness(player, entrant) > GoldfishEffects.Toughness(player, source));
 
+    /// <summary>Checks whether the permanent can receive the modeled power counter.</summary>
     internal static bool CanTargetForCounter(Permanent source, Permanent target) =>
         source.Card.Name is not (LonisName or BillName or ExtruderName) || !UnresolvedTargetProtection.IsMatch(target.Card.OracleText);
 }

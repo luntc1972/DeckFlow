@@ -5,12 +5,14 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishCardProfilerTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises applying, describing, and simulating supplied Oracle readings.</summary>
 public sealed class GoldfishReadingTests
 {
     private const string MixedLine = "Draw a card. Choose a color.";
     private const string FullLine = "You gain 2 life.";
     private const string DrawEffect = """[{"kind":"draw","trigger":"resolution","amount":1}]""";
 
+    /// <summary>Replaces the matching line's effects without duplicating its draw.</summary>
     [Fact]
     public void AReadingReplacesOnlyThatLinesEffectsAndDrawsOnce()
     {
@@ -40,6 +42,7 @@ public sealed class GoldfishReadingTests
         Assert.Equal(life + 2, ((GoldfishGame)player.Driver).Life);
     }
 
+    /// <summary>Reports readings for unknown cards and lines the reader cannot replace.</summary>
     [Theory]
     [InlineData("Fixture", FullLine, "Found 0")]
     [InlineData("Fixture", "Stale line.", "Found 0")]
@@ -53,6 +56,7 @@ public sealed class GoldfishReadingTests
         Assert.Same(original, applied.Deck);
     }
 
+    /// <summary>Protects native mana permissions when applying a supplied reading.</summary>
     [Fact]
     public void ReadingCannotRemoveManaPermissionsOnTheLine()
     {
@@ -63,6 +67,7 @@ public sealed class GoldfishReadingTests
         Assert.Same(deck, applied.Deck);
     }
 
+    /// <summary>Preserves native effects and coverage when a line is marked unexpressible.</summary>
     [Fact]
     public void CannotBeExpressedKeepsCodeEffectsAndStatus()
     {
@@ -73,6 +78,7 @@ public sealed class GoldfishReadingTests
         Assert.Empty(applied.AppliedReadings);
     }
 
+    /// <summary>Removes the replaced effects and counts a line explicitly marked inert as read.</summary>
     [Fact]
     public void NoEffectThatMattersRemovesCodeEffectsAndCountsAsRead()
     {
@@ -85,6 +91,7 @@ public sealed class GoldfishReadingTests
         Assert.Equal(GoldfishCardStatus.Full, card.ReadingStatus);
     }
 
+    /// <summary>Blocks recursive re-entry of a reading and bounds its events.</summary>
     [Fact]
     public void SelfFeedingAiEffectCannotReenterAndStopsAtTheEventLimit()
     {
@@ -108,6 +115,7 @@ public sealed class GoldfishReadingTests
         Assert.Equal(life + 1_001, ((GoldfishGame)player.Driver).Life);
     }
 
+    /// <summary>Parses, applies, and exercises each worked reading example.</summary>
     [Fact]
     public void AllWorkedExamplesParseApplyAndPlay()
     {
@@ -158,6 +166,7 @@ public sealed class GoldfishReadingTests
         });
     }
 
+    /// <summary>Applies readings only when the Spacecraft has reached the matching tier.</summary>
     [Theory]
     [InlineData(0, 1)]
     [InlineData(16, 7)]
@@ -183,6 +192,7 @@ public sealed class GoldfishReadingTests
         Assert.Equal(treasure, player.Mana.Treasure);
     }
 
+    /// <summary>Creates one Treasure for the first-charge reading without granting exile play.</summary>
     [Fact]
     public void FirstChargeReadingCreatesTreasureOncePerTurnWithoutPlayExiledTop()
     {
@@ -209,6 +219,7 @@ public sealed class GoldfishReadingTests
         Assert.Equal(2, player.Mana.Treasure);
     }
 
+    /// <summary>Reproduces the same report at the same seed with a reading applied.</summary>
     [Fact]
     public void AppliedDeckProducesTheSameReportAtTheSameSeed()
     {
@@ -227,6 +238,7 @@ public sealed class GoldfishReadingTests
         Assert.Equal(Assert.Single(baseline.Pods).WinRate, Assert.Single(first.ReadingComparison.PodWinRatesWithoutReadings));
     }
 
+    /// <summary>Prefers an exact reading and retains the matching source line index.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -241,6 +253,7 @@ public sealed class GoldfishReadingTests
         Assert.NotEmpty(GoldfishReadingReader.Read($"[{approximate},{exact},{approximate}]").Errors);
     }
 
+    /// <summary>Rejects approximate effects outside the supported validation rules.</summary>
     [Theory]
     [InlineData("""{"kind":"draw","trigger":"resolution","amount":1,"input":"unknown","perInput":1}""")]
     [InlineData("""{"kind":"draw","trigger":"resolution","amount":1,"input":["lands","artifacts"],"perInput":1}""")]
@@ -256,6 +269,7 @@ public sealed class GoldfishReadingTests
     public void InvalidApproximateEffectsAreRefused(string effect) =>
         Assert.NotEmpty(GoldfishReadingReader.Read(Approximate("Fixture", MixedLine, $"[{effect}]")).Errors);
 
+    /// <summary>Requires justification for approximate entries and rejects estimate fields on exact ones.</summary>
     [Fact]
     public void ApproximateNeedsAReasonAndExactRefusesNewFields()
     {
@@ -264,6 +278,7 @@ public sealed class GoldfishReadingTests
             """[{"kind":"draw","trigger":"resolution","amount":1,"chance":1}]""")).Errors);
     }
 
+    /// <summary>Checks only the retained reading and budgets the largest whole drain.</summary>
     [Fact]
     public void LimitsUseTheKeptReadingAndTheMaximumWholeDrain()
     {
@@ -280,6 +295,7 @@ public sealed class GoldfishReadingTests
         Assert.Equal(GoldfishReadingOutcome.Approximate, Assert.Single(reading.Readings).Outcome);
     }
 
+    /// <summary>Explains how the saved estimate scales with its specified input.</summary>
     [Theory]
     [InlineData("artifacts", 0, 1, "0.5 Treasure for each artifact you control", null, null)]
     [InlineData("artifacts", 1, 1, "1 Treasure plus 0.5 for each artifact you control", null, null)]
@@ -313,6 +329,7 @@ public sealed class GoldfishReadingTests
         }
     }
 
+    /// <summary>Preserves the saved base description when the effect is not an estimate.</summary>
     [Fact]
     public void NonEstimateDescriptionKeepsTheSavedBaseWording()
     {
@@ -323,6 +340,7 @@ public sealed class GoldfishReadingTests
             GoldfishReadingDescription.Describe(reading));
     }
 
+    /// <summary>Describes the expected amounts and the effects represented by the estimate.</summary>
     [Fact]
     public void DescribeEstimatesShowsExpectedAmountAndEveryEffectOnTheEstimatedLine()
     {
@@ -344,6 +362,7 @@ public sealed class GoldfishReadingTests
         Assert.Empty(GoldfishReadingDescription.DescribeEstimates(Find(exactOnly.Deck, "Fixture")));
     }
 
+    /// <summary>Handles an estimated line whose effects are missing from the source mapping.</summary>
     [Fact]
     public void DescribeEstimatesHandlesAnEstimatedLineWithoutMappedEffects()
     {
@@ -358,6 +377,7 @@ public sealed class GoldfishReadingTests
             Assert.Single(GoldfishReadingDescription.DescribeEstimates(card)));
     }
 
+    /// <summary>Keeps approximately read cards out of exact coverage.</summary>
     [Fact]
     public void ApproximateCardsStayOutsideExactCoverage()
     {
@@ -377,6 +397,7 @@ public sealed class GoldfishReadingTests
         Assert.Contains("1 (50.0%) exact, 1 (50.0%) approximate (0 checked, 1 unchecked), 0 (0.0%) partly read, 0 (0.0%) not read.", text);
     }
 
+    /// <summary>Measures scaling inputs from the actual player and source permanent.</summary>
     [Fact]
     public void InputsUseTheCurrentPlayerAndTheSourcePermanent()
     {
@@ -393,6 +414,7 @@ public sealed class GoldfishReadingTests
         player.TakeFromOrigin(spell);
         player.TakeFromOrigin(spell);
 
+        // Returns the observed amount for the reading's input fixture.
         int Amount(GoldfishApproximationInput input, GoldfishPlayer.Permanent? source = null) =>
             player.ResolveAmount(new(1, input, 2, 1, null, null), source);
 
@@ -415,6 +437,7 @@ public sealed class GoldfishReadingTests
         Assert.Equal(5, table.Seats[0].Player.ResolveAmount(living, null));
     }
 
+    /// <summary>Checks fractional estimates against the expected mean without altering the shuffle.</summary>
     [Fact]
     public void FractionalAmountHasTheExpectedMeanAndPreservesShuffle()
     {
@@ -437,6 +460,7 @@ public sealed class GoldfishReadingTests
         Assert.Equal(control.Hand.ToArray(), player.Hand.ToArray());
     }
 
+    /// <summary>Keeps approximate drain effects out of combo payoff selection.</summary>
     [Fact]
     public void ApproximateDrainIsNeverAComboPayoff()
     {
@@ -451,6 +475,7 @@ public sealed class GoldfishReadingTests
         }]));
     }
 
+    /// <summary>Uses the maximum estimated life cost in casting affordability.</summary>
     [Theory]
     [InlineData("Sorcery", 0, true, "resolution")]
     [InlineData("Artifact", 1, false, "resolution")]
@@ -469,9 +494,11 @@ public sealed class GoldfishReadingTests
         Assert.Equal(2d, game.Life);
     }
 
+    /// <summary>Constructs an approximate effect for the supplied test settings.</summary>
     private static string Approximate(string card, string line, string effects) =>
         $$"""[{"card":"{{card}}","line":"{{line}}","outcome":"approximate","reason":"Estimated value.","effects":{{effects}}}]""";
 
+    /// <summary>Rejects approximate kind and trigger pairs that failed validation.</summary>
     [Theory]
     [InlineData("draw", "landfall", true)]
     [InlineData("selfCounters", "landfall", false)]
@@ -492,6 +519,7 @@ public sealed class GoldfishReadingTests
         Assert.Equal(exactAllowed, exact.Errors.Count == 0);
     }
 
+    /// <summary>Provides the estimate combinations with completed accuracy checks.</summary>
     [Theory]
     [InlineData(EffectKind.TeamPump, Trigger.Continuous)]
     [InlineData(EffectKind.Tokens, Trigger.Activation)]
@@ -504,6 +532,7 @@ public sealed class GoldfishReadingTests
     public void AccuracyCheckedPairs(EffectKind kind, Trigger trigger) =>
         Assert.Equal(GoldfishApproximationAccuracy.Status.Checked, GoldfishApproximationAccuracy.Classify(kind, trigger));
 
+    /// <summary>Provides the estimate combinations without completed accuracy checks.</summary>
     [Theory]
     [InlineData(EffectKind.Draw, Trigger.Resolution)]
     [InlineData(EffectKind.Draw, Trigger.OpponentCastsSpell)]
@@ -511,6 +540,7 @@ public sealed class GoldfishReadingTests
     public void AccuracyUncheckedPairs(EffectKind kind, Trigger trigger) =>
         Assert.Equal(GoldfishApproximationAccuracy.Status.Unchecked, GoldfishApproximationAccuracy.Classify(kind, trigger));
 
+    /// <summary>Applies the new token effects while retaining their approximate status.</summary>
     [Theory]
     [InlineData("clue", EffectKind.Investigate)]
     [InlineData("food", EffectKind.Food)]
@@ -527,6 +557,7 @@ public sealed class GoldfishReadingTests
         Assert.Equal(1, applied.Deck.Coverage.ApproximateCopies);
     }
 
+    /// <summary>Explains the solo behavior of an opponent-cast trigger.</summary>
     [Fact]
     public void OpponentCastDescriptionExplainsSoloBehavior()
     {
@@ -539,10 +570,13 @@ public sealed class GoldfishReadingTests
         Assert.Contains("inactive without opposition", description);
     }
 
+    /// <summary>Builds a mixed reading fixture with both supported and incomplete cards.</summary>
     private static GoldfishDeck MixedDeck() => Profile(Card("Fixture", "Sorcery", MixedLine + "\n" + FullLine));
 
+    /// <summary>Locates the fixture card by name in the deck.</summary>
     private static GoldfishCard Find(GoldfishDeck deck, string name) => Assert.Single(deck.Library, card => card.Name == name);
 
+    /// <summary>Applies supplied reading entries to the test deck.</summary>
     private static GoldfishReadingApplication Apply(GoldfishDeck deck, string json)
     {
         GoldfishReadingResult result = GoldfishReadingReader.Read(json);
@@ -550,11 +584,13 @@ public sealed class GoldfishReadingTests
         return GoldfishReadingApplicator.Apply(deck, result);
     }
 
+    /// <summary>Constructs a reading using the supplied card, line, and effects.</summary>
     private static string Reading(string card, string line, string outcome, string? effects = null) =>
         effects is null
             ? $$"""[{"card":"{{card}}","line":"{{line}}","outcome":"{{outcome}}"}]"""
             : $$"""[{"card":"{{card}}","line":"{{line}}","outcome":"{{outcome}}","effects":{{effects}}}]""";
 
+    /// <summary>Starts a player with the fixture deck and optional opponent settings.</summary>
     private static GoldfishPlayer Open(GoldfishDeck deck)
     {
         var script = new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true };
@@ -563,6 +599,7 @@ public sealed class GoldfishReadingTests
         return player;
     }
 
+    /// <summary>Resolves the named card so the test can observe its effects.</summary>
     private static void Resolve(GoldfishPlayer player, string name) =>
         player.Resolve(Enumerable.Range(0, player.Cards.Count).Single(index => player.Card(index).Name == name));
 }

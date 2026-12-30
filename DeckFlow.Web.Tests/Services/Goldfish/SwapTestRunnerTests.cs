@@ -8,6 +8,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Web.Tests.Services.Goldfish;
 
+/// <summary>Verifies prepared swap execution, paired results, and how supporting evidence affects recommendations.</summary>
 public sealed class SwapTestRunnerTests
 {
     private const int Bracket = 3;
@@ -20,6 +21,7 @@ public sealed class SwapTestRunnerTests
     private static readonly GoldfishCard Commander = new() { Name = "Commander" };
     private static readonly SwapTestRunner Runner = new(new SwapInteractionService(new FloorResolver()));
 
+    /// <summary>Checks that a complete five-piece combination affects the recommendation and appears in its odds.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -45,6 +47,7 @@ public sealed class SwapTestRunnerTests
         Assert.All((add ? odds.Before : odds.After).Rows, row => Assert.Equal(0d, row.Natural));
     }
 
+    /// <summary>Checks that incomplete or unnamed combinations do not influence the recommendation.</summary>
     [Theory]
     [InlineData("more than four cards")]
     [InlineData("needs a card that is not named")]
@@ -66,6 +69,7 @@ public sealed class SwapTestRunnerTests
         Assert.Null(report.ComboOdds);
     }
 
+    /// <summary>Checks that counterspell coverage by itself does not produce a recommendation to change the deck.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -84,6 +88,7 @@ public sealed class SwapTestRunnerTests
         Assert.Equal(SwapVerdict.YourCall, Assert.Single(Run(current, [variant]).Variants).Answer.Verdict);
     }
 
+    /// <summary>Checks that a self-swap leaves the verdict, evidence, and estimates unchanged.</summary>
     [Fact]
     public void Review07SelfPairDoesNotChangeVerdictEvidenceOrEstimates()
     {
@@ -117,6 +122,7 @@ public sealed class SwapTestRunnerTests
         Assert.Null(SwapTestRunner.ConfirmUnfavourable(current.Deck, withSelfPair, result,
             Bracket, Seed, GamesPerBatch, default));
 
+        // Adds the self-swap control to the comparison fixture.
         PreparedVariant WithSelf(PreparedVariant list) => list with
         {
             Deck = new GoldfishDeck([Commander], [self, .. list.Deck.Library.Skip(1)], []),
@@ -124,6 +130,7 @@ public sealed class SwapTestRunnerTests
         };
     }
 
+    /// <summary>Checks that the runner uses verified replacement slot identities for card-access evidence.</summary>
     [Fact]
     public void Run_UsesVerifiedPreparedSlotsForAccessEvidence()
     {
@@ -144,6 +151,7 @@ public sealed class SwapTestRunnerTests
         Assert.Null(Assert.IsType<PairedWinEvidence>(result.Variants[1].Measurement?.PairedHeadline).AccessedEither);
     }
 
+    /// <summary>Checks that exchanging a card for itself yields zero measured difference.</summary>
     [Fact]
     public void SelfSwapHasZeroDifference()
     {
@@ -163,6 +171,7 @@ public sealed class SwapTestRunnerTests
         Assert.Null(report.ComboOdds);
     }
 
+    /// <summary>Checks that reports keep the supplied variant order and preserve each variant's distinct interaction counts.</summary>
     [Fact]
     public void VariantsRetainInputOrderAndTheirOwnInteractionCounts()
     {
@@ -180,6 +189,7 @@ public sealed class SwapTestRunnerTests
         Assert.Equal(0, report.Variants[1].Interaction.Counts.GetValueOrDefault(InteractionJob.RemoveOne));
     }
 
+    /// <summary>Checks that confirmation incorporates role coverage and explicit owner corrections.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -207,6 +217,7 @@ public sealed class SwapTestRunnerTests
             Assert.Single(report.Variants, variant => variant.Measurement is null).Id);
     }
 
+    /// <summary>Verifies that a correction affects the interaction evidence used to choose a verdict.</summary>
     [Fact]
     public void OwnerCorrectionChangesInteractionUsedByVerdict()
     {
@@ -225,6 +236,7 @@ public sealed class SwapTestRunnerTests
         Assert.All(corrected.Interaction.Cards, card => Assert.True(card.FromOwner));
     }
 
+    /// <summary>Checks that the tutor comparison accounts for unsupported combos in either deck list.</summary>
     [Theory]
     [InlineData(true, false, SwapVerdict.CannotTell)]
     [InlineData(false, true, SwapVerdict.CannotTell)]
@@ -253,6 +265,7 @@ public sealed class SwapTestRunnerTests
         }
     }
 
+    /// <summary>Checks that supported combos with a recognized payoff stay out of the unsupported-combo list.</summary>
     [Fact]
     public void CombosWithAPayoffAreNotListed()
     {
@@ -278,6 +291,7 @@ public sealed class SwapTestRunnerTests
         Assert.All(odds.After.Rows, row => Assert.Equal(1d, row.Natural));
     }
 
+    /// <summary>Checks that owner-supplied target information supplies tutor evidence missing from automatic detection.</summary>
     [Fact]
     public void OwnerTargetsCountAnUndetectedTutor()
     {
@@ -295,6 +309,7 @@ public sealed class SwapTestRunnerTests
         Assert.Equal(Commander.Name, Assert.Single(odds.After.TutorsCounted));
     }
 
+    /// <summary>Checks that adding an owner-identified tutor links the variant to the unsupported combo it finds.</summary>
     [Fact]
     public void SwappingInAnOwnerListedTutorInvolvesTheUnsupportedCombo()
     {
@@ -314,6 +329,7 @@ public sealed class SwapTestRunnerTests
         Assert.Contains(tutor.Name, odds.After.TutorsCounted);
     }
 
+    /// <summary>Checks that land search for ramp does not become combo-tutor evidence.</summary>
     [Fact]
     public void LandSearchRampDoesNotCountAsTutor()
     {
@@ -328,6 +344,7 @@ public sealed class SwapTestRunnerTests
         Assert.Equal(SwapVerdict.NoRealDifference, Assert.Single(Run(current, [variant], confirmationGamesPerBatch: EquivalenceGamesPerBatch).Variants).Answer.Verdict);
     }
 
+    /// <summary>Checks that approximate cards expose their unresolved lines in the answer.</summary>
     [Fact]
     public void ApproximateCardsContributeUnreadLinesToAnswer()
     {
@@ -344,6 +361,7 @@ public sealed class SwapTestRunnerTests
         Assert.Contains("Not read on Approximate: Unread gameplay text.", answer.GivesUp);
     }
 
+    /// <summary>Checks that approximate swaps run unfavorable sensitivity and exact swaps avoid that extra run.</summary>
     [Fact]
     public void ApproximateSwapChecksUnfavourableRangeWhileExactSwapSkipsIt()
     {
@@ -381,6 +399,7 @@ public sealed class SwapTestRunnerTests
             reason => reason.StartsWith("Wins by turn", StringComparison.Ordinal)));
     }
 
+    /// <summary>Checks the position of the contribution reason and restricts it to the faster result.</summary>
     [Theory]
     [InlineData(false, SwapVerdict.Change)]
     [InlineData(true, SwapVerdict.Worse)]
@@ -426,6 +445,7 @@ public sealed class SwapTestRunnerTests
         }
     }
 
+    /// <summary>Checks that estimate notes name changed cards whose approximations were actually applied.</summary>
     [Fact]
     public void SwapNotesShowAppliedEstimatesOnlyForSwappedCards()
     {
@@ -463,6 +483,7 @@ public sealed class SwapTestRunnerTests
             Assert.Single(notes, note => note.StartsWith("Estimate for ", StringComparison.Ordinal)));
     }
 
+    /// <summary>Checks that six distinct candidates leave one outside the five-variant confirmation budget.</summary>
     [Fact]
     public void SixDistinctSwapsLeaveExactlyOneUnconfirmed()
     {
@@ -480,6 +501,7 @@ public sealed class SwapTestRunnerTests
         Assert.Equal(5, reports.Count(report => report.Measurement is not null));
     }
 
+    /// <summary>Verifies that a cancelled run propagates cancellation.</summary>
     [Fact]
     public void CancelledRunThrows()
     {
@@ -490,6 +512,7 @@ public sealed class SwapTestRunnerTests
             Runner.Run(new(current, [variant], []), Bracket, Seed, GamesPerBatch, GamesPerBatch, cancellationToken: new CancellationToken(true)));
     }
 
+    /// <summary>Checks that plan-fit evidence reads Oracle text from both faces.</summary>
     [Fact]
     public void ThemeFitUsesOracleTextFromBothFaces()
     {
@@ -531,12 +554,14 @@ public sealed class SwapTestRunnerTests
         Assert.Equal(["Blank: none.", "Two Faces: Food, Clues."], result.Answer.FitsYourPlan);
     }
 
+    /// <summary>Executes the real swap test runner using the prepared baseline, variants, and fixture overrides.</summary>
     private static SwapTestReport Run(PreparedVariant current, IReadOnlyList<PreparedVariant> variants,
         IReadOnlyDictionary<string, (InteractionJob Jobs, InteractionTarget Hits)>? corrections = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? tutorTargets = null,
         int confirmationGamesPerBatch = GamesPerBatch) =>
         Runner.Run(new(current, variants, []), Bracket, Seed, GamesPerBatch, confirmationGamesPerBatch, corrections, tutorTargets);
 
+    /// <summary>Builds a prepared variant with its fixture card, optional swap, and Oracle text.</summary>
     private static PreparedVariant List(string id, GoldfishCard card, CardSwap? swap = null, string oracle = "") =>
         new(id, swap is null ? [] : [swap],
             [
@@ -545,8 +570,10 @@ public sealed class SwapTestRunnerTests
             ],
             new GoldfishDeck([Commander], Enumerable.Repeat(card, 60).ToArray(), []), []);
 
+    /// <summary>Supplies deterministic interaction floors to the swap runner.</summary>
     private sealed class FloorResolver : ICutLabFloorResolver
     {
+        /// <summary>Returns the fixture's configured interaction floors.</summary>
         public IReadOnlyList<CutLabResolvedFloor> Resolve(CutLabState state, double commanderManaValue,
             IReadOnlyList<string> commanderNames) => [];
     }

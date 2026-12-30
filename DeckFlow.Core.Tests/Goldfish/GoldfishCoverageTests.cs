@@ -5,6 +5,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises coverage counts and warnings for partially modeled decks.</summary>
 public sealed class GoldfishCoverageTests
 {
     private static readonly GoldfishCard Commander = new() { Name = "Commander" };
@@ -20,6 +21,7 @@ public sealed class GoldfishCoverageTests
         Lines = [new("Annihilator 2.", GoldfishLineStatus.Unread)],
     };
 
+    /// <summary>Counts card copies and lists only incomplete Oracle lines.</summary>
     [Fact]
     public void CoverageCountsCopiesAndListsOnlyIncompleteLines()
     {
@@ -40,6 +42,7 @@ public sealed class GoldfishCoverageTests
         Assert.Contains(None.Name, markdown);
     }
 
+    /// <summary>Warns about an incomplete commander even with high deck coverage.</summary>
     [Fact]
     public void IncompleteCommanderWarnsEvenAtHighCoverage()
     {
@@ -52,6 +55,7 @@ public sealed class GoldfishCoverageTests
             Format(deck));
     }
 
+    /// <summary>Treats the exact threshold and the all-land case as warning-free.</summary>
     [Fact]
     public void ExactThresholdAndAllLandDeckDoNotWarn()
     {
@@ -67,6 +71,7 @@ public sealed class GoldfishCoverageTests
         Assert.StartsWith("# Commander goldfish report", Format(allLand));
     }
 
+    /// <summary>Preserves established simulation results when coverage metadata is added.</summary>
     [Fact]
     public void ReadingMetadataPreservesEstablishedFixtureResults()
     {
@@ -89,6 +94,7 @@ public sealed class GoldfishCoverageTests
         Assert.Equal(Snapshot(Assert.Single(expected.Pods)), Snapshot(Assert.Single(actual.Pods)));
     }
 
+    /// <summary>Lists unread lines for an approximately modeled card only once.</summary>
     [Fact]
     public void ApproximateUnreadLinesListEachCardOnce()
     {
@@ -108,6 +114,7 @@ public sealed class GoldfishCoverageTests
             .TryGetProperty("ApproximateUnreadLines", out _));
     }
 
+    /// <summary>Omits the approximate unread section when no card is approximately modeled.</summary>
     [Fact]
     public void ApproximateUnreadLinesAreOmittedWithoutApproximateCards()
     {
@@ -118,9 +125,11 @@ public sealed class GoldfishCoverageTests
             .TryGetProperty("ApproximateUnreadLines", out _));
     }
 
+    /// <summary>Builds a deck with the requested cards for coverage calculations.</summary>
     private static GoldfishDeck Deck(GoldfishCard commander, params GoldfishCard[] cards) =>
         new([commander], cards.Concat(Enumerable.Repeat(Land, 60 - cards.Length)).ToArray(), []);
 
+    /// <summary>Formats the fixture report with its coverage section.</summary>
     private static string Format(GoldfishDeck deck)
     {
         var statistics = new GoldfishStatistics();

@@ -63,6 +63,7 @@ public static class ComboOdds
         return new(rows, searches.Keys.ToArray(), notCounted.AsReadOnly());
     }
 
+    /// <summary>Tests whether the search effect can find the requested combo piece.</summary>
     private static bool CanFind(Tutor search, GoldfishCard piece)
     {
         if (search.Destination == Destination.Battlefield && !piece.IsLand && !piece.IsPermanent)
@@ -80,6 +81,7 @@ public static class ComboOdds
             && !(piece.ManaValue > search.MaximumManaValue);
     }
 
+    /// <summary>Estimates access to the combo across sampled draws.</summary>
     private static void Sample(int librarySize, int cardCount, ComboSample[] combos, int seed, int games,
         int[] natural, int[] withTutors)
     {
@@ -129,6 +131,7 @@ public static class ComboOdds
         }
     }
 
+    /// <summary>Tracks visible pieces and available tutors in one sample.</summary>
     private sealed class ComboSample
     {
         private readonly (int Piece, BitArray? Targets)[] positions;
@@ -139,6 +142,7 @@ public static class ComboOdds
         private int missing;
         private int tutorCount;
 
+        /// <summary>Prepares the slot and tutor mappings for the combo.</summary>
         public ComboSample(string[] pieces, GoldfishCard[] cards, ILookup<string, GoldfishCard> byName,
             Dictionary<string, Func<GoldfishCard, bool>> searches)
         {
@@ -164,6 +168,7 @@ public static class ComboOdds
 
         public bool Complete => missing == 0;
 
+        /// <summary>Clears the previous draw before a new sample.</summary>
         public void Reset(int librarySize, int cardCount)
         {
             Array.Clear(seen);
@@ -175,6 +180,7 @@ public static class ComboOdds
             }
         }
 
+        /// <summary>Records the card revealed at this slot.</summary>
         public void See(int position)
         {
             var (piece, targets) = positions[position];
@@ -190,6 +196,7 @@ public static class ComboOdds
             }
         }
 
+        /// <summary>Checks whether distinct tutors can cover every missing piece.</summary>
         public bool CanCompleteWithTutors()
         {
             if (tutorCount < missing)
@@ -211,6 +218,7 @@ public static class ComboOdds
             return false;
         }
 
+        /// <summary>Attempts to match one missing piece to an unused eligible tutor.</summary>
         private bool TryAssign(int tutor)
         {
             for (int piece = 0; piece < seen.Length; piece++)

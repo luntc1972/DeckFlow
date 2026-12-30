@@ -11,6 +11,7 @@ public sealed record SwapDifference(double Mean, double Margin)
     /// <summary>Whether the interval lies entirely below zero.</summary>
     public bool IsLoss => Mean + Margin < 0;
 
+    /// <summary>Computes the measured differences between the original and replacement decks.</summary>
     internal static SwapDifference From(IReadOnlyList<double> differences)
     {
         double mean = differences.Average();

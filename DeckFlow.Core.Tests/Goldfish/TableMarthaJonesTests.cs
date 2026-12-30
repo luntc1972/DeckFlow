@@ -69,6 +69,7 @@ public sealed class TableMarthaJonesTests
         });
     }
 
+    /// <summary>Profiles Martha Jones with the printed Clue and attack-related abilities used in the fixture.</summary>
     private static GoldfishCard ReadMartha()
     {
         var card = Card("Martha Jones", "Legendary Creature",
@@ -79,6 +80,7 @@ public sealed class TableMarthaJonesTests
         return Assert.Single(Profile(card).Library, item => item.Name == "Martha Jones");
     }
 
+    /// <summary>Creates a deterministic table for the Martha Jones interaction cases.</summary>
     private static TableGame Game()
     {
         var decks = TableTestDecks.Create();

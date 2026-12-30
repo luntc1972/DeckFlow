@@ -5,8 +5,10 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Tests.Goldfish.Swaps;
 
+/// <summary>Verifies how saved ranges and fallback estimates shift approximate card effects during sensitivity runs.</summary>
 public sealed class ApproximateRangeTests
 {
+    /// <summary>Checks that the unfavorable estimate raises self-inflicted life loss while the favorable estimate lowers it.</summary>
     [Theory]
     [InlineData(false, 5, 3, 1.5, .6)]
     [InlineData(true, 1, 1, .5, .2)]
@@ -16,6 +18,7 @@ public sealed class ApproximateRangeTests
         AssertLifeLossShift(EffectKind.LifeLoss, high, rangeAmount, fallbackAmount, perInput, chance);
     }
 
+    /// <summary>Checks that life loss inflicted on an opponent uses the normal favorable and unfavorable estimate direction.</summary>
     [Theory]
     [InlineData(false, 1, 1, .5, .2)]
     [InlineData(true, 5, 3, 1.5, .6)]
@@ -25,9 +28,11 @@ public sealed class ApproximateRangeTests
         AssertLifeLossShift(EffectKind.OpponentLifeLoss, high, rangeAmount, fallbackAmount, perInput, chance);
     }
 
+    /// <summary>Checks both an explicit saved range and a fallback estimate for the supplied life-loss effect.</summary>
     private static void AssertLifeLossShift(EffectKind kind, bool high, int rangeAmount, int fallbackAmount,
         double perInput, double chance)
     {
+        // Applies the selected sensitivity endpoint and returns the shifted effect from the test deck.
         Effect Shift(GoldfishApproximation approximation)
         {
             var card = Approximate("Drain", approximation) with
@@ -49,6 +54,7 @@ public sealed class ApproximateRangeTests
         Assert.Equal((decimal)chance, probability.Approximation!.Chance);
     }
 
+    /// <summary>Verifies that the selected saved endpoint adjusts the named commander and leaves other cards untouched.</summary>
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 5)]
@@ -67,6 +73,7 @@ public sealed class ApproximateRangeTests
         Assert.Same(libraryCard, shifted.Library[0]);
     }
 
+    /// <summary>Checks fallback chance scaling and the upper bound of one for a probability.</summary>
     [Theory]
     [InlineData(false, .8, .4)]
     [InlineData(true, .4, .6)]
@@ -81,6 +88,7 @@ public sealed class ApproximateRangeTests
         Assert.Equal(2, effect.Amount);
     }
 
+    /// <summary>Checks that a missing range scales both the base effect and its per-input coefficient.</summary>
     [Theory]
     [InlineData(false, 1, .5)]
     [InlineData(true, 3, 1.5)]
@@ -93,6 +101,7 @@ public sealed class ApproximateRangeTests
         Assert.Equal(1m, effect.Approximation.Chance);
     }
 
+    /// <summary>Verifies that an exact deck is reused when no named card needs a sensitivity adjustment.</summary>
     [Fact]
     public void DeckIsUnchangedWhenNoNamedCardIsApproximate()
     {
@@ -100,15 +109,18 @@ public sealed class ApproximateRangeTests
         Assert.Same(deck, ApproximateRange.Shift(deck, new HashSet<string> { "Exact" }, true));
     }
 
+    /// <summary>Returns the shifted effect of a named library card for the selected estimate direction.</summary>
     private static Effect ShiftLibrary(GoldfishCard card, bool high)
     {
         var shifted = ApproximateRange.Shift(Deck(new() { Name = "Commander" }, card), new HashSet<string> { card.Name }, high);
         return Assert.Single(shifted.Library[0].Effects);
     }
 
+    /// <summary>Builds the test deck from its commander and the supplied library cards.</summary>
     private static GoldfishDeck Deck(GoldfishCard commander, params GoldfishCard[] library) =>
         new([commander], [.. library, .. Enumerable.Repeat(new GoldfishCard { Name = "Filler" }, 60 - library.Length)], []);
 
+    /// <summary>Creates a card with an approximate effect that sensitivity analysis can adjust.</summary>
     private static GoldfishCard Approximate(string name, GoldfishApproximation approximation) =>
         new()
         {

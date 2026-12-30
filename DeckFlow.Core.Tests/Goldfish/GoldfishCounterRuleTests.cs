@@ -8,6 +8,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishStationTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Exercises the interaction of charge, counter multipliers, tap bonuses, and Warp.</summary>
 public sealed class GoldfishCounterRuleTests
 {
     private const string LoadingZoneText =
@@ -22,6 +23,7 @@ public sealed class GoldfishCounterRuleTests
 
     private static GoldfishCard Boimler { get; } = ProfileBoimler("Brad Boimler");
 
+    /// <summary>Confines the supported Warp profile to the counter-multiplier cards it models.</summary>
     [Fact]
     public void ProfilesWarpOnlyForCounterMultipliers()
     {
@@ -53,6 +55,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(1, Assert.Single(Profile(restricted).Library, card => card.Name == restricted.Name).CounterMultiplier);
     }
 
+    /// <summary>Doubles station charge before the Warped permanent leaves at the end step.</summary>
     [Fact]
     public void WarpDoublesStationChargeAndExilesBeforeEndStepTriggers()
     {
@@ -70,6 +73,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(1, Assert.Single(player.WarpedExile));
     }
 
+    /// <summary>Waits for the normal casting cost and leaves the Warped card in play on recast.</summary>
     [Fact]
     public void WarpedCardWaitsForItsNormalCostAndStaysAfterRecast()
     {
@@ -94,6 +98,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Contains(zone, player.Board);
     }
 
+    /// <summary>Requires the expected counter payoff before using Warp.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -113,6 +118,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.DoesNotContain(player.Board, permanent => permanent.Card == LoadingZone);
     }
 
+    /// <summary>Chooses the normal cost ahead of Warp when both are payable.</summary>
     [Fact]
     public void FullCostTakesPriorityOverWarp()
     {
@@ -126,6 +132,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Single(player.Board, permanent => permanent.Card == LoadingZone);
     }
 
+    /// <summary>Applies the Warped multiplier to combat-start counters.</summary>
     [Fact]
     public void WarpDoublesCombatStartCounters()
     {
@@ -139,6 +146,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(1, Assert.Single(player.WarpedExile));
     }
 
+    /// <summary>Keeps a removed or countered Warped card from returning unexpectedly.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -182,6 +190,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.DoesNotContain(player.Board, permanent => permanent.Card == LoadingZone);
     }
 
+    /// <summary>Excludes a Warped card in exile from the hand-size limit.</summary>
     [Fact]
     public void WarpedCardIsOutsideTheHandSizeLimit()
     {
@@ -198,6 +207,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Single(player.Board, permanent => permanent.Card == LoadingZone);
     }
 
+    /// <summary>Preserves untapped mana for a held answer when considering Warp.</summary>
     [Fact]
     public void WarpKeepsManaUntappedForAHeldAnswer()
     {
@@ -225,6 +235,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.DoesNotContain(player.Board, permanent => permanent.Card == LoadingZone);
     }
 
+    /// <summary>Respects an explicit casting hold when considering Warp.</summary>
     [Fact]
     public void ExplicitCastHoldStopsWarp()
     {
@@ -245,6 +256,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Empty(player.WarpedExile);
     }
 
+    /// <summary>Recognizes Boimler's rule only when its subject is the card itself.</summary>
     [Theory]
     [InlineData("Brad Boimler")]
     [InlineData(BoimlerName)]
@@ -261,6 +273,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(GoldfishLineStatus.Unread, other.Lines[1].Status);
     }
 
+    /// <summary>Applies stacked multipliers to station charge.</summary>
     [Theory]
     [InlineData(0, 3)]
     [InlineData(1, 6)]
@@ -280,6 +293,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(expected, ship.Charge);
     }
 
+    /// <summary>Includes both current and earlier Boimler tap bonuses in station charge.</summary>
     [Theory]
     [InlineData(false, 3, 4)]
     [InlineData(true, 6, 8)]
@@ -302,6 +316,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(second, ship.Charge - first);
     }
 
+    /// <summary>Uses the bonus crew first when neither crew alone reaches the charge tier.</summary>
     [Fact]
     public void StationsWithBonusCrewFirstWhenNeitherCrewCanReachTheTier()
     {
@@ -315,6 +330,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(9, ship.Charge);
     }
 
+    /// <summary>Includes the prospective tap bonus and existing charge boosts in precombat planning.</summary>
     [Fact]
     public void BeforeCombatCountsBothBoostedChargesIncludingTheProspectiveTapBonus()
     {
@@ -330,6 +346,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(14, ship.Charge);
     }
 
+    /// <summary>Preserves ready combat power by selecting the crew that cannot attack.</summary>
     [Fact]
     public void BeforeCombatPrefersCrewThatCannotAttackOverTapBonusCrew()
     {
@@ -344,6 +361,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(6, ship.Charge);
     }
 
+    /// <summary>Selects the smallest crew that reaches the threshold after doubling.</summary>
     [Fact]
     public void StationsWithTheSmallestCrewThatSufficesAfterDoubling()
     {
@@ -362,6 +380,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.False(small.Tapped);
     }
 
+    /// <summary>Allows supported removal to target Loading Zone.</summary>
     [Fact]
     public void RemovalCanTargetLoadingZone()
     {
@@ -373,6 +392,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Same(loadingZone, player.RemovalTarget());
     }
 
+    /// <summary>Leaves negative counter amounts unchanged by positive-counter bonuses.</summary>
     [Fact]
     public void NegativeCounterAmountIgnoresMultiplierAndTapBonus()
     {
@@ -384,6 +404,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(-1, player.CounterAmount(boimler.Card, -1));
     }
 
+    /// <summary>Retains an earned tap bonus until cleanup even when its source leaves.</summary>
     [Fact]
     public void TapBonusSurvivesRemovalAndExpiresAtEndOfTurn()
     {
@@ -402,6 +423,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(3, ship.Charge);
     }
 
+    /// <summary>Triggers no tap bonus from an already tapped entry and clears the old bonus next turn.</summary>
     [Fact]
     public void EnteringTappedDoesNotGrantABonusAndTurnStartClearsAnOldBonus()
     {
@@ -423,6 +445,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(4, ship.Charge);
     }
 
+    /// <summary>Combines the two distinct station taps and their bonuses with Captain America.</summary>
     [Fact]
     public void StationsTwiceWithCaptainAmericaAndAccumulatesBothBonuses()
     {
@@ -443,6 +466,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.True(boimler.Tapped);
     }
 
+    /// <summary>Adds Boimler's attack tap bonus only when the attacker actually taps.</summary>
     [Theory]
     [InlineData(false, 2)]
     [InlineData(true, 1)]
@@ -462,6 +486,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(expected, ship.Charge);
     }
 
+    /// <summary>Applies the proliferate boost separately to each eligible counter type.</summary>
     [Theory]
     [InlineData(true, false, 2)]
     [InlineData(false, true, 2)]
@@ -486,6 +511,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(1 + added, ship.PowerCounters);
     }
 
+    /// <summary>Doubles lasting creature power counters.</summary>
     [Theory]
     [InlineData(EffectKind.Explore, 2, 5, 6)]
     [InlineData(EffectKind.SourceCounter, 4, 7, 8)]
@@ -512,6 +538,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(toughness, GoldfishEffects.Toughness(player, creature));
     }
 
+    /// <summary>Leaves temporary pumps and continuous anthems outside counter doubling.</summary>
     [Fact]
     public void DoesNotDoubleTemporaryPumpsOrContinuousAnthems()
     {
@@ -531,6 +558,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(9, GoldfishEffects.Toughness(player, creature));
     }
 
+    /// <summary>Boosts printed entry charge once and predicts the resulting tiers.</summary>
     [Theory]
     [InlineData(true, 4)]
     [InlineData(false, 3)]
@@ -564,6 +592,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(expected, Assert.Single(player.Board, permanent => permanent.Card == ship).Charge);
     }
 
+    /// <summary>Combines deployed and printed entry counters under the supported boost.</summary>
     [Fact]
     public void BoostsDeployedCountersAndCombinesDeployedAndPrintedCharge()
     {
@@ -585,6 +614,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(8, GoldfishEffects.Toughness(player, deployedCrew));
     }
 
+    /// <summary>Doubles charge on a Spacecraft that has no station profile.</summary>
     [Fact]
     public void DoublesChargeOnSpacecraftWithoutAStationProfile()
     {
@@ -597,6 +627,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(4, Assert.Single(player.Board, permanent => permanent.Card == ship).Charge);
     }
 
+    /// <summary>Applies entry counter boosts to a copy that enters attacking.</summary>
     [Fact]
     public void ACopyEnteringAttackingGetsBoostedEntryCharge()
     {
@@ -610,6 +641,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(2, copy.Charge);
     }
 
+    /// <summary>Keeps Loading Zone from doubling its own entry charge.</summary>
     [Fact]
     public void LoadingZoneDoesNotDoubleItsOwnEntryCounters()
     {
@@ -621,6 +653,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(2, Assert.Single(player.Board).PowerCounters);
     }
 
+    /// <summary>Adds only the tap bonus for self-charge on a noncreature outside the Spacecraft type.</summary>
     [Fact]
     public void SelfChargeOnANoncreatureNonSpacecraftGetsOnlyTheTapBonus()
     {
@@ -638,6 +671,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(3, charged.Charge);
     }
 
+    /// <summary>Leaves infect's negative counters outside the defender's Loading Zone boost.</summary>
     [Fact]
     public void InfectDamageIgnoresTheDefendersLoadingZone()
     {
@@ -665,6 +699,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.True(game.Turn >= 2);
     }
 
+    /// <summary>Caps repeated doubling without reducing a larger starting input.</summary>
     [Fact]
     public void RepeatedDoublingCapsCountersWithoutReducingALargerInput()
     {
@@ -682,6 +717,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(2001, ship.Charge);
     }
 
+    /// <summary>Keeps each tap bonus with its controller in a four-player table.</summary>
     [Fact]
     public void FourDeckGameKeepsTapBonusesWithTheirOwnPlayer()
     {
@@ -716,6 +752,7 @@ public sealed class GoldfishCounterRuleTests
     private static GoldfishCard Ouroboroid { get; } = ProfileCombatCounters(
         "Ouroboroid", CombatCounterText + ", where X is this creature's power.");
 
+    /// <summary>Recognizes the combat counter effect that scales with its source's power.</summary>
     [Theory]
     [InlineData("Ouroboroid", "this creature's power", true, GoldfishLineStatus.Read)]
     [InlineData("Ouroboroid", "the number of lands you control", false, GoldfishLineStatus.PartlyRead)]
@@ -732,6 +769,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(status, Assert.Single(card.Lines).Status);
     }
 
+    /// <summary>Recognizes the supported combat effect that adds a fixed number of counters.</summary>
     [Fact]
     public void ProfilesFixedCombatCounters()
     {
@@ -740,6 +778,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(GoldfishLineStatus.Read, Assert.Single(card.Lines).Status);
     }
 
+    /// <summary>Demonstrates Ouroboroid's power growth across three combats.</summary>
     [Fact]
     public void OuroboroidDoublesItsPowerAcrossThreeCombats()
     {
@@ -756,6 +795,7 @@ public sealed class GoldfishCounterRuleTests
         }
     }
 
+    /// <summary>Places equal counters on each creature present at the start of that combat.</summary>
     [Fact]
     public void OuroboroidPutsTheSameCountersOnCreaturesPresentAtEachCombat()
     {
@@ -784,6 +824,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(0, unchargedShip.PowerCounters);
     }
 
+    /// <summary>Applies the active multiplier to Ouroboroid's counters.</summary>
     [Fact]
     public void OuroboroidCountersUseTheCounterMultiplier()
     {
@@ -798,6 +839,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(9, GoldfishEffects.Power(player, source));
     }
 
+    /// <summary>Includes the earned tap bonus in Ouroboroid's counter placement.</summary>
     [Fact]
     public void OuroboroidCountersUseTheTapBonus()
     {
@@ -812,6 +854,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(2, boimler.PowerCounters);
     }
 
+    /// <summary>Uses current power including anthems and temporary bonuses for Ouroboroid.</summary>
     [Fact]
     public void OuroboroidCountsAnthemsAndTemporaryPower()
     {
@@ -827,6 +870,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(6, source.PowerCounters);
     }
 
+    /// <summary>Recomputes power for the second Ouroboroid after the first resolves.</summary>
     [Fact]
     public void TheSecondOuroboroidUsesPowerAfterTheFirstResolves()
     {
@@ -841,6 +885,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(5, second.PowerCounters);
     }
 
+    /// <summary>Skips Ouroboroid counter placement when its source is absent or its power is nonpositive.</summary>
     [Theory]
     [InlineData(0, false)]
     [InlineData(-1, false)]
@@ -862,6 +907,7 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(0, recipient.PowerCounters);
     }
 
+    /// <summary>Keeps Ouroboroid's combat growth within the counter limit.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -885,6 +931,7 @@ public sealed class GoldfishCounterRuleTests
         }
     }
 
+    /// <summary>Resolves Ouroboroid's ability at the proper time in a table turn.</summary>
     [Fact]
     public void FourDeckTurnResolvesOuroboroidAtCombatStart()
     {
@@ -905,10 +952,12 @@ public sealed class GoldfishCounterRuleTests
         Assert.Equal(1, source.PowerCounters);
     }
 
+    /// <summary>Profiles an Oracle fixture with a combat-start counter ability.</summary>
     private static GoldfishCard ProfileCombatCounters(string name, string text) =>
         Assert.Single(Profile(Card(name, "Creature — Wurm", text, "{2}{G}{G}", 4) with
         { Power = "1", Toughness = "3" }).Library, card => card.Name == name);
 
+    /// <summary>Starts a player with the specified Warp and counter fixture.</summary>
     private static GoldfishPlayer OpenWarpPlayer()
     {
         var player = Player(LoadingZone);
@@ -916,12 +965,14 @@ public sealed class GoldfishCounterRuleTests
         return player;
     }
 
+    /// <summary>Places a station permanent for the Warp tests.</summary>
     private static GoldfishPlayer.Permanent AddWarpStation(GoldfishPlayer player)
     {
         Add(player, TableTestDecks.Creature("Crew", 3));
         return Add(player, Ship());
     }
 
+    /// <summary>Creates a counter-pump effect for the fixture.</summary>
     private static GoldfishCard CounterPump(Trigger trigger, bool temporary = false) =>
         Spell("Counter pump", 0) with
         {
@@ -929,6 +980,7 @@ public sealed class GoldfishCounterRuleTests
             Effects = [new Effect(EffectKind.TeamPump, trigger, 1) { UntilEndOfTurn = temporary }],
         };
 
+    /// <summary>Runs a scripted turn through the Warp decision and cleanup.</summary>
     private static void PlayWarpTurn(GoldfishPlayer player, int greenMana)
     {
         player.BeginTriggerTurn();
@@ -938,10 +990,12 @@ public sealed class GoldfishCounterRuleTests
         player.Mana.ClearFloating();
     }
 
+    /// <summary>Profiles Boimler using the supplied Oracle wording.</summary>
     private static GoldfishCard ProfileBoimler(string subject) => Assert.Single(Profile(
         Card(BoimlerName, "Legendary Creature — Human", BoimlerText.Replace("Whenever Brad Boimler", "Whenever " + subject),
             "{1}{W}", 2) with
         { Power = "2", Toughness = "2" }).Library, card => card.Name == BoimlerName);
 
+    /// <summary>Places a Spacecraft with the requested starting charge.</summary>
     private static GoldfishCard ShipAtTier(int tier) => Ship() with { Station = new StationProfile([tier], tier) };
 }

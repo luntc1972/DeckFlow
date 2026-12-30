@@ -3,8 +3,10 @@ using static System.FormattableString;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Formats the table threat confirmation results for the textual report.</summary>
 internal static class TableThreatReportText
 {
+    /// <summary>Appends the seat-by-seat threat and counterfactual outcome summaries.</summary>
     internal static void Append(StringBuilder text, IReadOnlyList<SeatResult> seats, IReadOnlyList<TableThreatSeat> threats)
     {
         for (int seat = 0; seat < seats.Count; seat++)
@@ -55,8 +57,10 @@ internal static class TableThreatReportText
         text.AppendLine("A card that goes with a larger cost is not a bad card; the opposing card takes more away from those games.");
     }
 
+    /// <summary>Includes the simplified-card label when the reading warrants it.</summary>
     private static string CardName(string name, bool simplified) => simplified ? $"{name} (simplified card)" : name;
 
+    /// <summary>Adds one confirmed threat and its paired statistics to the text report.</summary>
     private static void AppendCard(StringBuilder text, SeatResult owner, TableConfirmedThreat card)
     {
         text.AppendLine(Invariant($"- {CardName(card.CardName, card.Simplified)} (deck {owner.Position}, {owner.Name}) costs {card.Loss * 100:0.0} points ") +

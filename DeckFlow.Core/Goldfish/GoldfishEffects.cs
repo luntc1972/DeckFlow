@@ -3,12 +3,14 @@ using static DeckFlow.Core.Goldfish.GoldfishStatistics;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Applies native and supplied card effects to a goldfish game.</summary>
 internal static class GoldfishEffects
 {
     private static GoldfishCard Token { get; } = new() { Name = "Creature token", IsCreature = true };
 
     private static GoldfishCard EvasiveToken { get; } = Token with { IsEvasive = true, HasFlying = true };
 
+    /// <summary>Creates a creature token and announces its entry unless a batch will announce it.</summary>
     internal static GoldfishPlayer.Permanent CreateToken(GoldfishPlayer player, int power, bool evasive = false,
         bool attacking = false, IReadOnlyList<string>? subtypes = null, int? toughness = null,
         ManaColor colors = ManaColor.None, bool inBatch = false)
@@ -23,6 +25,7 @@ internal static class GoldfishEffects
         return token;
     }
 
+    /// <summary>Places a creature token on the battlefield with its initial characteristics.</summary>
     private static GoldfishPlayer.Permanent AddCreatureToken(GoldfishPlayer player, int power, bool evasive,
         bool attacking, IReadOnlyList<string>? subtypes, int? toughness, ManaColor colors)
     {
@@ -43,6 +46,7 @@ internal static class GoldfishEffects
         return token;
     }
 
+    /// <summary>Places a batch of creature tokens and announces their entry together when required.</summary>
     private static void CreateCreatureBatch(GoldfishPlayer player, int count, int power, bool evasive = false,
         IReadOnlyList<string>? subtypes = null, int? toughness = null, ManaColor colors = ManaColor.None,
         bool stopOnFinish = false)
@@ -73,6 +77,7 @@ internal static class GoldfishEffects
         player.CreatureTokensEntered(batch, extraFood);
     }
 
+    /// <summary>Applies the active effects on the requested card that match the event.</summary>
     internal static void Apply(GoldfishPlayer player, GoldfishCard card, Trigger trigger, GoldfishPlayer.Permanent? source, int damage = 0, bool free = false)
     {
         bool poisonedOpponents = false;
@@ -94,6 +99,7 @@ internal static class GoldfishEffects
         }
     }
 
+    /// <summary>Resolves one modeled effect using the source and details of the triggering event.</summary>
     internal static void ApplyEffect(GoldfishPlayer player, Effect effect, GoldfishPlayer.Permanent? source, int eventAmount = 0,
         int? casterPosition = null, GoldfishPlayer.Permanent? eventTarget = null, bool deferPoisonOutcome = false)
     {
@@ -387,6 +393,7 @@ internal static class GoldfishEffects
         }
     }
 
+    /// <summary>Creates Bella's available token choice for the current game state.</summary>
     private static void ResolveBelladonnaToken(GoldfishPlayer player, GoldfishPlayer.Permanent source)
     {
         if (source.LastBelladonnaTurn != player.Driver.Turn)
@@ -415,6 +422,7 @@ internal static class GoldfishEffects
         }
     }
 
+    /// <summary>Adjusts power counters and notifies listeners when positive counters are placed.</summary>
     internal static void AddPowerCounters(GoldfishPlayer player, GoldfishPlayer.Permanent creature, int amount, bool notify = true, bool resolve = true)
     {
         amount = player.CounterAmount(creature.Card, amount);
@@ -426,21 +434,27 @@ internal static class GoldfishEffects
         }
     }
 
+    /// <summary>Identifies triggers whose external readings require a modeled approximation.</summary>
     internal static bool RequiresApproximation(Trigger trigger) =>
         trigger is Trigger.TokenMade or Trigger.TokenSacrificed or Trigger.OpponentCastsSpell;
 
+    /// <summary>Checks whether a modeled ability listens to the event being fired.</summary>
     internal static bool Matches(Trigger ability, Trigger trigger) =>
         ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack)
         || (ability == Trigger.EntersAndUpkeep && trigger == Trigger.TurnStart);
 
+    /// <summary>Computes a creature's current power from base statistics, counters, and applicable modifiers.</summary>
     internal static int Power(GoldfishPlayer player, GoldfishPlayer.Permanent attacker) => Stat(player, attacker, toughness: false);
 
+    /// <summary>Computes a creature's current toughness from base statistics, counters, and applicable modifiers.</summary>
     internal static int Toughness(GoldfishPlayer player, GoldfishPlayer.Permanent creature) => Stat(player, creature, toughness: true);
 
+    /// <summary>Checks if the permanent has flying from its own profile or an active grant.</summary>
     internal static bool HasFlying(GoldfishPlayer player, GoldfishPlayer.Permanent creature) =>
         creature.Card.HasFlying || (creature.Artifact && player.Board.Any(source => source != creature
             && source.Card.Effects.Any(effect => effect.Kind == EffectKind.GrantArtifactFlying && source.IsActive(effect))));
 
+    /// <summary>Reuses battlefield-wide modifiers when reading statistics for several permanents.</summary>
     internal sealed class BoardStats(GoldfishPlayer player)
     {
         private readonly GoldfishPlayer _player = player;
@@ -451,14 +465,18 @@ internal static class GoldfishEffects
             .Where(source => source.Card.Effects.Any(effect => effect.Kind == EffectKind.GrantArtifactFlying && source.IsActive(effect))).ToArray();
         private readonly int _noncreatureTokens = player.NoncreatureTokenCount();
 
+        /// <summary>Computes a creature's current power from base statistics, counters, and applicable modifiers.</summary>
         internal int Power(GoldfishPlayer.Permanent creature) => Stat(_player, creature, false, _teamPumps, _noncreatureTokens);
 
+        /// <summary>Computes a creature's current toughness from base statistics, counters, and applicable modifiers.</summary>
         internal int Toughness(GoldfishPlayer.Permanent creature) => Stat(_player, creature, true, _teamPumps, _noncreatureTokens);
 
+        /// <summary>Checks if the permanent has flying from its own profile or an active grant.</summary>
         internal bool HasFlying(GoldfishPlayer.Permanent creature) =>
             creature.Card.HasFlying || (creature.Artifact && _artifactFlight.Any(source => source != creature));
     }
 
+    /// <summary>Calculates the selected combat statistic and applies relevant continuous pumps.</summary>
     private static int Stat(GoldfishPlayer player, GoldfishPlayer.Permanent attacker, bool toughness,
         IReadOnlyList<GoldfishPlayer.Permanent>? teamPumps = null, int? noncreatureTokens = null)
     {
@@ -500,6 +518,7 @@ internal static class GoldfishEffects
         return power;
     }
 
+    /// <summary>Checks whether the permanent is among the targets of the modeled pump.</summary>
     private static bool PumpApplies(Effect effect, GoldfishPlayer.Permanent creature, GoldfishPlayer.Permanent? source) =>
         (!effect.ExcludesSource || creature != source)
         && (!effect.SpacecraftOnly || (creature.Creature && creature.Card.Types.HasFlag(CardType.Spacecraft)));

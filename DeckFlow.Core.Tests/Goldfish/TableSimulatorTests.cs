@@ -13,6 +13,7 @@ public sealed class TableSimulatorTests
 {
     private static readonly TableOptions Options = new() { Games = 100, Seed = 7 };
 
+    /// <summary>Checks that the aggregated report describes each deck's modeled finishes and answers.</summary>
     [Fact]
     public void Run_FinishAndAnswers_ReportsModeledDeckCapabilities()
     {
@@ -222,6 +223,7 @@ public sealed class TableSimulatorTests
         });
     }
 
+    /// <summary>Verifies that the reported win-method counts account for the seat's wins.</summary>
     private static void AssertWinMethodsAccountForWins(TableReport report)
     {
         Assert.Contains(report.Seats, seat => seat.Wins > 0);
@@ -233,6 +235,7 @@ public sealed class TableSimulatorTests
         Assert.Equal(report.Seats.Select(seat => seat.Wins).ToArray(), winsByMethod);
     }
 
+    /// <summary>Captures the simulated report values compared by deterministic tests.</summary>
     private static (int[] Order, string[][] Libraries, int[][] Choices) Snapshot(int extraChoices)
     {
         var game = new TableGame(Create(), Options.Seed, 9, script: new GoldfishScript { KeepOpeningHand = true });

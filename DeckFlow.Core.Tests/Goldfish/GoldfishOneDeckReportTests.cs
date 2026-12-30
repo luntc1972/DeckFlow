@@ -6,8 +6,10 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
+/// <summary>Protects the established text of the one-deck goldfish report.</summary>
 public sealed class GoldfishOneDeckReportTests
 {
+    /// <summary>Compares the emitted one-deck report with its stored fixture.</summary>
     [Fact]
     public void OneDeckReportMatchesStoredReport()
     {
@@ -51,6 +53,7 @@ public sealed class GoldfishOneDeckReportTests
         Assert.Equal(File.ReadAllText(path).ReplaceLineEndings("\n"), actual);
     }
 
+    /// <summary>Locates the stored report fixture used for comparison.</summary>
     private static string FixturePath([CallerFilePath] string source = "") =>
         Path.Combine(Path.GetDirectoryName(source)!, "Fixtures", "one-deck-report.json");
 }

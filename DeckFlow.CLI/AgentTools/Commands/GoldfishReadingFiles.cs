@@ -5,20 +5,24 @@ using DeckFlow.Core.Goldfish;
 
 namespace DeckFlow.CLI.AgentTools.Commands;
 
+/// <summary>Validates and selects saved card readings for a simulation.</summary>
 internal sealed class GoldfishReadingFiles(string dataDirectory)
 {
     private const string FileName = "goldfish-card-readings.json";
     private const string MissingReadingsHash = "no-file";
     private readonly string _path = Path.Combine(dataDirectory, FileName);
 
+    /// <summary>Carries the selected readings and their provenance.</summary>
     internal sealed record Selection(IReadOnlyList<GoldfishReadingResult> Readings, string? NewContents,
         string? OriginalContents, string? ReadingsHash);
 
+    /// <summary>Associates a saved reading with its source information.</summary>
     private sealed record Entry(GoldfishReading Reading, JsonElement Json, string OracleHash)
     {
         internal (string Card, string Line) Key => (Reading.Card.ToUpperInvariant(), GoldfishReadingReader.NormalizeLine(Reading.Line));
     }
 
+    /// <summary>Hashes the bounded input so a later run can identify the same readings.</summary>
     internal static async Task<string?> ReadHashAsync(string dataDirectory, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -41,6 +45,7 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
         }
     }
 
+    /// <summary>Chooses the applicable readings for the requested deck.</summary>
     internal async Task<Selection> SelectAsync(IReadOnlyList<GoldfishDeck> decks, string? importPath, List<string> warnings,
         CancellationToken cancellationToken)
     {
@@ -149,11 +154,13 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
         string? readingsHash = original is not null ? HashContents(original) : writable ? MissingReadingsHash : null;
         return new(active, newContents, original, readingsHash);
 
+        // Checks the saved reading against the card’s current rules text.
         static bool MatchesCurrentText(Entry entry, Dictionary<string, string> seat) =>
             seat.TryGetValue(entry.Reading.Card, out string? currentHash)
             && string.Equals(entry.OracleHash, currentHash, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Persists the selected readings for reuse on later runs.</summary>
     internal async Task SaveAsync(Selection selection, List<string> warnings, CancellationToken cancellationToken)
     {
         if (selection.NewContents is not string contents)
@@ -196,6 +203,7 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
         }
     }
 
+    /// <summary>Loads previously saved entries for the requested cards.</summary>
     private static Entry[] ReadSaved(string json, List<string> warnings)
     {
         using var document = JsonDocument.Parse(json);
@@ -226,16 +234,20 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
         return result.Readings.Select(reading => new Entry(reading, nodes[reading.EntryIndex].Clone(), hashes[reading.EntryIndex])).ToArray();
     }
 
+    /// <summary>Serializes the selected entries in the simulator’s readings format.</summary>
     private static string ReadingsJson(IEnumerable<JsonElement> nodes) => "[" + string.Join(",", nodes.Select(node => node.GetRawText())) + "]";
 
+    /// <summary>Rejects readings that fail validation before they can affect play.</summary>
     private static GoldfishReadingResult RequireValid(string json)
     {
         var result = GoldfishReadingReader.Read(json);
         return result.Errors.Count == 0 ? result : throw new InvalidDataException(string.Join(Environment.NewLine, result.Errors));
     }
 
+    /// <summary>Computes the content digest used for comparisons between runs.</summary>
     private static string HashContents(string contents) => AgentHash.Sha256(Encoding.UTF8.GetBytes(contents));
 
+    /// <summary>Reads a file within the size limit for imported rules.</summary>
     private static async Task<string> ReadBoundedAsync(string path, CancellationToken cancellationToken)
     {
         using var reader = new StreamReader(path, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true));
@@ -246,6 +258,7 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
         return contents;
     }
 
+    /// <summary>Rejects oversized reading files before parsing.</summary>
     private static void CheckSize(string json)
     {
         if (json.Length > GoldfishReadingReader.MaxCharacters)
@@ -254,6 +267,7 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
         }
     }
 
+    /// <summary>Identifies file access failures that can be reported to the caller.</summary>
     private static bool IsFileError(Exception exception) =>
         exception is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException or InvalidOperationException;
 }

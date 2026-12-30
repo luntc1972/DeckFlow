@@ -23,6 +23,7 @@ public sealed record TableDeckExplanation(
     /// <param name="Supported">Whether the table simulator can play this answer.</param>
     public sealed record InteractionCard(string Name, string Role, bool Supported);
 
+    /// <summary>Summarizes the deck's modeled finishers and its interaction profiles.</summary>
     internal static TableDeckExplanation FromDeck(GoldfishDeck deck)
     {
         var finish = new List<FinishCard>();
@@ -65,6 +66,7 @@ public sealed record TableDeckExplanation(
         return new(finish.AsReadOnly(), Array.AsReadOnly(combos), interaction.AsReadOnly());
     }
 
+    /// <summary>Describes an effect that contributes to a modeled finish.</summary>
     private static string? FinishContribution(Effect effect) => effect.Kind switch
     {
         EffectKind.Tokens when effect.ActivationForeshadowCost > 0 =>
@@ -80,6 +82,7 @@ public sealed record TableDeckExplanation(
         _ => null,
     };
 
+    /// <summary>Identifies a card's interaction role and whether the table simulator supports it.</summary>
     private static InteractionCard? DescribeInteraction(GoldfishCard card)
     {
         if (TableProtection.IsExactHeroicIntervention(card))

@@ -2,21 +2,25 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Checks and resolves Walking Ballista's supported counter and damage abilities.</summary>
 internal sealed partial class TableGame
 {
     private const string BallistaCounterAbility = "{4}: Put a +1/+1 counter on this creature.";
     private static readonly GoldfishCard.Cost BallistaCounterCost = new() { Generic = 4 };
 
+    /// <summary>Recognizes Walking Ballista by its supported casting cost and Oracle abilities.</summary>
     internal static bool IsWalkingBallista(GoldfishCard card) =>
         card.Name == "Walking Ballista" && card.IsCreature && card.Types.HasFlag(GoldfishCard.CardType.Artifact)
         && card.CastingCost.HasX
         && HasOracleLine(card, "This creature enters with X +1/+1 counters on it.")
         && HasOracleLine(card, "Remove a +1/+1 counter from this creature: It deals 1 damage to any target.");
 
+    /// <summary>Calculates the Ballista's current toughness from its base, counters, and modifiers.</summary>
     internal static int BallistaToughness(Permanent ballista) =>
         (ballista.BaseToughness ?? ballista.StartingPower) + ballista.PowerCounters
         + ballista.ToughnessAdjustment + ballista.TemporaryToughness;
 
+    /// <summary>Pays for supported Ballista counter activations when they contribute to a viable finish.</summary>
     private void GrowWalkingBallista(Seat caster)
     {
         GoldfishPlayer player = caster.Player;
@@ -44,6 +48,7 @@ internal sealed partial class TableGame
         }
     }
 
+    /// <summary>Checks whether available Ballista counters can legally eliminate the opposing seats.</summary>
     private bool TryWalkingBallistaFinish(Seat caster)
     {
         if (!caster.Player.HasWalkingBallista || caster != _active || caster.Loss is not null || !caster.MainPhase || Finished || _queue.IsResolving)
@@ -75,6 +80,7 @@ internal sealed partial class TableGame
         return true;
     }
 
+    /// <summary>Spends Ballista counters and applies the selected damage assignments.</summary>
     private void ResolveBallistaShots(Seat caster, Permanent ballista, ReadOnlySpan<LifeChange> shots, int required,
         bool byCombo = false)
     {
@@ -93,6 +99,7 @@ internal sealed partial class TableGame
         }
     }
 
+    /// <summary>Builds the required target and damage assignments for a supported Ballista finish.</summary>
     private bool FindBallistaShots(Seat caster, Permanent ballista, Span<LifeChange> shots, out int count, out int required,
         bool checkCounters = true, Permanent? modeledReplacement = null)
     {

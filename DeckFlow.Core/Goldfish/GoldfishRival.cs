@@ -1,5 +1,6 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Models an opposing seat using a sampled opponent profile.</summary>
 internal sealed class GoldfishRival
 {
     internal enum Answer { Blank, Removal, Sweeper, Counterspell }
@@ -11,6 +12,7 @@ internal sealed class GoldfishRival
     private readonly int _seat;
     private int _drawn;
 
+    /// <summary>Initializes the rival’s state for this game.</summary>
     internal GoldfishRival(PodProfile? profile, Random random, int seat, GoldfishScript? script, int rivalDelay = 0)
     {
         Profile = profile;
@@ -49,8 +51,10 @@ internal sealed class GoldfishRival
     internal int WinTurn { get; set; }
     internal int Pressure { get; set; }
 
+    /// <summary>Samples a chance event using the rival’s random stream.</summary>
     internal double Roll() => _roll?.Invoke(_seat) ?? _random.NextDouble();
 
+    /// <summary>Advances the rival’s plan for its turn.</summary>
     internal void TakeTurn()
     {
         Pressure++;
@@ -61,6 +65,7 @@ internal sealed class GoldfishRival
         }
     }
 
+    /// <summary>Consumes a modeled resource when the rival uses it.</summary>
     internal bool Use(Answer answer, double chance)
     {
         if (Profile is null || _held[(int)answer] == 0 || chance <= 0
@@ -73,6 +78,7 @@ internal sealed class GoldfishRival
         return true;
     }
 
+    /// <summary>Adds cards to the rival’s modeled hand.</summary>
     internal void Draw()
     {
         if (_drawn < _library.Length)
@@ -81,6 +87,7 @@ internal sealed class GoldfishRival
         }
     }
 
+    /// <summary>Populates the rival’s available resources.</summary>
     private void Fill(Answer answer, (int Minimum, int Maximum) range, ref int start)
     {
         int count = _random.Next(range.Minimum, range.Maximum + 1);
@@ -88,6 +95,7 @@ internal sealed class GoldfishRival
         start += count;
     }
 
+    /// <summary>Draws a prospective finishing turn from the opponent profile.</summary>
     private int SampleWinTurn(PodProfile profile)
     {
         var (minimum, mode, maximum) = profile.WinTurns;

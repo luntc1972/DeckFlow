@@ -8,6 +8,7 @@ public readonly record struct PairedWinInterval(double Lower, double Upper)
     private const int BisectionSteps = 64;
     private const double FamilyErrorRate = 0.05;
 
+    /// <summary>Computes a paired win-rate interval from matched outcome counts.</summary>
     internal static PairedWinInterval FromCounts(PairedWinCounts counts, int comparisons = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(comparisons);
@@ -31,12 +32,14 @@ public readonly record struct PairedWinInterval(double Lower, double Upper)
             Math.Max(lowerDiscordance * upperDirection, upperDiscordance * upperDirection));
     }
 
+    /// <summary>Finds the binomial confidence bounds for the given sample.</summary>
     private static (double Lower, double Upper) BinomialBounds(int successes, int trials, double tail)
     {
         double lower = 1 - UpperLimit(trials - successes, trials, tail);
         return (lower, UpperLimit(successes, trials, tail));
     }
 
+    /// <summary>Solves for the upper probability limit at the requested tail level.</summary>
     private static double UpperLimit(int successes, int trials, double tail)
     {
         if (successes == trials)
@@ -74,6 +77,7 @@ public readonly record struct PairedWinInterval(double Lower, double Upper)
         return upper;
     }
 
+    /// <summary>Evaluates the cumulative probability of at most the observed count.</summary>
     private static double LowerTail(int successes, int trials, double probability, double logCoefficient)
     {
         double failureProbability = 1 - probability;
@@ -96,6 +100,7 @@ public readonly record struct PairedWinInterval(double Lower, double Upper)
         return sum;
     }
 
+    /// <summary>Computes the logarithm of the number of ways to choose the observed successes.</summary>
     private static double LogBinomialCoefficient(int trials, int successes)
     {
         int smallerCount = Math.Min(successes, trials - successes);

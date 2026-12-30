@@ -34,6 +34,7 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
         var lookupNames = collectionCards.Select(card => card.Name).Concat(entries.Select(entry => entry.Card.Name))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
+        // Resolves the requested card or deck input for the swap comparison.
         ScryfallCardData? Resolve(string name)
         {
             if (index.TryResolve(name, out var card) && card is not null
@@ -60,6 +61,7 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var deckNames = orderedDeckNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        // Determines which deck name to display for the comparison.
         string ResolveDeckName(string name)
         {
             if (index.TryResolve(name, out var card) && card is not null && deckNames.Contains(card.Name)
@@ -204,9 +206,11 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
         };
     }
 
+    /// <summary>Associates a replacement candidate with its deck information.</summary>
     private static DeckEntry CandidateEntry(string name) =>
         new() { Name = name, NormalizedName = CardNormalizer.Normalize(name), Board = "mainboard", Quantity = 1 };
 
+    /// <summary>Applies the requested substitutions to the original list.</summary>
     private static IReadOnlyList<DeckCardEntry> ApplyReplacements(IReadOnlyList<DeckCardEntry> entries,
         IReadOnlyDictionary<int, List<ScryfallCardData>> replacements)
     {
@@ -240,6 +244,7 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
         return updated;
     }
 
+    /// <summary>Builds the simulation data needed to evaluate a candidate.</summary>
     private static PreparedVariant Build(string id, IReadOnlyList<CardSwap> swaps, IReadOnlyList<DeckCardEntry> entries,
         CommanderSpellbookResult comboResult, ScryfallCardNameIndex index)
     {

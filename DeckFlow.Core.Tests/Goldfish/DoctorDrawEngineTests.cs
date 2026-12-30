@@ -13,6 +13,7 @@ public sealed class DoctorDrawEngineTests
     private static readonly GoldfishCard Reed = ReadCard("Mister Fantastic, Reed Richards", "Legendary Creature",
         "Reach\nWhenever one or more tokens you control enter, you may draw a card.", "{2}{G}{W}{U}", 5);
 
+    /// <summary>Verifies that Reki draws for a paid legendary cast even if an opponent counters the spell.</summary>
     [Fact]
     public void Cast_RekiDrawsOnPaidLegendarySpellEvenWhenCountered()
     {
@@ -51,6 +52,7 @@ public sealed class DoctorDrawEngineTests
         });
     }
 
+    /// <summary>Verifies that Reed counts each resource replacement or creature-token batch as one entry event.</summary>
     [Fact]
     public void TokensEnter_ReedDrawsOnceForEachReplacementBatchOrCreatureBatch()
     {
@@ -102,6 +104,7 @@ public sealed class DoctorDrawEngineTests
         });
     }
 
+    /// <summary>Verifies that Lonis investigates separately for each counter and rechecks the updated battlefield.</summary>
     [Theory]
     [InlineData(false, false, 4, 0, 0)]
     [InlineData(true, false, 4, 4, 0)]
@@ -172,6 +175,7 @@ public sealed class DoctorDrawEngineTests
         });
     }
 
+    /// <summary>Verifies that Reed declines a token-entry draw when the library is empty.</summary>
     [Fact]
     public void TokensEnter_ReedDeclinesOptionalDrawFromEmptyLibrary()
     {
@@ -194,9 +198,11 @@ public sealed class DoctorDrawEngineTests
         });
     }
 
+    /// <summary>Initializes the test pilot's board and library state.</summary>
     private static TableGame Start(GoldfishDeck[] decks) =>
         new(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
 
+    /// <summary>Profiles the specified card for a Doctor draw-engine fixture.</summary>
     private static GoldfishCard ReadCard(string name, string type, string text, string cost, int value) =>
         Profile(Card(name, type, text, cost, value)).Library.Single(card => card.Name == name);
 }

@@ -2,6 +2,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Tracks floating mana and evaluates payments from the pilot's current sources.</summary>
 internal sealed partial class GoldfishMana(GoldfishPlayer player)
 {
     private const ManaColor GenericConvoke = (ManaColor)64;
@@ -23,6 +24,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         set => player.SetTokenCount(GoldfishTokenType.Treasure, value);
     }
 
+    /// <summary>Adds produced mana to the pool when the amount is positive.</summary>
     internal void Float(Mana mana)
     {
         if (mana.Amount > 0)
@@ -31,12 +33,14 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         }
     }
 
+    /// <summary>Clears unspent mana and other phase-scoped payment state.</summary>
     internal void ClearFloating()
     {
         _floating.Clear();
         _paidWithLegendaryMana = false;
     }
 
+    /// <summary>Carries supported mana-granted protection from payment onto the spell on the stack.</summary>
     internal GoldfishCard ApplyPaidSpellProtection(GoldfishCard spell, bool free = false)
     {
         bool protectedByPayment = _paidWithLegendaryMana;
@@ -53,6 +57,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         }
     }
 
+    /// <summary>Checks whether adding a hypothetical source would enable a currently unaffordable cost.</summary>
     internal bool Enables(Cost cost, Mana source, int tax)
     {
         Refresh();
@@ -67,6 +72,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         return CanPayWithUrzaOption(cost, tax, null, life, _sourceCount, false);
     }
 
+    /// <summary>Tests or commits a mana payment, accounting for tax, life, convoke, and reserves.</summary>
     internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default,
         int effectLife = 0, bool convoke = false, bool persistentReserve = true, bool untappedOnly = false,
         bool allowReadyConvoke = false, Span<int> manaLeft = default)
@@ -168,6 +174,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         return true;
     }
 
+    /// <summary>Collects sources eligible for the contemplated payment and adds supported alternatives.</summary>
     private int PreparePayment(ReadOnlySpan<int> unavailable, bool convoke, bool untappedOnly, bool allowReadyConvoke, bool tapTreasures)
     {
         Refresh(unavailable, tapTreasures);
@@ -193,6 +200,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         return manaSources;
     }
 
+    /// <summary>Tests whether discarding spare cards to Skirge would produce enough black mana without spending them.</summary>
     internal bool CanPayAfterSkirge(Cost cost, int tax = 0, Cost? reserve = null, int excluded = -1,
         ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int effectLife = 0)
     {
@@ -228,6 +236,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         return CanPay(cost, tax, reserve, life, persistentReserve: persistent, floatingCount: index + 1);
     }
 
+    /// <summary>Chooses the least useful card that may be discarded for mana.</summary>
     private int SelectManaDiscard(int excluded, ReadOnlySpan<int> pending)
     {
         int discard = -1;
@@ -248,13 +257,16 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         return discard;
     }
 
+    /// <summary>Checks whether the pilot controls an active Skirge mana ability.</summary>
     private bool HasLiveSkirge() =>
         player.HasSkirgeMana && !player.Driver.Finished && player.Board.Any(permanent => !permanent.Removed
             && permanent.Card.Effects.Any(effect => effect.Kind == EffectKind.SkirgeDiscardMana && permanent.IsActive(effect)));
 
+    /// <summary>Excludes the intended spell, pending pieces, and held answers from mana discards.</summary>
     private bool CanDiscardForMana(int id, int excluded, ReadOnlySpan<int> pending) =>
         id != excluded && !pending.Contains(id) && !player.Policy.IsPiece(id) && !GoldfishPolicy.IsHeldAnswer(player.Card(id));
 
+    /// <summary>Finds a sequence of rituals that can fund the target cost without committing the casts.</summary>
     internal List<int>? PlanRituals(Cost cost, int tax = 0, Cost? reserve = null,
         ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int excluded = -1, int effectLife = 0, Span<int> manaLeft = default)
     {
@@ -329,6 +341,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         return null;
     }
 
+    /// <summary>Pays for and casts the selected rituals in their planned order.</summary>
     internal bool CastRituals(List<int> rituals, ReadOnlySpan<int> unavailable = default, Cost? reserve = null)
     {
         foreach (int id in rituals)
@@ -344,6 +357,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         return true;
     }
 
+    /// <summary>Tests a payment using an eligible artifact as an additional source of blue mana.</summary>
     private bool CanPayWithUrzaOption(Cost cost, int tax, Cost? reserve, int life, int manaSources, bool persistentReserve)
     {
         if (CanPay(cost, tax, reserve, life, manaSources, persistentReserve))
@@ -377,6 +391,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         return false;
     }
 
+    /// <summary>Checks current sources for a payment that satisfies the cost and retained reserve.</summary>
     private bool CanPay(Cost cost, int tax, Cost? reserve, int life, int manaSources = -1, bool persistentReserve = false,
         int floatingCount = -1)
     {
@@ -390,6 +405,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
                     && TryPayWithReserve(cost, reserve, tax, life, manaSources, persistentReserve, floatingCount)));
     }
 
+    /// <summary>Tries an alternative allocation that keeps the selected answer affordable.</summary>
     private bool TryPayWithReserve(Cost cost, Cost reserve, int tax, int life, int manaSources, bool persistentReserve, int floatingCount)
     {
         int count = manaSources < 0 ? _sourceCount : manaSources;
@@ -431,6 +447,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
                 || LeavesAnswer(reserve, life - cost.Life, count, persistentReserve, floatingCount));
     }
 
+    /// <summary>Checks whether unspent eligible sources can still pay for the reserved answer.</summary>
     private bool LeavesAnswer(Cost cost, int life, int manaSources, bool persistentReserve, int floatingCount)
     {
         if (cost.Generic + cost.Symbols.Count > Total() - SpentTotal())
@@ -454,6 +471,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         return ManaPayment.TryPay(remaining, cost, spent, life);
     }
 
+    /// <summary>Allows restricted colored mana for legendary spells while retaining colorless mode.</summary>
     private void SetLegendaryColorChoices(Span<Mana> sources, bool legendarySpell)
     {
         if (!_hasLegendaryColorChoice)
@@ -473,6 +491,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         }
     }
 
+    /// <summary>Verifies that a selected source paid in its legendary-only colored mode.</summary>
     private bool UseLegendaryColorChoice(Cost cost, int tax, int life)
     {
         Span<Mana> selected = _sourceCount <= ManaPayment.StackSourceLimit
@@ -511,9 +530,11 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         && player.Board.Exists(source => source.Card.Effects.Any(effect =>
             effect.Kind == EffectKind.LegendaryCreatureMana && source.IsActive(effect)));
 
+    /// <summary>Identifies an owner that is sacrificed instead of tapped when used for mana.</summary>
     private static bool SacrificesForMana(GoldfishPlayer.Permanent owner) =>
         owner.Card.SacrificeMana.Amount > 0 && owner.Card.PermanentMana.Amount == 0 && !owner.Land;
 
+    /// <summary>Collects the modeled mana colors available from the pilot's legendary permanents.</summary>
     private ManaColor LegendaryColors(int manaSources = 0)
     {
         ManaColor colors = ManaColor.None;
@@ -532,6 +553,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         return colors;
     }
 
+    /// <summary>Calculates remaining artifacts and legendary colors after the planned payment.</summary>
     private (int Artifacts, ManaColor Legendary) ConditionsAfterPayment(int floatingCount, int manaSources)
     {
         if (!_usesConditionalMana)
@@ -551,6 +573,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         return (artifacts, LegendaryColors(manaSources));
     }
 
+    /// <summary>Computes the remaining mana of one source after spending and conditional-source adjustments.</summary>
     private Mana RemainingMana(int index, (int Artifacts, ManaColor Legendary) conditions)
     {
         Mana left = _sources[index] with { Amount = _sources[index].Amount - _spent[index] };
@@ -566,6 +589,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
     internal bool CanTapTokenMana => player.HasTokenGreenMana && player.Board.Exists(source =>
         !source.Removed && source.Card.Effects.Any(effect => effect.Kind == EffectKind.TokenGreenMana && source.IsActive(effect)));
 
+    /// <summary>Rebuilds the source list from floating mana, resources, and usable permanents.</summary>
     private void Refresh(ReadOnlySpan<int> unavailable = default, bool tapTreasures = false)
     {
         _sourceCount = 0;
@@ -628,6 +652,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         }
     }
 
+    /// <summary>Appends a mana source and records the permanent that provides it when applicable.</summary>
     private void Add(Mana mana, GoldfishPlayer.Permanent? owner = null)
     {
         if (_sourceCount == _sources.Length)
@@ -643,6 +668,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         _hasLegendaryColorChoice |= mana.LegendaryColorChoice;
     }
 
+    /// <summary>Reports remaining mana from the current payment when the caller requests it.</summary>
     private void MeasureManaLeft(Span<int> result, int manaSources)
     {
         if (result.IsEmpty)
@@ -660,6 +686,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         result[0] = remaining;
     }
 
+    /// <summary>Totals the mana offered by all currently enumerated sources.</summary>
     private int Total()
     {
         int total = 0;
@@ -671,6 +698,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         return total;
     }
 
+    /// <summary>Totals mana consumed by the current payment allocation.</summary>
     private int SpentTotal()
     {
         int total = 0;

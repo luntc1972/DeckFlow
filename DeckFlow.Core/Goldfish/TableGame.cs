@@ -2,14 +2,18 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Owns the seats, turn order, shared triggers, and outcome of one simulated table game.</summary>
 internal sealed partial class TableGame
 {
+    /// <summary>Describes a life change and the seat and effect responsible for it.</summary>
     internal readonly record struct LifeChange(int Seat, double Amount, int? Source, TableLossCause Cause);
 
+    /// <summary>Holds one player's table state and forwards the player driver's game actions.</summary>
     internal sealed class Seat : IGoldfishDriver
     {
         private readonly TableGame _game;
 
+        /// <summary>Creates the state for a deck's assigned seat.</summary>
         internal Seat(TableGame game, GoldfishDeck deck, int position, int seed, int index, GoldfishScript? script)
         {
             _game = game;
@@ -31,13 +35,18 @@ internal sealed partial class TableGame
         internal int PrecombatCommanderRemovalAttempts { get; set; }
         internal int CoreRemovalCounterspellsUsed { get; set; }
         internal int CoreRemovalHeroicInterventionsUsed { get; set; }
+        /// <summary>Checks whether a supported sweeper is worth using against the current table.</summary>
         internal bool CanSweepWith(TableRemoval.Interaction removal) => CanCastInteraction && _game.IsSweepWorthwhile(this, removal);
+        /// <summary>Applies the selected sweeper to the relevant table permanents.</summary>
         internal void Sweep(TableRemoval.Interaction removal) => _game.Sweep(this, removal);
+        /// <summary>Returns the living opponents' eligible nonland permanents to hand.</summary>
         internal void ReturnOpposingNonlands() => _game.ReturnOpposingNonlands(this);
         internal bool CanCastInteraction => MainPhase && !_game._queue.IsResolving && Loss is null && !_game.Finished;
+        /// <summary>Finds a legal target for the removal spell on this seat's current turn window.</summary>
         internal TableRemoval.Target FindRemoval(GoldfishCard card) => CanCastInteraction ? TableRemoval.Find(_game, this, card) : default;
         internal Dictionary<(int Seat, int Commander), int>? CommanderDamage { get; set; }
 
+        /// <summary>Creates a scope for shared reactions that must wait until the cast action settles.</summary>
         GoldfishTriggerQueue.CastScope IGoldfishDriver.DeferCastTriggers() =>
             _game._hasOpponentCastEvents || _game._hasOpponentDrawEvents ? _game._queue.DeferCastTriggers() : default;
 
@@ -48,6 +57,7 @@ internal sealed partial class TableGame
         bool IGoldfishDriver.MayCastSpell(GoldfishCard spell, bool fromHand) =>
             _game.MayCastUnderTableRules(this, spell, fromHand);
 
+        /// <summary>Queues opposing reactions to this seat casting a spell.</summary>
         void IGoldfishDriver.SpellCast()
         {
             if (!_game._hasOpponentCastEvents)
@@ -64,6 +74,7 @@ internal sealed partial class TableGame
             }
         }
 
+        /// <summary>Queues relevant draw-triggered abilities in table order for this seat's draws.</summary>
         void IGoldfishDriver.CardsDrawn(int count)
         {
             if (!_game._hasOpponentDrawEvents)
@@ -86,6 +97,7 @@ internal sealed partial class TableGame
             }
         }
 
+        /// <summary>Resolves a supported opposing draw tax and its consequence when unpaid.</summary>
         internal void ResolveOpponentDrawTax(int payerPosition, int amount)
         {
             Seat payer = _game.Seats[payerPosition];
@@ -100,6 +112,7 @@ internal sealed partial class TableGame
         double IGoldfishDriver.Life => Life;
         bool IGoldfishDriver.Finished => Loss is not null || _game.Finished;
 
+        /// <summary>Applies life changes and records lethal losses where the resolution requires them.</summary>
         void IGoldfishDriver.ChangeLife(double amount, bool checkForLoss)
         {
             _game.ChangeLife([new LifeChange(Position, amount, Position, TableLossCause.OwnLifePayment)]);
@@ -109,21 +122,30 @@ internal sealed partial class TableGame
             }
         }
 
+        /// <summary>Routes discard events from this seat to the shared trigger queue.</summary>
         void IGoldfishDriver.CardsDiscarded(GoldfishPlayer player, int count) => _game.QueueTableDiscards(this, count);
 
+        /// <summary>Applies the requested discard to each eligible opposing seat.</summary>
         void IGoldfishDriver.DiscardFromOpponents(int count) => _game.DiscardFromOpponents(this, count);
 
+        /// <summary>Selects the opposing seat for a targeted discard payoff.</summary>
         int? IGoldfishDriver.DiscardDamageTarget() => _game.OpponentWithHighestThreat(this)?.Position;
 
+        /// <summary>Applies self-inflicted damage and records its distinct loss cause.</summary>
         void IGoldfishDriver.DamageSelf(int amount) =>
             _game.ChangeLife([new LifeChange(Position, -amount, Position, TableLossCause.SelfDamage)]);
 
+        /// <summary>Eliminates this seat after a failed draw from an empty library.</summary>
         void IGoldfishDriver.EmptyLibrary() => _game.Eliminate(this, TableLossCause.EmptyLibrary, Player.MillComboSource,
             byCombo: Player.MillComboSource is not null);
+        /// <summary>Mills living opposing seats for eligible Altar of the Brood triggers.</summary>
         void IGoldfishDriver.MillAltarOpponents(int count) => _game.MillAltarOpponents(this, count);
+        /// <summary>Applies single-target or table-wide life loss for this seat's drain effect.</summary>
         int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount, int? casterPosition) =>
             _game.Drain(this, singleTarget, amount, casterPosition);
+        /// <summary>Gives poison counters to eligible living opposing seats and credits poison losses.</summary>
         void IGoldfishDriver.PoisonOpponents(int amount, bool alreadyPoisoned) => _game.PoisonOpponents(this, amount, alreadyPoisoned);
+        /// <summary>Resolves queued table effects once the poison effect and its other instructions are complete.</summary>
         void IGoldfishDriver.ResolvePoisonOutcome() => _game._queue.Resolve();
 
         internal int OwnTurns { get; set; }
@@ -131,6 +153,7 @@ internal sealed partial class TableGame
         int IGoldfishDriver.OwnTurns => OwnTurns;
         bool IGoldfishDriver.ShouldHoldAnswers => OwnTurns >= 4;
         bool IGoldfishDriver.CanAttemptCombos => MainPhase;
+        /// <summary>Resolves this seat's declared attackers against the table's eligible defenders.</summary>
         void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers)
         {
             if (_game.AnswerAttackTriggerCommanders(this, attackers))
@@ -144,29 +167,41 @@ internal sealed partial class TableGame
                 TableCombat.Attack(_game, this, attackers);
             }
         }
+        /// <summary>Checks whether the creature could deal lethal damage to a living opponent.</summary>
         bool IGoldfishDriver.WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power) => false;
         internal int SpellsCountered { get; set; }
         internal int CounterspellsUsed { get; set; }
+        /// <summary>Offers legal counters when the pending spell has no selected interaction target.</summary>
         bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander) => _game.AnswerSpell(this, spell);
+        /// <summary>Offers legal counters and protection for the pending spell's chosen target.</summary>
         bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander, TableRemoval.Target target) =>
             _game.AnswerSpell(this, spell, target: target);
+        /// <summary>Pays for and resolves the pieces of a supported combo for this seat.</summary>
         bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
             => _game.ResolveComboPieces(this, pending, boardPieces, tapPieces);
+        /// <summary>Attempts the supported Peregrin Took and Vending Machine finish.</summary>
         internal bool TryTookVendingPayoff(string payoff) => _game.TryTookVendingPayoff(this, payoff);
+        /// <summary>Attempts the registered artifact engine with its selected finisher.</summary>
         internal bool TryArtifactEnginePayoff(GoldfishCombo combo, string payoff) => IsVendingExtruderLoop(combo)
             ? _game.TryVendingExtruderPayoff(this, payoff)
             : _game.TryLonisExtruderPayoff(this, payoff);
 
+        /// <summary>Attempts the supported Bristly Bill and Lonis finish.</summary>
         internal bool TryBillLonisPayoff(GoldfishCombo combo, string payoff) => _game.TryBillLonisPayoff(this, combo, payoff);
 
+        /// <summary>Attempts to add a counter to an eligible Walking Ballista.</summary>
         internal void GrowWalkingBallista() => _game.GrowWalkingBallista(this);
+        /// <summary>Attempts to remove counters from Walking Ballista for a verified lethal finish.</summary>
         internal bool TryWalkingBallistaFinish() => _game.TryWalkingBallistaFinish(this);
 
+        /// <summary>Attempts the enabled repeatable untap finish when its pieces remain legal.</summary>
         internal bool TryRepeatableUntapFinish() => _game._enableRepeatableUntapFinish && _game.TryRepeatableUntapFinish(this);
         internal int CombosStopped { get; set; }
+        /// <summary>Records this seat as the winner of a completed immediate-win combo.</summary>
         void IGoldfishDriver.WinByCombo() => _game.WinByCombo(this);
         bool IGoldfishDriver.RequiresCastProgress => true;
         bool IGoldfishDriver.KeepsReserveUntapped => true;
+        /// <summary>Tracks whether this seat is in its own main-phase action window.</summary>
         void IGoldfishDriver.SetMainPhase(bool active)
         {
             MainPhase = active;
@@ -176,6 +211,7 @@ internal sealed partial class TableGame
             }
         }
 
+        /// <summary>Opens the modeled table action window after this seat draws for the turn.</summary>
         void IGoldfishDriver.AfterDraw()
         {
             if (Loss is null && !_game.Finished)
@@ -184,18 +220,23 @@ internal sealed partial class TableGame
             }
         }
 
+        /// <summary>Reports whether this table driver supports the card's interaction.</summary>
         bool IGoldfishDriver.SupportsInteraction(GoldfishCard card) => card.TableInteraction.IsSupported;
+        /// <summary>Checks whether the card is playable for this seat in the current state.</summary>
         bool IGoldfishDriver.CanPlay(GoldfishCard card) =>
             !TableCounterspell.IsCounter(card) && (!GoldfishPolicy.IsHeldAnswer(card) || card.TableInteraction.IsSupported);
 
+        /// <summary>Determines whether the pilot should consider reserving mana for this card.</summary>
         bool IGoldfishDriver.CanReserveFor(GoldfishCard card, int amount, int available) =>
             TableCounterspell.IsSupported(card) || _game.CanReserveTargetedRemoval(this, card)
             || (IsExactHeroicIntervention(card) && Player.Board.Any(permanent => IsCorePermanent(this, permanent)));
 
+        /// <summary>Finds a legal Cyclonic Rift overload interaction for the current table.</summary>
         TableRemoval.Target IGoldfishDriver.FindOverload(GoldfishCard card) =>
             CanCastInteraction && card.TableInteraction.OverloadCost is not null
                 ? _game.FindOverload(this, card) : default;
 
+        /// <summary>Selects the removal or sweep mode available for a spell this seat can cast.</summary>
         bool IGoldfishDriver.ChooseInteraction(GoldfishCard card, ref TableRemoval.Target target, bool paidSweep)
         {
             if (target.Removal.Kind == TableRemoval.Kind.OpponentsBounce)
@@ -221,6 +262,7 @@ internal sealed partial class TableGame
             return target.Controller is not null;
         }
 
+        /// <summary>Scores the current valid interaction for this seat's cast decision.</summary>
         int? IGoldfishDriver.InteractionScore(GoldfishCard card)
         {
             if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep)
@@ -239,6 +281,7 @@ internal sealed partial class TableGame
                 : null;
         }
 
+        /// <summary>Applies the card's supported sweeper effects if its mode and timing qualify.</summary>
         void IGoldfishDriver.ResolveSweep(GoldfishCard card)
         {
             if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep && Loss is null && !_game.Finished)
@@ -246,9 +289,11 @@ internal sealed partial class TableGame
                 Sweep(card.TableInteraction);
             }
         }
+        /// <summary>Counts a commander leaving this seat's battlefield.</summary>
         void IGoldfishDriver.RecordCommanderRemoval() => CommanderRemovals++;
     }
 
+    /// <summary>Records a requested card placement for a controlled table replay.</summary>
     internal sealed record Placement(int Seat, string CardName, bool Present);
 
     internal const int EarlyDrawCount = 6;
@@ -262,6 +307,7 @@ internal sealed partial class TableGame
     private bool _lastLossWasFromCombo;
     private Seat? _active;
 
+    /// <summary>Creates the seats and their players for a deterministic simulated table.</summary>
     internal TableGame(IReadOnlyList<GoldfishDeck> decks, int seed, int index, int[]? order = null,
         GoldfishScript? script = null, Placement? placement = null, bool enableRepeatableUntapFinish = false)
     {
@@ -291,6 +337,7 @@ internal sealed partial class TableGame
     internal Seat[] Seats { get; }
     internal int[] Order { get; }
 
+    /// <summary>Returns the seat at an offset in circular turn order.</summary>
     internal Seat SeatAtOffset(int start, int offset) => Seats[Order[(start + offset) % TableSimulator.SeatCount]];
     internal int Turn { get; private set; }
     internal int Round { get; private set; }
@@ -303,6 +350,7 @@ internal sealed partial class TableGame
         ? (_lastLossWasFromCombo ? TableLossCause.Combo : _lastLoss.Cause) : null;
 
 
+    /// <summary>Plays the game from the opening hands through elimination or the turn limit.</summary>
     internal void Run(CancellationToken cancellationToken, Action<Seat>? playTurn = null,
         Action<Seat, int>? recordEarly = null)
     {
@@ -390,6 +438,7 @@ internal sealed partial class TableGame
         Finished = true;
     }
 
+    /// <summary>Places a selected library card for a controlled replay.</summary>
     private bool PlaceCard(Placement placement, int seed, int game)
     {
         GoldfishPlayer player = Seats[placement.Seat].Player;
@@ -414,6 +463,7 @@ internal sealed partial class TableGame
         return false;
     }
 
+    /// <summary>Records the cards seen early by each seat for replay and threat analysis.</summary>
     private void RecordEarly(Action<Seat, int> record)
     {
         foreach (Seat seat in Seats)
@@ -439,12 +489,14 @@ internal sealed partial class TableGame
         }
     }
 
+    /// <summary>Applies a group of life changes before checking the resulting losses.</summary>
     internal void ApplyLifeBatch(ReadOnlySpan<LifeChange> changes)
     {
         ChangeLife(changes);
         _queue.Resolve();
     }
 
+    /// <summary>Applies life changes and records lethal losses where the resolution requires them.</summary>
     private void ChangeLife(ReadOnlySpan<LifeChange> changes, bool checkForLoss = true, bool byCombo = false)
     {
         foreach (LifeChange change in changes)
@@ -498,6 +550,7 @@ internal sealed partial class TableGame
         }
     }
 
+    /// <summary>Makes eligible opponents lose life as part of a single-target or table-wide drain effect.</summary>
     private int? Drain(Seat controller, bool singleTarget, int amount, int? casterPosition)
     {
         Span<LifeChange> changes = stackalloc LifeChange[TableSimulator.SeatCount - 1];
@@ -527,6 +580,7 @@ internal sealed partial class TableGame
         return count * amount;
     }
 
+    /// <summary>Applies a combat's accumulated life changes, deaths, and lethal conditions.</summary>
     internal void ResolveCombat(Seat attacker, Seat defender, int damage, int lifeGain, int defenderLifeGain, bool commanderLethal,
         List<GoldfishPlayer.Permanent>? attackingDeaths, List<GoldfishPlayer.Permanent>? defendingDeaths)
     {
@@ -554,6 +608,7 @@ internal sealed partial class TableGame
         _queue.Resolve();
     }
 
+    /// <summary>Finds a legal Cyclonic Rift overload interaction for the current table.</summary>
     private TableRemoval.Target FindOverload(Seat caster, GoldfishCard spell)
     {
         int opposingNonlands = AnsweringSeats(caster).Sum(seat => seat.Player.Board.Count(permanent => !permanent.Land));
@@ -565,6 +620,7 @@ internal sealed partial class TableGame
         return new TableRemoval.Target(null, null, new(TableRemoval.Kind.OpponentsBounce), caster);
     }
 
+    /// <summary>Returns the living opponents' eligible nonland permanents to hand.</summary>
     private void ReturnOpposingNonlands(Seat caster)
     {
         foreach (Seat opponent in AnsweringSeats(caster))
@@ -584,6 +640,7 @@ internal sealed partial class TableGame
         caster.SweepersCast++;
     }
 
+    /// <summary>Compares the caster's board with the opposing boards affected by a sweep.</summary>
     private bool IsSweepWorthwhile(Seat caster, TableRemoval.Interaction removal)
     {
         int ownPower = 0;
@@ -620,6 +677,7 @@ internal sealed partial class TableGame
         return enemyVictim && enemyPower >= 2L * ownPower;
     }
 
+    /// <summary>Applies the selected sweeper to the relevant table permanents.</summary>
     private void Sweep(Seat caster, TableRemoval.Interaction removal)
     {
         var victims = new List<GoldfishPlayer.Permanent>?[TableSimulator.SeatCount];
@@ -658,6 +716,7 @@ internal sealed partial class TableGame
         _queue.Resolve();
     }
 
+    /// <summary>Removes the creatures marked to die together.</summary>
     private static void RemoveDeaths(Seat seat, List<GoldfishPlayer.Permanent>? deaths)
     {
         if (deaths is not null)
@@ -669,6 +728,7 @@ internal sealed partial class TableGame
         }
     }
 
+    /// <summary>Chooses the living opponent with the highest estimated board threat.</summary>
     internal Seat? OpponentWithHighestThreat(Seat controller)
     {
         Seat? target = null;
@@ -694,6 +754,7 @@ internal sealed partial class TableGame
         return target;
     }
 
+    /// <summary>Estimates the pressure presented by the seat's battlefield.</summary>
     internal static int Threat(Seat seat)
     {
         int threat = seat.Player.Policy.HasNearCombo ? 10 : 0;
@@ -707,6 +768,7 @@ internal sealed partial class TableGame
         return threat;
     }
 
+    /// <summary>Gives poison counters to eligible living opposing seats and credits poison losses.</summary>
     private void PoisonOpponents(Seat source, int amount, bool alreadyPoisoned)
     {
         foreach (Seat seat in Seats)
@@ -724,6 +786,7 @@ internal sealed partial class TableGame
         }
     }
 
+    /// <summary>Records a seat's first loss together with its cause and responsible seat.</summary>
     private void Eliminate(Seat seat, TableLossCause cause, int? source, bool byCombo = false)
     {
         if (seat.Loss is null)
@@ -733,6 +796,7 @@ internal sealed partial class TableGame
         }
     }
 
+    /// <summary>Checks whether a winner or terminal table state has been reached.</summary>
     private void CheckOutcome()
     {
         Seat? survivor = null;

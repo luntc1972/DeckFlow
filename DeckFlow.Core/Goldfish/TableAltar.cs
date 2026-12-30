@@ -1,7 +1,9 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Implements ordinary Altar of the Brood milling in the table simulation.</summary>
 internal sealed partial class TableGame
 {
+    /// <summary>Mills each living opponent up to the requested count or the first unresolved graveyard effect.</summary>
     private void MillAltarOpponents(Seat caster, int count)
     {
         // A battlefield replacement can alter milling regardless of which player controls it.

@@ -1,7 +1,9 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Implements investigation, token creation batches, and supported Food sacrifice payments.</summary>
 internal sealed partial class GoldfishPlayer
 {
+    /// <summary>Captures the resource and board state used to validate an investigation result.</summary>
     private sealed record InvestigationSnapshot(int ExtraFood, int Manufactors, int Bilbos, IReadOnlyList<Permanent> Listeners,
         IReadOnlyList<Permanent> CounterTargets);
 
@@ -11,21 +13,25 @@ internal sealed partial class GoldfishPlayer
     private bool _reserveTookDraw;
 
     // This bounded line already reserves draws for Took's mandatory activations.
+    /// <summary>Checks whether optional draws can be made without exhausting the remaining library.</summary>
     internal bool CanDrawOptionally(int count) => !_applyTookVendingFoodReplacement
         && Library.Length >= count + (_reserveTookDraw ? 1 : 0);
 
     internal int TookFoodReplacementCount => _investigationSnapshot?.ExtraFood ?? CountTookFoodReplacements();
 
+    /// <summary>Counts active Peregrin Took effects that add Food to a token creation event.</summary>
     private int CountTookFoodReplacements() => _hasTookFoodReplacement ? Board.Count(source => !source.Removed
         && source.Card.Effects.Any(effect => effect.Kind == GoldfishCard.EffectKind.ReplaceTokenWithAdditionalFood
             && source.IsActive(effect))) : 0;
 
+    /// <summary>Completes entry for one creature token and applies the supported Food replacements.</summary>
     internal void CreatureTokenEntered(Permanent creature, int extraFood)
     {
         QueueCreatureEntered(creature, isToken: true);
         FinishCreatureTokenBatch(extraFood, creature.Tapped);
     }
 
+    /// <summary>Completes entry for a creature token batch and applies its supported replacements.</summary>
     internal void CreatureTokensEntered(IReadOnlyList<Permanent> creatures, int extraFood)
     {
         foreach (Permanent creature in creatures)
@@ -36,6 +42,7 @@ internal sealed partial class GoldfishPlayer
         FinishCreatureTokenBatch(extraFood);
     }
 
+    /// <summary>Publishes the completed batch after its tokens and replacement Food are placed.</summary>
     internal void FinishCreatureTokenBatch(int extraFood, bool tapped = false)
     {
         MakeTokens(GoldfishTokenType.Food, extraFood, tapped: tapped, applyTook: false, reportBatch: false);
@@ -47,6 +54,7 @@ internal sealed partial class GoldfishPlayer
         ResolveTriggers();
     }
 
+    /// <summary>Creates Clues for the requested investigations and applies their creation events.</summary>
     internal void Investigate(int count)
     {
         if (count <= 1 || (!_hasAnyTokenEvents && !_hasTokenEvents && !_hasAltarEntryEvents && !HasTokenBatchEvents
@@ -77,6 +85,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Processes each investigation as its own token creation event.</summary>
     private void InvestigateSeparately(int count)
     {
         for (int i = 0; i < count && !Driver.Finished; i++)
@@ -85,8 +94,10 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Pays the bounded Took and Vending line's Food sacrifice cost.</summary>
     internal bool TryPayTookVendingFood(int count) => TryPayTookFood(count, vendingProof: true);
 
+    /// <summary>Sacrifices the requested Food for Took and resolves the resulting token effects.</summary>
     internal bool TryPayTookFood(int count, bool vendingProof = false)
     {
         _applyTookVendingFoodReplacement = vendingProof;

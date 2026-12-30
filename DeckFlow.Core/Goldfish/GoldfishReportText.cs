@@ -166,6 +166,7 @@ public static class GoldfishReportText
         return text.ToString();
     }
 
+    /// <summary>Adds the learned pilot’s decisions to the report.</summary>
     private static void AppendLearnedPlay(StringBuilder text, IReadOnlyList<GoldfishLearnReport> reports)
     {
         text.AppendLine("## Learned play");
@@ -213,6 +214,7 @@ public static class GoldfishReportText
         text.AppendLine();
     }
 
+    /// <summary>Presents the comparison between the original and learned pilots.</summary>
     private static void AppendLearnComparison(StringBuilder text, GoldfishLearnComparison comparison)
     {
         var wins = comparison.WinRate;
@@ -224,6 +226,7 @@ public static class GoldfishReportText
                 $"- Mean win turn over {comparison.BothWon:N0} pairs both ways won — {turns.Today:F2} today, {turns.Learned:F2} learned. {LearnInterval(turns, 1, "turns")}"));
     }
 
+    /// <summary>Formats the uncertainty around the learned result.</summary>
     private static string LearnInterval(GoldfishLearnMetric metric, int scale, string unit)
     {
         string difference = FormattableString.Invariant($"Change {metric.Difference * scale:+0.00;-0.00;0.00} {unit}.");
@@ -231,6 +234,7 @@ public static class GoldfishReportText
             $"{difference} 95% interval {metric.Low * scale:+0.00;-0.00;0.00} to {metric.High * scale:+0.00;-0.00;0.00} {unit}.");
     }
 
+    /// <summary>Writes one multiplayer result with its sample size.</summary>
     private static void AppendPodLine(StringBuilder text, GoldfishReport report)
     {
         if (report.Pod is { } pod)
@@ -246,6 +250,7 @@ public static class GoldfishReportText
         text.AppendLine();
     }
 
+    /// <summary>Formats the odds for the requested bracket.</summary>
     private static string FormatBracketOdds(int bracket)
     {
         var odds = PodProfile.ArchetypesForBracket(bracket).Select(entry =>
@@ -253,6 +258,7 @@ public static class GoldfishReportText
         return $"bracket {bracket} ({string.Join(", ", odds)})";
     }
 
+    /// <summary>Adds the results grouped by opposing deck or profile.</summary>
     private static void AppendOpponentResults(StringBuilder text, GoldfishReport report)
     {
         text.AppendLine();
@@ -292,11 +298,14 @@ public static class GoldfishReportText
         }
     }
 
+    /// <summary>Selects a readable opponent label for the report.</summary>
     private static string OpponentName(PodArchetype archetype) => archetype.ToString().ToLowerInvariant();
 
+    /// <summary>Joins the relevant card names for display.</summary>
     private static string CardNames(IReadOnlyList<GoldfishCoverage.Card> cards) =>
         cards.Count == 0 ? "none" : string.Join(", ", cards.Select(card => card.Name));
 
+    /// <summary>Summarizes model health and coverage in the report.</summary>
     private static void AppendHealth(StringBuilder text, GoldfishHealth health, double coverage)
     {
         text.AppendLine("## Deck health");
@@ -369,13 +378,17 @@ public static class GoldfishReportText
         text.AppendLine();
     }
 
+    /// <summary>Formats shares alongside the corresponding outcome names.</summary>
     private static string NamedShares(IReadOnlyList<GoldfishNamedShare> cards) =>
         string.Join(", ", cards.Select(card => $"{card.Name} ({Percent(card.Share)})"));
 
+    /// <summary>Formats a proportion as a percentage for display.</summary>
     private static string Percent(double? value) => value?.ToString("0.0%", CultureInfo.InvariantCulture) ?? "—";
 
+    /// <summary>Formats a numeric result consistently across locales.</summary>
     private static string Number(double? value) => value?.ToString("0.##", CultureInfo.InvariantCulture) ?? "—";
 
+    /// <summary>Describes the distribution of winning turns.</summary>
     private static string WinTurns(PodResult result) => result.WinTurns is { } turns
         ? string.Create(CultureInfo.InvariantCulture, $"{turns.Median:0.#} ({turns.First:0.#}–{turns.Third:0.#})")
         : "No wins";

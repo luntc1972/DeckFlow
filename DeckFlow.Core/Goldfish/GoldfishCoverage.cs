@@ -8,6 +8,7 @@ public sealed class GoldfishCoverage
     // Assumption: win rates need at least 85% of nonland copies fully read.
     internal const double ReliableShare = 0.85;
 
+    /// <summary>Summarizes which cards and ability lines the simulator understands.</summary>
     internal GoldfishCoverage(IReadOnlyList<GoldfishCard> commanders, IReadOnlyList<GoldfishCard> library,
         bool showApproximation = false)
     {
@@ -56,6 +57,7 @@ public sealed class GoldfishCoverage
                 approximate.Any(entry => entry.Effects.Any(effect => effect.Trigger == GoldfishCard.Trigger.OpponentCastsSpell)));
         }
 
+        // Pairs a coverage count with its share of the relevant population.
         ReadingCount CountAndShare(int count) => new(count, NonlandCopies == 0 ? 0 : (double)count / NonlandCopies);
 
         AiReadLineCopies = cards.Where(card => !card.IsLand).Sum(card => card.Lines.Count(line => line.Status == GoldfishLineStatus.AiRead));
@@ -109,13 +111,17 @@ public sealed class GoldfishCoverage
         }
     }
 
+    /// <summary>Formats coverage for the supplied deck facts.</summary>
     private static string Describe(ReadingCount count) => FormattableString.Invariant($"{count.Copies} ({count.Share:0.0%})");
 
+    /// <summary>Determines whether the reading has been checked.</summary>
     private static bool IsChecked(GoldfishCard.Effect effect) =>
         GoldfishApproximationAccuracy.Classify(effect.Kind, effect.Trigger) == GoldfishApproximationAccuracy.Status.Checked;
 
+    /// <summary>Identifies the review status of the supplied reading.</summary>
     private static string CheckStatus(bool isChecked) => isChecked ? "checked" : "unchecked";
 
+    /// <summary>Enumerates ability lines evaluated with an approximation.</summary>
     internal IEnumerable<string> ApproximateLines()
     {
         yield return ApproximateSummary;
@@ -125,6 +131,7 @@ public sealed class GoldfishCoverage
         }
     }
 
+    /// <summary>Groups estimated ability lines by card for the report.</summary>
     private IEnumerable<string> ApproximateCardSummaries() => Approximation!.Cards.Select(card =>
         $"{card.Name} ({CheckStatus(card.Checked)}) — " + string.Join(" ", card.Readings.Select(reading =>
             card.Readings.Count == 1 ? reading.Reason : $"{reading.Reason} ({CheckStatus(reading.Checked)})")));

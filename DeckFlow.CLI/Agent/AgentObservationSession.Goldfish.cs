@@ -3,10 +3,12 @@ using DeckFlow.Core.Agent;
 
 namespace DeckFlow.CLI.Agent;
 
+/// <summary>Collects the simulation evidence for a deck observation.</summary>
 public sealed partial class AgentObservationSession
 {
     internal const string Goldfish = "goldfish";
 
+    /// <summary>Runs the Goldfisher observation and records its result in the session.</summary>
     internal Task<AgentRunStoreResult<AgentEvidence<AgentGoldfishResult>>> ObserveGoldfishAsync(
         AgentKnowledgeSource source,
         AgentRunState state,

@@ -5,8 +5,10 @@ using static DeckFlow.Core.Tests.Goldfish.Swaps.SwapVerdictRulesTests;
 
 namespace DeckFlow.Core.Tests.Goldfish.Swaps;
 
+/// <summary>Verifies which measured differences and tradeoffs appear in swap explanations.</summary>
 public sealed class SwapReasonTests
 {
+    /// <summary>Checks that the contribution reason describes the paired incoming and outgoing measurements.</summary>
     [Theory]
     [InlineData(-0.001, 0.003, 0.018, 0.003, "City added no measurable speed. Sleuth adds about 1.8 points.")]
     [InlineData(-0.01, 0, 0.002, 0.003, "City slowed the deck by about 1 point. Sleuth adds no measurable speed.")]
@@ -18,6 +20,7 @@ public sealed class SwapReasonTests
             new(new(outgoing, outgoingMargin), new(incoming, incomingMargin))));
     }
 
+    /// <summary>Checks that several changed cards are explained as one swap set.</summary>
     [Fact]
     public void ContributionDescribesEachSwapSetTogether()
     {
@@ -25,6 +28,7 @@ public sealed class SwapReasonTests
             SwapReason.Contribution(["City", "Forest"], ["Sleuth", "Guide"], new(new(0.02, 0), new(0.01, 0))));
     }
 
+    /// <summary>Verifies that a newly missed interaction floor leads the reasons.</summary>
     [Fact]
     public void NewlyMissedFloorIsListedFirst()
     {
@@ -58,6 +62,7 @@ public sealed class SwapReasonTests
             historic => Assert.Contains("historic", historic));
     }
 
+    /// <summary>Checks that shared legendary and historic themes are reported as preserved.</summary>
     [Fact]
     public void LegendaryAndHistoricAreKeptWhenReplacementHasThem()
     {
@@ -73,6 +78,7 @@ public sealed class SwapReasonTests
             legendary => Assert.Contains("legendary", legendary));
     }
 
+    /// <summary>Checks that reasons omit metrics with no measurement.</summary>
     [Fact]
     public void ReasonsNeverMentionAnUnmeasuredValue()
     {
@@ -89,6 +95,7 @@ public sealed class SwapReasonTests
             reason => reason.Contains("low mana") || reason.Contains("wrong colors") || reason.Contains("Cards seen"));
     }
 
+    /// <summary>Verifies that measured access, color, and win-type changes appear and mana value is presented with its qualification.</summary>
     [Fact]
     public void ReasonsShowMeasuredCardsColorsAndWinTypesAndQualifyManaValue()
     {
@@ -107,6 +114,7 @@ public sealed class SwapReasonTests
         Assert.Contains(reasons, reason => reason.StartsWith("Likely") && reason.Contains("mana value"));
     }
 
+    /// <summary>Checks that a share change below one percentage point does not get its own reason.</summary>
     [Theory]
     [InlineData(9, false)]
     [InlineData(10, true)]
@@ -127,6 +135,7 @@ public sealed class SwapReasonTests
             Assert.Equal(shown, reasons.Any(reason => reason.StartsWith(label, StringComparison.Ordinal)));
     }
 
+    /// <summary>Checks that the access comparison uses the headline turn and requires a tenth of a card.</summary>
     [Theory]
     [InlineData(12.09, false)]
     [InlineData(12.1, true)]
@@ -147,6 +156,7 @@ public sealed class SwapReasonTests
             Assert.DoesNotContain(reasons, reason => reason.StartsWith("Cards seen", StringComparison.Ordinal));
     }
 
+    /// <summary>Verifies that the explanation does not duplicate the headline result.</summary>
     [Theory]
     [InlineData(.02)]
     [InlineData(0)]
@@ -157,6 +167,7 @@ public sealed class SwapReasonTests
             reason => reason.StartsWith("Wins by turn", StringComparison.Ordinal));
     }
 
+    /// <summary>Checks that both uncertainty intervals appear when adverse readings also show normal-pace regression.</summary>
     [Fact]
     public void AdverseReadingNormalPaceRegressionShowsBothIntervals()
     {
@@ -180,6 +191,7 @@ public sealed class SwapReasonTests
         Assert.Contains("The adverse reading's normal-pace opponent win-rate interval was -6 to -2 percentage points.", answer.Reasons);
     }
 
+    /// <summary>Checks that the normal-pace loss reason identifies its uncertainty interval.</summary>
     [Fact]
     public void NormalPaceLossNamesIntervalInReasons()
     {
@@ -194,6 +206,7 @@ public sealed class SwapReasonTests
         Assert.Equal("The swap won less often in solo games.", both.Reasons[0]);
     }
 
+    /// <summary>Checks that a loss against delayed opponents is presented as sensitivity evidence.</summary>
     [Theory]
     [InlineData(1, "1 turn")]
     [InlineData(2, "2 turns")]
@@ -207,6 +220,7 @@ public sealed class SwapReasonTests
             answer.Notes);
     }
 
+    /// <summary>Combines several lost removal capabilities into one give-up reason.</summary>
     [Fact]
     public void GivesUpJoinsSeveralKindsOfRemoval()
     {
@@ -218,6 +232,7 @@ public sealed class SwapReasonTests
             Assert.Single(answer.GivesUp));
     }
 
+    /// <summary>Checks that the give-up reason excludes outgoing removal that has matching replacement coverage.</summary>
     [Fact]
     public void GivesUpNamesOnlyTheRemovalWithoutItsOwnReplacement()
     {
@@ -228,6 +243,7 @@ public sealed class SwapReasonTests
         Assert.Equal("Creature removal from Old creature.", Assert.Single(answer.GivesUp));
     }
 
+    /// <summary>Checks that Saga and legendary investigate effects are recognized as commander plan support.</summary>
     [Fact]
     public void SagaAndLegendaryInvestigatorSupportTheCommandersPlan()
     {
@@ -244,6 +260,7 @@ public sealed class SwapReasonTests
         Assert.Empty(answer.GivesUp);
     }
 
+    /// <summary>Limits the plan-fit list to four cards and names each missing theme once.</summary>
     [Fact]
     public void PlanFitListsFourCardsAndEachLostThemeOnce()
     {
@@ -269,6 +286,7 @@ public sealed class SwapReasonTests
             answer.GivesUp);
     }
 
+    /// <summary>Checks that unknown commander themes do not produce a plan-fit judgment.</summary>
     [Fact]
     public void PlanFitIsNotCheckedWhenCommandersImplyNoKnownThemes()
     {
@@ -277,6 +295,7 @@ public sealed class SwapReasonTests
             Assert.Single(answer.FitsYourPlan));
     }
 
+    /// <summary>Builds the available health metrics used by the reason formatter fixtures.</summary>
     private static GoldfishHealth Health(double? lowMana, double? wrongColors, double? cardsSeen) =>
         new(100, 5, 100, [new(5, 100, null, null, null, null, null, cardsSeen, null, null)],
             lowMana, null, wrongColors, null, null, null, null, null, null, [], [], 0, false);

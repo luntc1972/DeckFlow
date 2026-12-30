@@ -3,6 +3,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Chooses the pilot's spells, mana uses, and other modeled actions.</summary>
 internal sealed class GoldfishPolicy
 {
     private readonly GoldfishPlayer _player;
@@ -12,6 +13,7 @@ internal sealed class GoldfishPolicy
     private int _decisionNumber;
     private IGoldfishDriver Driver => _player.Driver;
 
+    /// <summary>Initializes the pilot policy with its known combos and optional decision chooser.</summary>
     internal GoldfishPolicy(GoldfishPlayer player, IReadOnlyList<GoldfishCombos.Attempt> attempts, bool breakTiesBySlot,
         GoldfishChooser? chooser = null)
     {
@@ -28,12 +30,15 @@ internal sealed class GoldfishPolicy
 
     internal bool HasNearCombo => _combos.HasNearCombo();
 
+    /// <summary>Checks whether a card slot is part of one of the pilot's modeled combo attempts.</summary>
     internal bool IsPiece(int id) => id >= 0 && _combos.IsPiece(_player.Card(id).Name);
 
     internal GoldfishSituation? Situation => _chooser?.Situation;
 
+    /// <summary>Clears the pilot's decision to hold spells at the start of its turn.</summary>
     internal void StartTurn() => _held = false;
 
+    /// <summary>Asks the optional chooser to select from the legal options or keeps the policy default.</summary>
     internal int Choose(GoldfishDecisionKind kind, GoldfishCastingPass pass, int defaultId, IReadOnlyList<GoldfishOption> options,
         GoldfishOpeningHand openingHand = default)
     {
@@ -50,6 +55,7 @@ internal sealed class GoldfishPolicy
             : throw new InvalidOperationException("The chooser selected an illegal option.");
     }
 
+    /// <summary>Evaluates whether the opening hand has enough lands and early mana to keep.</summary>
     internal bool KeepOpeningHand(int bottoms)
     {
         int lands = 0;
@@ -79,6 +85,7 @@ internal sealed class GoldfishPolicy
             new(lands, cheapMana, PodRules.HandSize - bottoms)) == GoldfishOption.KeepId;
     }
 
+    /// <summary>Selects and removes the least useful card given the current lands and combo pieces.</summary>
     internal int Discard()
     {
         int lands = 0;
@@ -108,6 +115,7 @@ internal sealed class GoldfishPolicy
         return worst;
     }
 
+    /// <summary>Chooses a land play from an available origin and puts it onto the battlefield.</summary>
     internal bool PlayLand()
     {
         ManaColor colors = LandColors();
@@ -129,9 +137,11 @@ internal sealed class GoldfishPolicy
         return _player.PlayExiledLand() || EnterLandFromHand(best, tapped: false);
     }
 
+    /// <summary>Chooses a land card to put onto the battlefield without spending a land play.</summary>
     internal bool PutLandFromHand(bool tapped) =>
         EnterLandFromHand(ChooseLandFromHand(LandColors(), actualLandOnly: true), tapped);
 
+    /// <summary>Ranks eligible lands by the colors and resources the pilot still needs.</summary>
     private int ChooseLandFromHand(ManaColor colors, bool actualLandOnly)
     {
         int best = -1;
@@ -166,6 +176,7 @@ internal sealed class GoldfishPolicy
         return best;
     }
 
+    /// <summary>Removes the selected land from hand and applies its entry tap state.</summary>
     private bool EnterLandFromHand(int best, bool tapped)
     {
         if (best >= 0)
@@ -177,10 +188,13 @@ internal sealed class GoldfishPolicy
         return best >= 0;
     }
 
+    /// <summary>Checks whether the pilot can advance or complete a modeled combo now.</summary>
     internal void CheckCombo() => _combos.TryWin();
 
+    /// <summary>Checks for a modeled finish using pieces already on the battlefield.</summary>
     internal void CheckBoardCombo() => _combos.TryWin(boardOnly: true);
 
+    /// <summary>Chooses and attempts the next spell, ritual, or discard-mana action.</summary>
     internal GoldfishCastResult CastNext(bool exileOnly = false, bool convokeOnly = false)
     {
         bool requiresProgress = Driver.RequiresCastProgress;
@@ -296,6 +310,7 @@ internal sealed class GoldfishPolicy
         return CastProgress(!requiresProgress || _player.CardsTakenFromOrigin != cardsTaken);
     }
 
+    /// <summary>Finds a suitable spell whose payment can be enabled by discard mana.</summary>
     private bool TryActivateDiscardManaForSpell(Cost? reserve)
     {
         int best = -1;
@@ -335,6 +350,7 @@ internal sealed class GoldfishPolicy
             effectLife: LifeLoss(_player, best));
     }
 
+    /// <summary>Finds the largest payable Ballista X while preserving the selected reserve.</summary>
     private int LargestWalkingBallistaX(int id, Cost? reserve)
     {
         int low = 1;
@@ -356,9 +372,11 @@ internal sealed class GoldfishPolicy
         return low;
     }
 
+    /// <summary>Converts whether an action advanced play into the corresponding cast result.</summary>
     private static GoldfishCastResult CastProgress(bool progressed) =>
         progressed ? GoldfishCastResult.Progress : GoldfishCastResult.None;
 
+    /// <summary>Checks for a usable ritual candidate before running the ritual planner.</summary>
     private bool HasRitualInHand()
     {
         foreach (int id in _player.Hand)
@@ -372,8 +390,10 @@ internal sealed class GoldfishPolicy
         return false;
     }
 
+    /// <summary>Pairs a legal spell choice with any ritual sequence needed to pay for it.</summary>
     private readonly record struct CastOption(GoldfishOption Option, List<int>? Rituals);
 
+    /// <summary>Searches eligible casting origins for the best affordable spell or chooser options.</summary>
     private int FindSpell(int available, Cost? reserve, bool useRituals, out List<int>? rituals, bool exileOnly, bool convokeOnly,
         List<CastOption>? options)
     {
@@ -416,6 +436,7 @@ internal sealed class GoldfishPolicy
         return best;
     }
 
+    /// <summary>Breaks ties consistently using the configured deck-slot or card-name ordering.</summary>
     internal int Compare(int left, int right)
     {
         if (BreakTiesBySlot || left == right)
@@ -429,6 +450,7 @@ internal sealed class GoldfishPolicy
         return names != 0 ? names : left.CompareTo(right);
     }
 
+    /// <summary>Checks one spell's legality, priority, and payment before accepting it as a casting candidate.</summary>
     private void Consider(int id, int available, Cost? reserve, bool useRituals,
         ref int best, ref int bestScore, ref List<int>? rituals, bool convokeOnly, List<CastOption>? options)
     {
@@ -484,6 +506,7 @@ internal sealed class GoldfishPolicy
         bestScore = score;
     }
 
+    /// <summary>Tests direct payment or finds a ritual plan while preserving the chosen reserve.</summary>
     private bool TrySpellPayment(int id, GoldfishCard card, Cost cost, int tax, Cost? reserve, bool useRituals,
         out List<int>? rituals, Span<int> manaLeft = default)
     {
@@ -493,6 +516,7 @@ internal sealed class GoldfishPolicy
             convoke: card.HasConvoke, manaLeft: manaLeft);
     }
 
+    /// <summary>Finds a legal overload target and tests the alternative casting cost.</summary>
     private (TableRemoval.Target Target, Cost Cost, int Tax)? PlanOverload(int id, GoldfishCard card, Cost? reserve)
     {
         if (card.TableInteraction.OverloadCost is not { } overload || Driver.FindOverload(card) is not { Caster: not null } target)
@@ -505,25 +529,31 @@ internal sealed class GoldfishPolicy
             ? (target, cost, tax) : null;
     }
 
+    /// <summary>Keeps the appropriate answer reserve without reserving this spell against its own overload payment.</summary>
     private Cost? ReserveForCast(int id, GoldfishCard card, Cost? reserve) =>
         card.TableInteraction.OverloadCost is not null && Driver.KeepsReserveUntapped
             ? TableReserve(excluded: id)
             : SpellReserve(id, reserve);
 
+    /// <summary>Releases an untapped reserve for the first commander cast and otherwise retains it.</summary>
     private Cost? SpellReserve(int id, Cost? reserve) =>
         Driver.KeepsReserveUntapped && _player.IsFirstCommanderCast(id) ? null : reserve;
 
+    /// <summary>Checks whether the pilot would use a free cast opportunity for the card.</summary>
     internal bool WantsFreeCast(int id, GoldfishCard card) =>
         IsModelledForDriver(card) && CanConsider(id, card) && Score(id, card) > 0;
 
+    /// <summary>Checks whether the card has a role or interaction recognized by this driver.</summary>
     private bool IsModelledForDriver(GoldfishCard card) =>
         card.IsModelled || Driver.SupportsInteraction(card);
 
+    /// <summary>Checks whether the card is eligible for normal spell selection.</summary>
     private bool CanConsider(int id, GoldfishCard card) =>
         !card.IsLand && Driver.Life > LifeLoss(_player, id) && card.RitualMana.Amount == 0
         && Driver.CanPlay(card)
         && (!IsPiece(id) || card.IsPermanent);
 
+    /// <summary>Totals modeled life losses that apply as the selected card resolves.</summary>
     internal static int LifeLoss(GoldfishPlayer player, int id)
     {
         GoldfishCard card = player.Card(id);
@@ -560,11 +590,13 @@ internal sealed class GoldfishPolicy
         return loss;
     }
 
+    /// <summary>Returns the known life loss for one effect.</summary>
     private static int LifeLoss(Effect effect) =>
         effect.Kind != EffectKind.LifeLoss ? effect.DrawLifeLoss
             : effect.Approximation is { } approximation ? approximation.MaximumLifeLoss
             : effect.Amount;
 
+    /// <summary>Chooses and pays for an eligible Warp deployment.</summary>
     internal GoldfishPlayer.Permanent? Warp()
     {
         if (!GoldfishStation.CanAddCharge(_player)
@@ -590,6 +622,7 @@ internal sealed class GoldfishPolicy
         return null;
     }
 
+    /// <summary>Chooses supported permanent abilities and pays their modeled activation costs.</summary>
     internal void Activate()
     {
         if (!_player.HasActivations)
@@ -699,6 +732,7 @@ internal sealed class GoldfishPolicy
         }
     }
 
+    /// <summary>Attempts a supported sacrifice activation that puts a counter on a creature.</summary>
     private bool TrySacrificeForCounter(GoldfishPlayer.Permanent source, Effect effect)
     {
         GoldfishPlayer.Permanent? target = _player.Board
@@ -733,6 +767,7 @@ internal sealed class GoldfishPolicy
         return true;
     }
 
+    /// <summary>Pays a supported counter ability by sacrificing a suitable resource token.</summary>
     private bool TrySacrificeCounterResource(GoldfishPlayer.Permanent target)
     {
         ReadOnlySpan<GoldfishTokenType> types = [GoldfishTokenType.Food, GoldfishTokenType.Blood, GoldfishTokenType.Clue, GoldfishTokenType.Treasure];
@@ -747,6 +782,7 @@ internal sealed class GoldfishPolicy
         return false;
     }
 
+    /// <summary>Chooses an eligible artifact creature to trade for a supported library artifact.</summary>
     private bool TradeArtifact(GoldfishPlayer.Permanent source)
     {
         GoldfishPlayer.Permanent? sacrifice = null;
@@ -781,6 +817,7 @@ internal sealed class GoldfishPolicy
         return true;
     }
 
+    /// <summary>Attempts useful creature tap abilities while respecting reserved mana.</summary>
     internal void ActivateCreatureTaps()
     {
         if (!_player.HasCreatureTapActivations)
@@ -818,6 +855,7 @@ internal sealed class GoldfishPolicy
         }
     }
 
+    /// <summary>Chooses the eligible card to deploy through the supported special casting route.</summary>
     private int ChooseDeployment(int activationMana)
     {
         int best = -1;
@@ -835,6 +873,7 @@ internal sealed class GoldfishPolicy
         return best;
     }
 
+    /// <summary>Cycles cards with lower current value than the new draw when payment is available.</summary>
     internal void Cycle(bool usedLandDrop)
     {
         if (!_player.HasCycling || Driver.Finished || _player.TopCard < 0)
@@ -886,6 +925,7 @@ internal sealed class GoldfishPolicy
         }
     }
 
+    /// <summary>Checks whether the permanent can attack for a modeled lethal result this turn.</summary>
     private bool WouldAttackForLethal(GoldfishPlayer.Permanent permanent)
     {
         if (!permanent.Creature)
@@ -897,6 +937,7 @@ internal sealed class GoldfishPolicy
         return Driver.WouldAttackForLethal(permanent, power);
     }
 
+    /// <summary>Ranks a spell by its current role, interaction value, or combo priority.</summary>
     internal int Score(int id, GoldfishCard card)
     {
         if (Driver.InteractionScore(card) is int interactionScore)
@@ -930,15 +971,18 @@ internal sealed class GoldfishPolicy
         return IsPiece(id) ? 350 : Math.Max(Threat(card), IsMana(card) || HasHelpfulApproximation(card) ? 1 : 0);
     }
 
+    /// <summary>Checks for an approximate effect that can contribute to the pilot's plan.</summary>
     private static bool HasHelpfulApproximation(GoldfishCard card) =>
         card.HasApproximateEffects && card.Effects.Any(effect =>
             effect.Kind != EffectKind.LifeLoss && effect.Approximation is not null && CanApply(effect));
 
+    /// <summary>Checks whether an approximate effect has a positive outcome in its supported range.</summary>
     private static bool CanApply(Effect effect) =>
         effect.Approximation is not { } approximation
         || (approximation.Chance > 0
             && (approximation.Base > 0 || (approximation.Input is not null && approximation.PerInput > 0)));
 
+    /// <summary>Estimates a card's proactive pressure from its body and modeled effects.</summary>
     internal static int Threat(GoldfishCard card)
     {
         int score = card.IsCreature || card.Station?.CreatureTier is not null
@@ -970,15 +1014,19 @@ internal sealed class GoldfishPolicy
         return Math.Min(349, score);
     }
 
+    /// <summary>Returns the mana cost to hold when the table policy wants to retain an answer.</summary>
     internal Cost? TableReserve(int excluded = -1) =>
         Driver.KeepsReserveUntapped && Driver.ShouldHoldAnswers ? Reserve(_player.Mana.Available, excluded) : null;
 
+    /// <summary>Checks whether tapping the specified sources would preserve the current table reserve.</summary>
     internal bool CanTapWithReserve(ReadOnlySpan<int> unavailable) =>
         CanTapWithReserve(unavailable, TableReserve());
 
+    /// <summary>Tests an explicit reserve with the specified mana sources excluded.</summary>
     internal bool CanTapWithReserve(ReadOnlySpan<int> unavailable, Cost? reserve) =>
         reserve is null || _player.Mana.Pay(reserve, spend: false, unavailable: unavailable, untappedOnly: true);
 
+    /// <summary>Chooses the answer cost to preserve from the mana currently available.</summary>
     internal Cost? Reserve(int available, int excluded = -1)
     {
         if (!Driver.ShouldHoldAnswers)
@@ -1009,6 +1057,7 @@ internal sealed class GoldfishPolicy
         return cost;
     }
 
+    /// <summary>Checks whether adding a mana source unlocks a spell the pilot wants to cast.</summary>
     private bool EnablesSpell(Mana land)
     {
         foreach (int id in _player.Hand)
@@ -1023,6 +1072,7 @@ internal sealed class GoldfishPolicy
         return false;
     }
 
+    /// <summary>Collects the colors the pilot can already produce from its lands.</summary>
     internal ManaColor LandColors()
     {
         ManaColor colors = ManaColor.None;
@@ -1037,6 +1087,7 @@ internal sealed class GoldfishPolicy
         return colors;
     }
 
+    /// <summary>Counts distinct land names among the pilot's lands.</summary>
     internal int DistinctLandNames()
     {
         int names = 0;
@@ -1064,13 +1115,16 @@ internal sealed class GoldfishPolicy
         return names;
     }
 
+    /// <summary>Identifies cards that provide mana or develop the mana base.</summary>
     private static bool IsMana(GoldfishCard card) => card.PermanentMana.Amount > 0 || card.RitualMana.Amount > 0
         || card.SacrificeMana.Amount > 0 || card.LandsToBattlefield + card.LandsToHand > 0;
 
+    /// <summary>Filters out cards that lack a supported proactive casting role.</summary>
     internal static bool IsCastable(GoldfishPlayer player, GoldfishCard card) =>
         !card.IsLand && !card.HasLandFace && card.CastingCost.IsPayable && card.RitualMana.Amount == 0
         && !IsHeldAnswer(card) && player.Driver.InteractionScore(card) is null;
 
+    /// <summary>Identifies a spell the pilot should retain for a response.</summary>
     internal static bool IsHeldAnswer(GoldfishCard card) => !card.IsPermanent
         && (card.Answers != Answer.None || card.IsTargetedRemoval || card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce);
 }

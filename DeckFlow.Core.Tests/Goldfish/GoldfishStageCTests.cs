@@ -181,6 +181,7 @@ public sealed class GoldfishStageCTests
         Assert.True(cast);
     }
 
+    /// <summary>Starts a solo player using the stage-C fixtures.</summary>
     private static GoldfishPlayer Solo(GoldfishDeck deck)
     {
         var game = new GoldfishGame(deck, null, 1, 0, null, new GoldfishScript { KeepOpeningHand = true });
@@ -189,6 +190,7 @@ public sealed class GoldfishStageCTests
         return player;
     }
 
+    /// <summary>Creates a permanent with the desired spell cost reduction.</summary>
     private static GoldfishCard Reducer(int amount) => Spell("Reducer", 3) with
     {
         IsPermanent = true,
@@ -196,6 +198,7 @@ public sealed class GoldfishStageCTests
         Effects = [new Effect(EffectKind.SpellsCostLess, Trigger.Continuous, amount)],
     };
 
+    /// <summary>Constructs a reading that supplies the selected reducer effect.</summary>
     private static string Reading(string filter, string outcome = "approximate", string trigger = "continuous",
         string amount = "1", string extra = "") => $$"""
         [{"card":"Reducer","line":"Reduce costs.","outcome":"{{outcome}}","reason":"Estimated discount.",
