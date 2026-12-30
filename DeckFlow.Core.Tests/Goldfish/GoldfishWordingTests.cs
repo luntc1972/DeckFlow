@@ -2,6 +2,8 @@ using DeckFlow.Core.Goldfish;
 using Xunit;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
+using ScryfallCardData = DeckFlow.Core.Manabase.ScryfallCardData;
+using ScryfallFaceData = DeckFlow.Core.Manabase.ScryfallFaceData;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
@@ -608,6 +610,55 @@ public sealed class GoldfishWordingTests
             owner.Player.MakeTokens(GoldfishTokenType.Treasure, 1);
             Assert.Equal(before + 1, owner.Life);
         });
+    }
+
+    [Theory]
+    [InlineData("Instant", 1)]
+    [InlineData("Sorcery", 1)]
+    [InlineData("Creature", 2)]
+    [InlineData("Artifact", 2)]
+    [InlineData("Enchantment", 2)]
+    [InlineData("Planeswalker", 2)]
+    public void RalMonsoonMage_ReducesOnlyInstantAndSorceryGenericCosts(string type, int generic)
+    {
+        const string ralName = "Ral, Monsoon Mage // Ral, Leyline Prodigy";
+        var ral = Assert.Single(GoldfishCardProfilerTests.Profile(new ScryfallCardData
+        {
+            Name = ralName,
+            TypeLine = "Legendary Creature // Legendary Planeswalker",
+            Cmc = 2,
+            CardFaces =
+            [
+                new ScryfallFaceData
+                {
+                    Name = "Ral, Monsoon Mage",
+                    TypeLine = "Legendary Creature",
+                    ManaCost = "{1}{R}",
+                    OracleText = "Instant and sorcery spells you cast cost {1} less to cast.\n"
+                        + "Whenever you cast an instant or sorcery spell during your turn, flip a coin. If you lose the flip, Ral deals 1 damage to you. "
+                        + "If you win the flip, you may exile Ral. If you do, return him to the battlefield transformed under his owner's control.",
+                },
+                new ScryfallFaceData
+                {
+                    Name = "Ral, Leyline Prodigy",
+                    TypeLine = "Legendary Planeswalker",
+                    OracleText = "Ral enters with an additional loyalty counter on him for each instant and sorcery spell you've cast this turn.",
+                },
+            ],
+        }).Library, card => card.Name == ralName);
+        var spell = Read("Cost fixture", type, "", "{2}{U}");
+        var player = Player([ral], [spell]);
+        int spellId = player.Library.ToArray().Single(id => player.Card(id).Name == spell.Name);
+        Assert.Equal(2, player.CostToPay(spellId, out _).Generic);
+
+        player.Resolve(0);
+        var cost = player.CostToPay(spellId, out _);
+        Assert.Equal(generic, cost.Generic);
+        Assert.Equal(spell.CastingCost.Symbols, cost.Symbols);
+        Assert.Equal(GoldfishCardStatus.Partial, ral.ReadingStatus);
+
+        player.Remove(Assert.Single(player.Board));
+        Assert.Equal(2, player.CostToPay(spellId, out _).Generic);
     }
 
     [Theory]

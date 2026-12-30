@@ -625,6 +625,15 @@ internal static class GoldfishOracle
 
     private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost, bool sourceEnters = false)
     {
+        if (timing == Trigger.Resolution && !sourceEnters
+            && (cardName.Equals("Ral, Monsoon Mage", StringComparison.OrdinalIgnoreCase)
+                || cardName.Equals("Ral, Monsoon Mage // Ral, Leyline Prodigy", StringComparison.OrdinalIgnoreCase))
+            && text.Equals("Instant and sorcery spells you cast cost {1} less to cast", StringComparison.OrdinalIgnoreCase))
+        {
+            effects.Add(new Effect(EffectKind.SpellsCostLess, Trigger.Continuous, 1) { SpellFilter = GoldfishSpellFilter.InstantOrSorcery });
+            return text.Length;
+        }
+
         if (timing == Trigger.OwnCardDiscarded
             && text.Equals("this enchantment deals 1 damage to any target and you gain 1 life", StringComparison.OrdinalIgnoreCase))
         {

@@ -301,6 +301,7 @@ internal sealed partial class GoldfishPlayer
         GoldfishSpellFilter.Artifact => (card.Types & CardType.Artifact) != 0,
         GoldfishSpellFilter.Instant => (card.Types & CardType.Instant) != 0,
         GoldfishSpellFilter.Sorcery => (card.Types & CardType.Sorcery) != 0,
+        GoldfishSpellFilter.InstantOrSorcery => !card.IsPermanent && (card.Types & (CardType.Instant | CardType.Sorcery)) != 0,
         _ => false,
     };
 

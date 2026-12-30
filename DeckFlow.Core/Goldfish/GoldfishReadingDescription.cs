@@ -86,7 +86,12 @@ public static class GoldfishReadingDescription
     };
 
     private static string SpellGroup(GoldfishSpellFilter filter) =>
-        filter == GoldfishSpellFilter.All ? "spells" : $"{filter.ToString().ToLowerInvariant()} spells";
+        filter switch
+        {
+            GoldfishSpellFilter.All => "spells",
+            GoldfishSpellFilter.InstantOrSorcery => "instant and sorcery spells",
+            _ => $"{filter.ToString().ToLowerInvariant()} spells",
+        };
 
     private static string Amount(Effect effect, bool estimate, string unit = "")
     {
