@@ -6,7 +6,7 @@ using Microsoft.JSInterop;
 namespace DeckFlow.Studio.Pages;
 
 /// <summary>Displays and manages published and unpublished artifacts.</summary>
-public sealed partial class Published
+public sealed partial class Published : IDisposable
 {
     private static readonly (string Key, string Label)[] Dimensions =
         [(ContentTagDimension.Archetype, "Archetype"), (ContentTagDimension.Bracket, "Bracket"), (ContentTagDimension.CardCategory, "Card category")];
@@ -29,9 +29,10 @@ public sealed partial class Published
     private bool _moveSucceeded;
     private bool _loading;
     private bool _detailLoading;
+    private bool _disposed;
+    private readonly Dictionary<string, int> _openReads = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Task<string?>> _prompts = new(StringComparer.Ordinal);
     private bool _showPrompt;
-    private bool _promptLoading;
     private string? _prompt;
     private string? _copyStatus;
     private int _copyVersion;
@@ -96,9 +97,21 @@ public sealed partial class Published
         await RefreshAsync();
     }
 
+    // Why: The prompt panel displays loading while its cached request is pending.
+    private bool PromptLoading => _selected is { } item
+        && _prompts.TryGetValue(item.RelativePath, out var pending)
+        && pending.IsCompleted is false;
+
+    // Why: An earlier selection or refresh can leave a read open on the selected path.
+    private bool MoveBlocked => _moving || (_selected is { } item && _openReads.ContainsKey(item.RelativePath));
+
     private async Task MoveAsync()
     {
-        if (_moving || _selected is null) return;
+        // Why: A queued click can arrive after a detail read has started.
+        if (MoveBlocked || _selected is null)
+        {
+            return;
+        }
         var item = _selected;
         _moving = true;
         _moveMessage = null;
@@ -153,7 +166,8 @@ public sealed partial class Published
         ShowNotes();
         _body = null;
         _detailLoading = true;
-        var body = await Catalog.GetBodyAsync(item.RelativePath, CancellationToken.None);
+        var body = await ReadArtifactAsync(item.RelativePath,
+            () => Catalog.GetBodyAsync(item.RelativePath, CancellationToken.None));
         if (ReferenceEquals(_selected, item))
         {
             _body = body;
@@ -166,7 +180,6 @@ public sealed partial class Published
     {
         _showPrompt = false;
         _prompt = null;
-        _promptLoading = false;
         _copyStatus = null;
         _copyVersion++;
     }
@@ -179,10 +192,10 @@ public sealed partial class Published
         }
 
         _showPrompt = true;
-        _promptLoading = true;
         if (!_prompts.TryGetValue(item.RelativePath, out var pending))
         {
-            pending = Catalog.GetPromptAsync(item, CancellationToken.None);
+            pending = ReadArtifactAsync(item.RelativePath,
+                () => Catalog.GetPromptAsync(item, CancellationToken.None));
             _prompts.Add(item.RelativePath, pending);
         }
 
@@ -190,9 +203,38 @@ public sealed partial class Published
         if (ReferenceEquals(_selected, item) && _showPrompt)
         {
             _prompt = prompt;
-            _promptLoading = false;
         }
     }
+
+    private async Task<string?> ReadArtifactAsync(string path, Func<Task<string?>> read)
+    {
+        _openReads[path] = _openReads.GetValueOrDefault(path) + 1;
+        try
+        {
+            return await read();
+        }
+        finally
+        {
+            // Why: Each completion releases only its own read, even if the catalog throws.
+            if (_openReads[path] == 1)
+            {
+                _openReads.Remove(path);
+            }
+            else
+            {
+                _openReads[path]--;
+            }
+
+            // Why: A read can finish after refresh or after navigation disposes the page.
+            if (_disposed is false)
+            {
+                StateHasChanged();
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => _disposed = true;
 
     private async Task CopyPromptAsync()
     {

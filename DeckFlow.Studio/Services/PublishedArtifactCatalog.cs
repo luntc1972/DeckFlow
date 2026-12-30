@@ -7,8 +7,14 @@ namespace DeckFlow.Studio.Services;
 
 /// <summary>Reads the local published artifact catalog without modifying it.</summary>
 /// <param name="rootProvider">Provider for the private knowledge base root.</param>
-public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider)
+/// <param name="readText">Optional reader for the artifact body and notes used to build prompts.</param>
+public sealed class PublishedArtifactCatalog(
+    IPrivateKbRootProvider rootProvider,
+    Func<string, CancellationToken, Task<string>>? readText = null)
 {
+    // Why: Keep the default file read identical and allow tests to hold a detail read open.
+    private readonly Func<string, CancellationToken, Task<string>> _readText = readText ?? File.ReadAllTextAsync;
+
     /// <summary>Lists Markdown artifacts in the selected area.</summary>
     /// <param name="area">Area to list.</param>
     /// <param name="cancellationToken">Token to cancel asynchronous file reads.</param>
@@ -79,7 +85,7 @@ public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider
                 return null;
             }
 
-            return ContentArtifactParser.SplitHeader(await File.ReadAllTextAsync(file, cancellationToken)).Body;
+            return ContentArtifactParser.SplitHeader(await _readText(file, cancellationToken)).Body;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {
@@ -100,7 +106,7 @@ public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider
                 return null;
             }
 
-            var notesRaw = await File.ReadAllTextAsync(file, cancellationToken);
+            var notesRaw = await _readText(file, cancellationToken);
             var siblingPath = ContentKbPromptResolver.PromptPathFor(item.RelativePath);
             var sibling = siblingPath is not null && TryResolveArtifact(root, siblingPath, out var siblingFile)
                 ? await File.ReadAllTextAsync(siblingFile, cancellationToken)

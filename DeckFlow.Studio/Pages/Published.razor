@@ -123,16 +123,16 @@ else
                         <div class="published-detail-actions">
                             @if (_area == PublishedArea.Unpublished)
                             {
-                                <button class="btn btn-outline-primary btn-sm" disabled="@_moving" @onclick="MoveAsync">Restore</button>
+                                <button class="btn btn-outline-primary btn-sm" disabled="@MoveBlocked" @onclick="MoveAsync">Restore</button>
                             }
                             else if (_confirmUnpublish)
                             {
-                                <button class="btn btn-outline-danger btn-sm" disabled="@_moving" @onclick="MoveAsync">Confirm unpublish</button>
+                                <button class="btn btn-outline-danger btn-sm" disabled="@MoveBlocked" @onclick="MoveAsync">Confirm unpublish</button>
                                 <button class="btn btn-outline-secondary btn-sm" disabled="@_moving" @onclick="() => _confirmUnpublish = false">Cancel</button>
                             }
                             else
                             {
-                                <button class="btn btn-outline-danger btn-sm" disabled="@_moving" @onclick="() => _confirmUnpublish = true">Unpublish</button>
+                                <button class="btn btn-outline-danger btn-sm" disabled="@MoveBlocked" @onclick="() => _confirmUnpublish = true">Unpublish</button>
                             }
                             <div class="btn-group btn-group-sm" role="group" aria-label="Artifact view">
                                 <button type="button" class="btn btn-outline-secondary @(!_showPrompt ? "active" : "")" aria-pressed="@(!_showPrompt)" disabled="@_moving" @onclick="ShowNotes">Notes</button>
@@ -146,7 +146,7 @@ else
                         </div>
                         @if (_showPrompt)
                         {
-                            @if (_promptLoading)
+                            @if (PromptLoading)
                             {
                                 <p>Loading prompt…</p>
                             }

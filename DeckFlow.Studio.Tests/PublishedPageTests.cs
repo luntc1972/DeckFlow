@@ -1,6 +1,7 @@
 using Bunit;
 using DeckFlow.Studio.Pages;
 using DeckFlow.Studio.Services;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.Studio.Tests;
@@ -8,6 +9,297 @@ namespace DeckFlow.Studio.Tests;
 [Collection("PublishedPageSerial")]
 public sealed class PublishedPageTests : BunitContext
 {
+    /// <summary>Verifies that Unpublish is disabled during the body read and enabled when it completes.</summary>
+    [Fact]
+    public Task Select_BodyStillLoading_DisablesMoveButtons() =>
+        AssertPendingBodyBlocksMoveAsync(PublishedArea.Published, "Unpublish");
+
+    /// <summary>Verifies that Restore is disabled during the body read and enabled when it completes.</summary>
+    [Fact]
+    public Task Select_BodyStillLoadingInUnpublishedArea_DisablesRestore() =>
+        AssertPendingBodyBlocksMoveAsync(PublishedArea.Unpublished, "Restore");
+
+    /// <summary>Verifies that a queued Restore click cannot move an artifact during a body read.</summary>
+    [Fact]
+    public Task Move_BodyStillLoading_DoesNotMove() =>
+        AssertPendingBodyBlocksMoveAsync(PublishedArea.Unpublished, "Restore", dispatchMove: true);
+
+    private async Task AssertPendingBodyBlocksMoveAsync(PublishedArea area, string moveLabel, bool dispatchMove = false)
+    {
+        const string notes = "---\ntitle: Artifact A\nsource: Creator\n---\nNotes";
+        var root = Directory.CreateTempSubdirectory();
+        var read = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root.FullName, PublishedArtifactPaths.AreaName(area), "creator"));
+            var artifact = Path.Combine(folder.FullName, "a.md");
+            await File.WriteAllTextAsync(artifact, notes);
+            var cut = RenderWithReader(root.FullName, (_, _) => read.Task);
+
+            // Why: The page opens in Published even when only the Unpublished area has artifacts.
+            if (area == PublishedArea.Unpublished)
+            {
+                cut.WaitForAssertion(() => Assert.Contains("Unpublished (1)", cut.Markup));
+                await ClickAsync("Unpublished (1)");
+            }
+
+            cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".list-group-item button")));
+            var selection = cut.Find(".list-group-item button").TriggerEventAsync("onclick", new MouseEventArgs());
+            try
+            {
+                cut.WaitForAssertion(() => Assert.True(MoveButton().HasAttribute("disabled")));
+
+                // Why: bUnit dispatches the disabled button's handler, simulating a queued click.
+                if (dispatchMove)
+                {
+                    await MoveButton().TriggerEventAsync("onclick", new MouseEventArgs());
+                    Assert.True(File.Exists(artifact));
+                    Assert.False(File.Exists(Path.Combine(root.FullName, "content-kb", "creator", "a.md")));
+                }
+            }
+            finally
+            {
+                read.SetResult(notes);
+                await selection;
+            }
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Contains("Notes", cut.Find(".published-body").TextContent);
+                Assert.False(MoveButton().HasAttribute("disabled"));
+            });
+
+            AngleSharp.Dom.IElement MoveButton() =>
+                cut.FindAll("button").Single(button => button.TextContent.Trim() == moveLabel);
+
+            Task ClickAsync(string label) => cut.InvokeAsync(() =>
+                cut.FindAll("button").Single(button => button.TextContent.Trim() == label).Click());
+        }
+        finally
+        {
+            read.TrySetResult(notes);
+            root.Delete(true);
+        }
+    }
+
+    /// <summary>Verifies that a pending prompt read blocks confirmation even after returning to Notes.</summary>
+    [Fact]
+    public async Task Prompt_StillLoadingAfterReturningToNotes_DisablesConfirmUnpublish()
+    {
+        const string notes = "---\ntitle: Artifact A\nsource: Creator\n---\nNotes";
+        var root = Directory.CreateTempSubdirectory();
+        var read = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root.FullName, "content-kb", "creator"));
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "a.md"), notes);
+            var reads = 0;
+            // Why: Let the body render before holding the prompt's read of the same artifact.
+            var cut = RenderWithReader(root.FullName, (_, _) => ++reads == 1 ? Task.FromResult(notes) : read.Task);
+            cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".list-group-item button")));
+            await Button("Artifact A").TriggerEventAsync("onclick", new MouseEventArgs());
+            cut.WaitForAssertion(() => Assert.Contains("Notes", cut.Find(".published-body").TextContent));
+            await Button("Unpublish").TriggerEventAsync("onclick", new MouseEventArgs());
+
+            var prompt = Button("Prompt").TriggerEventAsync("onclick", new MouseEventArgs());
+            try
+            {
+                cut.WaitForAssertion(() =>
+                {
+                    Assert.Contains("Loading prompt", cut.Markup);
+                    Assert.True(Button("Confirm unpublish").HasAttribute("disabled"));
+                });
+                await Button("Notes").TriggerEventAsync("onclick", new MouseEventArgs());
+                cut.WaitForAssertion(() =>
+                {
+                    Assert.Contains("Notes", cut.Find(".published-body").TextContent);
+                    Assert.True(Button("Confirm unpublish").HasAttribute("disabled"));
+                });
+            }
+            finally
+            {
+                read.SetResult(notes);
+                await prompt;
+            }
+
+            cut.WaitForAssertion(() => Assert.False(Button("Confirm unpublish").HasAttribute("disabled")));
+
+            AngleSharp.Dom.IElement Button(string label) =>
+                cut.FindAll("button").Single(button => button.TextContent.Trim() == label);
+        }
+        finally
+        {
+            read.TrySetResult(notes);
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public Task Select_SameArtifactTwice_KeepsMoveDisabledUntilLastReadCompletes() =>
+        AssertOverlappingBodyReadsBlockMoveAsync("Artifact A", "Artifact A");
+
+    [Fact]
+    public Task Select_ReturnToArtifactWhileFirstReadOpen_KeepsMoveDisabled() =>
+        AssertOverlappingBodyReadsBlockMoveAsync("Artifact A", "Artifact B", "Artifact A");
+
+    private async Task AssertOverlappingBodyReadsBlockMoveAsync(params string[] titles)
+    {
+        const string notes = "---\ntitle: Artifact A\nsource: Creator\n---\nNotes";
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root.FullName, "content-kb", "creator"));
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "a.md"), notes);
+            if (titles.Contains("Artifact B"))
+            {
+                await File.WriteAllTextAsync(Path.Combine(folder.FullName, "b.md"),
+                    "---\ntitle: Artifact B\nsource: Creator\n---\nOther notes");
+            }
+
+            var reads = titles.Select(_ => new TaskCompletionSource<string>(
+                TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
+            var readsStarted = 0;
+            var cut = RenderWithReader(root.FullName, (_, _) => reads[readsStarted++].Task);
+            cut.WaitForAssertion(() => Assert.Equal(titles.Distinct().Count(), cut.FindAll(".list-group-item button").Count));
+
+            var selections = new List<Task>();
+            try
+            {
+                foreach (var title in titles)
+                {
+                    selections.Add(Button(title).TriggerEventAsync("onclick", new MouseEventArgs()));
+                    cut.WaitForAssertion(() => Assert.Equal(selections.Count, readsStarted));
+                }
+
+                for (var index = 0; index < reads.Length - 1; index++)
+                {
+                    reads[index].SetResult("Earlier notes");
+                    await selections[index];
+                }
+
+                Assert.True(Button("Unpublish").HasAttribute("disabled"));
+
+                reads[^1].SetResult(notes);
+                await selections[^1];
+                cut.WaitForAssertion(() =>
+                {
+                    Assert.Contains("Notes", cut.Find(".published-body").TextContent);
+                    Assert.False(Button("Unpublish").HasAttribute("disabled"));
+                });
+            }
+            finally
+            {
+                foreach (var read in reads)
+                {
+                    read.TrySetResult(notes);
+                }
+
+                await Task.WhenAll(selections);
+            }
+
+            AngleSharp.Dom.IElement Button(string label) =>
+                cut.FindAll("button").Single(button => button.TextContent.Trim() == label);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task Refresh_PromptReadStillOpen_KeepsMoveDisabledAfterReselect()
+    {
+        const string notes = "---\ntitle: Artifact A\nsource: Creator\n---\nNotes";
+        var root = Directory.CreateTempSubdirectory();
+        var read = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root.FullName, "content-kb", "creator"));
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "a.md"), notes);
+            var reads = 0;
+            var cut = RenderWithReader(root.FullName, (_, _) => ++reads == 2 ? read.Task : Task.FromResult(notes));
+            cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".list-group-item button")));
+            await Button("Artifact A").TriggerEventAsync("onclick", new MouseEventArgs());
+
+            var prompt = Button("Prompt").TriggerEventAsync("onclick", new MouseEventArgs());
+            try
+            {
+                cut.WaitForAssertion(() => Assert.Contains("Loading prompt", cut.Markup));
+                await Button("Refresh").TriggerEventAsync("onclick", new MouseEventArgs());
+                await Button("Artifact A").TriggerEventAsync("onclick", new MouseEventArgs());
+                cut.WaitForAssertion(() => Assert.Contains("Notes", cut.Find(".published-body").TextContent));
+                Assert.True(Button("Unpublish").HasAttribute("disabled"));
+            }
+            finally
+            {
+                read.SetResult(notes);
+                await prompt;
+            }
+
+            cut.WaitForAssertion(() => Assert.False(Button("Unpublish").HasAttribute("disabled")));
+
+            AngleSharp.Dom.IElement Button(string label) =>
+                cut.FindAll("button").Single(button => button.TextContent.Trim() == label);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task Move_PromptStillLoading_DoesNotMove()
+    {
+        const string notes = "---\ntitle: Artifact A\nsource: Creator\n---\nNotes";
+        var root = Directory.CreateTempSubdirectory();
+        var read = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root.FullName, "content-kb", "creator"));
+            var artifact = Path.Combine(folder.FullName, "a.md");
+            await File.WriteAllTextAsync(artifact, notes);
+            var reads = 0;
+            var cut = RenderWithReader(root.FullName, (_, _) => ++reads == 1 ? Task.FromResult(notes) : read.Task);
+            cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".list-group-item button")));
+            await Button("Artifact A").TriggerEventAsync("onclick", new MouseEventArgs());
+            cut.WaitForAssertion(() => Assert.Contains("Notes", cut.Find(".published-body").TextContent));
+            await Button("Unpublish").TriggerEventAsync("onclick", new MouseEventArgs());
+
+            var prompt = Button("Prompt").TriggerEventAsync("onclick", new MouseEventArgs());
+            try
+            {
+                cut.WaitForAssertion(() => Assert.Contains("Loading prompt", cut.Markup));
+
+                // bUnit dispatches the disabled button's handler, simulating a queued click.
+                await Button("Confirm unpublish").TriggerEventAsync("onclick", new MouseEventArgs());
+                Assert.True(File.Exists(artifact));
+                Assert.False(File.Exists(Path.Combine(root.FullName, "unpublished", "creator", "a.md")));
+            }
+            finally
+            {
+                read.SetResult(notes);
+                await prompt;
+            }
+
+            AngleSharp.Dom.IElement Button(string label) =>
+                cut.FindAll("button").Single(button => button.TextContent.Trim() == label);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    private IRenderedComponent<Published> RenderWithReader(string root, Func<string, CancellationToken, Task<string>> readText)
+    {
+        Services.AddSingleton<IPrivateKbRootProvider>(new StudioPrivateKbRootProvider(null, root));
+        Services.AddSingleton<PublishedArtifactCatalog>(provider =>
+            new PublishedArtifactCatalog(provider.GetRequiredService<IPrivateKbRootProvider>(), readText));
+        Services.AddSingleton<PublishedArtifactMover>();
+        JSInterop.SetupVoid("studioScroll.intoViewIfHidden", _ => true).SetVoidResult();
+        return Render<Published>();
+    }
+
     [Fact]
     public async Task Published_UnpublishConfirmationAndRestore_UpdateBothViews()
     {
@@ -30,6 +322,7 @@ public sealed class PublishedPageTests : BunitContext
             await ClickAsync("Published (1)");
             cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".list-group-item button")));
             await ClickAsync("Artifact A");
+            cut.WaitForAssertion(() => Assert.Contains("Notes", cut.Find(".published-body").TextContent));
             await ClickAsync("Unpublish");
             Assert.True(File.Exists(Path.Combine(folder.FullName, "a.md")));
             await ClickAsync("Cancel");
@@ -47,6 +340,7 @@ public sealed class PublishedPageTests : BunitContext
             await ClickAsync("Unpublished (1)");
             cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".list-group-item button")));
             await ClickAsync("Artifact A");
+            cut.WaitForAssertion(() => Assert.Contains("Notes", cut.Find(".published-body").TextContent));
             await ClickAsync("Restore");
             cut.WaitForAssertion(() =>
             {
@@ -89,8 +383,10 @@ public sealed class PublishedPageTests : BunitContext
                 Assert.Single(JSInterop.Invocations[scrollIdentifier]);
             });
 
+            cut.WaitForAssertion(() => Assert.Contains("Notes", cut.Find(".published-body").TextContent));
             await cut.InvokeAsync(() => cut.Find(".list-group-item button").Click());
             cut.WaitForAssertion(() => Assert.Equal(2, JSInterop.Invocations[scrollIdentifier].Count));
+            cut.WaitForAssertion(() => Assert.Contains("Notes", cut.Find(".published-body").TextContent));
         }
         finally { root.Delete(true); }
     }
@@ -112,6 +408,7 @@ public sealed class PublishedPageTests : BunitContext
             cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".list-group-item button")));
             JSInterop.SetupVoid("studioScroll.intoViewIfHidden", _ => true).SetVoidResult();
             await cut.InvokeAsync(() => cut.Find(".list-group-item button").Click());
+            cut.WaitForAssertion(() => Assert.Contains("Notes", cut.Find(".published-body").TextContent));
             await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent.Trim() == "Unpublish").Click());
             await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent.Trim() == "Confirm unpublish").Click());
             cut.WaitForAssertion(() => Assert.Contains("already exists", cut.Find(".alert-danger").TextContent));
@@ -260,6 +557,7 @@ public sealed class PublishedPageTests : BunitContext
             await cut.InvokeAsync(() => cut.FindAll(".list-group-item button").Single(button => button.TextContent.Trim() == "Artifact B").Click());
             cut.WaitForAssertion(() => Assert.Contains("Notes B", cut.Find(".published-body").TextContent));
             await cut.InvokeAsync(() => cut.FindAll(".list-group-item button").Single(button => button.TextContent.Trim() == "Artifact A").Click());
+            cut.WaitForAssertion(() => Assert.Contains("Notes A", cut.Find(".published-body").TextContent));
             await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent == "Prompt").Click());
             cut.WaitForAssertion(() => Assert.Equal("Paste-ready <prompt>", cut.Find(".published-prompt").TextContent));
         }
