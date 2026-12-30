@@ -22,6 +22,7 @@ namespace DeckFlow.Studio.Tests;
 /// <summary>Exercises rejection drafts and refusals through the store-backed workbench page.</summary>
 public sealed class AgentProposalDecisionTests : BunitContext
 {
+    private const string NextStep = "Tell the agent in its terminal to continue.";
     private const string Draft = "Keep the current revision.";
     private const string ReasonInput = ".stage-actions input[required][maxlength='2048']";
     private const string AcceptButton = ".stage-actions .decision-accept";
@@ -51,6 +52,27 @@ public sealed class AgentProposalDecisionTests : BunitContext
         await InputAsync(page, "Reason for the second proposal.");
 
         await SelectAsync(page, first.Id);
+
+        Assert.Equal(Draft, page.Find(ReasonInput).GetAttribute("value"));
+    }
+
+    /// <summary>Keeps the draft when the run library is visited and the same run reopens.</summary>
+    [Fact]
+    public async Task Reason_RunLibraryVisitedAndSameRunReopened_IsKept()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = Open(run);
+        await TypeReasonAsync(page);
+
+        await OpenRunLibraryAsync(page);
+        await LoadRunAsync(page, run.RunId);
+
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        if (page.FindAll(ReasonInput).Count == 0)
+        {
+            await ClickAsync(page, RejectButton);
+        }
 
         Assert.Equal(Draft, page.Find(ReasonInput).GetAttribute("value"));
     }
@@ -549,6 +571,953 @@ public sealed class AgentProposalDecisionTests : BunitContext
         AssertRefusedCard(page, clicked);
     }
 
+    /// <summary>Disables both controls and reports the local action while its result is pending.</summary>
+    [Fact]
+    public async Task Decision_Running_DisablesBothControlsAndSaysSo()
+    {
+        using var run = CreateRun();
+        Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        var (reply, click, _) = await StartDecisionAsync(page);
+
+        AssertDecisionBlocked(page);
+        Assert.Contains("Studio is storing the decision.", page.Markup);
+
+        QueueStatus(run);
+        reply.SetResult(CliResult(AgentCliCompletion.AlreadyRunning));
+        await click;
+    }
+
+    /// <summary>Preserves the evaluation links while a different proposal's decision runs.</summary>
+    [Fact]
+    public async Task Decision_Running_FailedGateStillShowsTheCounts()
+    {
+        using var run = CreateRun(hardGoal: true);
+        var first = Store(run, Second);
+        var blocked = run.Evaluate(run.Preview(adds: [Card(Third)], removes: [Card(First)]),
+            60, 40, observedAt: _clock.GetUtcNow());
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, first.Id);
+        var (reply, click, _) = await StartDecisionAsync(page);
+        await SelectAsync(page, blocked.Id);
+
+        var counts = Assert.IsAssignableFrom<IElement>(page.Find(AcceptButton).PreviousElementSibling);
+        Assert.Contains("1 failed gate", counts.TextContent);
+        Assert.Single(counts.QuerySelectorAll("a"));
+        AssertDecisionBlocked(page, checkAcceptReason: false);
+
+        QueueStatus(run);
+        reply.SetResult(CliResult(AgentCliCompletion.AlreadyRunning));
+        await click;
+    }
+
+    /// <summary>Keeps the card and draft disabled for the same call after a feed update.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Decision_StillRunning_KeepsCardReasonAndDisabledControls(bool reject)
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        var (reply, click, invocation) = await StartDecisionAsync(page, reject);
+        using var reservation = Reserve(run, invocation.ExpectedCommand, invocation.OperationId);
+        await ReturnStillRunningAsync(run, reply, click);
+
+        AssertDecisionBlocked(page);
+        Assert.Contains("Studio is storing the decision.", page.Markup);
+        Store(run, Third);
+        await CheckFeedAsync(page);
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        Assert.Equal(Draft, page.Find(ReasonInput).GetAttribute("value"));
+        AssertDecisionBlocked(page);
+
+        QueueStatus(run);
+        await EndCallAsync(page, reservation, 4);
+    }
+
+    /// <summary>Observes the shared registry at the next check without running a CLI command.</summary>
+    [Fact]
+    public async Task Decision_StartedInOtherCircuit_DisablesControlsAtNextCheck()
+    {
+        using var run = CreateRun();
+        Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        var commands = _runner.Invocations.Count;
+        using var reservation = Reserve(run, "apply", Guid.NewGuid());
+        Assert.False(page.Find(AcceptButton).HasAttribute("disabled"));
+
+        await CheckFeedAsync(page);
+        AssertDecisionBlocked(page);
+        Assert.Equal(Draft, page.Find(ReasonInput).GetAttribute("value"));
+        Assert.Equal(commands, _runner.Invocations.Count);
+        var renders = page.RenderCount;
+
+        await CheckFeedAsync(page);
+        Assert.Equal(renders, page.RenderCount);
+        QueueStatus(run);
+        await EndCallAsync(page, reservation, 4);
+    }
+
+    /// <summary>Shows a stored decision when the call finishes in the run library.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Decision_EndsStoredWhileRunLibraryShown_ShowsStoredStateOnReturn(bool reject)
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        var (reply, click, invocation) = await StartDecisionAsync(page, reject);
+        using var reservation = Reserve(run, invocation.ExpectedCommand, invocation.OperationId);
+        await ReturnStillRunningAsync(run, reply, click);
+
+        await OpenRunLibraryAsync(page);
+        RecordDecision(run, proposal, reject);
+        await EndCallAsync(page, reservation, 0);
+
+        QueueStatus(run, used: 0);
+        QueueStatus(run); // Refresh after the first-action check finds a proposal.
+        await LoadRunAsync(page, run.RunId);
+
+        var state = reject ? "Already rejected at 00:00" : "Already accepted at 00:00.";
+        Assert.Contains(state, page.Find(".proposal-decision-state").TextContent);
+        Assert.DoesNotContain("Studio is storing the decision.", page.Markup);
+        Assert.DoesNotContain("The decision is still running.", page.Markup);
+        Assert.DoesNotContain(NextStep, page.Markup);
+    }
+
+    /// <summary>Restores decision controls and the draft when the call finishes without storing a decision in the run library.</summary>
+    [Fact]
+    public async Task Decision_EndsUnstoredWhileRunLibraryShown_EnablesControlsOnReturn()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        using var reservation = await AwaitDecisionAsync(page, run);
+
+        await OpenRunLibraryAsync(page);
+        await EndCallAsync(page, reservation, 4);
+
+        QueueStatus(run, used: 0);
+        QueueStatus(run); // Refresh after the first-action check finds a proposal.
+        await LoadRunAsync(page, run.RunId);
+
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        Assert.False(page.Find(AcceptButton).HasAttribute("disabled"));
+        Assert.False(page.Find(RejectButton).HasAttribute("disabled"));
+        Assert.DoesNotContain(AgentProposalDecisionGuard.OtherDecisionRunning, page.Markup);
+        if (page.FindAll(ReasonInput).Count == 0)
+        {
+            await ClickAsync(page, RejectButton);
+        }
+
+        Assert.Equal(Draft, page.Find(ReasonInput).GetAttribute("value"));
+    }
+
+    /// <summary>Shows the stored rejection when the call finishes after reopening the run.</summary>
+    [Fact]
+    public async Task Decision_StillRunningThenRunLibraryVisited_ShowsStoredStateOnReturn()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        var (reply, click, invocation) = await StartDecisionAsync(page, reject: true);
+        using var reservation = Reserve(run, invocation.ExpectedCommand, invocation.OperationId);
+        await ReturnStillRunningAsync(run, reply, click);
+
+        await OpenRunLibraryAsync(page);
+        QueueStatus(run, used: 0);
+        QueueStatus(run); // Refresh after the first-action check finds a proposal.
+        await LoadRunAsync(page, run.RunId);
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+
+        RecordDecision(run, proposal, reject: true);
+        QueueStatus(run);
+        await EndCallAsync(page, reservation, 0);
+
+        Assert.Contains("Already rejected at 00:00", page.Find(".proposal-decision-state").TextContent);
+        Assert.DoesNotContain("Studio is storing the decision.", page.Markup);
+        Assert.DoesNotContain("The decision is still running.", page.Markup);
+        Assert.DoesNotContain(NextStep, page.Markup);
+    }
+
+    /// <summary>Reports an unstored decision only after the pending proposal was read.</summary>
+    [Fact]
+    public async Task Decision_StillRunningThenCallEndsWithoutStoredDecision_EnablesControlsAndKeepsReason()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        using var reservation = await AwaitDecisionAsync(page, run);
+
+        QueueStatus(run);
+        await EndCallAsync(page, reservation, 4);
+
+        Assert.Equal("The decision was not stored.", OperationStatus(page));
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        AssertDecisionEnabled(page);
+    }
+
+    /// <summary>Shows the proposal without claiming who decided it when no exit code was obtained.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Decision_StillRunningThenCallEndsWithoutExitCode_ShowsStoredStateWithoutAttribution(bool stored)
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        using var reservation = await AwaitDecisionAsync(page, run);
+        if (stored)
+        {
+            run.Apply(proposal);
+        }
+
+        QueueStatus(run);
+        await EndCallAsync(page, reservation, null);
+
+        Assert.Equal("Studio could not see how this decision ended.", OperationStatus(page));
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        if (stored)
+        {
+            AssertRecordedDecision(page, "Already accepted at 00:00.");
+        }
+        else
+        {
+            AssertDecisionEnabled(page);
+        }
+    }
+
+    /// <summary>Displays a rejection recorded by the store for either kind of failed apply.</summary>
+    [Theory]
+    [InlineData(4, false)]
+    [InlineData(5, false)]
+    [InlineData(4, true)]
+    [InlineData(5, true)]
+    public async Task Decision_StoreRecordsRejection_ShowsStoredRejectionAndKeepsReason(int exitCode, bool stillRunning)
+    {
+        using var run = CreateRun(hardGoal: true);
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        var (reply, click, invocation) = await StartDecisionAsync(page);
+        using var reservation = stillRunning ? Reserve(run, invocation.ExpectedCommand, invocation.OperationId) : null;
+        if (stillRunning)
+        {
+            await ReturnStillRunningAsync(run, reply, click);
+        }
+
+        var refusal = RecordStoreRejection(run, proposal, exitCode);
+        QueueStatus(run);
+        if (reservation is not null)
+        {
+            await EndCallAsync(page, reservation, exitCode);
+        }
+        else
+        {
+            reply.SetResult(CliResult(AgentCliCompletion.Exited, exitCode, JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                command = "apply",
+                ok = false,
+                runId = run.RunGuid,
+                error = new { code = refusal.Error.ToString() }
+            })));
+            await click;
+        }
+
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        AssertRecordedDecision(page, "The run store refused this proposal");
+        Assert.Contains(refusal.Reason, page.Find(".proposal-decision-state").TextContent);
+    }
+
+    /// <summary>Retains the loaded view during a failed read and recovers on a later completion.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Decision_StillRunningThenCallEndsAndRunIsUnreadable_KeepsCardAndRecovers(bool previousStatusFailed)
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        var (reply, click, invocation) = await StartDecisionAsync(page);
+        using var reservation = Reserve(run, invocation.ExpectedCommand, invocation.OperationId);
+        if (previousStatusFailed)
+        {
+            _runner.Enqueue(CliResult(AgentCliCompletion.Exited, 1));
+            reply.SetResult(CliResult(AgentCliCompletion.StillRunning));
+            await click;
+        }
+        else
+        {
+            await ReturnStillRunningAsync(run, reply, click);
+        }
+
+        run.Apply(proposal);
+        var statePath = Path.Combine(run.RunDirectory, AgentRunStore.StateFileName);
+        var savedState = File.ReadAllBytes(statePath);
+        File.WriteAllText(statePath, "{");
+        _runner.Enqueue(CliResult(AgentCliCompletion.Exited, 1));
+        await EndCallAsync(page, reservation, 4);
+
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        Assert.Equal(Draft, page.Find(ReasonInput).GetAttribute("value"));
+        Assert.Single(page.FindComponents<AgentCliFailureNotice>());
+        Assert.Empty(OperationStatus(page));
+        Assert.DoesNotContain("Studio is storing the decision.", page.Markup);
+
+        File.WriteAllBytes(statePath, savedState);
+        using var later = Reserve(run, "observe", Guid.NewGuid());
+        QueueStatus(run);
+        await EndCallAsync(page, later, 0);
+        AssertRecordedDecision(page, "Already accepted at 00:00.");
+    }
+
+    /// <summary>Does not infer a failed decision from a successful status call with unreadable proposals.</summary>
+    [Fact]
+    public async Task Decision_CallEndsAndProposalsAreUnreadable_DoesNotSayNotStored()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        using var reservation = await AwaitDecisionAsync(page, run);
+        var refusal = RecordStoreRejection(run, proposal, 5);
+        var statePath = Path.Combine(run.RunDirectory, AgentRunStore.StateFileName);
+        var savedState = File.ReadAllBytes(statePath);
+        QueueStatus(run);
+        File.WriteAllText(statePath, "{");
+
+        await EndCallAsync(page, reservation, 4);
+
+        Assert.Empty(OperationStatus(page));
+        Assert.Null(Services.GetRequiredService<AgentWorkbenchCoordinator>().GetLoadFailure(run.RunId));
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        File.WriteAllBytes(statePath, savedState);
+        await CheckFeedAsync(page);
+        AssertRecordedDecision(page, "The run store refused this proposal");
+        Assert.Contains(refusal.Reason, page.Find(".proposal-decision-state").TextContent);
+    }
+
+    /// <summary>Uses an end received while the decision result is still in flight.</summary>
+    [Fact]
+    public async Task Decision_CallEndsUnstoredBeforeTheResultArrives_EnablesControls()
+    {
+        using var run = CreateRun();
+        Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        var (reply, click, invocation) = await StartDecisionAsync(page);
+        using var reservation = Reserve(run, invocation.ExpectedCommand, invocation.OperationId);
+
+        QueueStatus(run);
+        await EndCallAsync(page, reservation, 4);
+        QueueStatus(run);
+        await ReturnStillRunningAsync(run, reply, click);
+
+        Assert.Equal("The decision was not stored.", OperationStatus(page));
+        AssertDecisionEnabled(page);
+    }
+
+    /// <summary>Shows the stored result when the CLI's reply fails after writing it.</summary>
+    [Fact]
+    public async Task Decision_StoredButReplyFails_ShowsStoredDecisionWithoutAttribution()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        using var reservation = await AwaitDecisionAsync(page, run);
+        run.Apply(proposal);
+
+        QueueStatus(run);
+        await EndCallAsync(page, reservation, 1);
+
+        Assert.Empty(OperationStatus(page));
+        AssertRecordedDecision(page, "Already accepted at 00:00.");
+    }
+
+    /// <summary>Does not attribute a stored decision to the page when its own operation fails.</summary>
+    [Theory]
+    [InlineData("sibling")]
+    [InlineData("other verb")]
+    [InlineData("same verb")]
+    public async Task Decision_StillRunning_OtherDecisionStored_IsNotTheSuccessOfThisPage(string otherDecision)
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        var sibling = Store(run, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, proposal.Id);
+        await TypeReasonAsync(page);
+        var (reply, click, invocation) = await StartDecisionAsync(page);
+        using var other = Reserve(run, otherDecision == "other verb" ? "reject" : "apply", Guid.NewGuid());
+        if (otherDecision == "other verb")
+        {
+            run.Reject(proposal.Id, "Another owner rejected it.");
+        }
+        else
+        {
+            run.Apply(otherDecision == "sibling" ? sibling : proposal);
+        }
+
+        QueueStatus(run);
+        await EndCallAsync(page, other, 0);
+        using var own = Reserve(run, invocation.ExpectedCommand, invocation.OperationId);
+        await ReturnStillRunningAsync(run, reply, click);
+
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        Assert.Contains("Studio is storing the decision.", page.Markup);
+        Assert.Contains("The decision is still running.", OperationStatus(page));
+
+        QueueStatus(run);
+        await EndCallAsync(page, own, 4);
+
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        Assert.Contains(Draft, page.Markup);
+        Assert.DoesNotContain(NextStep, page.Markup);
+    }
+
+    /// <summary>Confirms the stored feed update while the original process still runs.</summary>
+    [Fact]
+    public async Task Decision_StoredBeforeCallEnds_FeedUpdateIsConfirmed()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        using var reservation = await AwaitDecisionAsync(page, run);
+        var before = typeof(AgentWorkbench).GetField("_feedCursor", PageMembers)!.GetValue(page.Instance);
+
+        run.Apply(proposal);
+        await CheckFeedAsync(page);
+
+        var after = typeof(AgentWorkbench).GetField("_feedCursor", PageMembers)!.GetValue(page.Instance);
+        Assert.NotNull(after);
+        Assert.NotEqual(before, after);
+        AssertFeedCaughtUp(page, run);
+        AssertRecordedDecision(page, "Already accepted at 00:00.");
+        Assert.Contains("Studio is storing the decision.", page.Markup);
+
+        QueueStatus(run);
+        await EndCallAsync(page, reservation, 0);
+        Assert.DoesNotContain("Studio is storing the decision.", page.Markup);
+        Assert.Empty(page.FindAll(".proposal-rejection-draft"));
+    }
+
+    /// <summary>Preserves the typed reason and the adapter's concurrent-decision message.</summary>
+    [Fact]
+    public async Task Decision_AlreadyRunning_ShowsMessageAndKeepsReason()
+    {
+        using var run = CreateRun();
+        Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        _runner.Enqueue(CliResult(AgentCliCompletion.AlreadyRunning));
+
+        await ClickDecisionAsync(page, run);
+
+        Assert.Equal(AgentProposalDecisionGuard.OtherDecisionRunning, OperationStatus(page));
+        AssertDecisionEnabled(page);
+        Assert.DoesNotContain("Studio is storing the decision.", page.Markup);
+    }
+
+    /// <summary>Replaces the card after one Accept click.</summary>
+    [Fact]
+    public async Task Accept_Succeeded_ReplacesCardWithLastDecisionAndNextStep()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+
+        await StoreDecisionAsync(page, run, proposal);
+
+        AssertSuccess(page, "Accepted at 00:00:");
+    }
+
+    /// <summary>Shows the accepted revision in the header and deck.</summary>
+    [Fact]
+    public async Task Accept_Succeeded_RefreshesDeckAndHeader()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        var before = page.Find(".run-meta").TextContent;
+        var oldDeck = page.Find("#workbench-deck").TextContent;
+
+        await StoreDecisionAsync(page, run, proposal);
+
+        var snapshot = Services.GetRequiredService<AgentWorkbenchCoordinator>().GetSnapshot(run.RunId);
+        Assert.NotNull(snapshot);
+        Assert.Equal(run.State.CurrentRevisionId.ToString(), snapshot.CurrentRevisionId);
+        Assert.Contains(snapshot.Run.CurrentRevisionLabel, page.Find(".run-meta").TextContent);
+        Assert.NotEqual(before, page.Find(".run-meta").TextContent);
+        Assert.NotEqual(oldDeck, page.Find("#workbench-deck").TextContent);
+    }
+
+    /// <summary>Shows the stored rejection reason together with the next step.</summary>
+    [Fact]
+    public async Task Reject_Succeeded_ShowsReasonAndNextStep()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+
+        await StoreDecisionAsync(page, run, proposal, reject: true);
+
+        AssertSuccess(page, $"Rejected at 00:00: {Draft}");
+        Assert.Empty(page.FindAll(".proposal-rejection-draft"));
+        Assert.DoesNotContain(Draft, OperationStatus(page));
+    }
+
+    /// <summary>Leaves undecided siblings available in the list.</summary>
+    [Fact]
+    public async Task Reject_Succeeded_LeavesSiblingsInTheList()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        var sibling = Store(run, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, proposal.Id);
+
+        await StoreDecisionAsync(page, run, proposal, reject: true);
+
+        Assert.Empty(page.FindComponents<ProposalCard>());
+        Assert.Equal("false", Entry(page, sibling.Id).GetAttribute("aria-pressed"));
+    }
+
+    /// <summary>Keeps the card closed through later checks and marks a truly new proposal.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Decision_SucceededWithUndecidedSibling_LeavesNoCardOpenAfterNextCheck(bool reject)
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        var sibling = Store(run, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, proposal.Id);
+        await StoreDecisionAsync(page, run, proposal, reject);
+
+        var snapshot = Services.GetRequiredService<AgentWorkbenchCoordinator>().GetSnapshot(run.RunId);
+        Assert.NotNull(snapshot);
+        Assert.Equal(reject ? AgentStoredProposalStatus.Pending : AgentStoredProposalStatus.Superseded,
+            Assert.Single(snapshot.Proposals ?? [], item => item?.PreviewId == sibling.Id).Status);
+        Assert.Empty(page.FindComponents<ProposalCard>());
+        await CheckFeedAsync(page);
+        Assert.Empty(page.FindComponents<ProposalCard>());
+
+        var newcomer = run.Preview(adds: [Card(Third)], removes: [Card(reject ? Land : Second)]);
+        await CheckFeedAsync(page);
+
+        Assert.Empty(page.FindComponents<ProposalCard>());
+        Assert.Equal("New", Entry(page, newcomer.Id).QuerySelector(".badge")?.TextContent);
+        Assert.Contains("1 new proposal.", page.Markup);
+    }
+
+    /// <summary>Allows the owner to open another proposal and keep it open.</summary>
+    [Fact]
+    public async Task Decision_Succeeded_SiblingCanBeOpenedFromTheList()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        var sibling = Store(run, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, proposal.Id);
+        await StoreDecisionAsync(page, run, proposal, reject: true);
+
+        await SelectAsync(page, sibling.Id);
+        await CheckFeedAsync(page);
+
+        Assert.Equal(sibling.Id, OpenCard(page).PreviewId);
+        Assert.DoesNotContain(NextStep, page.Markup);
+    }
+
+    /// <summary>Scopes the closed state to the run that stored the decision.</summary>
+    [Fact]
+    public async Task Decision_Succeeded_OtherRunOpened_OpensItsFirstProposal()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var other = CreateRun(run.Root);
+        var otherProposal = Store(other, Third);
+        using var page = OpenWithCli(run);
+        await StoreDecisionAsync(page, run, proposal);
+
+        QueueStatus(other);
+        await LoadRunAsync(page, other.RunId);
+
+        Assert.Equal(otherProposal.Id, OpenCard(page).PreviewId);
+        Assert.DoesNotContain(NextStep, page.Markup);
+    }
+
+    /// <summary>Waits for the page's call to end even if a feed update has the record first.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Decision_StillRunningThenStored_ShowsSuccessState(bool reject, bool feedFirst)
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        await TypeReasonAsync(page);
+        var (reply, click, invocation) = await StartDecisionAsync(page, reject);
+        using var reservation = Reserve(run, invocation.ExpectedCommand, invocation.OperationId);
+        await ReturnStillRunningAsync(run, reply, click);
+        RecordDecision(run, proposal, reject);
+        if (feedFirst)
+        {
+            await CheckFeedAsync(page);
+        }
+
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        Assert.Contains(Draft, page.Markup);
+        Assert.Contains("Studio is storing the decision.", page.Markup);
+        Assert.DoesNotContain(NextStep, page.Markup);
+
+        QueueStatus(run);
+        await EndCallAsync(page, reservation, 0);
+
+        AssertSuccess(page, reject ? $"Rejected at 00:00: {Draft}" : "Accepted at 00:00:");
+        Assert.Empty(page.FindAll("#workbench-run-changed"));
+    }
+
+    /// <summary>Uses the success fallback until the new decision record is readable.</summary>
+    [Fact]
+    public async Task Decision_StoredButRunIsUnreadable_ShowsNoOlderDecision()
+    {
+        using var run = CreateRun();
+        var older = Store(run, Third);
+        run.Reject(older.Id, "Older decision");
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        using var reservation = await AwaitDecisionAsync(page, run);
+        run.Apply(proposal);
+        var statePath = Path.Combine(run.RunDirectory, AgentRunStore.StateFileName);
+        var savedState = File.ReadAllBytes(statePath);
+        QueueStatus(run);
+        File.WriteAllText(statePath, "{");
+
+        await EndCallAsync(page, reservation, 0);
+
+        AssertSuccess(page, "The decision is stored.");
+        Assert.DoesNotContain("Older decision", page.Find("#workbench-stage").TextContent);
+        AgentWorkbenchPageTests.AssertLastDecisionFocused(page, JSInterop.Invocations[Focus].Last().Arguments[0]);
+
+        File.WriteAllBytes(statePath, savedState);
+        await CheckFeedAsync(page);
+
+        AssertSuccess(page, "Accepted at 00:00:");
+    }
+
+    /// <summary>Handles a successful call that ends before the timeout result reaches the page.</summary>
+    [Fact]
+    public async Task Decision_CallEndsStoredBeforeTheResultArrives_ShowsSuccessState()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        var (reply, click, invocation) = await StartDecisionAsync(page);
+        using var reservation = Reserve(run, invocation.ExpectedCommand, invocation.OperationId);
+        run.Apply(proposal);
+        QueueStatus(run);
+        await EndCallAsync(page, reservation, 0);
+
+        QueueStatus(run);
+        await ReturnStillRunningAsync(run, reply, click);
+
+        AssertSuccess(page, "Accepted at 00:00:");
+    }
+
+    /// <summary>Confirms a decision in the follow-up check when a prior check is still running.</summary>
+    [Fact]
+    public async Task Decision_SucceedsDuringRunningCheck_IsHandledOnNextUpdate()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        var focused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var page = OpenWithCli(run, focused);
+        var cursorField = typeof(AgentWorkbench).GetField("_feedCursor", PageMembers)!;
+        var before = cursorField.GetValue(page.Instance);
+        var checkEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hold = JSInterop.SetupVoid("sessionStorage.setItem", call =>
+        {
+            if (Equals(call.Arguments[0], $"deckflow-studio-run-feed:{run.RunId}"))
+            {
+                checkEntered.TrySetResult();
+                return true;
+            }
+
+            return false;
+        });
+        // Hold the initial cursor write so the check has read the feed before the decision is stored.
+        var check = CheckFeedAsync(page);
+        var feed = Services.GetRequiredService<IAgentRunFeed>();
+        AgentRunFeedCursor checkedCursor;
+        Task decision;
+        try
+        {
+            await checkEntered.Task.WaitAsync(Timeout);
+            var checkedPage = feed.Read(run.RunGuid, null);
+            checkedCursor = new AgentRunFeedCursor { Epoch = checkedPage.Epoch, Sequence = checkedPage.LatestSequence };
+            decision = StoreDecisionAsync(page, run, proposal);
+            if (await Task.WhenAny(focused.Task, decision).WaitAsync(Timeout) == decision)
+            {
+                await decision;
+            }
+
+            Assert.True(focused.Task.IsCompletedSuccessfully);
+            await page.InvokeAsync(() =>
+            {
+                AssertSuccess(page, "Accepted at 00:00:");
+                Assert.Equal(before, cursorField.GetValue(page.Instance));
+            }).WaitAsync(Timeout);
+        }
+        finally
+        {
+            hold.SetVoidResult();
+        }
+
+        await check;
+        await decision.WaitAsync(Timeout);
+        var followUp = feed.Read(run.RunGuid, checkedCursor);
+        Assert.Contains(followUp.Events, entry => entry.Kind == AgentRunFeedEventKind.DecisionRecorded);
+        Assert.NotEqual(before, cursorField.GetValue(page.Instance));
+        AssertFeedCaughtUp(page, run);
+        AssertSuccess(page, "Accepted at 00:00:");
+        Assert.Empty(page.FindAll("#workbench-run-changed"));
+        Assert.DoesNotContain("new proposal.", page.Markup);
+    }
+
+    /// <summary>Does not announce the owner's own decision as news.</summary>
+    [Fact]
+    public async Task Decision_Succeeded_FeedEventOfOwnDecisionShowsNoNotice()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        var cursorField = typeof(AgentWorkbench).GetField("_feedCursor", PageMembers)!;
+        var before = cursorField.GetValue(page.Instance);
+
+        await StoreDecisionAsync(page, run, proposal);
+        await CheckFeedAsync(page);
+
+        Assert.NotEqual(before, cursorField.GetValue(page.Instance));
+        AssertFeedCaughtUp(page, run);
+        Assert.DoesNotContain("new proposal.", page.Markup);
+        Assert.Empty(page.FindAll("#workbench-run-changed"));
+    }
+
+    /// <summary>Focuses the success line instead of the dock.</summary>
+    [Fact]
+    public async Task Decision_Succeeded_MovesFocusToLastDecision()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+
+        await StoreDecisionAsync(page, run, proposal);
+
+        Assert.Equal("Last decision", page.Find("#workbench-stage .last-decision").GetAttribute("aria-label"));
+        AgentWorkbenchPageTests.AssertLastDecisionFocused(page, JSInterop.Invocations[Focus].Last().Arguments[0]);
+    }
+
+    /// <summary>Moves focus after a still-running decision finishes with a readable stored outcome.</summary>
+    [Fact]
+    public async Task Decision_StillRunningThenStored_MovesFocusToLastDecision()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        using var reservation = await AwaitDecisionAsync(page, run);
+        var priorFocusCalls = JSInterop.Invocations[Focus].Count;
+
+        run.Apply(proposal);
+        QueueStatus(run);
+        await EndCallAsync(page, reservation, 0);
+
+        AssertSuccess(page, "Accepted at 00:00:");
+        var focus = Assert.Single(JSInterop.Invocations[Focus].Skip(priorFocusCalls));
+        AgentWorkbenchPageTests.AssertLastDecisionFocused(page, focus.Arguments[0]);
+    }
+
+    /// <summary>Keeps a card already open when a decision comes from elsewhere.</summary>
+    [Fact]
+    public async Task DecisionElsewhere_OpenCard_StaysOpenWithState()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = Open(run);
+
+        run.Apply(proposal);
+        await CheckFeedAsync(page);
+
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        Assert.Equal("Already accepted at 00:00.", page.Find(".proposal-decision-state").TextContent.Trim());
+        Assert.DoesNotContain(NextStep, page.Markup);
+    }
+
+    private void AssertFeedCaughtUp(IRenderedComponent<AgentWorkbench> page, AgentRunReaderFixture run)
+    {
+        var latest = Services.GetRequiredService<IAgentRunFeed>().Read(run.RunGuid, null);
+        var cursor = new AgentRunFeedCursor { Epoch = latest.Epoch, Sequence = latest.LatestSequence };
+        Assert.Equal(cursor, typeof(AgentWorkbench).GetField("_feedCursor", PageMembers)!.GetValue(page.Instance));
+        var key = $"deckflow-studio-run-feed:{run.RunId}";
+        var write = JSInterop.Invocations["sessionStorage.setItem"].Last(call => Equals(call.Arguments[0], key));
+        Assert.Equal(cursor.ToString(), write.Arguments[1]);
+    }
+
+    private static void AssertSuccess(IRenderedComponent<AgentWorkbench> page, string decision)
+    {
+        Assert.Empty(page.FindComponents<ProposalCard>());
+        Assert.Contains(decision, page.Find("#workbench-stage .last-decision").TextContent);
+        Assert.Contains(NextStep, page.Find("#workbench-stage").TextContent);
+    }
+
+    private async Task StoreDecisionAsync(IRenderedComponent<AgentWorkbench> page, AgentRunReaderFixture run,
+        AgentRevisionPreview proposal, bool reject = false)
+    {
+        if (reject)
+        {
+            await TypeReasonAsync(page);
+        }
+
+        var (reply, click, invocation) = await StartDecisionAsync(page, reject);
+        RecordDecision(run, proposal, reject);
+        QueueStatus(run);
+        reply.SetResult(CliResult(AgentCliCompletion.Exited, 0, JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            command = invocation.ExpectedCommand,
+            ok = true,
+            runId = run.RunGuid,
+            previewId = proposal.Id
+        })));
+        await click;
+    }
+
+    private static void RecordDecision(AgentRunReaderFixture run, AgentRevisionPreview proposal, bool reject)
+    {
+        if (reject)
+        {
+            run.Reject(proposal.Id, Draft);
+        }
+        else
+        {
+            run.Apply(proposal);
+        }
+    }
+
+    private async Task<(TaskCompletionSource<AgentCliRunResult> Reply, Task Click, AgentCliInvocation Invocation)>
+        StartDecisionAsync(IRenderedComponent<AgentWorkbench> page, bool reject = false)
+    {
+        var before = _runner.Invocations.Count;
+        var reply = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _runner.Enqueue(reply.Task);
+        var click = ClickAsync(page, reject ? RejectButton : AcceptButton);
+        AgentCliInvocation? invocation = null;
+        await page.InvokeAsync(() =>
+        {
+            invocation = Assert.Single(_runner.Invocations.Skip(before));
+            Assert.Equal(reject ? "reject" : "apply", invocation.ExpectedCommand);
+        }).WaitAsync(Timeout);
+        return (reply, click, Assert.IsType<AgentCliInvocation>(invocation));
+    }
+
+    private AgentCliInFlightReservation Reserve(AgentRunReaderFixture run, string command, Guid operationId) =>
+        Assert.IsType<AgentCliInFlightReservation>(Services.GetRequiredService<AgentCliInFlightRegistry>()
+            .TryBegin(new AgentCliInFlightCall(operationId, run.RunGuid, command, _clock.GetUtcNow()), out _));
+
+    private async Task<AgentCliInFlightReservation> AwaitDecisionAsync(
+        IRenderedComponent<AgentWorkbench> page, AgentRunReaderFixture run)
+    {
+        var (reply, click, invocation) = await StartDecisionAsync(page);
+        var reservation = Reserve(run, invocation.ExpectedCommand, invocation.OperationId);
+        await ReturnStillRunningAsync(run, reply, click);
+        return reservation;
+    }
+
+    private Task ReturnStillRunningAsync(AgentRunReaderFixture run, TaskCompletionSource<AgentCliRunResult> reply, Task click)
+    {
+        QueueStatus(run);
+        reply.SetResult(CliResult(AgentCliCompletion.StillRunning));
+        return click;
+    }
+
+    private static Task EndCallAsync(IRenderedComponent<AgentWorkbench> page, AgentCliInFlightReservation reservation,
+        int? exitCode) => page.InvokeAsync(async () =>
+        {
+            reservation.Call.ExitCode = exitCode;
+            reservation.Dispose();
+            await page.Instance.CompletionRefresh;
+        }).WaitAsync(Timeout);
+
+    private (AgentErrorCode Error, string Reason) RecordStoreRejection(
+        AgentRunReaderFixture run, AgentRevisionPreview proposal, int exitCode)
+    {
+        if (exitCode == 5)
+        {
+            run.AdvancePastDeadline();
+        }
+        else
+        {
+            run.Evaluate(proposal, 60, 40, observedAt: _clock.GetUtcNow());
+        }
+
+        var refused = run.TryApply(proposal);
+        var error = Assert.IsType<AgentErrorCode>(refused.Error);
+        if (exitCode == 5)
+        {
+            Assert.Equal(AgentErrorCode.DeadlineExpired, error);
+        }
+
+        return (error, Assert.IsType<string>(refused.Diagnostic));
+    }
+
+    private static void AssertDecisionBlocked(IRenderedComponent<AgentWorkbench> page, bool checkAcceptReason = true)
+    {
+        Assert.True(page.Find(AcceptButton).HasAttribute("disabled"));
+        Assert.True(page.Find(RejectButton).HasAttribute("disabled"));
+        Assert.Contains(AgentProposalDecisionGuard.OtherDecisionRunning,
+            page.Find("#" + page.Find(RejectButton).GetAttribute("aria-describedby")).TextContent);
+        if (checkAcceptReason)
+        {
+            Assert.Contains(AgentProposalDecisionGuard.OtherDecisionRunning,
+                page.Find("#" + page.Find(AcceptButton).GetAttribute("aria-describedby")).TextContent);
+        }
+    }
+
+    private static void AssertDecisionEnabled(IRenderedComponent<AgentWorkbench> page)
+    {
+        Assert.False(page.Find(AcceptButton).HasAttribute("disabled"));
+        Assert.False(page.Find(RejectButton).HasAttribute("disabled"));
+        Assert.Equal(Draft, page.Find(ReasonInput).GetAttribute("value"));
+    }
+
+    private static AngleSharp.Dom.IElement Entry(IRenderedComponent<AgentWorkbench> page, string id) =>
+        Assert.Single(page.FindAll(".proposal-entry"), entry => entry.GetAttribute("data-preview-id") == id);
+
+    private static void AssertRecordedDecision(IRenderedComponent<AgentWorkbench> page, string state)
+    {
+        Assert.Contains(state, page.Find(".proposal-decision-state").TextContent);
+        Assert.Empty(page.FindAll(AcceptButton + ", " + RejectButton));
+        Assert.Contains(Draft, page.Find(".proposal-rejection-draft").TextContent);
+        Assert.DoesNotContain("The decision was not stored.", page.Markup);
+        Assert.DoesNotContain("Tell the agent in its terminal to continue.", page.Markup);
+    }
+
     private async Task<Guid> CompleteLateRefusalAsync(IRenderedComponent<AgentWorkbench> page, AgentRunReaderFixture run,
         AgentRevisionPreview competing, Func<Task> whilePending, bool reject = false)
     {
@@ -582,13 +1551,17 @@ public sealed class AgentProposalDecisionTests : BunitContext
         return current;
     }
 
-    private IRenderedComponent<AgentWorkbench> OpenWithCli(AgentRunReaderFixture run)
+    private IRenderedComponent<AgentWorkbench> OpenWithCli(AgentRunReaderFixture run, TaskCompletionSource? focused = null)
     {
         Services.AddStoreBackedAgentWorkbench(run.Root);
         Services.AddSingleton<TimeProvider>(_clock);
         Services.AddSingleton<IAgentCliRunner>(_runner);
         Services.AddScoped<NavRailState>();
-        JSInterop.SetupVoid(Focus, _ => true).SetVoidResult();
+        JSInterop.SetupVoid(Focus, _ =>
+        {
+            focused?.TrySetResult();
+            return true;
+        }).SetVoidResult();
         QueueStatus(run, used: 0);
         // The first-action check refreshes a status that still reports zero usage.
         QueueStatus(run);
@@ -678,9 +1651,13 @@ public sealed class AgentProposalDecisionTests : BunitContext
         JSInterop.Invocations[Focus].Last().Arguments[0].ShouldBeElementReferenceTo(target);
     }
 
-    private AgentRunReaderFixture CreateRun(string? root = null) =>
+    private AgentRunReaderFixture CreateRun(string? root = null, bool hardGoal = false) =>
         new(Deck(100, Card(First)), AgentMode.Tune,
-            goals: [new AgentGoal { Kind = AgentGoalKind.Castability, Unit = AgentGoalUnit.PercentagePoints }],
+            goals: [new AgentGoal
+            {
+                Kind = AgentGoalKind.Castability, Unit = AgentGoalUnit.PercentagePoints, IsHard = hardGoal,
+                Floor = hardGoal ? 50 : null
+            }],
             startTime: _clock.GetUtcNow(), root: root, runId: Guid.NewGuid());
 
     private AgentRevisionPreview Store(AgentRunReaderFixture run, Guid added) =>
@@ -741,7 +1718,14 @@ public sealed class AgentProposalDecisionTests : BunitContext
         await page.InvokeAsync(() => { }).WaitAsync(Timeout);
     }
 
-    private static async Task LoadRunAsync(IRenderedComponent<AgentWorkbench> page, string runId)
+    private static async Task OpenRunLibraryAsync(IRenderedComponent<AgentWorkbench> page)
+    {
+        await ClickAsync(page, ".run-library-link");
+        await LoadRunAsync(page, null);
+        Assert.NotNull(page.Find(".run-library"));
+    }
+
+    private static async Task LoadRunAsync(IRenderedComponent<AgentWorkbench> page, string? runId)
     {
         await page.InvokeAsync(async () =>
         {

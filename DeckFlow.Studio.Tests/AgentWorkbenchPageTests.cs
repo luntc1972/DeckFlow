@@ -5204,7 +5204,7 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         Assert.Equal("Proposal review", page.Find("#workbench-stage-heading").TextContent);
     }
 
-    /// <summary>Checks dock focus only when a proposal decision removes its control.</summary>
+    /// <summary>Moves focus to the stored-decision message when a proposal decision succeeds.</summary>
     /// <param name="reject">Whether to reject the proposal.</param>
     /// <param name="succeeds">Whether the service completes the decision successfully.</param>
     [Theory]
@@ -5249,8 +5249,9 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         {
             Assert.Equal("Keep the current deck", page.Find(".stage-actions input[required]").GetAttribute("value"));
         }
-        else if (reject)
+        else if (succeeds)
         {
+            AssertLastDecisionFocused(page, focus.Invocations.Last().Arguments[0]);
             Assert.Empty(page.FindAll(".proposal-rejection-draft"));
         }
     }
@@ -5829,6 +5830,20 @@ public sealed class AgentWorkbenchPageTests : BunitContext
 
     private static System.Reflection.FieldInfo GetPageField(string name) =>
         typeof(AgentWorkbench).GetField(name, PageMembers)!;
+
+    internal static void AssertLastDecisionFocused(IRenderedComponent<AgentWorkbench> page, object? focusArgument)
+    {
+        var target = Assert.Single(page.FindAll(".last-decision"));
+        Assert.Equal("-1", target.GetAttribute("tabindex"));
+
+        // bUnit can leave the DOM reference attribute empty after a render.
+        var component = page.FindComponents<LastDecisionLine>().SingleOrDefault();
+        var expected = component?.Instance.Element
+            ?? Assert.IsType<ElementReference>(GetPageField("_storedDecisionFallback").GetValue(page.Instance));
+        var actual = Assert.IsType<ElementReference>(focusArgument);
+        Assert.False(string.IsNullOrEmpty(actual.Id));
+        Assert.Equal(expected.Id, actual.Id);
+    }
 
     private static Task InvokePageTask(AgentWorkbench page, string name, params object?[] arguments) =>
         (Task)typeof(AgentWorkbench).GetMethod(name, PageMembers)!.Invoke(page, arguments)!;

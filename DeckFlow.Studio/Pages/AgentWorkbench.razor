@@ -52,6 +52,8 @@ else if (RenderedRun is { } snapshot)
         && OpenDecisionRefusal(snapshot) is null ? openProposal : null;
     var proposal = _agentView == AgentView.Proposal ? openProposal : null;
     var refusal = VisibleDecisionRefusal(snapshot);
+    var runningCommands = Coordinator.GetRunningCommands(snapshot.Run.RunId);
+    _renderedDecisionCommandRunning = runningCommands.Any(AgentDecisionViewState.IsDecisionCommand);
     var undecidedCount = snapshot.UndecidedCount;
     var export = _agentView == AgentView.Export ? ExportRevision(snapshot) : null;
     var revisionFailures = Coordinator.GetRevisionFailures(snapshot.Run.RunId);
@@ -83,7 +85,7 @@ else if (RenderedRun is { } snapshot)
     {
         <p role="alert">@detailFailure</p>
     }
-    @foreach (var command in Coordinator.GetRunningCommands(snapshot.Run.RunId))
+    @foreach (var command in runningCommands)
     {
         <p role="status">Still running: @command.Command (started @command.StartedAt.ToLocalTime().ToString("HH:mm:ss")). Studio will show the result from the run status when it ends.</p>
     }
@@ -120,6 +122,18 @@ else if (RenderedRun is { } snapshot)
             @switch (_agentView)
             {
                 case AgentView.Proposal:
+                    @if (_decisionView.StoredPreviewId is not null)
+                    {
+                        @if (GetStoredDecision(snapshot) is { } storedDecision)
+                        {
+                            <LastDecisionLine Decision="storedDecision" FocusTarget="true" @ref="_storedDecisionLine" />
+                        }
+                        else
+                        {
+                            <div class="workbench-meta last-decision" tabindex="-1" @ref="_storedDecisionFallback">The decision is stored.</div>
+                        }
+                        <p role="status">Tell the agent in its terminal to continue.</p>
+                    }
                     @if (undecidedCount > 3)
                     {
                         <p>The agent stored @undecidedCount alternatives. The rule is three at most.</p>
@@ -131,13 +145,13 @@ else if (RenderedRun is { } snapshot)
                                           NewPreviewIds="_markedProposalIds" OnSelect="SelectProposal" />
                         </div>
                     }
-                    else if (proposal is null && refusal is null)
+                    else if (proposal is null && refusal is null && _decisionView.StoredPreviewId is null)
                     {
                         <p tabindex="-1" @ref="_proposalListTarget">@(!_decisionView.IsClosed && (snapshot.Proposals?.Count ?? 0) == 0
                             ? "No proposals in this run yet. A proposal from the agent's session appears here by itself."
                             : "No undecided proposals in this round.")</p>
                     }
-                    @if (refusal is null && snapshot.DecisionRefusal?.PreviewId.Value is { } keptPreviewId
+                    @if (refusal is null && DisplayDecisionRefusal(snapshot)?.PreviewId.Value is { } keptPreviewId
                         && snapshot.Proposals?.Any(entry => entry is { IsInRound: true } && entry.PreviewId == keptPreviewId) != true)
                     {
                         <button type="button" class="btn btn-outline-secondary proposal-entry" data-preview-id="@keptPreviewId"
@@ -220,14 +234,20 @@ else if (RenderedRun is { } snapshot)
     </div>
 
     <div class="stage-actions" role="region" aria-label="Stage actions">
+        @if ((proposal is null || refusal is not null) && _decisionView.IsDecisionRunning)
+        {
+            <div role="status">Studio is storing the decision.</div>
+        }
         @if (proposal is not null && refusal is null)
         {
             var pending = proposal.Status == AgentStoredProposalStatus.Pending;
-            var (accept, reject) = Coordinator.GetDecisionAvailability(snapshot, proposal, limit);
+            var (accept, reject) = Coordinator.GetDecisionAvailability(snapshot, proposal, limit,
+                _renderedDecisionCommandRunning || _decisionView.HasAwaitedDecision);
             var rejectReason = _decisionView.GetReason(proposal.PreviewId);
             <ProposalActions @key="proposal.PreviewId"
                              Accept="(accept.Visible, accept.Enabled, accept.Block?.Sentence, accept.Block?.Links)"
                              Reject="(reject.Visible, reject.Enabled, reject.Block?.Sentence)"
+                             IsDecisionRunning="_decisionView.IsDecisionRunning"
                              RejectReason="@rejectReason"
                              RejectReasonChanged="reason => _decisionView.SetReason(proposal.PreviewId, reason)"
                              IsRejectOpen="@_decisionView.IsReasonOpen"
@@ -335,7 +355,7 @@ else if (RenderedRun is { } snapshot)
         }
     </div>
 
-    @if (snapshot.LastDecision is { } decision)
+    @if ((_agentView != AgentView.Proposal || _decisionView.StoredPreviewId is null) && snapshot.LastDecision is { } decision)
     {
         <LastDecisionLine Decision="decision" />
     }

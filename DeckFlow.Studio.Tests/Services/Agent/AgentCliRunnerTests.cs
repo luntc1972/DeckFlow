@@ -354,6 +354,39 @@ public sealed class AgentCliRunnerTests : IDisposable
         Assert.Equal(1, process.DisposeCount);
     }
 
+    /// <summary>Publishes the observed exit code even if an output stream fails after exit.</summary>
+    [Theory]
+    [InlineData(0, false, false, 0)]
+    [InlineData(4, false, false, 4)]
+    [InlineData(0, true, false, 0)]
+    [InlineData(0, false, true, null)]
+    public async Task Runner_MutationEndsAfterNotice_ReportsExitCode(
+        int exitCode, bool failPipe, bool failWait, int? expectedExitCode)
+    {
+        var runner = CreateRunner();
+        var process = Queue(new FakeProcess
+        {
+            ExitCode = exitCode,
+            OutputEndFailure = failPipe ? new IOException("Output failed.") : null,
+            ExitWaitFailure = failWait ? new IOException("Exit wait failed.") : null
+        });
+        var invocation = Invocation(mutating: true);
+        var completed = CompletionSignal();
+        using var subscription = _registry.SubscribeCompleted(invocation.RunId!.Value, entry => completed.TrySetResult(entry));
+        var pending = runner.RunAsync(invocation);
+        await Within(_starter.NextStartAsync());
+        await Within(_clock.WaitForTimerAsync(Limits.StillRunningNotice));
+        _clock.Advance(Limits.StillRunningNotice);
+        Assert.Equal(AgentCliCompletion.StillRunning, (await Within(pending)).Completion);
+        Assert.Null(Assert.Single(_registry.Running(invocation.RunId.Value)).ExitCode);
+
+        process.Exit();
+
+        var ended = await Within(completed.Task);
+        Assert.Equal(invocation.OperationId, ended.OperationId);
+        Assert.Equal(expectedExitCode, ended.ExitCode);
+    }
+
     /// <summary>Verifies a started mutation survives caller cancellation and reports its completion.</summary>
     [Fact]
     public async Task RunAsync_MutatingCallerCancelsAfterStart_ReturnsStillRunningWithoutKill()

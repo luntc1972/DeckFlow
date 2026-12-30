@@ -1,3 +1,7 @@
+@if (IsDecisionRunning)
+{
+    <div role="status">Studio is storing the decision.</div>
+}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2">
     <div class="d-flex flex-wrap gap-2">
         @if (Observe.Visible)
@@ -70,6 +74,9 @@
         Accept { get; init; }
     /// <summary>Page-supplied availability for rejection.</summary>
     [Parameter] public (bool Visible, bool Enabled, string? Reason) Reject { get; init; }
+    /// <summary>Gets whether the page is waiting for its decision.</summary>
+    [Parameter] public bool IsDecisionRunning { get; init; }
+
     /// <summary>Page-supplied availability for comparison.</summary>
     [Parameter] public (bool Visible, bool Enabled) Compare { get; init; }
     /// <summary>Page-supplied availability for an explanation.</summary>

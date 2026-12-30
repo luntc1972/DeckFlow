@@ -1,11 +1,18 @@
 @using DeckFlow.Studio.Models.Agent
 @inject TimeProvider Clock
 
-<div class="workbench-meta last-decision" role="region" aria-label="Last decision" tabindex="0">@Text()</div>
+<div class="workbench-meta last-decision" role="region" aria-label="Last decision" tabindex="@(FocusTarget ? -1 : 0)" @ref="_element">@Text()</div>
 
 @code {
     /// <summary>The latest recorded decision in the run.</summary>
     [Parameter, EditorRequired] public AgentLastDecision Decision { get; init; } = default!;
+
+    /// <summary>Whether Studio moves focus here after its own decision.</summary>
+    [Parameter] public bool FocusTarget { get; init; }
+
+    private ElementReference _element;
+
+    internal ElementReference Element => _element;
 
     private string Text()
     {

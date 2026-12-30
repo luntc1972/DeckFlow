@@ -941,7 +941,7 @@ public sealed class AgentWorkbenchCoordinatorReadTests : BunitContext, IDisposab
         var call = new AgentCliInFlightCall(Guid.NewGuid(), runId, "apply", RunStartedAt);
         var ended = 0;
 
-        using (Coordinator.SubscribeRunningCommandEnded(runId.ToString(), () => ended++))
+        using (Coordinator.SubscribeRunningCommandEnded(runId.ToString(), _ => ended++))
         {
             using (var reservation = registry.TryBegin(call, out _))
             {
@@ -954,7 +954,7 @@ public sealed class AgentWorkbenchCoordinatorReadTests : BunitContext, IDisposab
             Assert.Empty(Coordinator.GetRunningCommands(runId.ToString()));
         }
 
-        using var invalid = Coordinator.SubscribeRunningCommandEnded("sample-run", () => ended++);
+        using var invalid = Coordinator.SubscribeRunningCommandEnded("sample-run", _ => ended++);
         using (var reservation = registry.TryBegin(call with { OperationId = Guid.NewGuid() }, out _))
         {
             Assert.NotNull(reservation);

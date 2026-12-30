@@ -71,6 +71,9 @@ internal sealed class FakeAgentCliProcessStarter : IAgentCliProcessStarter
         /// <summary>Gets or sets a failure to throw after simulating termination.</summary>
         public Exception? KillFailure { get; init; }
 
+        /// <summary>Gets a failure to throw instead of stdout EOF.</summary>
+        public Exception? OutputEndFailure { get; init; }
+
         /// <summary>Gets or sets a failure to throw when observing process exit.</summary>
         public Exception? ExitWaitFailure { get; init; }
 
@@ -127,6 +130,7 @@ internal sealed class FakeAgentCliProcessStarter : IAgentCliProcessStarter
                     _stdout.End.TrySetResult();
                 }
 
+                _stdout.EndFailure = OutputEndFailure;
                 return _stdout;
             }
         }
@@ -232,6 +236,8 @@ internal sealed class FakeAgentCliProcessStarter : IAgentCliProcessStarter
         {
             public TaskCompletionSource End { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+            public Exception? EndFailure { get; set; }
+
             public TaskCompletionSource ReadToEnd { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
             public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
@@ -240,6 +246,11 @@ internal sealed class FakeAgentCliProcessStarter : IAgentCliProcessStarter
                 if (count == 0)
                 {
                     await End.Task.WaitAsync(cancellationToken);
+                    if (EndFailure is { } failure)
+                    {
+                        throw failure;
+                    }
+
                     ReadToEnd.TrySetResult();
                 }
 

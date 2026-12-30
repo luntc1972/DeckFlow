@@ -130,8 +130,8 @@ public sealed class AgentWorkbenchCoordinator(
     /// <summary>Subscribes to command completion for the specified run until disposed.</summary>
     /// <param name="runId">The identifier of the run to observe.</param>
     /// <param name="onEnded">The callback invoked after a command ends.</param>
-    public IDisposable SubscribeRunningCommandEnded(string runId, Action onEnded) =>
-        Guid.TryParse(runId, out var id) ? inFlight.SubscribeCompleted(id, _ => onEnded()) : EmptySubscription.Instance;
+    public IDisposable SubscribeRunningCommandEnded(string runId, Action<AgentCliInFlightCall> onEnded) =>
+        Guid.TryParse(runId, out var id) ? inFlight.SubscribeCompleted(id, onEnded) : EmptySubscription.Instance;
 
     private string AutonomyLabel => policy.IsEnforced ? AgentDisplayText.Format(policy.Level) : $"{AgentDisplayText.Format(policy.Level)} (not enforced)";
 
@@ -799,13 +799,13 @@ public sealed class AgentWorkbenchCoordinator(
                 return false;
             }
 
-            var (accept, reject) = GetDecisionAvailability(snapshot, proposal, limit);
+            var (accept, reject) = GetDecisionAvailability(snapshot, proposal, limit, decisionRunning: false);
             return operation == AgentWorkbenchOperation.Apply ? accept.Enabled : reject.Enabled;
         }) == true;
 
     internal ((bool Visible, AgentAcceptBlock? Block, bool Enabled) Accept,
         (bool Visible, AgentAcceptBlock? Block, bool Enabled) Reject) GetDecisionAvailability(
-        AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal, AgentRunLimitState? limit)
+        AgentWorkbenchSnapshot snapshot, AgentWorkbenchProposal proposal, AgentRunLimitState? limit, bool decisionRunning = false)
     {
         if (snapshot.Run.Mode == AgentMode.Analyze || proposal.Status != AgentStoredProposalStatus.Pending)
         {
@@ -823,7 +823,7 @@ public sealed class AgentWorkbenchCoordinator(
 
         var runId = snapshot.Run.RunId;
         var view = _runs.GetValueOrDefault(runId);
-        var inFlight = _decisions.ContainsKey(runId);
+        var inFlight = decisionRunning || _decisions.ContainsKey(runId);
         var acceptBlock = acceptVisible
             ? proposal.EvaluationCountsBlock ?? RunBlock(apply) ?? proposal.AcceptancePolicyBlock
             : null;

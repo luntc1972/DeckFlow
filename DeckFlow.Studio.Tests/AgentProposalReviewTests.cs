@@ -122,6 +122,81 @@ public sealed class AgentProposalReviewTests : BunitContext
         AssertDecisionState(page, $"Already accepted at {StoredDecisionTime(run)}.");
     }
 
+    /// <summary>Opens the current proposal when the old card was decided while Chat was shown.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProposalView_EnteredAfterPinnedProposalWasDecidedElsewhere_OpensTheNewProposal(bool superseded)
+    {
+        using var run = CreateRun();
+        using var page = Open(run);
+        await SelectStageAsync(page, "Chat");
+        var first = Store(run, Second);
+        await CheckFeedAsync(page).WaitAsync(TimeSpan.FromSeconds(10));
+
+        AgentRevisionPreview next;
+        if (superseded)
+        {
+            run.Apply(Store(run, Third));
+            next = run.Evaluate(run.Preview(adds: [Card(Second)], removes: [Card(Third)]),
+                40, 60, observedAt: _clock.GetUtcNow());
+        }
+        else
+        {
+            run.Reject(first.Id, OwnerReason);
+            next = Store(run, Third);
+        }
+
+        await CheckFeedAsync(page).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Contains("Proposal (1)", ProposalDock(page).TextContent);
+        Assert.Equal("New", ProposalDock(page).QuerySelector(".badge")?.TextContent);
+
+        await SelectStageAsync(page, "Proposal (");
+
+        Assert.Equal(next.Id, OpenCard(page).PreviewId);
+        Assert.Single(page.FindAll(".decision-accept"));
+        Assert.Single(page.FindAll(".decision-reject"));
+        Assert.Null(Entry(page, next.Id).QuerySelector(".badge"));
+    }
+
+    /// <summary>Shows the empty round when Chat's proposal was decided.</summary>
+    [Fact]
+    public async Task ProposalView_EnteredWithEmptyRound_OpensNoCard()
+    {
+        using var run = CreateRun();
+        using var page = Open(run);
+        await SelectStageAsync(page, "Chat");
+        var proposal = Store(run, Second);
+        await CheckFeedAsync(page).WaitAsync(TimeSpan.FromSeconds(10));
+        run.Reject(proposal.Id, OwnerReason);
+        await CheckFeedAsync(page).WaitAsync(TimeSpan.FromSeconds(10));
+
+        await SelectStageAsync(page, "Proposal (");
+
+        Assert.Empty(page.FindComponents<ProposalCard>());
+        Assert.Contains("No undecided proposals in this round.", page.Find("#workbench-stage").TextContent);
+    }
+
+    /// <summary>Keeps a proposal that the owner was reading when it was decided elsewhere.</summary>
+    [Fact]
+    public async Task ProposalView_ShownWhenOpenProposalIsDecidedElsewhere_KeepsItOpen()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = Open(run);
+
+        run.Reject(proposal.Id, OwnerReason);
+        await CheckFeedAsync(page).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        Assert.Empty(page.FindAll(".decision-accept, .decision-reject"));
+    }
+
+    private static Task SelectStageAsync(IRenderedComponent<AgentWorkbench> page, string label) =>
+        page.InvokeAsync(() => Assert.Single(page.FindAll(".stage-dock button"),
+            button => button.TextContent.TrimStart().StartsWith(label, StringComparison.Ordinal)).ClickAsync(new MouseEventArgs()))
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
     /// <summary>Displays a recorded decision in the page clock's local zone.</summary>
     [Fact]
     public async Task Decision_NonUtcLocalZone_ShowsLocalDecisionTime()
@@ -220,7 +295,7 @@ public sealed class AgentProposalReviewTests : BunitContext
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task DecidedWithoutRecord_OpenCard_ShowsStateWithoutTimeOrReason(bool apply)
+    public async Task Decision_SucceededWithoutRecord_ShowsStoredFallback(bool apply)
     {
         using var run = CreateRun();
         var proposal = Store(run, Second);
@@ -258,10 +333,9 @@ public sealed class AgentProposalReviewTests : BunitContext
             await ClickDecisionAsync(page, ".decision-reject");
         }
 
-        var open = OpenCard(page);
-        Assert.Equal(proposal.Id, open.PreviewId);
-        Assert.Null(open.DecisionOutcome);
-        AssertDecisionState(page, apply ? "Already accepted." : "Already rejected.");
+        Assert.Empty(page.FindComponents<ProposalCard>());
+        Assert.Equal("The decision is stored.", page.Find("#workbench-stage .last-decision").TextContent.Trim());
+        Assert.Contains("Tell the agent in its terminal to continue.", page.Find("#workbench-stage").TextContent);
     }
 
     /// <summary>Explains why an undecided proposal became superseded on finishing its run.</summary>
@@ -580,11 +654,11 @@ public sealed class AgentProposalReviewTests : BunitContext
         Assert.StartsWith("Proposal (0)", ProposalDock(page).TextContent.Trim());
     }
 
-    /// <summary>Moves focus to Proposal when either a rejection or a refusal hides the active button.</summary>
+    /// <summary>Moves focus to the dock on store refusal and to the last decision on owner rejection.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Decision_CardStaysOpen_MovesFocusToTheDock(bool storeRefusal)
+    public async Task Decision_ControlRemoved_FocusesDockOrLastDecision(bool storeRefusal)
     {
         using var run = CreateRun();
         var proposal = Store(run, Second);
@@ -614,10 +688,17 @@ public sealed class AgentProposalReviewTests : BunitContext
         var focus = JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Count;
         await button.ClickAsync(new MouseEventArgs());
 
-        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
-        Assert.Equal(AgentStoredProposalStatus.Rejected, OpenCard(page).Status);
         Assert.Empty(page.FindAll(".decision-accept, .decision-reject"));
         var invocation = Assert.Single(JSInterop.Invocations["Blazor._internal.domWrapper.focus"].Skip(focus));
+        if (!storeRefusal)
+        {
+            Assert.Empty(page.FindComponents<ProposalCard>());
+            AgentWorkbenchPageTests.AssertLastDecisionFocused(page, invocation.Arguments[0]);
+            return;
+        }
+
+        Assert.Equal(proposal.Id, OpenCard(page).PreviewId);
+        Assert.Equal(AgentStoredProposalStatus.Rejected, OpenCard(page).Status);
         // bUnit leaves the indexed dock reference empty in the rendered markup.
         var dockButtons = Assert.IsAssignableFrom<System.Collections.IDictionary>(
             typeof(AgentWorkbench).GetField("_dockButtons", BindingFlags.Instance | BindingFlags.NonPublic)!

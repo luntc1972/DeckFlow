@@ -185,6 +185,7 @@ internal sealed class AgentCliRunner(
         CancellationToken stop)
     {
         Task? pipes = null;
+        int? exitCode = null;
         var waitFailurePublished = false;
         try
         {
@@ -200,6 +201,11 @@ internal sealed class AgentCliRunner(
                 try
                 {
                     await process.WaitForExitAsync(exitToken).ConfigureAwait(false);
+                    exitCode = process.ExitCode;
+                    if (reservation is not null)
+                    {
+                        reservation.Call.ExitCode = exitCode;
+                    }
                 }
                 catch (Exception exception)
                 {
@@ -249,7 +255,7 @@ internal sealed class AgentCliRunner(
             var (retained, truncated) = await stdout.ConfigureAwait(false);
             var completed = withCompletion(AgentCliCompletion.Exited) with
             {
-                ExitCode = process.ExitCode,
+                ExitCode = exitCode,
                 Stdout = retained,
                 StdoutTruncated = truncated,
                 StderrTail = await stderr.ConfigureAwait(false)
