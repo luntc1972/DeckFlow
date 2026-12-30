@@ -217,6 +217,10 @@ internal sealed partial class GoldfishPlayer
         discounted = false;
         GoldfishCard card = Card(id);
         Cost cost = alternativeCost ?? card.CastingCost;
+        if (card.IsLegendary)
+        {
+            cost = cost with { LegendarySpell = true };
+        }
         if (alternativeCost is null && Driver is TableGame.Seat && TableGame.IsWalkingBallista(card))
         {
             cost = cost with { HasX = false, Generic = 2 * walkingBallistaX };
@@ -592,6 +596,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         GoldfishCard spell = Card(id);
+        GoldfishCard stackSpell = Mana.ApplyPaidSpellProtection(spell, free);
         if (!Driver.ChooseInteraction(spell, ref target, paidSweep))
         {
             return false;
@@ -611,7 +616,11 @@ internal sealed partial class GoldfishPlayer
 
         bool ballista = Driver is TableGame.Seat && TableGame.IsWalkingBallista(spell);
         int counters = ballista && !free ? walkingBallistaX : 0;
-        GoldfishCard stackSpell = counters > 0 ? spell with { ManaValue = 2 * counters } : spell;
+        if (counters > 0)
+        {
+            stackSpell = stackSpell with { ManaValue = 2 * counters };
+        }
+
         if (Driver.Finished || Driver.AnswerSpell(stackSpell, id < CommanderCount, target))
         {
             return false;

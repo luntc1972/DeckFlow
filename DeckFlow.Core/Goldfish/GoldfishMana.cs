@@ -13,6 +13,8 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     private readonly List<Mana> _floating = [];
     private int _sourceCount;
     private bool _usesConditionalMana;
+    private bool _hasLegendaryColorChoice;
+    private bool _paidWithLegendaryMana;
 
     internal int Treasure
     {
@@ -28,7 +30,18 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         }
     }
 
-    internal void ClearFloating() => _floating.Clear();
+    internal void ClearFloating()
+    {
+        _floating.Clear();
+        _paidWithLegendaryMana = false;
+    }
+
+    internal GoldfishCard ApplyPaidSpellProtection(GoldfishCard spell, bool free = false)
+    {
+        bool protectedByPayment = _paidWithLegendaryMana;
+        _paidWithLegendaryMana = false;
+        return protectedByPayment && !free && spell.IsLegendary ? TableCounterspell.WithCounterProtection(spell) : spell;
+    }
 
     internal int Available
     {
@@ -42,6 +55,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     internal bool Enables(Cost cost, Mana source, int tax)
     {
         Refresh();
+        SetLegendaryColorChoices(_sources.AsSpan(0, _sourceCount), cost.LegendarySpell);
         int life = (int)Math.Ceiling(player.Driver.Life) - 1;
         if (cost.Generic + cost.Symbols.Count + tax > Total() + source.Amount
             || ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent, life, tax))
@@ -57,6 +71,11 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         int effectLife = 0, bool convoke = false, bool persistentReserve = true, bool untappedOnly = false,
         bool allowReadyConvoke = false, Span<int> manaLeft = default)
     {
+        if (spend)
+        {
+            _paidWithLegendaryMana = false;
+        }
+
         Refresh(unavailable);
         if (untappedOnly)
         {
@@ -77,8 +96,9 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             }
         }
 
+        int life = (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife;
         if ((effectLife > 0 && player.Driver.Life <= effectLife)
-            || !CanPay(cost, tax, reserve, (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife, manaSources,
+            || !CanPay(cost, tax, reserve, life, manaSources,
                 persistentReserve && player.Driver.KeepsReserveUntapped))
         {
             return false;
@@ -90,6 +110,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             return true;
         }
 
+        _paidWithLegendaryMana = cost.LegendarySpell && _hasLegendaryColorChoice && UseLegendaryColorChoice(cost, tax, life);
         int floatingCount = _floating.Count;
         int treasureSpent = 0;
         if (_usesConditionalMana)
@@ -244,6 +265,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         int floatingCount = -1)
     {
         floatingCount = floatingCount < 0 ? _floating.Count : floatingCount;
+        SetLegendaryColorChoices(_sources.AsSpan(0, _sourceCount), cost.LegendarySpell);
         return cost.Generic + cost.Symbols.Count + tax <= Total()
             && ((ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent.AsSpan(0, _sourceCount), life, tax)
                     && (reserve is null || LeavesAnswer(reserve, life - cost.Life, manaSources < 0 ? _sourceCount : manaSources,
@@ -257,13 +279,13 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         int count = manaSources < 0 ? _sourceCount : manaSources;
         Array.Clear(_spent, count, _sourceCount - count);
         if (ManaPayment.TryPayWithReserve(_sources.AsSpan(0, count), cost, reserve, _spent.AsSpan(0, count), life, tax)
-            && ((!persistentReserve && !_usesConditionalMana)
+            && ((!persistentReserve && !_usesConditionalMana && !_hasLegendaryColorChoice)
                 || LeavesAnswer(reserve, life - cost.Life, count, persistentReserve, floatingCount)))
         {
             return true;
         }
 
-        if (!persistentReserve && !_usesConditionalMana)
+        if (!persistentReserve && !_usesConditionalMana && !_hasLegendaryColorChoice)
         {
             return false;
         }
@@ -271,11 +293,13 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         // Keep whole permanents untapped so their remaining mana survives the end of the turn.
         Span<Mana> usable = stackalloc Mana[_sourceCount];
         _sources.AsSpan(0, _sourceCount).CopyTo(usable);
+        SetLegendaryColorChoices(usable, reserve.LegendarySpell);
         if (!ManaPayment.TryPay(usable[floatingCount..count], reserve, _spent.AsSpan(floatingCount, count - floatingCount), life - cost.Life))
         {
             return false;
         }
 
+        _sources.AsSpan(0, _sourceCount).CopyTo(usable);
         usable[floatingCount] = usable[floatingCount] with { Amount = usable[floatingCount].Amount - _spent[floatingCount] };
         for (int i = floatingCount + 1; i < count; i++)
         {
@@ -286,7 +310,8 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         }
 
         return ManaPayment.TryPay(usable, cost, _spent.AsSpan(0, _sourceCount), life, tax)
-            && (!_usesConditionalMana || LeavesAnswer(reserve, life - cost.Life, count, persistentReserve, floatingCount));
+            && ((!_usesConditionalMana && !_hasLegendaryColorChoice)
+                || LeavesAnswer(reserve, life - cost.Life, count, persistentReserve, floatingCount));
     }
 
     private bool LeavesAnswer(Cost cost, int life, int manaSources, bool persistentReserve, int floatingCount)
@@ -306,7 +331,59 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
                 : RemainingMana(i, conditions);
         }
 
+        SetLegendaryColorChoices(remaining, cost.LegendarySpell);
         return ManaPayment.TryPay(remaining, cost, spent, life);
+    }
+
+    private void SetLegendaryColorChoices(Span<Mana> sources, bool legendarySpell)
+    {
+        if (!_hasLegendaryColorChoice)
+        {
+            return;
+        }
+
+        foreach (ref Mana source in sources)
+        {
+            if (source.LegendaryColorChoice)
+            {
+                source = source with
+                {
+                    Colors = legendarySpell ? ManaColor.Colorless | AnyColor : ManaColor.Colorless,
+                };
+            }
+        }
+    }
+
+    private bool UseLegendaryColorChoice(Cost cost, int tax, int life)
+    {
+        Span<Mana> selected = stackalloc Mana[_sourceCount];
+        Span<int> spent = stackalloc int[_sourceCount];
+        for (int i = 0; i < selected.Length; i++)
+        {
+            selected[i] = _sources[i] with { Amount = _spent[i] };
+        }
+
+        // Confirm a legal payment with at least one selected source in its colored-only mode.
+        // This distinguishes that ability from paying a colorless symbol with the same Halfling.
+        for (int i = 0; i < selected.Length; i++)
+        {
+            Mana source = selected[i];
+            if (!source.LegendaryColorChoice || source.Amount == 0)
+            {
+                continue;
+            }
+
+            selected[i] = source with { Colors = AnyColor };
+            if (ManaPayment.TryPay(selected, cost, spent, life, tax) && spent[i] > 0)
+            {
+                spent.CopyTo(_spent);
+                return true;
+            }
+
+            selected[i] = source;
+        }
+
+        return false;
     }
 
     internal bool CanTapLegendaryCreature => player.AfterCombat && player.HasLegendaryCreatureMana
@@ -369,6 +446,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     {
         _sourceCount = 0;
         _usesConditionalMana = false;
+        _hasLegendaryColorChoice = false;
         foreach (Mana mana in _floating)
         {
             Add(mana);
@@ -416,6 +494,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         _sources[_sourceCount] = mana;
         _owners[_sourceCount++] = owner;
         _usesConditionalMana |= owner is { Card.ConditionalMana: not ManaCondition.None };
+        _hasLegendaryColorChoice |= mana.LegendaryColorChoice;
     }
 
     private void MeasureManaLeft(Span<int> result, int manaSources)

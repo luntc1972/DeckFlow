@@ -24,6 +24,8 @@ public static partial class GoldfishCardProfiler
         @"(?:^|\n)\s*\{(?<cost>[0-9]{1,3})\}, \{T\}: add (?<mana>(?:\{[WUBRGC]\})+)\.");
     private static readonly Regex SacrificeForMana = Pattern(
         @"(?:^|\n)\s*\{T\}, sacrifice this artifact: add one mana of any color\.");
+    private const string HalflingLegendaryMana = "{T}: Add one mana of any color. Spend this mana only to cast a legendary spell, and that spell can't be countered.";
+
     private static readonly Regex OwnTapMana = Pattern(
         @"(?:^|\n)\s*\{T\}:\s*add\b");
     private static readonly Regex BoardProtection = Pattern(
@@ -143,6 +145,11 @@ public static partial class GoldfishCardProfiler
         Mana permanentMana = !isLand && permanent && colors != ColorMask.None && OwnTapMana.IsMatch(text)
             ? new Mana(colors, text == fact.OracleText ? fact.ManaAmount : ManaProductionAmount.Parse(text))
             : default;
+        if (fact.Name == "Delighted Halfling" && frontLines.Contains(HalflingLegendaryMana, StringComparer.Ordinal))
+        {
+            permanentMana = new Mana(ColorMask.Colorless, 1) { LegendaryColorChoice = true };
+        }
+
         ManaCondition conditionalMana = ReadConditionalMana(fact.Name, text);
         if (conditionalMana != ManaCondition.None)
         {

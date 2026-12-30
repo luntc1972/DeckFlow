@@ -53,6 +53,9 @@ internal static partial class TableCounterspell
         _ => false,
     };
 
+    internal static GoldfishCard WithCounterProtection(GoldfishCard spell) =>
+        spell with { Counterspell = GetProfile(spell) with { CannotBeCountered = true } };
+
     internal static bool IsCounter(GoldfishCard card) => GetProfile(card).IsCounter;
 
     internal static bool IsSupported(GoldfishCard card) => GetProfile(card).Wording is not null;

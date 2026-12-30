@@ -155,7 +155,7 @@ internal sealed partial class TableGame
 
             player.TakeFromOrigin(id);
             bool last = i == pending.Length - 1;
-            if (AnswerSpell(caster, spell, wins: last))
+            if (AnswerSpell(caster, player.Mana.ApplyPaidSpellProtection(spell), wins: last))
             {
                 caster.CombosStopped++;
                 return false;

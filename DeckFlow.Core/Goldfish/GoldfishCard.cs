@@ -591,7 +591,10 @@ public sealed record GoldfishCard
     /// <summary>Available mana and its eligible colors.</summary>
     /// <param name="Colors">Colors available for each unit of mana.</param>
     /// <param name="Amount">Number of units available.</param>
-    public readonly record struct Mana(ManaColor Colors, int Amount);
+    public readonly record struct Mana(ManaColor Colors, int Amount)
+    {
+        internal bool LegendaryColorChoice { get; init; }
+    }
 
     /// <summary>One mana symbol with one or more permitted payments.</summary>
     /// <param name="Colors">Colors that pay the symbol with one mana.</param>
@@ -601,6 +604,8 @@ public sealed record GoldfishCard
     /// <summary>Mana and life required to cast a spell.</summary>
     public sealed record Cost
     {
+        internal bool LegendarySpell { get; init; }
+
         /// <summary>Whether the printed mana cost contains X.</summary>
         public bool HasX { get; init; }
 

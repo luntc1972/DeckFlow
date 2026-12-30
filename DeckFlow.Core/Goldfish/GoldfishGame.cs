@@ -528,7 +528,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
 
     bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander)
     {
-        if (!HasActiveOpponents)
+        if (!HasActiveOpponents || TableCounterspell.CannotBeCountered(spell))
         {
             return false;
         }
