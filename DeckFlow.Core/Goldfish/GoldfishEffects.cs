@@ -74,6 +74,15 @@ internal static class GoldfishEffects
         int amount = effect.AmountFromLifeEvent || effect.AmountFromDamage ? eventAmount : fixedAmount;
         switch (effect.Kind)
         {
+            case EffectKind.AnimateArtifacts:
+                foreach (var artifact in player.Board)
+                {
+                    if (artifact.Artifact && !artifact.Creature)
+                    {
+                        artifact.AnimatedBasePower = fixedAmount;
+                    }
+                }
+                break;
             case EffectKind.RevealLands:
                 player.RevealLands(amount, effect.LandsEnterTapped);
                 break;
@@ -253,11 +262,17 @@ internal static class GoldfishEffects
 
     internal static int Toughness(GoldfishPlayer player, GoldfishPlayer.Permanent creature) => Stat(player, creature, toughness: true);
 
+    internal static bool HasFlying(GoldfishPlayer player, GoldfishPlayer.Permanent creature) =>
+        creature.Card.HasFlying || (creature.Artifact && player.Board.Any(source => source != creature
+            && source.Card.Effects.Any(effect => effect.Kind == EffectKind.GrantArtifactFlying && source.IsActive(effect))));
+
     private static int Stat(GoldfishPlayer player, GoldfishPlayer.Permanent attacker, bool toughness)
     {
+        int startingToughness = attacker.BaseToughness ?? attacker.StartingPower;
+        int startingPower = attacker.AnimatedBasePower ?? attacker.StartingPower;
         int power = toughness
-            ? (attacker.BaseToughness ?? attacker.StartingPower) + attacker.PowerCounters + attacker.ToughnessAdjustment + attacker.TemporaryToughness
-            : attacker.Power + attacker.TemporaryPower;
+            ? (attacker.AnimatedBasePower ?? startingToughness) + attacker.PowerCounters + attacker.ToughnessAdjustment + attacker.TemporaryToughness
+            : startingPower + (attacker.Power - attacker.StartingPower) + attacker.TemporaryPower;
         if (attacker.Card.PowerFromLandNames && (!toughness || attacker.BaseToughness is null))
         {
             power += player.Policy.DistinctLandNames();

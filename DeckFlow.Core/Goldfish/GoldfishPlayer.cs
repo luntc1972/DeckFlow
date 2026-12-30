@@ -16,7 +16,10 @@ internal sealed partial class GoldfishPlayer
         internal int Charge { get; set; }
         internal bool IsActive(Effect effect) => Charge >= effect.MinimumCharge;
         internal bool Removed { get; set; }
-        internal bool Creature => !Land && (LeavesAfterCombat || IsCreatureAtCharge(Card, Charge));
+        internal bool Creature => AnimatedBasePower.HasValue || (!Land && (LeavesAfterCombat || IsCreatureAtCharge(Card, Charge)));
+        internal bool Artifact => (Card.Types & CardType.Artifact) != 0;
+        internal int? AnimatedBasePower { get; set; }
+        internal GoldfishTokenType? ResourceToken { get; init; }
         internal static bool IsCreatureAtCharge(GoldfishCard card, int charge) =>
             card.IsCreature || (card.Station?.CreatureTier is int tier && charge >= tier);
         internal int Power { get; set; } = power;
@@ -70,6 +73,7 @@ internal sealed partial class GoldfishPlayer
         _playLeftovers = playLeftovers;
         GoldfishDeckFacts facts = deck.Facts;
         _hasTokenEvents = facts.HasTokenEvents;
+        _trackArtifactTokens = facts.HasArtifactAnimation;
         _hasHistoricCastEvents = facts.HasHistoricCastEvents;
         _hasFirstTapUntap = facts.HasFirstTapUntap;
         HasCounterRules = facts.HasCounterRules;
@@ -437,6 +441,7 @@ internal sealed partial class GoldfishPlayer
             {
                 permanent.TemporaryPower = 0;
                 permanent.TemporaryToughness = 0;
+                permanent.AnimatedBasePower = null;
             }
         }
     }

@@ -6,7 +6,7 @@ namespace DeckFlow.Core.Goldfish;
 
 internal static class TableCombat
 {
-    private readonly record struct Fighter(Permanent Permanent, int Power, int Toughness, bool Infect, int Toxic, bool Lifelink)
+    private readonly record struct Fighter(Permanent Permanent, int Power, int Toughness, bool Infect, int Toxic, bool Lifelink, bool Flying)
     {
         internal int LifeDamage => Infect ? 0 : Power;
         internal int Poison => Power == 0 ? 0 : Toxic + (Infect ? Power : 0);
@@ -141,7 +141,7 @@ internal static class TableCombat
         }
 
         return new Fighter(creature, Math.Max(0, GoldfishEffects.Power(player, creature)),
-            GoldfishEffects.Toughness(player, creature), infect, toxic, lifelink);
+            GoldfishEffects.Toughness(player, creature), infect, toxic, lifelink, GoldfishEffects.HasFlying(player, creature));
     }
 
     private static bool HasSafeBlock(Fighter attacker, Fighter[] blockers)
@@ -164,8 +164,8 @@ internal static class TableCombat
     {
         GoldfishCard attacking = attacker.Permanent.Card;
         GoldfishCard defending = blocker.Permanent.Card;
-        return attacking.HasFlying
-            ? !attacking.HasOtherEvasion && (defending.HasFlying || defending.HasReach)
+        return attacker.Flying
+            ? !attacking.HasOtherEvasion && (blocker.Flying || defending.HasReach)
             : !attacking.IsEvasive;
     }
 

@@ -177,6 +177,10 @@ own main phase, the table pilot can pay `{6}{U}` to return every opposing nonlan
 permanent without targeting when overload offers a stronger bounce. The model uses
 its existing ownership and command-zone choices.
 
+Cyberdrive Awakener turns existing noncreature artifacts into 4/4 creatures through end of turn and grants flying to your other artifact creatures while it stays in play.
+Decks with this animation track modeled Clue, Food, Blood, and Treasure tokens individually through combat, untapping, and sacrifice.
+This uses token producers the simulator already models. Urza’s Construct tokens and Nuka-Cola Vending Machine’s tapped Treasure require separate producer support.
+
 The goldfish reading brief supports approximate readings for effects it cannot express exactly. Exact readings take precedence. The accuracy check covered only the kinds of effects in one deck, and the reader refuses effect and trigger pairs that failed. An approximate card is checked only when every approximate effect on it was checked.
 
 The simulator tracks Clue (two mana to draw), Food (two mana to gain three life), Blood (one mana to discard and draw), and Treasure (spent for mana). Effects can respond to tokens being made or sacrificed. Cost reductions lower generic mana for the chosen spell types after commander tax. Opponent-cast effects use actual casts at a four-deck table and an assumed cast rate in one-deck pods. They do nothing in the solo run.

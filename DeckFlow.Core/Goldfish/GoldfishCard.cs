@@ -442,6 +442,12 @@ public sealed record GoldfishCard
 
         /// <summary>Permits a historic play from the library and creates Food when used.</summary>
         HistoricFromTop,
+
+        /// <summary>Set the base power and toughness of controlled noncreature artifacts until end of turn.</summary>
+        AnimateArtifacts,
+
+        /// <summary>Grant flying to the controller's other artifact creatures while the source remains.</summary>
+        GrantArtifactFlying,
     }
 
     /// <summary>When an effect applies.</summary>

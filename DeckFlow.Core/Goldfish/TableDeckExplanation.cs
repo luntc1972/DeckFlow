@@ -66,6 +66,7 @@ public sealed record TableDeckExplanation(
             $"{effect.TokenPower}/{effect.Toughness ?? effect.TokenPower} {effect.TokenSubtypes} tokens for {effect.ActivationForeshadowCost} foreshadow counters",
         EffectKind.Tokens or EffectKind.Afterlife => "creature tokens",
         EffectKind.Mobilize or EffectKind.Myriad => "attacking tokens",
+        EffectKind.AnimateArtifacts => "turns noncreature artifacts into 4/4 attackers for the turn",
         EffectKind.TeamPump or EffectKind.SourceCounter or EffectKind.Prowess or EffectKind.Exalted
             or EffectKind.BattleCry or EffectKind.DoubleStrike => "stronger attacks",
         EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss => "direct life loss",

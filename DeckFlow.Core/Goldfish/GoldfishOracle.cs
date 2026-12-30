@@ -208,6 +208,20 @@ internal static class GoldfishOracle
                 continue;
             }
 
+            bool grantFlying = text.Equals("Other artifact creatures you control have flying.", StringComparison.OrdinalIgnoreCase);
+            bool animateArtifacts = text.Equals(
+                "Each noncreature artifact you control becomes a 4/4 artifact creature until end of turn.", StringComparison.OrdinalIgnoreCase);
+            if (timing == Trigger.Resolution && (grantFlying || animateArtifacts))
+            {
+                var artifactCombat = grantFlying
+                    ? new Effect(EffectKind.GrantArtifactFlying, Trigger.Continuous, 0)
+                    : new Effect(EffectKind.AnimateArtifacts, Trigger.Resolution, 4);
+                effects.Add(artifactCombat with { MinimumCharge = charge });
+                indexes.Add(lineIndex);
+                reads.Add(lineIndex, [(0, text.Length)]);
+                continue;
+            }
+
             if (timing == Trigger.HistoricCastOnceEachTurn)
             {
                 effects.Add(new Effect(EffectKind.Investigate, timing, 1) { MinimumCharge = charge });

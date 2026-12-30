@@ -13,6 +13,7 @@ internal sealed class GoldfishDeckFacts
         HasFirstTapUntap = Cards.Any(card => card.UntapsFirstTap);
         HasCounterRules = Cards.Any(card => card.CounterMultiplier > 1 || card.TapCounterBonus > 0);
         HasCostReducers = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SpellsCostLess));
+        HasArtifactAnimation = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.AnimateArtifacts));
         HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
         HasOpponentCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentCastsSpell));
         HasHistoricCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.HistoricCastOnceEachTurn));
@@ -59,6 +60,8 @@ internal sealed class GoldfishDeckFacts
     internal bool HasCounterRules { get; }
     internal bool HasCostReducers { get; }
     internal bool HasTokenEvents { get; }
+
+    internal bool HasArtifactAnimation { get; }
     internal bool HasOpponentCastEvents { get; }
     internal bool HasHistoricCastEvents { get; }
     internal bool NeedsTriggerQueue { get; }
