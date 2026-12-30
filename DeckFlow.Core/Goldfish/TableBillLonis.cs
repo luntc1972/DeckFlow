@@ -7,7 +7,6 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed partial class TableGame
 {
     private const string BillName = "Bristly Bill, Spine Sower";
-    private const string ManufactorName = "Academy Manufactor";
     private const string JaheiraName = "Jaheira, Friend of the Forest";
     private const int BillManaCost = 5;
 

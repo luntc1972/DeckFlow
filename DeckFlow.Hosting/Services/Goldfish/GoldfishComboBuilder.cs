@@ -86,9 +86,10 @@ internal static class GoldfishComboBuilder
                 var combo = new GoldfishCombo(names, results);
                 bool playable = TableGame.IsTookVendingLoop(combo)
                     ? TableGame.TookVendingPayoffs(combo, deckCards).Any()
-                    : results.HasFlag(Win) || (payoffResult is not null && combo.HasPayoff(deckCards))
-                        || TableGame.LonisExtruderPayoffs(combo, deckCards).Any()
-                        || TableGame.BillLonisPayoffs(combo, deckCards).Any();
+                    : TableGame.ArtifactEnginePayoffs(combo, deckCards).Any()
+                        || (!TableGame.IsVendingExtruderLoop(combo) && (results.HasFlag(Win)
+                            || (payoffResult is not null && combo.HasPayoff(deckCards))
+                            || TableGame.BillLonisPayoffs(combo, deckCards).Any()));
                 if (playable)
                 {
                     combos.Add(combo);

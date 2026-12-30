@@ -8,6 +8,7 @@ internal sealed partial class TableGame
 {
     private const string LonisName = "Lonis, Genetics Expert";
     private const string ExtruderName = "Extruder";
+    private const string ManufactorName = "Academy Manufactor";
     private const string BallistaName = "Walking Ballista";
     private const string AltarName = "Altar of the Brood";
 
@@ -15,11 +16,12 @@ internal sealed partial class TableGame
         @"\b(?:graveyard from (?:anywhere|[^.\n]*library)|would be put into [^.\n]*graveyard|is milled|are milled)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    internal static IEnumerable<string> LonisExtruderPayoffs(GoldfishCombo combo, IReadOnlyList<GoldfishCard> cards)
+    internal static IEnumerable<string> ArtifactEnginePayoffs(GoldfishCombo combo, IReadOnlyList<GoldfishCard> cards)
     {
-        if (combo.CardNames.Count != 2 || !combo.CardNames.Contains(LonisName, StringComparer.OrdinalIgnoreCase)
-            || !combo.CardNames.Contains(ExtruderName, StringComparer.OrdinalIgnoreCase)
-            || !cards.Any(IsLonis) || !cards.Any(IsExtruder))
+        bool lonis = combo.CardNames.Count == 2 && combo.CardNames.Contains(LonisName, StringComparer.OrdinalIgnoreCase)
+            && combo.CardNames.Contains(ExtruderName, StringComparer.OrdinalIgnoreCase) && cards.Any(IsLonis);
+        bool vending = IsVendingExtruderLoop(combo) && cards.Any(IsNativeVendingMachine) && cards.Any(IsNativeManufactor);
+        if ((!lonis && !vending) || !cards.Any(IsExtruder))
         {
             yield break;
         }
