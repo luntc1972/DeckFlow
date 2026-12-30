@@ -157,6 +157,11 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
+        if (_applyTookVendingFoodReplacement && tapped && type == GoldfishTokenType.Treasure)
+        {
+            counts[(int)GoldfishTokenType.Food]++;
+        }
+
         MakeArtifactTokens(counts, tapped);
     }
 

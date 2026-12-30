@@ -5,7 +5,7 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<GoldfishCombos.Attempt> attempts)
 {
     internal sealed record Attempt(GoldfishCombo Combo, IReadOnlyList<string> CardNames, string? Payoff, int MinimumCharge,
-        bool UsesLonisExtruder = false, bool UsesBillLonis = false);
+        bool UsesLonisExtruder = false, bool UsesBillLonis = false, bool UsesTookVending = false);
 
     private readonly IReadOnlyList<Attempt> _attempts = attempts;
     private int _lastAttempt;
@@ -17,7 +17,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         foreach (GoldfishCombo combo in combos)
         {
             int pieceCount = combo.CardNames.Count;
-            if (pieceCount is 0 or > 4 || TableGame.IsBillLonisLoop(combo))
+            if (pieceCount is 0 or > 4 || TableGame.IsBillLonisLoop(combo) || TableGame.IsTookVendingLoop(combo))
             {
                 continue;
             }
@@ -55,6 +55,15 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
             {
                 tableAttempts ??= new List<Attempt>(attempts);
                 tableAttempts.Add(new Attempt(combo, [.. combo.CardNames, payoff], payoff, 0, UsesLonisExtruder: true));
+            }
+
+            foreach (string payoff in TableGame.TookVendingPayoffs(combo, cards))
+            {
+                tableAttempts ??= new List<Attempt>(attempts);
+                IReadOnlyList<string> pieces = payoff == "Walking Ballista"
+                    ? [.. combo.CardNames, "Rosie Cotton of South Lane", payoff]
+                    : [.. combo.CardNames, payoff];
+                tableAttempts.Add(new Attempt(combo, pieces, payoff, 0, UsesTookVending: true));
             }
         }
 
@@ -157,6 +166,17 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
             if (combo.UsesBillLonis)
             {
                 if (player.Driver is TableGame.Seat pilot && pilot.TryBillLonisPayoff(combo.Combo, combo.Payoff!))
+                {
+                    _lastAttempt = player.Driver.Turn;
+                    return true;
+                }
+
+                continue;
+            }
+
+            if (combo.UsesTookVending)
+            {
+                if (player.Driver is TableGame.Seat pilot && pilot.TryTookVendingPayoff(combo.Payoff!))
                 {
                     _lastAttempt = player.Driver.Turn;
                     return true;

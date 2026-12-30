@@ -9,6 +9,54 @@ namespace DeckFlow.Hosting.Tests;
 /// <summary>Catalog filtering for verified table engine payoffs.</summary>
 public sealed class GoldfishComboBuilderTests
 {
+    /// <summary>Took's draw loop requires a specific converter and stays on the bounded table path.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Build_MatchedTookVending_RequiresVerifiedConverter(bool hasAltar)
+    {
+        GoldfishCard took = new()
+        {
+            Name = "Peregrin Took",
+            IsCreature = true,
+            OracleText = "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead.\n"
+                + "Sacrifice three Foods: Draw a card.",
+        };
+        GoldfishCard vending = new()
+        {
+            Name = "Nuka-Cola Vending Machine",
+            Types = CardType.Artifact,
+            OracleText = "Whenever you sacrifice a Food, create a tapped Treasure token.",
+        };
+        GoldfishCard[] cards = hasAltar
+            ? [took, vending, new GoldfishCard
+            {
+                Name = "Altar of the Brood",
+                Types = CardType.Artifact,
+                OracleText = "Whenever another permanent you control enters, each opponent mills a card.",
+            }]
+            : [took, vending];
+        var index = new ScryfallCardNameIndex();
+        foreach (GoldfishCard card in cards)
+        {
+            index.Add(new ScryfallCardData { Name = card.Name });
+        }
+
+        var entry = new SpellbookCombo([took.Name, vending.Name], ["Near-infinite card draw"], "");
+        var (combos, skipped) = GoldfishComboBuilder.Build(new CommanderSpellbookResult([entry], []), cards, index);
+
+        if (hasAltar)
+        {
+            Assert.False(Assert.Single(combos).Results.HasFlag(GoldfishComboResult.Win));
+            Assert.Empty(skipped);
+        }
+        else
+        {
+            Assert.Single(skipped);
+            Assert.Empty(combos);
+        }
+    }
+
     /// <summary>An artifact resource loop is retained only with a supported converter in the deck.</summary>
     [Theory]
     [InlineData(false)]

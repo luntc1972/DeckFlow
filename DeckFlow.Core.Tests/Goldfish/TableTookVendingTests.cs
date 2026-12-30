@@ -1,0 +1,188 @@
+using DeckFlow.Core.Goldfish;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+using static DeckFlow.Core.Tests.Goldfish.GoldfishCardProfilerTests;
+using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
+
+namespace DeckFlow.Core.Tests.Goldfish;
+
+/// <summary>Finite draw and payoff requirements for Peregrin Took and Vending Machine.</summary>
+public sealed class TableTookVendingTests
+{
+    private static readonly GoldfishCard Took = Read("Peregrin Took", "Legendary Creature — Halfling Citizen",
+        "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead.\n"
+        + "Sacrifice three Foods: Draw a card.", "{2}{G}");
+    private static readonly GoldfishCard Vending = Read("Nuka-Cola Vending Machine", "Artifact",
+        "{1}, {T}: Create a Food token.\nWhenever you sacrifice a Food, create a tapped Treasure token.", "{3}");
+    private static readonly GoldfishCard Rosie = Read("Rosie Cotton of South Lane", "Legendary Creature — Halfling Peasant",
+        "When Rosie Cotton enters, create a Food token.\nWhenever you create a token, put a +1/+1 counter on target creature you control other than Rosie Cotton.",
+        "{2}{W}");
+    private static readonly GoldfishCard Ballista = Read("Walking Ballista", "Artifact Creature — Construct",
+        "This creature enters with X +1/+1 counters on it.\nRemove a +1/+1 counter from this creature: It deals 1 damage to any target.", "{X}{X}");
+    private static readonly GoldfishCard Altar = Read("Altar of the Brood", "Artifact",
+        "Whenever another permanent you control enters, each opponent mills a card.", "{1}");
+    private static readonly GoldfishCard Ulamog = Read("Ulamog, the Infinite Gyre", "Legendary Creature — Eldrazi",
+        "When Ulamog is put into a graveyard from anywhere, its owner shuffles their graveyard into their library.", "{11}");
+
+    /// <summary>Two complete activations produce twelve Rosie triggers and require two legal draws.</summary>
+    [Theory]
+    [InlineData(3, 2, true, true)]
+    [InlineData(3, 1, true, false)]
+    [InlineData(2, 2, true, false)]
+    [InlineData(3, 2, false, false)]
+    public void CheckBoardCombo_TookVendingBallista_RequiresFoodRosieAndAllDraws(int food, int draws, bool hasRosie, bool wins)
+    {
+        TableGame game = CreateGame(Ballista);
+        game.Run(default, caster =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            var player = caster.Player;
+            Add(player, Took, 1);
+            Add(player, Vending, 2);
+            var ballista = Add(player, Ballista, 3);
+            ballista.PowerCounters = 1;
+            ballista.Power = 1;
+            AddTappedFoods(player, food);
+            if (hasRosie)
+            {
+                Add(player, Rosie, 4);
+            }
+
+            player.MillFromTop(player.Library.Length - draws);
+            foreach (var opponent in game.Seats.Where(seat => seat != caster))
+            {
+                opponent.Life = 4;
+            }
+
+            player.Policy.CheckBoardCombo();
+            Assert.Null(caster.Loss);
+            Assert.Equal(wins ? 0 : draws, player.Library.Length);
+            Assert.Equal(1, ballista.PowerCounters);
+            Assert.Equal(wins, game.Seats.Where(seat => seat != caster).All(seat => seat.Loss is not null));
+            Assert.Equal(wins ? 6 : 0, player.Board.Count(piece => piece.ResourceToken == GoldfishTokenType.Treasure && piece.Tapped));
+            Assert.Equal(food, player.Board.Count(piece => piece.ResourceToken == GoldfishTokenType.Food && piece.Tapped));
+        });
+
+        Assert.Equal(wins, game.Winner == game.Seats[0]);
+    }
+
+    /// <summary>Every successful draw produces six mill triggers and an empty library still requires a failed draw.</summary>
+    [Theory]
+    [InlineData(12, 2, false, true)]
+    [InlineData(13, 2, false, false)]
+    [InlineData(12, 2, true, false)]
+    public void CheckBoardCombo_TookVendingAltar_HonorsMillBounds(int library, int draws, bool reshuffler, bool mills)
+    {
+        TableGame game = CreateGame(Altar, reshuffler);
+        game.Run(default, caster =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            GoldfishPlayer player = caster.Player;
+            Add(player, Took, 1);
+            Add(player, Vending, 2);
+            Add(player, Altar, 3);
+            player.MillFromTop(player.Library.Length - draws);
+            AddTappedFoods(player, 3);
+            var opponents = game.Seats.Where(seat => seat != caster).ToArray();
+            foreach (var opponent in opponents)
+            {
+                opponent.Player.MillFromTop(opponent.Player.Library.Length - library);
+            }
+
+            if (reshuffler)
+            {
+                opponents[0].Player.PutOnTop(1);
+            }
+
+            int[] before = opponents.Select(seat => seat.Player.Library.Length).ToArray();
+            player.Policy.CheckBoardCombo();
+            Assert.Equal(mills ? new int[3] : before, opponents.Select(seat => seat.Player.Library.Length));
+            Assert.Equal(mills ? 0 : draws, player.Library.Length);
+            Assert.All(opponents, seat => Assert.Null(seat.Loss));
+            if (mills)
+            {
+                opponents[0].Player.Draw(1);
+                Assert.Equal(TableLossCause.EmptyLibrary, opponents[0].Loss?.Cause);
+            }
+        });
+    }
+
+    /// <summary>The initial removal window can stop the line before any Food or library cards are spent.</summary>
+    [Fact]
+    public void CheckBoardCombo_TookVendingAltar_RemovalStopsActivation()
+    {
+        GoldfishCard answer = Read("Opponent answer", "Instant", "Destroy target artifact.", "{1}");
+        TableGame game = CreateGame(Altar, answer: answer);
+        game.Run(default, caster =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            GoldfishPlayer player = caster.Player;
+            Add(player, Took, 1);
+            Add(player, Vending, 2);
+            Add(player, Altar, 3);
+            player.MillFromTop(player.Library.Length - 2);
+            AddTappedFoods(player, 3);
+
+            var opponents = game.Seats.Where(seat => seat != caster).ToArray();
+            foreach (var opponent in opponents)
+            {
+                opponent.Player.MillFromTop(opponent.Player.Library.Length - 12);
+            }
+
+            GoldfishPlayer defender = opponents[0].Player;
+            defender.Hand.Clear();
+            defender.Hand.Add(1);
+            defender.EnterLand(2, false);
+            player.Policy.CheckBoardCombo();
+
+            Assert.Equal(1, caster.CombosStopped);
+            Assert.Empty(defender.Hand);
+            Assert.Equal(2, player.Library.Length);
+            Assert.All(opponents, seat => Assert.Equal(12, seat.Player.Library.Length));
+            Assert.Equal(3, player.Board.Count(piece => piece.ResourceToken == GoldfishTokenType.Food && piece.Tapped));
+        });
+    }
+
+    private static void AddTappedFoods(GoldfishPlayer player, int count)
+    {
+        player.MakeTokens(GoldfishTokenType.Food, count, tapped: true);
+    }
+
+    private static TableGame CreateGame(GoldfishCard payoff, bool reshuffler = false, GoldfishCard? answer = null)
+    {
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [Took, Vending, payoff, Rosie],
+            new GoldfishCombo([Took.Name, Vending.Name], GoldfishComboResult.CardDraw));
+        if (reshuffler)
+        {
+            decks[1] = Deck([Blank], [Ulamog]);
+        }
+        else if (answer is not null)
+        {
+            decks[1] = Deck([Blank], [answer, Land]);
+        }
+
+        return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
+    }
+
+    private static GoldfishPlayer.Permanent Add(GoldfishPlayer player, GoldfishCard card, int id)
+    {
+        var permanent = new GoldfishPlayer.Permanent(card, id, player.Driver.Turn, false, false, card.Power);
+        player.Board.Add(permanent);
+        return permanent;
+    }
+
+    private static GoldfishCard Read(string name, string type, string oracle, string mana) =>
+        Profile(Card(name, type, oracle, mana, 3)).Library.Single(card => card.Name == name);
+}
