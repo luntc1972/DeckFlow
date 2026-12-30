@@ -26,7 +26,7 @@ public sealed class TableArtifactEngineTests
         IsCreature = true,
         Types = CardType.Artifact | CardType.Creature,
         Toughness = 3,
-        OracleText = "Sacrifice an artifact: Put a +1/+1 counter on target creature.",
+        OracleText = "Echo {4}\nSacrifice an artifact: Put a +1/+1 counter on target creature.",
     };
 
     private static readonly GoldfishCard Altar = new()
@@ -57,10 +57,11 @@ public sealed class TableArtifactEngineTests
 
     /// <summary>A Clue pays for every iteration, which adds a counter to Ballista and returns the Clue.</summary>
     [Theory]
-    [InlineData(1, true, true)]
-    [InlineData(0, true, false)]
-    [InlineData(1, false, false)]
-    public void CheckBoardCombo_LonisExtruderBallista_RequiresSeedAndPayoff(int clues, bool hasBallista, bool wins)
+    [InlineData(1, true, true, true)]
+    [InlineData(0, true, true, false)]
+    [InlineData(1, false, true, false)]
+    [InlineData(1, true, false, false)]
+    public void CheckBoardCombo_LonisExtruderBallista_RequiresSeedAndPayoff(int clues, bool hasBallista, bool currentExtruder, bool wins)
     {
         TableGame game = CreateGame(Ballista);
         game.Run(default, active =>
@@ -71,7 +72,7 @@ public sealed class TableArtifactEngineTests
             }
 
             var lonis = Add(active.Player, Lonis, 1);
-            Add(active.Player, Extruder, 2);
+            Add(active.Player, Extruder, 2, currentExtruder ? game.Turn : 0);
             if (hasBallista)
             {
                 var ballista = Add(active.Player, Ballista, 3);
@@ -182,9 +183,9 @@ public sealed class TableArtifactEngineTests
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
     }
 
-    private static GoldfishPlayer.Permanent Add(GoldfishPlayer player, GoldfishCard card, int id)
+    private static GoldfishPlayer.Permanent Add(GoldfishPlayer player, GoldfishCard card, int id, int? entered = null)
     {
-        var permanent = new GoldfishPlayer.Permanent(card, id, player.Driver.Turn, false, false, 0);
+        var permanent = new GoldfishPlayer.Permanent(card, id, entered ?? player.Driver.Turn, false, false, 0);
         player.Board.Add(permanent);
         return permanent;
     }
