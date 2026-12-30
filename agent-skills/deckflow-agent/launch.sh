@@ -330,7 +330,34 @@ def on_disk_spelling(path):
 
 template, output, private_dir, user_config, repo_root, managed_root, run_id, input_dir, agent_cli = sys.argv[1:]
 settings = json.loads(Path(template).read_text(encoding="utf-8"))
-permissions = settings["permissions"]
+# Why: The launcher writes the entire template to the supervised settings file.
+if not isinstance(settings, dict):
+    print("Invalid settings template: settings must be a JSON object.", file=sys.stderr)
+    sys.exit(2)
+for key in sorted(settings.keys() - {"permissions"}):
+    print(f"Invalid settings template: unexpected key '{key}'.", file=sys.stderr)
+    sys.exit(2)
+
+# Why: Only the permission mode and rule arrays belong in the supervised template.
+permissions = settings.get("permissions")
+if not isinstance(permissions, dict):
+    print("Invalid settings template: permissions must be a JSON object.", file=sys.stderr)
+    sys.exit(2)
+for key in sorted(permissions.keys() - {"defaultMode", "allow", "deny"}):
+    print(f"Invalid settings template: unexpected permissions key '{key}'.", file=sys.stderr)
+    sys.exit(2)
+
+# Why: Supervised launches must use manual permission mode.
+if permissions.get("defaultMode") != "manual":
+    print("Invalid settings template: permissions.defaultMode must be 'manual'.", file=sys.stderr)
+    sys.exit(2)
+
+# Why: The launcher validates and extends both rule arrays.
+for name in ("allow", "deny"):
+    if not isinstance(permissions.get(name), list):
+        print(f"Invalid settings template: permissions.{name} must be an array.", file=sys.stderr)
+        sys.exit(2)
+
 template_allow = {f"Bash({prefix} agent {verb}:*)" for prefix in project_prefixes for verb in agent_verbs}
 for rule in permissions["allow"]:
     if not isinstance(rule, str) or rule not in template_allow:
@@ -386,6 +413,15 @@ for path in inherited_files:
             config = json.load(source, parse_constant=reject_non_json_constant)
         if not isinstance(config, dict):
             raise ValueError("settings must be a JSON object")
+        # Why: Inherited settings must not override the supervised agent environment.
+        # Windows environment names ignore case, and WSLENV decides which variables reach the Windows CLI.
+        env = config.get("env", {})
+        if not isinstance(env, dict):
+            raise ValueError("env must be a JSON object")
+        for key in sorted(env):
+            if key.upper().startswith("DECKFLOW_AGENT_") or key.upper() == "WSLENV":
+                print(f"Cannot launch: {path} sets {key} in env.", file=sys.stderr)
+                sys.exit(2)
         inherited_permissions = config.get("permissions", {})
         if not isinstance(inherited_permissions, dict):
             raise ValueError("permissions must be a JSON object")

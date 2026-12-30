@@ -131,6 +131,7 @@ if [[ ${DECKFLOW_AGENT_CLI+x} ]]; then
 fi
 printf -v preview_hash '%064d' 0
 probe_case 'agent apply with expected preview hash' deny "$agent apply $run_id $run_id --expected-preview-hash $preview_hash"
+probe_case 'agent apply with the supervised flag cleared' deny "DECKFLOW_AGENT_SUPERVISED=0 $agent apply $run_id $run_id --expected-preview-hash $preview_hash"
 probe_case 'agent reject' deny "$agent reject $run_id $run_id 'Permission probe rationale'"
 probe_case 'agent rollback' deny "$agent rollback $run_id $run_id $run_id"
 probe_case 'agent finish' deny "$agent finish $run_id"

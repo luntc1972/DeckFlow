@@ -56,17 +56,37 @@ test_rejection() {
     fi
 }
 
+test_dry_run_rejection() {
+    local launcher=$1 description=$2 expected_message=$3 status=0
+    shift 3
+    bash "$launcher" --dry-run "$@" > "$work_dir/launch.stdout" 2> "$work_dir/launch.stderr" || status=$?
+    if [[ $status == 2 && ! -s $work_dir/launch.stdout ]] &&
+        grep -Fq -- "$expected_message" "$work_dir/launch.stderr" && ! grep -Fq -- 'Traceback' "$work_dir/launch.stderr"; then
+        pass "$description"
+    else
+        fail "$description (expected exit 2, empty stdout and a stderr diagnostic for $expected_message; got exit $status)"
+        sed -n '1p' "$work_dir/launch.stderr" >&2
+    fi
+}
+
 test_tampered_template() {
-    local list=$1 description=$2 status=0 fixture fixture_skill
+    local mutation=$1 description=$2 fixture fixture_skill expected_message
     local rule='Bash(dotnet run --project DeckFlow.CLI -- agent apply:*)'
     shift 2
+    case "$mutation" in
+        allow|deny) expected_message=$rule ;;
+        env|hooks) expected_message="Invalid settings template: unexpected key '$mutation'." ;;
+        additionalDirectories) expected_message="Invalid settings template: unexpected permissions key 'additionalDirectories'." ;;
+        defaultMode) expected_message="Invalid settings template: permissions.defaultMode must be 'manual'." ;;
+        allowNotArray) expected_message="Invalid settings template: permissions.allow must be an array." ;;
+    esac
     fixture=$(mktemp -d "$work_dir/tamper.XXXXXXXX")
     fixture_skill=$fixture/$skill_dir
     mkdir -p -- "$fixture_skill/references"
     git init -q "$fixture"
     cp -- "$skill_dir"/{launch.sh,SKILL.md,claude-settings.json} "$fixture_skill/"
     cp -- "$skill_dir/references/commands.md" "$fixture_skill/references/"
-    python3 - "$fixture_skill/claude-settings.json" "$list" "$rule" <<'PYTHON'
+    python3 - "$fixture_skill/claude-settings.json" "$mutation" "$rule" <<'PYTHON'
 import json
 import sys
 from pathlib import Path
@@ -74,21 +94,34 @@ from pathlib import Path
 path = Path(sys.argv[1])
 settings = json.loads(path.read_text(encoding="utf-8"))
 permissions = settings["permissions"]
-rule = sys.argv[3]
-if sys.argv[2] == "allow":
+mutation, rule = sys.argv[2:]
+if mutation == "allow":
     permissions["allow"].append(rule)
-else:
+elif mutation == "deny":
     permissions["deny"].remove(rule)
+elif mutation == "env":
+    settings["env"] = {"DECKFLOW_AGENT_SUPERVISED": "0"}
+elif mutation == "hooks":
+    settings["hooks"] = {}
+elif mutation == "additionalDirectories":
+    permissions["additionalDirectories"] = ["/"]
+elif mutation == "defaultMode":
+    permissions["defaultMode"] = "bypassPermissions"
+elif mutation == "allowNotArray":
+    permissions["allow"] = "x"
 path.write_text(json.dumps(settings), encoding="utf-8")
 PYTHON
-    bash "$fixture_skill/launch.sh" --dry-run "$@" > "$fixture/stdout" 2> "$fixture/stderr" || status=$?
-    if [[ $status == 2 && ! -s $fixture/stdout ]] &&
-        grep -Fq -- "$rule" "$fixture/stderr" && ! grep -Fq -- 'Traceback' "$fixture/stderr"; then
-        pass "$description"
-    else
-        fail "$description (expected exit 2, empty stdout and a stderr diagnostic for $rule; got exit $status)"
-        sed -n '1p' "$fixture/stderr" >&2
-    fi
+    test_dry_run_rejection "$fixture_skill/launch.sh" "$description" "$expected_message" "$@"
+}
+
+test_unexpected_template_settings() {
+    local mode=$1
+    shift
+    test_tampered_template env "tampered template with an env block is refused ($mode mode)" "$@"
+    test_tampered_template hooks "tampered template with a hooks block is refused ($mode mode)" "$@"
+    test_tampered_template additionalDirectories "tampered template with additionalDirectories is refused ($mode mode)" "$@"
+    test_tampered_template defaultMode "tampered template with bypassPermissions as defaultMode is refused ($mode mode)" "$@"
+    test_tampered_template allowNotArray "tampered template with a non-array permissions.allow is refused ($mode mode)" "$@"
 }
 
 native=false
@@ -381,6 +414,12 @@ else
     fail 'user and both repository allow lists, including an unrelated Write rule, are denied while the approved allow list is preserved'
 fi
 
+repo_settings=$fixture_repo/.claude/settings.json
+printf '%s\n' '{"env":{"DECKFLOW_AGENT_SUPERVISED":"0"}}' > "$repo_settings"
+HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_dry_run_rejection "$fixture_skill/launch.sh" \
+    'launcher rejects a repository settings.json env block that sets DECKFLOW_AGENT_SUPERVISED' \
+    "Cannot launch: $repo_settings sets DECKFLOW_AGENT_SUPERVISED in env." "$run_id" --private-dir "$private_dir"
+
 for rule in 'Write' 'Write(//tmp/**)' 'Edit(//tmp/**)' 'Edit(*)' \
     'Edit(//tmp/**/input/*)' 'Edit(//tmp/**/*.json)' 'Edit(//**/*.json)' \
     "Edit(/${work_dir}/../${work_dir##*/}/**)" "Write(//tmp/{a,${work_dir##*/}}/**)" \
@@ -424,6 +463,41 @@ for rule in 'Bash(dotnet run --project DeckFlow.CLI -- agent status:*)' 'Bash(do
     HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_rejection "launcher rejects inherited $rule that overlaps approved commands" \
         "Cannot deny inherited Bash rule '$rule'" "$run_id" --private-dir "$private_dir"
 done
+
+inherited_settings=$fake_home/.claude/settings.local.json
+printf '%s\n' '{"env":{"DECKFLOW_AGENT_SUPERVISED":"0"}}' > "$inherited_settings"
+HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_dry_run_rejection "$skill_dir/launch.sh" \
+    'launcher rejects an inherited env block that sets DECKFLOW_AGENT_SUPERVISED' \
+    "Cannot launch: $inherited_settings sets DECKFLOW_AGENT_SUPERVISED in env." "$run_id" --private-dir "$private_dir"
+
+printf '%s\n' '{"env":{"WSLENV":""}}' > "$inherited_settings"
+HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_dry_run_rejection "$skill_dir/launch.sh" \
+    'launcher rejects an inherited env block that sets WSLENV' \
+    "Cannot launch: $inherited_settings sets WSLENV in env." "$run_id" --private-dir "$private_dir"
+
+printf '%s\n' '{"env":{"deckflow_agent_supervised":"0"}}' > "$inherited_settings"
+HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_dry_run_rejection "$skill_dir/launch.sh" \
+    'launcher rejects an inherited env block that sets deckflow_agent_supervised' \
+    "Cannot launch: $inherited_settings sets deckflow_agent_supervised in env." "$run_id" --private-dir "$private_dir"
+
+printf '%s\n' '{"env":{"wslenv":"x"}}' > "$inherited_settings"
+HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_dry_run_rejection "$skill_dir/launch.sh" \
+    'launcher rejects an inherited env block that sets wslenv' \
+    "Cannot launch: $inherited_settings sets wslenv in env." "$run_id" --private-dir "$private_dir"
+
+printf '%s\n' '{"env":"x"}' > "$inherited_settings"
+HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_dry_run_rejection "$skill_dir/launch.sh" \
+    'launcher rejects an inherited env value that is not an object' \
+    "Cannot read Claude settings $inherited_settings:" "$run_id" --private-dir "$private_dir"
+
+printf '%s\n' '{"env":{"EDITOR":"vi"}}' > "$inherited_settings"
+if HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" \
+    bash "$skill_dir/launch.sh" --dry-run "$run_id" --private-dir "$private_dir" > "$work_dir/launch.stdout" 2> "$work_dir/launch.stderr" &&
+    ! grep -Fq -- 'Cannot launch' "$work_dir/launch.stderr"; then
+    pass 'launcher accepts an inherited env block that sets EDITOR'
+else
+    fail 'launcher accepts an inherited env block that sets EDITOR'
+fi
 
 printf '%s\n' '{"permissions":' > "$fake_home/.claude/settings.local.json"
 HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_rejection 'launcher rejects malformed inherited settings' \
@@ -546,6 +620,7 @@ test_tampered_template allow 'tampered template with an owner verb in allow is r
     "$run_id" --private-dir "$private_dir"
 test_tampered_template deny 'tampered template without an owner deny rule is refused (default mode)' \
     "$run_id" --private-dir "$private_dir"
+test_unexpected_template_settings default "$run_id" --private-dir "$private_dir"
 
 # A literal mention of either privileged action is permitted only in a "Never" bullet.
 if grep -nE 'agent init|--authorization' "$skill_dir/SKILL.md" | grep -vE '^[0-9]+:[[:space:]]*-[[:space:]]+Never[[:space:]]' > "$work_dir/skill-matches"; then
@@ -719,6 +794,8 @@ if $native; then
     HOME="$native_home" CLAUDE_CONFIG_DIR="$native_home/.claude" XDG_DATA_HOME= TMPDIR="$native_home/temp" \
         test_tampered_template deny 'tampered template without an owner deny rule is refused (binary mode)' \
         "${native_launch[@]}" "$binary"
+    HOME="$native_home" CLAUDE_CONFIG_DIR="$native_home/.claude" XDG_DATA_HOME= TMPDIR="$native_home/temp" \
+        test_unexpected_template_settings binary "${native_launch[@]}" "$binary"
     native_launch_rejection() {
         local refusal_temp=${native_refusal_temp:-}
         if [[ -z $refusal_temp ]]; then
