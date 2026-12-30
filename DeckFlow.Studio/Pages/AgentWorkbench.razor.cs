@@ -1862,6 +1862,24 @@ public sealed partial class AgentWorkbench
         _decisionView.BeginDecision(proposal);
         AgentWorkbenchResult? result = null;
         var handled = false;
+
+        AgentDecisionRefusal? MatchingRefusal(AgentWorkbenchSnapshot current) =>
+            // Why: The current snapshot can contain a refusal from a different decision.
+            DisplayDecisionRefusal(current) is { } refusal
+            && refusal.PreviewId.Value == proposal.PreviewId && refusal.Outcome == result?.Outcome ? refusal : null;
+
+        string? AnnounceRefusal(AgentWorkbenchSnapshot current, AgentDecisionRefusal refusal)
+        {
+            // Why: The visible banner and the status sentence share the announcement.
+            if (VisibleDecisionRefusal(current) is not null || ReferenceEquals(refusal, _announcedDecisionRefusal))
+            {
+                return null;
+            }
+
+            _announcedDecisionRefusal = refusal;
+            return refusal.Message;
+        }
+
         try
         {
             await ShowResultCoreAsync(async token =>
@@ -1891,25 +1909,38 @@ public sealed partial class AgentWorkbench
                 {
                     _operationMessage = null;
                 }
-                else if (result is not null && _snapshot is { } refused
-                    && DisplayDecisionRefusal(refused) is { } refusal
-                    && refusal.PreviewId.Value == proposal.PreviewId && refusal.Outcome == result.Outcome)
+                else if (_snapshot is { } refused && MatchingRefusal(refused) is { } refusal)
                 {
                     _decisionView.KeepRefusedProposal(proposal);
-                    if (VisibleDecisionRefusal(refused) is not null || ReferenceEquals(refusal, _announcedDecisionRefusal))
-                    {
-                        _operationMessage = null;
-                    }
-                    else
-                    {
-                        _operationMessage = refusal.Message;
-                        _announcedDecisionRefusal = refusal;
-                    }
+                    _operationMessage = AnnounceRefusal(refused, refusal);
                 }
+
+                _decisionView.ClearPendingProposal(proposal);
             });
+
+            // Why: A reload invalidates the original result handler, but the owner can still see this run.
+            if (!handled && !_disposed && RenderedRun?.Run.RunId == snapshot.Run.RunId
+                && Coordinator.GetSnapshot(snapshot.Run.RunId) is { } refreshed
+                && MatchingRefusal(refreshed) is { } lateRefusal)
+            {
+                SetSnapshot(refreshed);
+                // Why: Setting the snapshot can clear its refusal after a stored decision.
+                if (_snapshot is { } current && ReferenceEquals(current.DecisionRefusal, lateRefusal))
+                {
+                    // Why: Opening another run discards the pending click even if the owner later returns.
+                    if (_decisionView.IsPendingProposal(proposal))
+                    {
+                        _decisionView.KeepRefusedProposal(proposal);
+                    }
+
+                    // Why: The banner may already announce the refusal while another operation owns the status.
+                    _operationMessage = AnnounceRefusal(current, lateRefusal) ?? _operationMessage;
+                }
+            }
         }
         finally
         {
+            _decisionView.ClearPendingProposal(proposal);
             if (!handled)
             {
                 _decisionView.EndDecision(proposal, null);

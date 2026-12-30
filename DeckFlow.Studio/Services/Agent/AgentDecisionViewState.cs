@@ -13,14 +13,21 @@ internal sealed class AgentDecisionViewState
     private AwaitedDecision? _awaitedDecision;
     private string? _runId;
     private AgentWorkbenchProposal? _clickedProposal;
+    private AgentWorkbenchProposal? _pendingProposal;
 
     internal bool IsReasonOpen { get; set; }
 
     internal bool IsClosed { get; private set; }
 
-    internal void KeepRefusedProposal(AgentWorkbenchProposal proposal) => _clickedProposal = proposal;
+    internal void KeepRefusedProposal(AgentWorkbenchProposal proposal)
+    {
+        _clickedProposal = proposal;
+        ClearPendingProposal(proposal);
+    }
 
     internal AgentWorkbenchProposal? GetRefusedProposal(AgentDecisionRefusal refusal, AgentWorkbenchProposal? storedProposal) =>
+        // Why: A snapshot refresh can display the refusal before the decision handler returns.
+        _pendingProposal is { } pending && pending.PreviewId == refusal.PreviewId.Value ? pending :
         _clickedProposal is { } clicked && clicked.PreviewId == refusal.PreviewId.Value ? clicked : storedProposal;
 
     internal void LeaveRefusal() => _clickedProposal = null;
@@ -61,7 +68,22 @@ internal sealed class AgentDecisionViewState
     internal AgentWorkbenchProposal? GetAwaitedProposal(string? previewId) =>
         _awaitedDecision?.Proposal is { } awaited && awaited.PreviewId == previewId ? awaited : null;
 
-    internal void BeginDecision(AgentWorkbenchProposal proposal) => _runningDecisions.Add(proposal);
+    internal void BeginDecision(AgentWorkbenchProposal proposal)
+    {
+        _runningDecisions.Add(proposal);
+        _pendingProposal = proposal;
+    }
+
+    internal bool IsPendingProposal(AgentWorkbenchProposal proposal) => ReferenceEquals(_pendingProposal, proposal);
+
+    internal void ClearPendingProposal(AgentWorkbenchProposal proposal)
+    {
+        // Why: A result from an earlier click must not discard a newer click.
+        if (IsPendingProposal(proposal))
+        {
+            _pendingProposal = null;
+        }
+    }
 
     internal void EndDecision(AgentWorkbenchProposal proposal, AgentWorkbenchResult? result)
     {
@@ -171,6 +193,7 @@ internal sealed class AgentDecisionViewState
         _runId = runId;
         _reasons.Clear();
         IsReasonOpen = false;
+        _pendingProposal = null;
         LeaveRunView();
     }
 

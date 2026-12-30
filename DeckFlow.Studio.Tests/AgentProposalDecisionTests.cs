@@ -410,6 +410,80 @@ public sealed class AgentProposalDecisionTests : BunitContext
         }
     }
 
+    /// <summary>Announces a late refusal once when the owner reopens the same run.</summary>
+    [Fact]
+    public async Task Refusal_ArrivesAfterSameRunReopened_TellsOwnerOnce()
+    {
+        using var run = CreateRun();
+        var refused = Store(run, Second);
+        var competing = Store(run, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, refused.Id);
+
+        var current = await CompleteLateRefusalAsync(page, run, competing, async () =>
+        {
+            await ClickAsync(page, ".stage-dock button:nth-child(2)");
+            await OpenRunLibraryAsync(page);
+            QueueStatus(run);
+            await LoadRunAsync(page, run.RunId);
+        });
+
+        Assert.Equal("true", page.Find(".stage-dock button:nth-child(2)").GetAttribute("aria-pressed"));
+        Assert.Empty(page.FindAll(Banner));
+        Assert.Equal(MovedMessage(run, current), OperationStatus(page));
+
+        await ClickAsync(page, ".stage-dock button:first-child");
+
+        Assert.Single(page.FindAll(Banner));
+        AssertMovedBanner(page, run, current);
+        Assert.Empty(OperationStatus(page));
+    }
+
+    /// <summary>Keeps the evidence the owner clicked when a late refusal follows reopening the same run.</summary>
+    [Fact]
+    public async Task Refusal_ArrivesAfterSameRunReopened_KeepsClickedProposal()
+    {
+        using var run = CreateRun();
+        var refused = Store(run, Second);
+        var competing = Store(run, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, refused.Id);
+        var clicked = OpenCard(page);
+
+        await CompleteLateRefusalAsync(page, run, competing, async () =>
+        {
+            await OpenRunLibraryAsync(page);
+            run.Evaluate(refused, 40, 70, observedAt: _clock.GetUtcNow());
+            QueueStatus(run);
+            await LoadRunAsync(page, run.RunId);
+        });
+
+        AssertRefusedCard(page, clicked);
+    }
+
+    /// <summary>Keeps a late refusal out of the other run the owner opened.</summary>
+    [Fact]
+    public async Task Refusal_ArrivesAfterOtherRunOpened_ShowsNothingInOtherRun()
+    {
+        using var run = CreateRun();
+        using var other = CreateRun(run.Root);
+        var refused = Store(run, Second);
+        var competing = Store(run, Third);
+        var otherProposal = Store(other, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, refused.Id);
+
+        var current = await CompleteLateRefusalAsync(page, run, competing, async () =>
+        {
+            QueueStatus(other);
+            await LoadRunAsync(page, other.RunId);
+        });
+
+        Assert.Equal(otherProposal.Id, OpenCard(page).PreviewId);
+        Assert.Empty(page.FindAll(Banner + ", .proposal-card-inactive"));
+        Assert.DoesNotContain(MovedMessage(run, current), OperationStatus(page));
+    }
+
     /// <summary>Announces the refusal in operation status while the owner is in Chat.</summary>
     [Fact]
     public async Task Refusal_ArrivesWhileChatIsOpen_ShowsSentenceInStatus()
