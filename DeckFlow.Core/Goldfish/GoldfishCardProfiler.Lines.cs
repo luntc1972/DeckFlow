@@ -44,6 +44,12 @@ public static partial class GoldfishCardProfiler
             return new GoldfishOracleLine(line, GoldfishLineStatus.PartlyRead);
         }
 
+        if (!backFace && line.StartsWith("Whenever an opponent draws a card,", StringComparison.OrdinalIgnoreCase)
+            && card.Effects.Any(effect => effect.Kind == EffectKind.OpponentDrawTax))
+        {
+            return new GoldfishOracleLine(line, GoldfishLineStatus.PartlyRead);
+        }
+
         bool spacecraft = !backFace && card.Station is not null;
         string text = line;
         bool read = spacecraft && GoldfishStation.TryTier(line, out _, out text);

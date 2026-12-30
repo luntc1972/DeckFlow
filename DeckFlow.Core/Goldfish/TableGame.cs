@@ -39,7 +39,7 @@ internal sealed partial class TableGame
         internal Dictionary<(int Seat, int Commander), int>? CommanderDamage { get; set; }
 
         GoldfishTriggerQueue.CastScope IGoldfishDriver.DeferCastTriggers() =>
-            _game._hasOpponentCastEvents ? _game._queue.DeferCastTriggers() : default;
+            _game._hasOpponentCastEvents || _game._hasOpponentDrawEvents ? _game._queue.DeferCastTriggers() : default;
 
         void IGoldfishDriver.SpellCast()
         {
@@ -54,6 +54,37 @@ internal sealed partial class TableGame
                 {
                     seat.Player.QueueTrigger(Trigger.OpponentCastsSpell, casterPosition: Position);
                 }
+            }
+        }
+
+        void IGoldfishDriver.CardsDrawn(int count)
+        {
+            if (!_game._hasOpponentDrawEvents)
+            {
+                return;
+            }
+
+            int active = Array.IndexOf(_game.Order, _game._active?.Position ?? Position);
+            // Trigger controllers put their triggers on the stack in active-player order.
+            for (int offset = TableSimulator.SeatCount - 1; offset >= 0; offset--)
+            {
+                Seat seat = _game.SeatAtOffset(active, offset);
+                if (seat != this && seat.Player.HasOpponentDrawEvents)
+                {
+                    for (int i = 0; i < count && _game._queue.HasRoom; i++)
+                    {
+                        seat.Player.QueueTrigger(Trigger.OpponentDrawsCard, casterPosition: Position);
+                    }
+                }
+            }
+        }
+
+        internal void ResolveOpponentDrawTax(int payerPosition, int amount)
+        {
+            Seat payer = _game.Seats[payerPosition];
+            if (payer.Loss is not null || !payer.Player.Mana.Pay(new Cost { Generic = amount }, reserve: payer.Player.Policy.TableReserve()))
+            {
+                Player.MakeTokens(GoldfishTokenType.Treasure, 1);
             }
         }
 
@@ -212,6 +243,7 @@ internal sealed partial class TableGame
     private readonly (Placement Request, int Seed, int Game)? _placement;
     private readonly GoldfishTriggerQueue _queue;
     private readonly bool _hasOpponentCastEvents;
+    private readonly bool _hasOpponentDrawEvents;
     private readonly bool _enableRepeatableUntapFinish;
     private TableLoss? _lastLoss;
     private bool _lastLossWasFromCombo;
@@ -234,6 +266,7 @@ internal sealed partial class TableGame
         }
 
         _hasOpponentCastEvents = Seats.Any(seat => seat.Player.HasOpponentCastEvents);
+        _hasOpponentDrawEvents = Seats.Any(seat => seat.Player.HasOpponentDrawEvents);
         Order = order ?? Enumerable.Range(0, TableSimulator.SeatCount).ToArray();
         if (order is null)
         {

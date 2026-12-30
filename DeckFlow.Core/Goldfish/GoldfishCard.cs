@@ -494,6 +494,9 @@ public sealed record GoldfishCard
 
         /// <summary>Lets the controller tap an untapped artifact for blue mana.</summary>
         ArtifactBlueMana,
+
+        /// <summary>Offers the drawing opponent a payment before creating Treasure.</summary>
+        OpponentDrawTax,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -607,6 +610,9 @@ public sealed record GoldfishCard
 
         /// <summary>A single player discarded one or more cards together.</summary>
         DiscardBatch,
+
+        /// <summary>Fires once for a card an opposing table seat successfully draws.</summary>
+        OpponentDrawsCard,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>

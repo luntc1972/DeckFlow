@@ -13,6 +13,8 @@ internal sealed partial class GoldfishPlayer
     private readonly bool _hasHistoricCastEvents;
     internal bool HasOpponentCastEvents { get; }
 
+    internal bool HasOpponentDrawEvents { get; }
+
     internal bool BatchDeaths { get; }
     internal bool HasActivations { get; }
 

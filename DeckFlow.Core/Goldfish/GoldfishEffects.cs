@@ -265,6 +265,12 @@ internal static class GoldfishEffects
             case EffectKind.ColoredMana:
                 player.Mana.Float(new Mana(ManaColor.White | ManaColor.Blue | ManaColor.Black | ManaColor.Red | ManaColor.Green, fixedAmount));
                 break;
+            case EffectKind.OpponentDrawTax:
+                if (player.Driver is TableGame.Seat collector && casterPosition is int payer)
+                {
+                    collector.ResolveOpponentDrawTax(payer, fixedAmount);
+                }
+                break;
             case EffectKind.Treasure:
                 player.MakeTokens(GoldfishTokenType.Treasure, fixedAmount, effect.TokensEnterTapped);
                 break;

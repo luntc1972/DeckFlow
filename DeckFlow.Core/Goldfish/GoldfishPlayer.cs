@@ -107,6 +107,7 @@ internal sealed partial class GoldfishPlayer
         HasCounterRules = facts.HasCounterRules;
         _hasCostReducers = facts.HasCostReducers;
         HasOpponentCastEvents = facts.HasOpponentCastEvents;
+        HasOpponentDrawEvents = facts.HasOpponentDrawEvents;
         _cards = facts.Cards;
         _hasCommanderEvents = facts.HasCommanderEvents;
         _hasFirstChargeEvents = facts.HasFirstChargeEvents;
@@ -516,6 +517,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void Draw(int count, bool opening = false, int lifeLoss = 0)
     {
+        int drawn = 0;
         for (int i = 0; i < count; i++)
         {
             if (_remaining == 0)
@@ -533,6 +535,7 @@ internal sealed partial class GoldfishPlayer
             Hand.Add(id);
             if (!opening)
             {
+                drawn++;
                 _health?.SeeCard();
                 if (_triggers is not null)
                 {
@@ -540,6 +543,11 @@ internal sealed partial class GoldfishPlayer
                     QueueTrigger(second ? Trigger.SecondCardDrawn : Trigger.CardDrawn);
                 }
             }
+        }
+
+        if (drawn > 0)
+        {
+            Driver.CardsDrawn(drawn);
         }
 
         if (lifeLoss > 0)

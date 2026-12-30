@@ -89,7 +89,8 @@ public static class GoldfishReadingApplicator
             if (card.EffectLineIndexes[index] == line && card.Effects[index].Kind is
                 GoldfishCard.EffectKind.AdditionalLand or GoldfishCard.EffectKind.LandsFromHand or GoldfishCard.EffectKind.LandsFromTop
                 or GoldfishCard.EffectKind.UntappedLands or GoldfishCard.EffectKind.LegendaryCreatureMana or GoldfishCard.EffectKind.RevealLands
-                or GoldfishCard.EffectKind.ChargedSpacecraftSearch or GoldfishCard.EffectKind.ArtifactBlueMana)
+                or GoldfishCard.EffectKind.ChargedSpacecraftSearch or GoldfishCard.EffectKind.ArtifactBlueMana
+                or GoldfishCard.EffectKind.OpponentDrawTax)
             {
                 return true;
             }

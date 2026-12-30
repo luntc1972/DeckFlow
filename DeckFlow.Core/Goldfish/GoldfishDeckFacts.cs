@@ -24,8 +24,10 @@ internal sealed class GoldfishDeckFacts
             effect.Trigger is Trigger.OwnCardDiscarded or Trigger.AnyCardDiscarded or Trigger.DiscardBatch));
         HasAnyTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.AnyTokenMade));
         HasOpponentCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentCastsSpell));
+        HasOpponentDrawEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentDrawsCard));
         HasHistoricCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.HistoricCastOnceEachTurn));
-        NeedsTriggerQueue = HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents || Cards.Any(card => card.Effects.Any(effect =>
+        NeedsTriggerQueue = HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents || HasOpponentDrawEvents
+            || Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
                 or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge or Trigger.SelfCountersAdded
                 or >= Trigger.ClueSacrificed and <= Trigger.OpponentCastsSpell
@@ -80,6 +82,8 @@ internal sealed class GoldfishDeckFacts
     internal bool HasAnyTokenEvents { get; }
     internal bool HasDiscardEvents { get; }
     internal bool HasOpponentCastEvents { get; }
+
+    internal bool HasOpponentDrawEvents { get; }
     internal bool HasHistoricCastEvents { get; }
     internal bool NeedsTriggerQueue { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> ComboAttempts { get; }

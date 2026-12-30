@@ -26,6 +26,7 @@ internal interface IGoldfishDriver
     bool AnswerSpell(GoldfishCard spell, bool commander);
     bool AnswerSpell(GoldfishCard spell, bool commander, TableRemoval.Target target) => AnswerSpell(spell, commander);
     void SpellCast() { }
+    void CardsDrawn(int count) { }
     GoldfishTriggerQueue.CastScope DeferCastTriggers() => default;
     bool ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces);
     void WinByCombo();

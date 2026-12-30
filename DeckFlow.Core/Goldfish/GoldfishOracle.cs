@@ -30,6 +30,7 @@ internal static class GoldfishOracle
     private static readonly Regex Activation = Pattern(
         @"^(?:strange new worlds — )?(?<cost>(?:\{[0-9WUBRGC/]+\})+)(?<tap>, \{T\})?:\s*(?<effect>.+)$");
     internal const string ArtifactBlueManaLine = "Tap an untapped artifact you control: Add {U}.";
+    private const string TithePaymentLine = "that player may pay {2}. If the player doesn't, you create a Treasure token.";
 
     private static readonly Regex LegendaryCreatureMana = Pattern(
         @"^tap an untapped legendary creature you control: add one mana of any color\.?$");
@@ -244,6 +245,13 @@ internal static class GoldfishOracle
                 effects.Add(new Effect(EffectKind.BelladonnaTokenEntry, timing, 1));
                 indexes.Add(lineIndex);
                 reads.Add(lineIndex, [(0, text.Length)]);
+                continue;
+            }
+
+            if (timing == Trigger.OpponentDrawsCard && text.Equals(TithePaymentLine, StringComparison.OrdinalIgnoreCase))
+            {
+                effects.Add(new Effect(EffectKind.OpponentDrawTax, timing, 2) { MinimumCharge = charge });
+                indexes.Add(lineIndex);
                 continue;
             }
 
@@ -952,6 +960,11 @@ internal static class GoldfishOracle
         if (condition == "a player discards one or more cards" && subject == "tinybones, pocket nuisance")
         {
             return Trigger.DiscardBatch;
+        }
+
+        if (condition == "an opponent draws a card" && subject == "smothering tithe")
+        {
+            return Trigger.OpponentDrawsCard;
         }
 
         if (condition == "you sacrifice a food" && subject == "nuka-cola vending machine")
