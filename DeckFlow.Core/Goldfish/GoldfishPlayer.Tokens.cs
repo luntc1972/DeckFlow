@@ -303,6 +303,28 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Preserves Food for mana and later plays once the table pilot has recovered its starting life, unless consuming it triggers a payoff.</summary>
+    private void UseFoodAfterCombat()
+    {
+        if (Driver is not TableGame.Seat)
+        {
+            UseTokens(GoldfishTokenType.Food);
+            return;
+        }
+
+        if (TokenCount(GoldfishTokenType.Food) == 0)
+        {
+            return;
+        }
+
+        bool payoff = Board.Exists(source => !source.Removed && source.Card.Effects.Any(effect =>
+            source.IsActive(effect) && (effect.Trigger == Trigger.LifeGained
+                || effect.Trigger == Trigger.TokenSacrificed && effect.TokenType is null or GoldfishTokenType.Food)));
+        int needed = (int)Math.Ceiling(Math.Max(0, PodRules.StartingLife - Driver.Life)
+            / TokenUses[(int)GoldfishTokenType.Food].ResultAmount);
+        UseTokens(GoldfishTokenType.Food, limit: payoff ? int.MaxValue : needed);
+    }
+
     /// <summary>Pays for and resolves the selected resource token abilities up to the usage limit.</summary>
     internal void UseTokens(GoldfishTokenType type, int limit = int.MaxValue, Cost? reserve = null)
     {

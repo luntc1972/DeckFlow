@@ -82,8 +82,9 @@ public static class GoldfishTableReportText
         text.AppendLine();
         text.AppendLine("### Limits");
         text.AppendLine("No politics, deals, grudges, or holding creatures back for defense.");
+        text.AppendLine("The table applies supported casting restrictions and accounts for deathtouch in combat.");
         text.AppendLine("Trampling attackers can deal excess damage to the defending player. " +
-            "Stax, graveyard recursion, extra turns, extra combats, first strike, double strike, and deathtouch are outside the table model.");
+            "Graveyard recursion, extra turns, extra combats, first strike and double strike are outside the table model.");
         text.AppendLine("Pilots can use instant removal before an eligible commander with an attack trigger attacks.");
         text.AppendLine("Targeted removal of a commander or modeled combo piece can draw an affordable counterspell or Heroic Intervention.");
         text.AppendLine("The table plays River's Rebuke-style nonland bounce and both modes of Cyclonic Rift. " +

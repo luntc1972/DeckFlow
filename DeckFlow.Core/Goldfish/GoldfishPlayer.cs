@@ -502,7 +502,7 @@ internal sealed partial class GoldfishPlayer
             {
                 GoldfishLeftovers.Play(this);
             }
-            UseTokens(GoldfishTokenType.Food);
+            UseFoodAfterCombat();
             if (HasWalkingBallista && Driver is TableGame.Seat seat)
             {
                 seat.GrowWalkingBallista();

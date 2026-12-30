@@ -122,6 +122,65 @@ public sealed class ArtifactTokenStateTests
         });
     }
 
+    /// <summary>Checks that the table pilot preserves surplus Food and only spends enough to recover lost life.</summary>
+    [Theory]
+    [InlineData(40, 40, 4)]
+    [InlineData(39, 42, 3)]
+    [InlineData(35, 41, 2)]
+    public void PlayOwnTurn_NoFoodPayoff_KeepsSurplusForLaterTurns(int life, int expectedLife, int expectedFood)
+    {
+        TableGame game = Setup();
+        game.Run(default, seat =>
+        {
+            if (game.Turn == 1)
+            {
+                seat.Life = life;
+                seat.Player.MakeTokens(GoldfishTokenType.Food, 4);
+                foreach (int land in seat.Player.Hand.ToArray())
+                {
+                    seat.Player.Hand.Remove(land);
+                    seat.Player.EnterLand(land);
+                }
+                seat.Player.PlayOwnTurn();
+
+                Assert.Equal(expectedLife, seat.Life);
+                Assert.Equal(expectedFood, seat.Player.TokenCount(GoldfishTokenType.Food));
+            }
+        });
+    }
+
+    /// <summary>Checks that a live payoff justifies spending Food at starting life, while an unrelated sacrifice does not.</summary>
+    [Theory]
+    [InlineData(Trigger.LifeGained, null, 43)]
+    [InlineData(Trigger.TokenSacrificed, "Food", 43)]
+    [InlineData(Trigger.TokenSacrificed, "Clue", 40)]
+    public void PlayOwnTurn_FoodTriggersOnlyMatchingPayoffs(Trigger trigger, string? tokenType, int expectedLife)
+    {
+        var reward = new Effect(EffectKind.Treasure, trigger, 1)
+        {
+            TokenType = tokenType is null ? null : Enum.Parse<GoldfishTokenType>(tokenType),
+        };
+        TableGame game = Setup(Creature("Reward", 1, reward));
+        game.Run(default, seat =>
+        {
+            if (game.Turn == 1)
+            {
+                seat.Player.Hand.Remove(1);
+                seat.Player.Resolve(1);
+                seat.Player.MakeTokens(GoldfishTokenType.Food, 1);
+                foreach (int land in seat.Player.Hand.ToArray())
+                {
+                    seat.Player.Hand.Remove(land);
+                    seat.Player.EnterLand(land);
+                }
+                seat.Player.PlayOwnTurn();
+
+                Assert.Equal(expectedLife, seat.Life);
+                Assert.Equal(expectedLife > 40 ? 1 : 0, seat.Player.Mana.Treasure);
+            }
+        });
+    }
+
     /// <summary>Starts a pilot with the artifact-token test deck.</summary>
     private static TableGame Setup(params GoldfishCard[] cards)
     {
