@@ -249,7 +249,7 @@ public sealed class AgentProposalDecisionTests : BunitContext
         Assert.False(page.Find(RejectButton).HasAttribute("disabled"));
     }
 
-    /// <summary>Greys the card and removes both decision controls and ordinary state text.</summary>
+    /// <summary>Alerts on the first refusal render, greys the card, and removes decision controls and ordinary state text.</summary>
     [Fact]
     public async Task Refusal_CardIsGreyedAndHasNoControls()
     {
@@ -257,11 +257,21 @@ public sealed class AgentProposalDecisionTests : BunitContext
         var preview = Store(run, Second);
         using var page = OpenWithCli(run);
         var clicked = OpenCard(page);
+        bool? firstMessageIsAlert = null;
+        page.OnMarkupUpdated += (_, _) =>
+        {
+            if (page.FindAll(Banner + " > p:first-child").FirstOrDefault() is { } message)
+            {
+                firstMessageIsAlert ??= message.GetAttribute("role") == "alert";
+            }
+        };
 
         run.Evaluate(preview, 40, 70);
         await ClickDecisionAsync(page, run);
 
         AssertRefusedCard(page, clicked);
+        Assert.True(firstMessageIsAlert is true);
+        Assert.Empty(OperationStatus(page));
     }
 
     /// <summary>Retains the clicked card and its draft even when only a different proposal remains in storage.</summary>
@@ -334,7 +344,7 @@ public sealed class AgentProposalDecisionTests : BunitContext
     public async Task ShowCurrentProposals_OpensFirstPendingAndClearsBanner()
     {
         using var run = CreateRun();
-        Store(run, Second);
+        var other = Store(run, Second);
         var refused = Store(run, Third);
         using var page = OpenWithCli(run);
         await SelectAsync(page, refused.Id);
@@ -342,6 +352,13 @@ public sealed class AgentProposalDecisionTests : BunitContext
         run.Evaluate(refused, 40, 70);
         await ClickDecisionAsync(page, run);
         Assert.Equal(Reevaluated, BannerMessage(page));
+
+        await SelectAsync(page, other.Id);
+        Assert.Empty(page.FindAll(Banner));
+        var roundEntry = Assert.Single(page.FindAll($".proposal-entry[data-preview-id='{refused.Id}']"));
+        Assert.NotEqual("Open refused proposal", roundEntry.TextContent.Trim());
+        await SelectAsync(page, refused.Id);
+
         var firstPending = page.Find(".proposal-entry").GetAttribute("data-preview-id");
         var priorFocusCalls = JSInterop.Invocations[Focus].Count;
 
@@ -352,6 +369,53 @@ public sealed class AgentProposalDecisionTests : BunitContext
         Assert.Equal("true", page.Find(".proposal-entry").GetAttribute("aria-pressed"));
         AssertProposalListFocused(page, priorFocusCalls);
         Assert.Null(Services.GetRequiredService<AgentWorkbenchCoordinator>().GetSnapshot(run.RunId)?.DecisionRefusal);
+    }
+
+    /// <summary>Alerts again when the owner reopens a run whose refusal was already shown.</summary>
+    [Fact]
+    public async Task Refusal_RunLibraryVisitedThenRunReopened_AlertsAgain()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        run.Evaluate(proposal, 40, 70);
+        await ClickDecisionAsync(page, run);
+        Assert.Single(page.FindAll(Banner));
+
+        await OpenRunLibraryAsync(page);
+        bool? firstMessageIsAlert = null;
+        page.OnMarkupUpdated += (_, _) =>
+        {
+            if (page.FindAll(Banner + " > p:first-child").FirstOrDefault() is { } message)
+            {
+                firstMessageIsAlert ??= message.GetAttribute("role") == "alert";
+            }
+        };
+        QueueStatus(run);
+        await LoadRunAsync(page, run.RunId);
+
+        Assert.Single(page.FindAll(Banner));
+        Assert.True(firstMessageIsAlert is true);
+    }
+
+    /// <summary>Clears the refusal status in Chat when a feed refresh removes the refusal.</summary>
+    [Fact]
+    public async Task Refusal_ClearedWhileChatIsOpen_ClearsStatus()
+    {
+        using var run = CreateRun();
+        var refused = Store(run, Second);
+        var competing = Store(run, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, refused.Id);
+        var current = await CompleteLateRefusalAsync(page, run, competing,
+            () => ClickAsync(page, ".stage-dock button:nth-child(2)"));
+        Assert.Equal(MovedMessage(run, current), OperationStatus(page));
+
+        Services.GetRequiredService<AgentWorkbenchCoordinator>().ClearDecisionRefusal(run.RunId);
+        run.Evaluate(run.Preview(adds: [Card(Land)], removes: [Card(Third)]), 40, 60);
+        await CheckFeedAsync(page);
+
+        Assert.Empty(OperationStatus(page));
     }
 
     /// <summary>Closes the only card and focuses the empty round text when it was decided elsewhere.</summary>
@@ -410,7 +474,26 @@ public sealed class AgentProposalDecisionTests : BunitContext
         }
     }
 
-    /// <summary>Announces a late refusal once when the owner reopens the same run.</summary>
+    /// <summary>Does not alert again when the owner returns to a refusal already shown in Proposal review.</summary>
+    [Fact]
+    public async Task Refusal_ReturnsToProposalReviewAfterBannerWasShown_DoesNotAlertAgain()
+    {
+        using var run = CreateRun();
+        var preview = Store(run, Second);
+        using var page = OpenWithCli(run);
+        run.Evaluate(preview, 40, 70);
+        await ClickDecisionAsync(page, run);
+        Assert.Single(page.FindAll(Banner));
+
+        await ClickAsync(page, ".stage-dock button:nth-child(2)");
+        Assert.Empty(page.FindAll(Banner));
+        await ClickAsync(page, ".stage-dock button:first-child");
+
+        Assert.Single(page.FindAll(Banner));
+        Assert.Empty(page.FindAll(Banner + " [role='alert']"));
+    }
+
+    /// <summary>Announces a late refusal once and clears its status after the owner visits Proposal review.</summary>
     [Fact]
     public async Task Refusal_ArrivesAfterSameRunReopened_TellsOwnerOnce()
     {
@@ -437,6 +520,11 @@ public sealed class AgentProposalDecisionTests : BunitContext
         Assert.Single(page.FindAll(Banner));
         AssertMovedBanner(page, run, current);
         Assert.Empty(OperationStatus(page));
+        Assert.Empty(page.FindAll(Banner + " [role='alert']"));
+
+        await ClickAsync(page, ".stage-dock button:nth-child(2)");
+
+        Assert.Empty(OperationStatus(page));
     }
 
     /// <summary>Keeps the evidence the owner clicked when a late refusal follows reopening the same run.</summary>
@@ -456,9 +544,42 @@ public sealed class AgentProposalDecisionTests : BunitContext
             run.Evaluate(refused, 40, 70, observedAt: _clock.GetUtcNow());
             QueueStatus(run);
             await LoadRunAsync(page, run.RunId);
+            await ClickAsync(page, ".stage-dock button:first-child");
         });
 
         AssertRefusedCard(page, clicked);
+        Assert.Equal(BannerMessage(page), page.Find(Banner + " > p[role='alert']").TextContent.Trim());
+        Assert.Empty(OperationStatus(page));
+    }
+
+    /// <summary>Preserves another operation's status when the banner announces a late refusal.</summary>
+    [Fact]
+    public async Task Refusal_ArrivesAfterSameRunReopened_KeepsOtherOperationStatus()
+    {
+        const string status = "Another operation completed.";
+        using var run = CreateRun();
+        var refused = Store(run, Second);
+        var competing = Store(run, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, refused.Id);
+
+        var current = await CompleteLateRefusalAsync(page, run, competing, async () =>
+        {
+            await OpenRunLibraryAsync(page);
+            QueueStatus(run);
+            await LoadRunAsync(page, run.RunId);
+            await page.InvokeAsync(() =>
+            {
+                Func<CancellationToken, Task<string>> operation = _ => Task.FromResult(status);
+                var showResult = typeof(AgentWorkbench).GetMethod("ShowResultAsync", PageMembers);
+                return Assert.IsAssignableFrom<Task>(showResult?.Invoke(page.Instance, [operation]));
+            }).WaitAsync(Timeout);
+            await ClickAsync(page, ".stage-dock button:first-child");
+            Assert.Equal(status, OperationStatus(page));
+        });
+
+        AssertMovedBanner(page, run, current);
+        Assert.Equal(status, OperationStatus(page));
     }
 
     /// <summary>Keeps a late refusal out of the other run the owner opened.</summary>
@@ -482,6 +603,107 @@ public sealed class AgentProposalDecisionTests : BunitContext
         Assert.Equal(otherProposal.Id, OpenCard(page).PreviewId);
         Assert.Empty(page.FindAll(Banner + ", .proposal-card-inactive"));
         Assert.DoesNotContain(MovedMessage(run, current), OperationStatus(page));
+    }
+
+    /// <summary>Shows the stored evidence when the owner visited another run during the pending decision.</summary>
+    [Fact]
+    public async Task Refusal_ArrivesAfterOtherRunVisited_ShowsReevaluatedProposal()
+    {
+        using var run = CreateRun();
+        using var other = CreateRun(run.Root);
+        var refused = Store(run, Second);
+        var competing = Store(run, Third);
+        Store(other, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, refused.Id);
+        var clicked = OpenCard(page);
+
+        var current = await CompleteLateRefusalAsync(page, run, competing, async () =>
+        {
+            QueueStatus(other);
+            await LoadRunAsync(page, other.RunId);
+            run.Evaluate(refused, 40, 70, observedAt: _clock.GetUtcNow());
+            QueueStatus(run);
+            await LoadRunAsync(page, run.RunId);
+            await SelectAsync(page, refused.Id);
+        });
+
+        var stored = OpenCard(page);
+        AssertMovedBanner(page, run, current);
+        AssertRefusedCard(page, stored);
+        Assert.NotSame(clicked, stored);
+        Assert.Equal(refused.Id, stored.PreviewId);
+        Assert.Equal("70", Assert.Single(stored.Goals).After);
+    }
+
+    /// <summary>Keeps the second run's clicked proposal when the first run finishes before the second.</summary>
+    [Fact]
+    public async Task Refusal_ArrivesWithDecisionsPendingInTwoRuns_KeepsSecondRunClick()
+    {
+        using var run = CreateRun();
+        using var other = CreateRun(run.Root);
+        var first = Store(run, Second);
+        var firstCompeting = Store(run, Third);
+        var second = Store(other, Second);
+        var secondCompeting = Store(other, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, first.Id);
+
+        AgentWorkbenchProposal? clicked = null;
+        Task<Guid>? secondDecision = null;
+        var secondReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSecond = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            await CompleteLateRefusalAsync(page, run, firstCompeting, async () =>
+            {
+                QueueStatus(other);
+                await LoadRunAsync(page, other.RunId);
+                await SelectAsync(page, second.Id);
+                clicked = OpenCard(page);
+
+                secondDecision = CompleteLateRefusalAsync(page, other, secondCompeting, async () =>
+                {
+                    await OpenRunLibraryAsync(page);
+                    other.Evaluate(second, 40, 70, observedAt: _clock.GetUtcNow());
+                    QueueStatus(other);
+                    await LoadRunAsync(page, other.RunId);
+                    secondReady.SetResult();
+                    await releaseSecond.Task;
+                });
+                await secondReady.Task.WaitAsync(Timeout);
+            });
+        }
+        finally
+        {
+            releaseSecond.SetResult();
+        }
+
+        var current = await Assert.IsAssignableFrom<Task<Guid>>(secondDecision).WaitAsync(Timeout);
+        AssertMovedBanner(page, other, current);
+        AssertRefusedCard(page, Assert.IsType<AgentWorkbenchProposal>(clicked));
+    }
+
+    /// <summary>Clears the pending click when a successful decision returns after reopening the run.</summary>
+    [Fact]
+    public async Task Accept_SucceedsAfterSameRunReopened_ClearsPendingClick()
+    {
+        using var run = CreateRun();
+        var proposal = Store(run, Second);
+        using var page = OpenWithCli(run);
+        var clicked = OpenCard(page);
+        var state = Assert.IsType<AgentDecisionViewState>(
+            typeof(AgentWorkbench).GetField("_decisionView", PageMembers)?.GetValue(page.Instance));
+
+        await StoreDecisionAsync(page, run, proposal, whilePending: async () =>
+        {
+            await OpenRunLibraryAsync(page);
+            QueueStatus(run);
+            await LoadRunAsync(page, run.RunId);
+            Assert.True(state.IsPendingProposal(clicked));
+        });
+
+        Assert.False(state.IsPendingProposal(clicked));
     }
 
     /// <summary>Announces the refusal in operation status while the owner is in Chat.</summary>
@@ -545,6 +767,8 @@ public sealed class AgentProposalDecisionTests : BunitContext
 
         Assert.Equal(third.Id, OpenCard(page).PreviewId);
         Assert.Empty(page.FindAll(Banner));
+        var shortcut = Assert.Single(page.FindAll($".proposal-entry[data-preview-id='{refused.Id}']"));
+        Assert.Equal("Open refused proposal", shortcut.TextContent.Trim());
 
         await SelectAsync(page, refused.Id);
 
@@ -1461,7 +1685,7 @@ public sealed class AgentProposalDecisionTests : BunitContext
     }
 
     private async Task StoreDecisionAsync(IRenderedComponent<AgentWorkbench> page, AgentRunReaderFixture run,
-        AgentRevisionPreview proposal, bool reject = false)
+        AgentRevisionPreview proposal, bool reject = false, Func<Task>? whilePending = null)
     {
         if (reject)
         {
@@ -1469,16 +1693,28 @@ public sealed class AgentProposalDecisionTests : BunitContext
         }
 
         var (reply, click, invocation) = await StartDecisionAsync(page, reject);
-        RecordDecision(run, proposal, reject);
-        QueueStatus(run);
-        reply.SetResult(CliResult(AgentCliCompletion.Exited, 0, JsonSerializer.Serialize(new
+        try
         {
-            schemaVersion = 1,
-            command = invocation.ExpectedCommand,
-            ok = true,
-            runId = run.RunGuid,
-            previewId = proposal.Id
-        })));
+            if (whilePending is not null)
+            {
+                await whilePending();
+            }
+
+            RecordDecision(run, proposal, reject);
+            QueueStatus(run);
+            reply.SetResult(CliResult(AgentCliCompletion.Exited, 0, JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                command = invocation.ExpectedCommand,
+                ok = true,
+                runId = run.RunGuid,
+                previewId = proposal.Id
+            })));
+        }
+        finally
+        {
+            reply.TrySetCanceled();
+        }
         await click;
     }
 
