@@ -1,0 +1,18 @@
+[
+  {
+    "card": "Witching Well",
+    "line": "When this artifact enters, scry 2.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "scry", "trigger": "resolution", "amount": 2}
+    ]
+  },
+  {
+    "card": "Witching Well",
+    "line": "{3}{U}, Sacrifice this artifact: Draw two cards.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "draw", "trigger": "activation", "amount": 2, "manaCost": 4, "taps": false, "sacrificesSource": true}
+    ]
+  }
+]

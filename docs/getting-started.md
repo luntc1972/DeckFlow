@@ -43,6 +43,12 @@ Use the example file in place of the example's `--swap` argument. Include only k
 6. **Answer** — Read the verdict, the reason, and what the swap gives up. When a swapped card relies on an estimated reading, the notes show the estimate used.
 7. **Decide** — Use the report and what you know about your table to choose which changes to make.
 
+The goldfish simulator ships card rules as JSON. To add a card, write one JSON file for it and try it with `--ai-cards <file>`. Then copy it to `DeckFlow.Core/Goldfish/CardRules/`, add the card's Scryfall data to `DeckFlow.Core.Tests/TestData/goldfish-card-rules-cards.json`, raise `SwapTester.SimulatorVersion` and rebuild. The tests fail unless the simulator reads every line of the card. Use exact effects on front-face Oracle lines, with at most one activated effect per line. Skip lines with “Activate only” or “Activate this ability only,” Spacecraft charge lines such as `8+ | ...`, and cards with card-specific C# rules.
+
+Use `--no-ai-cards` to ignore saved readings and keep shipped rules active. A user reading that applies to the same line replaces the shipped reading. Exact readings can model losing life, making Food, Clue, or Blood tokens, making spells cheaper, scrying, surveilling, searching the library, sacrificing the card itself as a cost, and boosts and tokens that specify a creature type.
+
+Compare swap-test results only within the same simulator version. This release uses `commander-goldfish-3`.
+
 The “Fits your plan” line shows which commander themes each swapped card supports. The check covers only historic, legendary, Food, Clues, and Treasure, and losing support for any of them turns Change into Faster, your call or, without a clear speed gain, Your call.
 
 For faster swaps, the reason also shows how much speed each side adds compared with cards that do nothing.

@@ -45,8 +45,29 @@ The public site no longer hosts the content knowledge base or creator admin page
   Use `--ai-brief` to get the incomplete Oracle lines, available keyword rules, and a worked JSON template without running games. Give the packet to
   an assistant, then pass its JSON file with `--ai-cards <file>`. The CLI validates the file before play and saves accepted readings in
   `goldfish-card-readings.json` in the CLI data directory. Readings for changed Oracle text are skipped with a warning and kept in the saved file. Invalid saved
-  files are left intact. Use `--no-ai-cards` to run with code readings only. The three options are mutually exclusive. When AI readings are in force,
+  files are left intact. Use `--no-ai-cards` to ignore saved readings and keep shipped rules active. The three options are mutually exclusive. When AI readings are in force,
   the report lists them and compares win rates for both runs using the same seed and opening shuffles.
+
+  The simulator ships card rules as JSON. To add a card, write one JSON file for it and try it with `--ai-cards <file>`.
+  Then copy it to `DeckFlow.Core/Goldfish/CardRules/`, add the card's Scryfall data to `DeckFlow.Core.Tests/TestData/goldfish-card-rules-cards.json`, raise `SwapTester.SimulatorVersion` and rebuild. The tests fail unless the simulator reads every line of the card. Use exact effects on front-face Oracle lines, with at most one activated effect per line.
+  Skip lines with “Activate only” or “Activate this ability only,” Spacecraft charge lines such as `8+ | ...`, and cards with card-specific C# rules.
+  A user reading that applies to the same line replaces the shipped reading. Compare swap-test results only within the same simulator version. This release uses `commander-goldfish-3`.
+
+  ```json
+  [
+    {
+      "card": "Faerie Seer",
+      "line": "When this creature enters, scry 2.",
+      "outcome": "effects",
+      "effects": [
+        {"kind": "scry", "trigger": "resolution", "amount": 2}
+      ]
+    }
+  ]
+  ```
+
+  Exact readings can model losing life, making Food, Clue, or Blood tokens, making spells cheaper, scrying, surveilling, searching the library,
+  sacrificing the card itself as a cost, and boosts and tokens that specify a creature type.
 
   Approximate readings model the main effect of some otherwise unread cards. Exact readings take precedence. The accuracy check covered only the kinds of effects in one deck, and the reader refuses effect and trigger pairs that failed. An approximate card is checked only when every approximate effect on it was checked.
   The simulator tracks Clue (two mana to draw), Food (two mana to gain three life), Blood (one mana to discard and draw), and Treasure (spent for mana). Effects can respond to tokens being made or sacrificed. Cost reductions lower generic mana for the chosen spell types after commander tax.

@@ -33,6 +33,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <TargetPath>TestData/quote-cap-fixtures.json</TargetPath>
     </None>
+    <None Update="TestData/goldfish-card-rules-cards.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

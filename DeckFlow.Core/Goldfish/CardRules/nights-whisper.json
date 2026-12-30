@@ -1,0 +1,11 @@
+[
+  {
+    "card": "Night's Whisper",
+    "line": "You draw two cards and lose 2 life.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "draw", "trigger": "resolution", "amount": 2},
+      {"kind": "lifeLoss", "trigger": "resolution", "amount": 2}
+    ]
+  }
+]

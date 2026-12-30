@@ -1,0 +1,12 @@
+[
+  {
+    "card": "Diresight",
+    "line": "Surveil 2, then draw two cards. You lose 2 life.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "surveil", "trigger": "resolution", "amount": 2},
+      {"kind": "draw", "trigger": "resolution", "amount": 2},
+      {"kind": "lifeLoss", "trigger": "resolution", "amount": 2}
+    ]
+  }
+]

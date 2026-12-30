@@ -1,0 +1,10 @@
+[
+  {
+    "card": "Fountainport Bell",
+    "line": "{1}, Sacrifice this artifact: Draw a card.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "draw", "trigger": "activation", "amount": 1, "manaCost": 1, "taps": false, "sacrificesSource": true}
+    ]
+  }
+]

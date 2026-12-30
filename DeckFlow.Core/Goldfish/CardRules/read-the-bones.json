@@ -1,0 +1,12 @@
+[
+  {
+    "card": "Read the Bones",
+    "line": "Scry 2, then draw two cards. You lose 2 life.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "scry", "trigger": "resolution", "amount": 2},
+      {"kind": "draw", "trigger": "resolution", "amount": 2},
+      {"kind": "lifeLoss", "trigger": "resolution", "amount": 2}
+    ]
+  }
+]

@@ -232,6 +232,12 @@ Smothering Tithe triggers on real opponent draws in a four-deck table. The drawi
 Reki, the History of Kamigawa draws on legendary casts, including casts that are countered. Mister Fantastic, Reed Richards can draw once for each token-entry batch and declines the draw when the library is empty.
 Bilbo, Fellow Conspirator adds one Treasure for each Food in the same creation batch and preserves the batch tap state. Samwise Gamgee creates Food when another nontoken creature enters under your control. Returning historic cards with Samwise requires tracked graveyard state.
 
+The goldfish simulator ships card rules as JSON. To add a card, write one JSON file for it and try it with `--ai-cards <file>`. Then copy it to `DeckFlow.Core/Goldfish/CardRules/`, add the card's Scryfall data to `DeckFlow.Core.Tests/TestData/goldfish-card-rules-cards.json`, raise `SwapTester.SimulatorVersion` and rebuild. The tests fail unless the simulator reads every line of the card. Use exact effects on front-face Oracle lines, with at most one activated effect per line. Skip lines with “Activate only” or “Activate this ability only,” Spacecraft charge lines such as `8+ | ...`, and cards with card-specific C# rules.
+
+Use `--no-ai-cards` to ignore saved readings and keep shipped rules active. A user reading that applies to the same line replaces the shipped reading. Exact readings can model losing life, making Food, Clue, or Blood tokens, making spells cheaper, scrying, surveilling, searching the library, sacrificing the card itself as a cost, and boosts and tokens that specify a creature type.
+
+Compare swap-test results only within the same simulator version. This release uses `commander-goldfish-3`.
+
 The goldfish reading brief supports approximate readings for effects it cannot express exactly. Exact readings take precedence. The accuracy check covered only the kinds of effects in one deck, and the reader refuses effect and trigger pairs that failed. An approximate card is checked only when every approximate effect on it was checked.
 
 The simulator tracks Clue (two mana to draw), Food (two mana to gain three life), Blood (one mana to discard and draw), and Treasure (spent for mana). Effects can respond to tokens being made or sacrificed. Cost reductions lower generic mana for the chosen spell types after commander tax. Opponent-cast effects use actual casts at a four-deck table and an assumed cast rate in one-deck pods. They do nothing in the solo run.

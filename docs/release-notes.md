@@ -6,6 +6,14 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### Unreleased
+
+- Goldfish ships JSON card rules for 26 cards. To add a card, write one JSON file for it and try it with `--ai-cards <file>`. Then copy it to `DeckFlow.Core/Goldfish/CardRules/`, add the card's Scryfall data to `DeckFlow.Core.Tests/TestData/goldfish-card-rules-cards.json`, raise `SwapTester.SimulatorVersion` and rebuild. The tests fail unless the simulator reads every line of the card.
+  Use exact effects on front-face Oracle lines, with at most one activated effect per line. Skip lines with “Activate only” or “Activate this ability only,” Spacecraft charge lines such as `8+ | ...`, and cards with card-specific C# rules.
+- Use `--no-ai-cards` to ignore saved readings and keep shipped rules active. A user reading that applies to the same line replaces the shipped reading.
+- Exact readings can model losing life, making Food, Clue, or Blood tokens, making spells cheaper, scrying, surveilling, searching the library, sacrificing the card itself as a cost, and boosts and tokens that specify a creature type.
+- Swap tests now use `commander-goldfish-3`. Compare results only within the same simulator version.
+
 ### 2026.12.12 — Goldfish simulator and deckbuilding agent (2026-12-27)
 
 - **Home page headline:** The headline now rotates through the available tools. Each visit starts on the next one, and it moves on every 8 seconds while the page stays open. It has a pause button and a dot for each tool, holds while you point at it or focus it, and does not rotate on its own when reduced motion is on. On desktop it now uses the same card colours as on phones.

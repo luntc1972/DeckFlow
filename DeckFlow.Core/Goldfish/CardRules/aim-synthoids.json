@@ -1,0 +1,10 @@
+[
+  {
+    "card": "A.I.M. Synthoids",
+    "line": "When this creature enters, surveil 2.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "surveil", "trigger": "resolution", "amount": 2}
+    ]
+  }
+]

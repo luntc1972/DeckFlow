@@ -1,0 +1,10 @@
+[
+  {
+    "card": "Faerie Seer",
+    "line": "When this creature enters, scry 2.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "scry", "trigger": "resolution", "amount": 2}
+    ]
+  }
+]

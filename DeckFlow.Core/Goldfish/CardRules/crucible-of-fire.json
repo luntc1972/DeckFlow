@@ -1,0 +1,10 @@
+[
+  {
+    "card": "Crucible of Fire",
+    "line": "Dragon creatures you control get +3/+3.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "teamPump", "trigger": "continuous", "amount": 3, "duration": "lasting", "excludesSource": false, "creatureType": "Dragon"}
+    ]
+  }
+]

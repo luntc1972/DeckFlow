@@ -1,0 +1,10 @@
+[
+  {
+    "card": "Instant Ramen",
+    "line": "{2}, {T}, Sacrifice this artifact: You gain 3 life.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "lifeGain", "trigger": "activation", "amount": 3, "manaCost": 2, "taps": true, "sacrificesSource": true}
+    ]
+  }
+]

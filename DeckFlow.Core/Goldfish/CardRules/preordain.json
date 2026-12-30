@@ -1,0 +1,11 @@
+[
+  {
+    "card": "Preordain",
+    "line": "Scry 2, then draw a card.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "scry", "trigger": "resolution", "amount": 2},
+      {"kind": "draw", "trigger": "resolution", "amount": 1}
+    ]
+  }
+]

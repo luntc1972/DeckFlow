@@ -1,0 +1,10 @@
+[
+  {
+    "card": "Dina's Guidance",
+    "line": "Search your library for a creature card, reveal it, put it into your hand or graveyard, then shuffle.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "search", "trigger": "resolution", "types": ["creature"], "to": "hand"}
+    ]
+  }
+]

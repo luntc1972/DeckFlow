@@ -1,0 +1,10 @@
+[
+  {
+    "card": "Sentinel Totem",
+    "line": "When this artifact enters, scry 1.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "scry", "trigger": "resolution", "amount": 1}
+    ]
+  }
+]

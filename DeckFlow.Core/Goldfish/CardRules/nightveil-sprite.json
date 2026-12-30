@@ -1,0 +1,10 @@
+[
+  {
+    "card": "Nightveil Sprite",
+    "line": "Whenever this creature attacks, surveil 1.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "surveil", "trigger": "selfAttack", "amount": 1}
+    ]
+  }
+]

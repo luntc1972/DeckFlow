@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using DeckFlow.Core.Goldfish;
 using DeckFlow.Core.Manabase;
 using Xunit;
+using ManaColor = DeckFlow.Core.Goldfish.GoldfishCard.ManaColor;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishCardProfilerTests;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
@@ -21,6 +22,7 @@ public sealed class GoldfishShippedRuleTests
     // Map an allowed card literal to the reason its shipped rule can coexist with the C# behavior.
     private static readonly Dictionary<string, string> AllowedLiterals = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Lazy<ILookup<string, string>> CardLiterals = new(ReadCardLiterals);
+    private static readonly Lazy<Dictionary<string, ScryfallCardData>> StoredCards = new(ReadStoredCards);
 
     /// <summary>Runs a shipped rule through profiling and resolution.</summary>
     [Fact]
@@ -112,8 +114,26 @@ public sealed class GoldfishShippedRuleTests
     {
         RejectFile("{", "invalid JSON");
         RejectFile(Reading(CardName, Unknown, $"[{Activate},{Activate}]"), "at most one activated effect");
-        RejectFile(Reading(CardName, "{1}: Choose a color. Activate only as a sorcery.", $"[{Activate}]"), "cannot model 'Activate only'");
         RejectFile(Reading("Temple of Mystery", Unknown, Draw), GoldfishPlayer.ModelFor("Temple of Mystery")!);
+    }
+
+    /// <summary>Refuses activation restrictions that the simulator cannot enforce for shipped rules.</summary>
+    [Theory]
+    [InlineData("Activate only")]
+    [InlineData("Activate this ability only")]
+    public void ShippedRulesRefuseActivationRestrictions(string wording)
+    {
+        RejectFile(Reading(CardName, $"{{1}}: Choose a color. {wording} as a sorcery.", $"[{Activate}]"),
+            "shipped rules cannot model 'Activate only' restrictions");
+    }
+
+    /// <summary>Refuses the approximation even when the reader picks the exact reading for the same line.</summary>
+    [Fact]
+    public void ShippedFileRefusesAnApproximationAlongsideAnExactReading()
+    {
+        string exact = Reading(CardName, Unknown, Draw);
+        string approximate = Reading(CardName, Unknown, Draw, "approximate");
+        RejectFile($"[{exact[1..^1]},{approximate[1..^1]}]", "exact 'effects' outcome");
     }
 
     /// <summary>Preserves native removal until the user reading resets it and keeps the shipped line marked.</summary>
@@ -344,15 +364,18 @@ public sealed class GoldfishShippedRuleTests
 
     /// <summary>Finds both front-face and back-face names used as source literals.</summary>
     [Theory]
-    [InlineData("Casal, Lurkwood Pathfinder // Casal, Pathbreaker Owlbear")]
-    [InlineData("Casal, Lurkwood Pathfinder // Fixture Back")]
-    [InlineData("Fixture Front // Casal, Pathbreaker Owlbear")]
-    public void LiteralScanRejectsMatchingFaceNames(string card)
+    [InlineData("Casal, Lurkwood Pathfinder // Casal, Pathbreaker Owlbear", "GoldfishCasal.cs")]
+    [InlineData("Casal, Lurkwood Pathfinder // Fixture Back", "GoldfishCasal.cs")]
+    [InlineData("Fixture Front // Casal, Pathbreaker Owlbear", "GoldfishCasal.cs")]
+    [InlineData("Revival", "GoldfishPlayer.Counsel.cs")]
+    [InlineData("Revenge", "GoldfishPlayer.Counsel.cs")]
+    [InlineData("Revival // Revenge", "GoldfishPlayer.Counsel.cs")]
+    public void LiteralScanRejectsMatchingFaceNames(string card, string source)
     {
         var error = Assert.Throws<InvalidDataException>(() => CheckLiterals("fixture.json", card));
         Assert.Contains("fixture.json", error.Message);
         Assert.Contains(card, error.Message);
-        Assert.Contains("GoldfishCasal.cs", error.Message);
+        Assert.Contains(source, error.Message);
     }
 
     /// <summary>Refuses different rules for the same card in separate files, even with different name casing.</summary>
@@ -396,6 +419,106 @@ public sealed class GoldfishShippedRuleTests
         }
     }
 
+    /// <summary>Checks embedded rule coverage against the stored card data and the public profiler.</summary>
+    [Fact]
+    public void EmbeddedRulesFullyReadEveryStoredCardWithoutWarnings()
+    {
+        var shipped = GoldfishShippedRules.Readings;
+        Assert.NotEmpty(shipped);
+        foreach (var (file, reading) in shipped)
+        {
+            string context = $"{file}: {reading.Card}, \"{reading.Line}\"";
+            Assert.True(StoredCards.Value.TryGetValue(reading.Card, out var card), $"{context}: No exact card name in stored data.");
+
+            var profile = GoldfishCardProfiler.Profile(FixtureEntries(card!)).Library[0];
+            Assert.True(profile.Name == reading.Card, $"{context}: Profile has the name {profile.Name}.");
+            string normalized = GoldfishReadingReader.NormalizeLine(reading.Line);
+            Assert.True(profile.Lines.Any(line => !line.BackFace && line.FromCardRule && line.Status == GoldfishLineStatus.Read
+                && GoldfishReadingReader.NormalizeLine(line.Text) == normalized), $"{context}: No matching line read by a shipped rule.");
+
+            string[] unread = profile.Lines.Where(line => line.NeedsReading).Select(line => line.Text).ToArray();
+            Assert.True(unread.Length == 0, $"{context}: Card still needs readings for {string.Join("; ", unread)}.");
+
+            var application = GoldfishReadingApplicator.ApplyShipped(ProfileRules(card!), GoldfishShippedRules.ByCard);
+            Assert.True(application.Warnings.Count == 0, $"{context}: {string.Join(" ", application.Warnings)}");
+        }
+
+        var ruleNames = shipped.Select(entry => entry.Reading.Card).ToHashSet(StringComparer.Ordinal);
+        foreach (string name in StoredCards.Value.Keys)
+        {
+            Assert.True(ruleNames.Contains(name), $"Stored card {name} has no embedded rule.");
+        }
+    }
+
+    /// <summary>Runs the shipped upkeep effects on a permanent.</summary>
+    [Fact]
+    public void PhyrexianArenaDrawsAndCostsLifeAtUpkeep()
+    {
+        var player = Open(GoldfishCardProfiler.Profile(FixtureEntries(StoredCards.Value["Phyrexian Arena"])));
+        Assert.True(player.Cast(player.CommanderCount));
+        int hand = player.Hand.Count;
+        double life = player.Driver.Life;
+
+        player.StartOwnTurn();
+
+        Assert.Equal(hand + 1, player.Hand.Count);
+        Assert.Equal(life - 1, player.Driver.Life);
+    }
+
+    /// <summary>Runs the shipped activation and checks that it consumes the source.</summary>
+    [Fact]
+    public void FountainportBellSacrificesItselfToDraw()
+    {
+        var player = Open(GoldfishCardProfiler.Profile(FixtureEntries(StoredCards.Value["Fountainport Bell"])));
+        int bell = player.CommanderCount;
+        Assert.True(player.Cast(bell));
+        int hand = player.Hand.Count;
+        player.Mana.Float(new Mana(ManaColor.Colorless, 1));
+
+        player.Policy.Activate();
+
+        Assert.Equal(hand + 1, player.Hand.Count);
+        Assert.Contains(bell, player.Graveyard);
+        Assert.DoesNotContain(player.Board, permanent => permanent.Id == bell);
+    }
+
+    /// <summary>Runs the shipped continuous boost against matching and nonmatching creatures.</summary>
+    [Fact]
+    public void CrucibleOfFireBoostsOnlyDragons()
+    {
+        var dragon = Card("Fixture Dragon", "Creature — Dragon", "") with { Power = "2" };
+        var dog = Card("Fixture Dog", "Creature — Dog", "") with { Power = "2" };
+        var player = Open(GoldfishCardProfiler.Profile(
+        [
+            new DeckCardEntry { Card = dragon, Quantity = 1 },
+            new DeckCardEntry { Card = dog, Quantity = 1 },
+            .. FixtureEntries(StoredCards.Value["Crucible of Fire"]),
+        ]));
+        Assert.True(player.Cast(player.CommanderCount));
+        Assert.True(player.Cast(player.CommanderCount + 1));
+        Assert.True(player.Cast(player.CommanderCount + 2));
+
+        Assert.Equal(5, GoldfishEffects.Power(player, Assert.Single(player.Board, permanent => permanent.Card.Name == dragon.Name)));
+        Assert.Equal(2, GoldfishEffects.Power(player, Assert.Single(player.Board, permanent => permanent.Card.Name == dog.Name)));
+    }
+
+    /// <summary>Runs the shipped search with its creature target still in the library.</summary>
+    [Fact]
+    public void DinasGuidanceFindsACreatureAndPutsItInHand()
+    {
+        var player = Open(GoldfishCardProfiler.Profile(
+        [
+            .. FixtureEntries(StoredCards.Value["Dina's Guidance"]),
+            new DeckCardEntry { Card = StoredCards.Value["Faerie Seer"], Quantity = 1 },
+        ]));
+        int target = Assert.Single(player.Library.ToArray(), id => player.Card(id).Name == "Faerie Seer");
+
+        Assert.True(player.Cast(player.CommanderCount));
+
+        Assert.Contains(target, player.Hand);
+        Assert.DoesNotContain(target, player.Library.ToArray());
+    }
+
     /// <summary>Prevents a shipped reading from duplicating a native card-property effect.</summary>
     [Fact]
     public void ShippedRuleRefusesPartlyReadLineWithoutIndexedEffects()
@@ -410,20 +533,32 @@ public sealed class GoldfishShippedRuleTests
         Assert.Same(native, application.Deck);
     }
 
-    /// <summary>Profiles a fixture at index zero with enough basic lands to exercise draws and searches.</summary>
+    /// <summary>Loads the stored Scryfall cards and indexes their exact names.</summary>
+    private static Dictionary<string, ScryfallCardData> ReadStoredCards()
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "TestData", "goldfish-card-rules-cards.json");
+        using var stream = File.OpenRead(path);
+        var cards = JsonSerializer.Deserialize<ScryfallCardData[]>(stream)
+            ?? throw new InvalidDataException($"{path}: Expected an array of cards.");
+        return cards.ToDictionary(card => card.Name, StringComparer.Ordinal);
+    }
+
+    /// <summary>Profiles a fixture without the embedded rules so tests can apply readings separately.</summary>
     private static GoldfishDeck ProfileRules(ScryfallCardData card, string rules = "[]") =>
-        GoldfishCardProfiler.Profile(
-            [
-                new DeckCardEntry { Card = card, Quantity = 1 },
-                new DeckCardEntry { Card = Card("Forest", "Basic Land — Forest", "({T}: Add {G}.)") with { ProducedMana = ["G"] }, Quantity = 59 },
-                new DeckCardEntry
-                {
-                    Card = Card("Fixture Commander", "Legendary Creature — Dog", "", "{W}", 1) with { Power = "2" },
-                    Quantity = 1,
-                    IsCommander = true,
-                },
-            ],
-            combos: null, ruleText: rules);
+        GoldfishCardProfiler.Profile(FixtureEntries(card), combos: null, ruleText: rules);
+
+    /// <summary>Places the card under test before enough basic lands to exercise draws and searches.</summary>
+    private static DeckCardEntry[] FixtureEntries(ScryfallCardData card) =>
+        [
+            new DeckCardEntry { Card = card, Quantity = 1 },
+            new DeckCardEntry { Card = Card("Forest", "Basic Land — Forest", "({T}: Add {G}.)") with { ProducedMana = ["G"] }, Quantity = 59 },
+            new DeckCardEntry
+            {
+                Card = Card("Fixture Commander", "Legendary Creature — Dog", "", "{W}", 1) with { Power = "2" },
+                Quantity = 1,
+                IsCommander = true,
+            },
+        ];
 
     /// <summary>Builds a double-faced card whose two Oracle texts are controlled independently.</summary>
     private static ScryfallCardData TwoFaces(string front, string back) =>
@@ -540,6 +675,7 @@ public sealed class GoldfishShippedRuleTests
             .SelectMany(file => Regex.Matches(File.ReadAllText(file), tokenPattern).Select(match =>
                 (Card: LiteralValue(match), File: Path.GetRelativePath(root, file))))
             .Where(entry => entry.Card.Length > 0)
+            .SelectMany(entry => entry.Card.Split(" // ").Append(entry.Card).Select(name => (Card: name, entry.File)))
             .ToLookup(entry => entry.Card, entry => entry.File, StringComparer.OrdinalIgnoreCase);
     }
 

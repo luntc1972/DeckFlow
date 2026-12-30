@@ -1,0 +1,10 @@
+[
+  {
+    "card": "Legion Lieutenant",
+    "line": "Other Vampires you control get +1/+1.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "teamPump", "trigger": "continuous", "amount": 1, "duration": "lasting", "excludesSource": true, "creatureType": "Vampire"}
+    ]
+  }
+]

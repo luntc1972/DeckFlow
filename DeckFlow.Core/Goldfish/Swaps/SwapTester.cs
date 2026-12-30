@@ -4,7 +4,7 @@ namespace DeckFlow.Core.Goldfish.Swaps;
 public static class SwapTester
 {
     /// <summary>Identifies the simulator results. Change this whenever the same input would give different numbers.</summary>
-    public const string SimulatorVersion = "commander-goldfish-2";
+    public const string SimulatorVersion = "commander-goldfish-3";
 
     private const int Batches = 20;
     private const int ScreenFirstGame = 1_000_000;

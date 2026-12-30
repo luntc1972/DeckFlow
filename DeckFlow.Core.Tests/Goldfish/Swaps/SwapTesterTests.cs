@@ -638,7 +638,7 @@ public sealed class SwapTesterTests
         double currentWinPercent = 100 * measurement.SoloBefore.CumulativeWins[^1] / measurement.SoloBefore.Games;
         double variantWinPercent = 100 * measurement.SoloAfter.CumulativeWins[^1] / measurement.SoloAfter.Games;
 
-        Assert.Equal("commander-goldfish-2", SwapTester.SimulatorVersion);
+        Assert.Equal("commander-goldfish-3", SwapTester.SimulatorVersion);
         Assert.True(currentWinPercent is > 0 and < 100, $"Current win percentage: {currentWinPercent:R}");
         Assert.True(variantWinPercent is > 0 and < 100, $"Variant win percentage: {variantWinPercent:R}");
         Assert.NotEqual(currentWinPercent, variantWinPercent);

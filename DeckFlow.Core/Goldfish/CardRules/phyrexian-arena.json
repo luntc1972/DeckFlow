@@ -1,0 +1,11 @@
+[
+  {
+    "card": "Phyrexian Arena",
+    "line": "At the beginning of your upkeep, you draw a card and lose 1 life.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "draw", "trigger": "turnStart", "amount": 1},
+      {"kind": "lifeLoss", "trigger": "turnStart", "amount": 1}
+    ]
+  }
+]

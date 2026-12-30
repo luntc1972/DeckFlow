@@ -30,12 +30,14 @@ internal static class GoldfishShippedRules
 
         foreach (GoldfishReading reading in result.Readings)
         {
+            string line = GoldfishReadingReader.NormalizeLine(reading.Line);
             string? reason = reading switch
             {
                 { Outcome: not GoldfishReadingOutcome.Effects } => "shipped rules require the exact 'effects' outcome",
                 _ when reading.Effects.Count(effect => effect.Trigger == GoldfishCard.Trigger.Activation) > 1
                     => "shipped rules allow at most one activated effect per line",
-                _ when GoldfishReadingReader.NormalizeLine(reading.Line).Contains("Activate only", StringComparison.OrdinalIgnoreCase)
+                _ when line.Contains("Activate only", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("Activate this ability only", StringComparison.OrdinalIgnoreCase)
                     => "shipped rules cannot model 'Activate only' restrictions",
                 _ when GoldfishPlayer.ModelFor(reading.Card) is { } note => $"the card already has a simulation note ({note})",
                 _ => null,

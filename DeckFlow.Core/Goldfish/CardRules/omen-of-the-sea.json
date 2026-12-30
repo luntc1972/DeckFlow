@@ -1,0 +1,19 @@
+[
+  {
+    "card": "Omen of the Sea",
+    "line": "When this enchantment enters, scry 2, then draw a card.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "scry", "trigger": "resolution", "amount": 2},
+      {"kind": "draw", "trigger": "resolution", "amount": 1}
+    ]
+  },
+  {
+    "card": "Omen of the Sea",
+    "line": "{2}{U}, Sacrifice this enchantment: Scry 2.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "scry", "trigger": "activation", "amount": 2, "manaCost": 3, "taps": false, "sacrificesSource": true}
+    ]
+  }
+]
