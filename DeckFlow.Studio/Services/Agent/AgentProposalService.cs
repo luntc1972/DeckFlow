@@ -39,6 +39,12 @@ internal sealed class AgentProposalService(
             return AgentWorkbenchResult.MalformedInput(operationId, validationError);
         }
 
+        // Why: ADR 0012 requires the adapter boundary to validate the caller.
+        if (context.Caller != AgentWorkbenchCaller.Owner)
+        {
+            return AgentWorkbenchResult.MalformedInput(operationId, "Proposal decisions require the owner caller.");
+        }
+
         if (runId == Guid.Empty || view is null || view.PreviewId.Value is not { } previewId || view.CurrentRevisionId == Guid.Empty)
         {
             return AgentWorkbenchResult.MalformedInput(operationId, "Check the inputs for this proposal decision.");

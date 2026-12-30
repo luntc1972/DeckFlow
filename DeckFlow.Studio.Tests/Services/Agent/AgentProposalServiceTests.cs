@@ -379,6 +379,39 @@ public sealed class AgentProposalServiceTests
         });
     }
 
+    /// <summary>Refuses a non-owner apply decision without invoking the CLI.</summary>
+    [Fact]
+    public async Task ApplyAsync_NonOwnerCaller_ReturnsMalformedInputAndStartsNoProcess()
+    {
+        using var test = new DecisionFixture();
+        var context = test.Context with { Caller = AgentWorkbenchCaller.Model };
+        test.Runner.Enqueue(test.Reply("apply"));
+
+        var result = await test.Service.ApplyAsync(test.Run.RunGuid, test.View, context).WaitAsync(TestTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
+        Assert.Equal("Proposal decisions require the owner caller.", result.Message);
+        Assert.Equal(context.OperationId, result.OperationId);
+        Assert.Empty(test.Runner.Invocations);
+    }
+
+    /// <summary>Refuses a non-owner reject decision without invoking the CLI.</summary>
+    [Fact]
+    public async Task RejectAsync_NonOwnerCaller_ReturnsMalformedInputAndStartsNoProcess()
+    {
+        using var test = new DecisionFixture();
+        var context = test.Context with { Caller = AgentWorkbenchCaller.Model };
+        var request = new AgentRejectRequest { RunId = test.Run.RunGuid, View = test.View, Rationale = Rationale };
+        test.Runner.Enqueue(test.Reply("reject"));
+
+        var result = await test.Service.RejectAsync(request, context).WaitAsync(TestTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
+        Assert.Equal("Proposal decisions require the owner caller.", result.Message);
+        Assert.Equal(context.OperationId, result.OperationId);
+        Assert.Empty(test.Runner.Invocations);
+    }
+
     /// <summary>Refuses blank and oversized rationale without invoking the CLI.</summary>
     [Theory]
     [InlineData(false)]
