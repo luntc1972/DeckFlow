@@ -115,7 +115,10 @@ internal sealed partial class GoldfishPlayer
 
                 if (effect.Kind != EffectKind.Evolve || GoldfishCounterEngineCards.CanEvolve(this, source, subject))
                 {
-                    _triggers!.Enqueue(this, source, index, target, amount, casterPosition);
+                    int? targetPosition = effect.Trigger == Trigger.OwnCardDiscarded && effect.Kind == EffectKind.TargetOpponentLifeLoss
+                        ? Driver.DiscardDamageTarget()
+                        : casterPosition;
+                    _triggers!.Enqueue(this, source, index, target, amount, targetPosition);
                 }
             }
         }

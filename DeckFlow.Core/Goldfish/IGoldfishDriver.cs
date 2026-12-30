@@ -14,6 +14,10 @@ internal interface IGoldfishDriver
 
     void EmptyLibrary();
 
+    void CardsDiscarded(GoldfishPlayer player, int count) => player.QueueDiscardTriggers(count, own: true);
+    void DiscardFromOpponents(int count) { }
+    int? DiscardDamageTarget() => null;
+
     void ChangeLife(double amount, bool checkForLoss);
     int? DrainOpponents(bool singleTarget, int amount, int? casterPosition);
     void ProliferatePoison();

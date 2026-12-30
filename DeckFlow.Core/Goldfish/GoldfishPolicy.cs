@@ -757,8 +757,11 @@ internal sealed class GoldfishPolicy
                 break;
             }
 
-            _player.Hand.Remove(target);
-            _player.Draw(1);
+            _player.DiscardCard(target);
+            if (!Driver.Finished)
+            {
+                _player.Draw(1);
+            }
         }
     }
 

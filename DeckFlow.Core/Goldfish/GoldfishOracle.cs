@@ -575,6 +575,34 @@ internal static class GoldfishOracle
 
     private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost, bool sourceEnters = false)
     {
+        if (timing == Trigger.OwnCardDiscarded
+            && text.Equals("this enchantment deals 1 damage to any target and you gain 1 life", StringComparison.OrdinalIgnoreCase))
+        {
+            effects.Add(new Effect(EffectKind.TargetOpponentLifeLoss, timing, 1) { DrainLifeGain = 1 });
+            return text.Length;
+        }
+
+        if (timing == Trigger.AnyCardDiscarded && text.Equals("you may gain 1 life", StringComparison.OrdinalIgnoreCase))
+        {
+            effects.Add(new Effect(EffectKind.LifeGain, timing, 1));
+            return text.Length;
+        }
+
+        if (cardName.Equals("Tinybones, Pocket Nuisance", StringComparison.OrdinalIgnoreCase))
+        {
+            if (timing == Trigger.Resolution && sourceEnters && text.Equals("each opponent discards a card", StringComparison.OrdinalIgnoreCase))
+            {
+                effects.Add(new Effect(EffectKind.OpponentsDiscard, timing, 1));
+                return text.Length;
+            }
+
+            if (timing == Trigger.DiscardBatch && text.Equals("Tinybones deals 1 damage to each opponent", StringComparison.OrdinalIgnoreCase))
+            {
+                effects.Add(new Effect(EffectKind.OpponentLifeLoss, timing, 1));
+                return text.Length;
+            }
+        }
+
         if (cardName.Equals("Astrid Peth", StringComparison.OrdinalIgnoreCase))
         {
             if (timing == Trigger.EntersOrAttacks && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
@@ -895,6 +923,21 @@ internal static class GoldfishOracle
         bool self = condition.StartsWith(subject + " ", StringComparison.Ordinal)
             || condition.StartsWith(shortName + " ", StringComparison.Ordinal)
             || condition.StartsWith("this ", StringComparison.Ordinal);
+        if (condition == "you discard a card" && subject == "feast of sanity")
+        {
+            return Trigger.OwnCardDiscarded;
+        }
+
+        if (condition == "a player discards a card" && subject == "confessor")
+        {
+            return Trigger.AnyCardDiscarded;
+        }
+
+        if (condition == "a player discards one or more cards" && subject == "tinybones, pocket nuisance")
+        {
+            return Trigger.DiscardBatch;
+        }
+
         if (condition == "you sacrifice a food" && subject == "nuka-cola vending machine")
         {
             return Trigger.TokenSacrificed;

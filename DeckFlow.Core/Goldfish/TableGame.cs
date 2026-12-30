@@ -71,6 +71,12 @@ internal sealed partial class TableGame
             }
         }
 
+        void IGoldfishDriver.CardsDiscarded(GoldfishPlayer player, int count) => _game.QueueTableDiscards(this, count);
+
+        void IGoldfishDriver.DiscardFromOpponents(int count) => _game.DiscardFromOpponents(this, count);
+
+        int? IGoldfishDriver.DiscardDamageTarget() => _game.OpponentWithHighestThreat(this)?.Position;
+
         void IGoldfishDriver.EmptyLibrary() => _game.Eliminate(this, TableLossCause.EmptyLibrary, Player.MillComboSource,
             byCombo: Player.MillComboSource is not null);
         int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount, int? casterPosition) =>

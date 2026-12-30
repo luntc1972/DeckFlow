@@ -482,8 +482,12 @@ public sealed record GoldfishCard
 
         /// <summary>Double the +1/+1 counters on the controller's creatures.</summary>
         DoubleCreatureCounters,
+
         /// <summary>Pay the life just gained to draw that many cards.</summary>
         DrawWithGainedLife,
+
+        /// <summary>Each opposing seat discards a card from its hand.</summary>
+        OpponentsDiscard,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -588,6 +592,15 @@ public sealed record GoldfishCard
 
         /// <summary>When one or more +1/+1 counters are put on this creature.</summary>
         SelfCountersAdded,
+
+        /// <summary>One card was discarded by the source's controller.</summary>
+        OwnCardDiscarded,
+
+        /// <summary>One card was discarded by any player.</summary>
+        AnyCardDiscarded,
+
+        /// <summary>A single player discarded one or more cards together.</summary>
+        DiscardBatch,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>

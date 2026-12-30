@@ -258,6 +258,9 @@ internal static class GoldfishEffects
             case EffectKind.LifeLoss:
                 player.Driver.ChangeLife(-(double)amount, checkForLoss: true);
                 break;
+            case EffectKind.OpponentsDiscard:
+                player.MakeOpponentsDiscard(amount);
+                break;
             case EffectKind.OpponentLifeLoss:
             case EffectKind.TargetOpponentLifeLoss:
                 player.Drain(effect, amount, casterPosition);

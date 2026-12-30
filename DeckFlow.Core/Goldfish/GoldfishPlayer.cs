@@ -96,6 +96,7 @@ internal sealed partial class GoldfishPlayer
         GoldfishDeckFacts facts = deck.Facts;
         HasWalkingBallista = facts.HasWalkingBallista;
         _hasTokenEvents = facts.HasTokenEvents;
+        _hasDiscardEvents = facts.HasDiscardEvents;
         _trackArtifactTokens = facts.TracksArtifactTokens;
         _hasArtifactTokenReplacement = facts.HasArtifactTokenReplacement;
         _hasAnyTokenEvents = facts.HasAnyTokenEvents;
@@ -502,7 +503,7 @@ internal sealed partial class GoldfishPlayer
     {
         while (Hand.Count > PodRules.HandSize)
         {
-            Policy.Discard();
+            DiscardCards(Hand.Count - PodRules.HandSize);
         }
     }
 

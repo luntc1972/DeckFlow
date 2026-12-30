@@ -277,8 +277,11 @@ internal sealed partial class GoldfishPlayer
                     GainLife(use.ResultAmount);
                     break;
                 case GoldfishTokenType.Blood:
-                    Policy.Discard();
-                    Draw(use.ResultAmount);
+                    DiscardCards(1);
+                    if (!Driver.Finished)
+                    {
+                        Draw(use.ResultAmount);
+                    }
                     break;
             }
 
