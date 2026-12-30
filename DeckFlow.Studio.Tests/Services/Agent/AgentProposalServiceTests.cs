@@ -2,6 +2,7 @@ using System.Text.Json;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Core.Tests.Agent;
+using DeckFlow.Studio.Models.Agent;
 using DeckFlow.Studio.Services.Agent;
 using Microsoft.Extensions.Logging;
 using static DeckFlow.Core.Tests.Agent.AgentRunReaderFixture;
@@ -208,7 +209,7 @@ public sealed class AgentProposalServiceTests
 
         Assert.Equal(AgentWorkbenchOutcome.Rejected, result.Outcome);
         Assert.Equal(AgentErrorCode.ProposalAlreadyDecided, result.ErrorCode);
-        Assert.Equal($"This proposal was already accepted at {decision.RecordedAt:O}.", result.Message);
+        Assert.Equal($"This proposal was already accepted at {AgentRunClockText.FormatLocalTime(decision.RecordedAt, test.Clock.GetUtcNow(), test.Clock.LocalTimeZone)}.", result.Message);
         Assert.Single(test.Runner.Invocations);
     }
 
@@ -554,8 +555,8 @@ public sealed class AgentProposalServiceTests
             host.Variables[IAgentHostEnvironment.RunRootVariable] = Run.Root;
             _loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(_provider));
             var recorder = new AgentCliFailureRecorder(host, new AgentCliFailureLog(_loggerFactory.CreateLogger<AgentCliFailureLog>()), Journal);
-            var guard = new AgentProposalDecisionGuard(AgentProposalDecisionGuardTests.CreateReader(Run), InFlight,
-                new FakeSuppressionTimeProvider(Run.Initial.CreatedAt));
+            Clock = new FakeSuppressionTimeProvider(Run.Initial.CreatedAt);
+            var guard = new AgentProposalDecisionGuard(AgentProposalDecisionGuardTests.CreateReader(Run), InFlight, Clock);
             Service = new(guard, new MutationRunner(Runner), recorder);
         }
 
@@ -563,6 +564,7 @@ public sealed class AgentProposalServiceTests
         internal AgentRevisionPreview Preview { get; }
         internal AgentProposalViewToken View { get; }
         internal AgentProposalService Service { get; }
+        internal TimeProvider Clock { get; }
         internal AgentWorkbenchOperationContext Context { get; } = new() { OperationId = Guid.NewGuid(), Caller = AgentWorkbenchCaller.Owner };
         internal FakeAgentCliRunner Runner { get; } = new();
         internal AgentCliInFlightRegistry InFlight { get; } = new();

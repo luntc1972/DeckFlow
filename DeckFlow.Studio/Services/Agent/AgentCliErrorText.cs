@@ -48,6 +48,9 @@ internal static class AgentCliErrorText
         AgentErrorCode.RunFinalized => "This agent run has already been finalized.",
         AgentErrorCode.RevisionNotFound => "The requested agent revision could not be found.",
         AgentErrorCode.RevisionPreviewNotFound => "The requested agent revision preview could not be found.",
+        AgentErrorCode.RevisionRejected => "The run store refused this proposal: it failed a validation or evaluation check.",
+        AgentErrorCode.RevisionEvidenceMissing => "The run store refused this proposal: evidence it needs is missing or could not be verified.",
+        AgentErrorCode.RevisionExplorationOnly => "The run store refused this proposal: it was evaluated for exploration only.",
         _ => outcome switch
         {
             AgentWorkbenchOutcome.Succeeded => "The agent request completed.",

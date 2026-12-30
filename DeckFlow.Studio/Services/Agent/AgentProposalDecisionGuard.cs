@@ -1,5 +1,6 @@
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
+using DeckFlow.Studio.Models.Agent;
 
 namespace DeckFlow.Studio.Services.Agent;
 
@@ -41,7 +42,9 @@ internal sealed class AgentProposalDecisionGuard(
         if (proposal.Decision is { } decision && proposal.Status is AgentStoredProposalStatus.Applied or AgentStoredProposalStatus.Rejected)
         {
             var verb = proposal.Status == AgentStoredProposalStatus.Applied ? "accepted" : "rejected";
-            return AgentWorkbenchResult.Rejected(operationId, $"This proposal was already {verb} at {decision.RecordedAt:O}.",
+            // Why: The owner reads this on the page beside other local decision times.
+            var time = AgentRunClockText.FormatLocalTime(decision.RecordedAt, timeProvider.GetUtcNow(), timeProvider.LocalTimeZone);
+            return AgentWorkbenchResult.Rejected(operationId, $"This proposal was already {verb} at {time}.",
                 AgentErrorCode.ProposalAlreadyDecided);
         }
 

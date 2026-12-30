@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Core.Tests.Agent;
+using DeckFlow.Studio.Models.Agent;
 using DeckFlow.Studio.Services.Agent;
 using static DeckFlow.Core.Tests.Agent.AgentRunReaderFixture;
 
@@ -98,8 +99,9 @@ public sealed class AgentProposalDecisionGuardTests
         var view = View(run, preview);
         var decision = Assert.Single(run.Apply(preview).Decisions);
 
-        AssertRefusal(Check(run, view), AgentWorkbenchOutcome.Rejected, AgentErrorCode.ProposalAlreadyDecided,
-            $"This proposal was already accepted at {decision.RecordedAt:O}.");
+        var clock = new FakeSuppressionTimeProvider(run.Initial.CreatedAt);
+        AssertRefusal(Check(run, view, clock: clock), AgentWorkbenchOutcome.Rejected, AgentErrorCode.ProposalAlreadyDecided,
+            $"This proposal was already accepted at {AgentRunClockText.FormatLocalTime(decision.RecordedAt, clock.GetUtcNow(), clock.LocalTimeZone)}.");
     }
 
     /// <summary>Reports the original rejection time.</summary>
@@ -111,8 +113,28 @@ public sealed class AgentProposalDecisionGuardTests
         var view = View(run, preview);
         var decision = Assert.Single(run.Reject(preview.Id, "Keep this card.").Decisions);
 
-        AssertRefusal(Check(run, view), AgentWorkbenchOutcome.Rejected, AgentErrorCode.ProposalAlreadyDecided,
-            $"This proposal was already rejected at {decision.RecordedAt:O}.");
+        var clock = new FakeSuppressionTimeProvider(run.Initial.CreatedAt);
+        AssertRefusal(Check(run, view, clock: clock), AgentWorkbenchOutcome.Rejected, AgentErrorCode.ProposalAlreadyDecided,
+            $"This proposal was already rejected at {AgentRunClockText.FormatLocalTime(decision.RecordedAt, clock.GetUtcNow(), clock.LocalTimeZone)}.");
+    }
+
+    /// <summary>Reports the acceptance time in the guard clock's local time zone.</summary>
+    [Fact]
+    public void Check_AlreadyDecided_ShowsLocalTime()
+    {
+        var now = new DateTimeOffset(2026, 12, 12, 12, 5, 0, TimeSpan.Zero);
+        using var run = new AgentRunReaderFixture(Deck(102, Card(First), Card(Second)), startTime: now);
+        var clock = new ManualAgentTimeProvider
+        {
+            Zone = TimeZoneInfo.CreateCustomTimeZone("UTC+02:00", TimeSpan.FromHours(2), "UTC+02:00", "UTC+02:00")
+        };
+        clock.Advance(now - DateTimeOffset.UnixEpoch);
+        var preview = run.Preview(removes: [Card(First)]);
+        var view = View(run, preview);
+        run.Apply(preview);
+
+        AssertRefusal(Check(run, view, clock: clock), AgentWorkbenchOutcome.Rejected, AgentErrorCode.ProposalAlreadyDecided,
+            "This proposal was already accepted at 14:05.");
     }
 
     /// <summary>Reports the captured head and the proposal's base when the token is stale.</summary>

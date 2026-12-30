@@ -56,6 +56,18 @@ public sealed class AgentCliErrorTextTests
         Assert.Equal(expected, AgentCliErrorText.Sentence(AgentWorkbenchOutcome.Rejected, code));
     }
 
+    /// <summary>Verifies the owner-facing sentence for each run store refusal code.</summary>
+    [Theory]
+    [InlineData("RevisionRejected", "The run store refused this proposal: it failed a validation or evaluation check.")]
+    [InlineData("RevisionEvidenceMissing", "The run store refused this proposal: evidence it needs is missing or could not be verified.")]
+    [InlineData("RevisionExplorationOnly", "The run store refused this proposal: it was evaluated for exploration only.")]
+    public void Sentence_StoreRefusalCode_ReturnsStudioOwnedText(string codeName, string expected)
+    {
+        Assert.True(Enum.TryParse<AgentErrorCode>(codeName, out var code), $"Missing error code {codeName}.");
+
+        Assert.Equal(expected, AgentCliErrorText.Sentence(AgentWorkbenchOutcome.Rejected, code));
+    }
+
     /// <summary>Verifies the schema diagnostic names the received version and CLI.</summary>
     [Theory]
     [InlineData("2", "2")]

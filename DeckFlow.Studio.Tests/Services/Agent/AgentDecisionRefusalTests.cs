@@ -63,7 +63,7 @@ public sealed class AgentDecisionRefusalTests
             var decision = Assert.Single(state.Decisions);
             code = AgentErrorCode.ProposalAlreadyDecided;
             outcome = AgentWorkbenchOutcome.Rejected;
-            expected = $"This proposal was already {scenario} at {decision.RecordedAt:O}.";
+            expected = $"This proposal was already {scenario} at {AgentRunClockText.FormatLocalTime(decision.RecordedAt, test.Clock.GetUtcNow(), test.Clock.LocalTimeZone)}.";
         }
 
         test.QueueStatus();
@@ -254,7 +254,7 @@ public sealed class AgentDecisionRefusalTests
 
         var result = await pending.WaitAsync(TestTimeout);
 
-        var expected = $"This proposal was already rejected at {decision.RecordedAt:O}.";
+        var expected = $"This proposal was already rejected at {AgentRunClockText.FormatLocalTime(decision.RecordedAt, test.Clock.GetUtcNow(), test.Clock.LocalTimeZone)}.";
         test.AssertRefusal(result, AgentWorkbenchOutcome.Rejected, expected);
         var activity = Assert.Single(test.Snapshot().Activity);
         Assert.Equal("Failed", activity.State);
@@ -370,6 +370,7 @@ public sealed class AgentDecisionRefusalTests
         internal AgentRevisionPreview Preview { get; }
         internal FakeAgentCliRunner Runner { get; } = new();
         internal AgentWorkbenchCoordinator Coordinator { get; }
+        internal TimeProvider Clock => _scope.ServiceProvider.GetRequiredService<TimeProvider>();
 
         internal async Task<AgentWorkbenchSnapshot> LoadAsync(AgentRunReaderFixture? run = null)
         {
