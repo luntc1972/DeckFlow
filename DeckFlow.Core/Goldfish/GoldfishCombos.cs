@@ -275,6 +275,11 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 return true;
             }
 
+            if (player.Driver is TableGame.Seat reportSeat)
+            {
+                reportSeat.FirstCatalogComboAttemptTurn ??= reportSeat.OwnTurns;
+            }
+
             _lastAttempt = player.Driver.Turn;
             if (!table)
             {

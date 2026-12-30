@@ -78,6 +78,7 @@ internal sealed partial class TableGame
         void IGoldfishDriver.ProliferatePoison() => _game.ProliferatePoison(this);
 
         internal int OwnTurns { get; set; }
+        internal int? FirstCatalogComboAttemptTurn { get; set; }
         int IGoldfishDriver.OwnTurns => OwnTurns;
         bool IGoldfishDriver.ShouldHoldAnswers => OwnTurns >= 4;
         bool IGoldfishDriver.CanAttemptCombos => MainPhase;

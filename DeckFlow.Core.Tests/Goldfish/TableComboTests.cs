@@ -40,6 +40,7 @@ public sealed class TableComboTests
             Assert.True(comboLand.Tapped);
             Assert.True(answerLand.Tapped);
             Assert.Equal(1, seat.CombosStopped);
+            Assert.Equal(1, seat.FirstCatalogComboAttemptTurn);
             Assert.Equal(countered ? 1 : 0, seat.SpellsCountered);
             Assert.Equal(countered ? 1 : 0, game.Seats[0].CounterspellsUsed);
             Assert.DoesNotContain(2, seat.Player.Hand);
