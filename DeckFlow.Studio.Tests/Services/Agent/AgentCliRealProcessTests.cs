@@ -1,8 +1,7 @@
 using System.Text.Json;
 using DeckFlow.Core.Agent.Workbench;
-using DeckFlow.Studio.Extensions;
 using DeckFlow.Studio.Services.Agent;
-using Microsoft.Extensions.Configuration;
+using DeckFlow.Studio.Tests.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.Studio.Tests.Services.Agent;
@@ -11,24 +10,20 @@ namespace DeckFlow.Studio.Tests.Services.Agent;
 public sealed class AgentCliRealProcessTests
 {
     /// <summary>Runs agent status against an empty run root on Windows.</summary>
-    [Fact]
+    [RealCliFact]
     public async Task RunAsync_RealCliStatusForUnknownRun_ReturnsStateMissingEnvelope()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        var cliPath = FindCli();
+        var cliPath = AgentRealCli.FindCli();
         Assert.True(File.Exists(cliPath), $"The CLI apphost is missing at {cliPath}. Build the CLI for the test configuration and framework.");
 
         var runRoot = Directory.CreateTempSubdirectory("DeckFlowStudioCli-");
         try
         {
-            await using var provider = BuildProvider(cliPath, runRoot.FullName);
+            await using var provider = AgentRealCli.BuildProvider(cliPath, runRoot.FullName);
             var runner = provider.GetRequiredService<IAgentCliRunner>();
             var invocation = AgentCliCommands.Status(Guid.NewGuid(), Guid.NewGuid(), AgentCliLimits.Default);
-            var result = await runner.RunAsync(invocation);
+            using var timeout = new CancellationTokenSource(AgentRealCli.ProcessTimeout);
+            var result = await runner.RunAsync(invocation, timeout.Token).WaitAsync(AgentRealCli.ProcessTimeout);
 
             Assert.True(result.ExitCode == 4,
                 $"Expected CLI exit code 4, got {result.ExitCode} ({result.Completion}). {result.StartProblem} {result.StderrTail}");
@@ -43,15 +38,10 @@ public sealed class AgentCliRealProcessTests
     }
 
     /// <summary>Checks that malformed init input produces an error before a run is created.</summary>
-    [Fact]
+    [RealCliFact]
     public async Task RunAsync_RealCliInitWithMalformedSpec_ReturnsErrorWithoutCreatingRun()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        var cliPath = FindCli();
+        var cliPath = AgentRealCli.FindCli();
         Assert.True(File.Exists(cliPath), $"The CLI apphost is missing at {cliPath}. Build the CLI for the test configuration and framework.");
 
         var runRoot = Directory.CreateTempSubdirectory("DeckFlowStudioCli-");
@@ -61,10 +51,12 @@ public sealed class AgentCliRealProcessTests
             var budgetPath = Path.Combine(runRoot.FullName, "run budget.json");
             File.WriteAllText(specPath, "{");
             File.WriteAllText(budgetPath, "{}");
-            await using var provider = BuildProvider(cliPath, runRoot.FullName);
+            await using var starter = new CountingAgentCliProcessStarter();
+            await using var provider = AgentRealCli.BuildProvider(cliPath, runRoot.FullName, starter);
             var runner = provider.GetRequiredService<IAgentCliRunner>();
             var invocation = AgentCliCommands.Init(specPath, budgetPath, Guid.NewGuid(), AgentCliLimits.Default);
-            var result = await runner.RunAsync(invocation);
+            using var timeout = new CancellationTokenSource(AgentRealCli.ProcessTimeout);
+            var result = await runner.RunAsync(invocation, timeout.Token).WaitAsync(AgentRealCli.ProcessTimeout);
             var parsed = AgentCliEnvelopeParser.Parse(result, invocation);
 
             Assert.True(result.ExitCode == 2,
@@ -83,15 +75,10 @@ public sealed class AgentCliRealProcessTests
     }
 
     /// <summary>Checks the real CLI's early input error without loading a deck.</summary>
-    [Fact]
+    [RealCliFact]
     public async Task Draft_ExistingOutputFile_ReturnsInputError()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        var cliPath = FindCli();
+        var cliPath = AgentRealCli.FindCli();
         Assert.True(File.Exists(cliPath), $"The CLI apphost is missing at {cliPath}. Build the CLI for the test configuration and framework.");
 
         var runRoot = Directory.CreateTempSubdirectory("DeckFlowStudioCli-");
@@ -99,7 +86,7 @@ public sealed class AgentCliRealProcessTests
         {
             var output = Path.Combine(runRoot.FullName, "draft.json");
             File.WriteAllText(output, "existing");
-            await using var provider = BuildProvider(cliPath, runRoot.FullName);
+            await using var provider = AgentRealCli.BuildProvider(cliPath, runRoot.FullName);
             var runner = provider.GetRequiredService<IAgentCliRunner>();
             var invocation = AgentCliCommands.DraftRunSpec(new AgentDraftRunSpecRequest
             {
@@ -107,7 +94,8 @@ public sealed class AgentCliRealProcessTests
                 Source = "1 Sol Ring"
             }, output, Guid.NewGuid(), AgentCliLimits.Default);
 
-            var result = await runner.RunAsync(invocation);
+            using var timeout = new CancellationTokenSource(AgentRealCli.ProcessTimeout);
+            var result = await runner.RunAsync(invocation, timeout.Token).WaitAsync(AgentRealCli.ProcessTimeout);
             var parsed = AgentCliEnvelopeParser.Parse(result, invocation);
             var mapped = AgentCliOutcomeMapper.Map(parsed, result.ExitCode);
 
@@ -136,45 +124,5 @@ public sealed class AgentCliRealProcessTests
 
         Assert.Throws<ArgumentException>("outputPath",
             () => AgentCliCommands.DraftRunSpec(request, "run-spec.json", Guid.NewGuid(), AgentCliLimits.Default));
-    }
-
-    private static ServiceProvider BuildProvider(string cliPath, string runRoot)
-    {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["AgentWorkbench:CliPath"] = cliPath })
-            .Build();
-        var services = new ServiceCollection();
-        services.AddSingleton<IConfiguration>(configuration);
-        services.AddAgentWorkbench();
-        services.AddSingleton<IAgentHostEnvironment>(new RunRootHostEnvironment(runRoot));
-        return services.BuildServiceProvider();
-    }
-
-    private static string FindCli()
-    {
-        var framework = new FileInfo(typeof(AgentCliRealProcessTests).Assembly.Location).Directory!;
-        var configuration = framework.Parent!.Name;
-        for (DirectoryInfo? directory = framework; directory is not null; directory = directory.Parent)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "DeckFlow.sln")))
-            {
-                return Path.Combine(directory.FullName, "DeckFlow.CLI", "bin", configuration, framework.Name, "DeckFlow.CLI.exe");
-            }
-        }
-
-        throw new InvalidOperationException($"Could not find DeckFlow.sln above the test assembly directory {framework.FullName}.");
-    }
-
-    private sealed class RunRootHostEnvironment(string runRoot) : IAgentHostEnvironment
-    {
-        private readonly SystemAgentHostEnvironment _host = new();
-
-        public bool IsWindows => _host.IsWindows;
-
-        public string? ProcessDirectory => _host.ProcessDirectory;
-
-        public string? GetEnvironmentVariable(string name) => name == IAgentHostEnvironment.RunRootVariable
-            ? runRoot
-            : _host.GetEnvironmentVariable(name);
     }
 }

@@ -28,7 +28,8 @@ internal sealed class AgentRunReaderFixture : IDisposable
 
     internal AgentRunReaderFixture(AgentCardQuantity[] entries, AgentMode mode = AgentMode.Trim,
         AgentConstraints? constraints = null, IReadOnlyList<AgentGoal>? goals = null, bool thirdIllegal = false,
-        DateTimeOffset? startTime = null, string? root = null, Guid? runId = null, bool withMeasuredGoal = false)
+        DateTimeOffset? startTime = null, string? root = null, Guid? runId = null, bool withMeasuredGoal = false,
+        bool storeCardFacts = false)
     {
         _ownsRoot = root is null;
         Root = root ?? Directory.CreateTempSubdirectory("deckflow-reader-revisions-").FullName;
@@ -92,8 +93,15 @@ internal sealed class AgentRunReaderFixture : IDisposable
             [Second] = "Fixture Second",
             [Third] = "Fixture Third"
         };
+        // Why: A real CLI process validates from the stored catalog instead of the fixture's in-memory facts.
+        var facts = storeCardFacts ? new Facts(thirdIllegal) : null;
         var catalog = new AgentRunCardCatalog(AgentRunCardCatalog.BlobKind,
-            _names.ToDictionary(entry => entry.Key, entry => new AgentRunCatalogCard { Name = entry.Value }));
+            _names.ToDictionary(entry => entry.Key, entry => new AgentRunCatalogCard
+            {
+                Name = entry.Value,
+                Legality = facts?.GetFacts(CardNormalizer.Normalize(entry.Value)),
+                CommanderFacts = facts?.GetFacts(entry.Key)
+            }));
         Value(_store.Create(spec, Initial, [JsonSerializer.SerializeToElement(catalog, AgentRunStore.JsonOptions)]));
         _workflow = CreateWorkflow();
     }
