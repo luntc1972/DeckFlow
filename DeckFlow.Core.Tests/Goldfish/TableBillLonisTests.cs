@@ -1,0 +1,192 @@
+using DeckFlow.Core.Goldfish;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
+using static DeckFlow.Core.Tests.Goldfish.TableAnswerTestDecks;
+
+namespace DeckFlow.Core.Tests.Goldfish;
+
+public sealed class TableBillLonisTests
+{
+    private static readonly GoldfishCard Bill = Body("Bristly Bill, Spine Sower", 2, 2) with
+    {
+        OracleText = "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature."
+            + "\n{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.",
+    };
+
+    private static readonly GoldfishCard Lonis = Body("Lonis, Genetics Expert", 1, 3) with
+    {
+        OracleText = "Evolve (Whenever a creature you control enters, if that creature has greater power or toughness than this creature, put a +1/+1 counter on this creature.)"
+            + "\nWhenever one or more +1/+1 counters are put on Lonis, investigate that many times."
+            + "\nWhenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.",
+    };
+
+    private static readonly GoldfishCard Manufactor = Body("Academy Manufactor", 1, 3) with
+    {
+        Types = CardType.Artifact | CardType.Creature,
+        OracleText = "If you would create a Clue, Food, or Treasure token, instead create one of each.",
+    };
+
+    private static readonly GoldfishCard Jaheira = Body("Jaheira, Friend of the Forest", 2, 3) with
+    {
+        OracleText = "Tokens you control have \"{T}: Add {G}.\"\nChoose a Background (You can have a Background as a second commander.)",
+    };
+
+    private static readonly GoldfishCard Ballista = Body("Walking Ballista", 0, 0) with
+    {
+        Types = CardType.Artifact | CardType.Creature,
+        Toughness = 0,
+        CastingCost = new Cost { HasX = true },
+        OracleText = "This creature enters with X +1/+1 counters on it.\n{4}: Put a +1/+1 counter on this creature."
+            + "\nRemove a +1/+1 counter from this creature: It deals 1 damage to any target.",
+    };
+
+    private static readonly GoldfishCard Altar = Spell("Altar of the Brood", 1) with
+    {
+        IsPermanent = true,
+        Types = CardType.Artifact,
+        OracleText = "Whenever another permanent you control enters, each opponent mills a card.",
+    };
+
+    private static readonly GoldfishCard Forest = Land with
+    {
+        Name = "Forest",
+        LandMana = new Mana(ManaColor.Green, 1),
+        LandTypes = ManaColor.Green,
+    };
+
+    [Theory]
+    [InlineData(true, 5, 2, 3, 1, true)]
+    [InlineData(false, 5, 2, 3, 1, true)]
+    [InlineData(true, 4, 2, 3, 1, false)]
+    [InlineData(false, 5, 1, 4, 1, false)]
+    [InlineData(true, 5, 2, 2, 1, false)]
+    [InlineData(false, 5, 2, 3, 0, false)]
+    public void CheckBoardCombo_BillLonisBallista_RequiresFundedSeed(
+        bool manufactor, int counters, int green, int white, int ballistaCounters, bool wins)
+    {
+        TableGame game = CreateGame(manufactor, Ballista, green, white);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            PlaceEngine(active, counters, ballistaCounters, green + white);
+            foreach (TableGame.Seat opponent in game.Seats.Where(seat => seat != active))
+            {
+                opponent.Life = 2;
+                opponent.Player.Hand.Clear();
+            }
+
+            active.Player.Policy.CheckBoardCombo();
+            Assert.Equal(wins, game.Seats.Where(seat => seat != active).All(seat => seat.Loss is not null));
+            Assert.Equal(wins ? 5 : 0, active.Player.Board.Count(permanent => permanent.Land && permanent.Tapped));
+            Assert.Equal(wins ? 35 : 0, active.Player.TokenCount(GoldfishTokenType.Clue));
+            Assert.Equal(wins && manufactor ? 35 : 0, active.Player.TokenCount(GoldfishTokenType.Food));
+            Assert.Equal(wins && manufactor ? 25 : 0, active.Player.TokenCount(GoldfishTokenType.Treasure));
+        });
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void CheckBoardCombo_BillLonisAltar_DeclinesReshuffleAndWaitsForADraw(bool manufactor, bool reshuffler)
+    {
+        TableGame game = CreateGame(manufactor, Altar, 2, 3, reshuffler: reshuffler);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            PlaceEngine(active, 5, 0, 5);
+            active.Player.Policy.CheckBoardCombo();
+
+            Assert.Null(game.Winner);
+            foreach (TableGame.Seat opponent in game.Seats.Where(seat => seat != active))
+            {
+                Assert.Null(opponent.Loss);
+                if (reshuffler)
+                {
+                    Assert.True(opponent.Player.Library.Length > 0);
+                }
+                else
+                {
+                    Assert.Equal(0, opponent.Player.Library.Length);
+                }
+            }
+        });
+    }
+
+    [Fact]
+    public void CheckBoardCombo_BillLonisOpponentCanBreakThePaidActivation()
+    {
+        GoldfishCard removal = Interaction("Destroy target creature.", cost: "{W}");
+        TableGame game = CreateGame(manufactor: true, Ballista, 2, 3, answer: removal);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            PlaceEngine(active, 5, 1, 5);
+            Prepare(game.Seats[1], hand: 1, land: 2);
+
+            active.Player.Policy.CheckBoardCombo();
+
+            Assert.Null(game.Winner);
+            Assert.Empty(game.Seats[1].Player.Hand);
+            Assert.Equal(1, active.CombosStopped);
+            Assert.Equal(5, active.Player.Board.Count(permanent => permanent.Land && permanent.Tapped));
+            Assert.Equal(0, active.Player.TokenCount(GoldfishTokenType.Clue));
+        });
+    }
+
+    private static TableGame CreateGame(bool manufactor, GoldfishCard payoff, int green, int white,
+        bool reshuffler = false, GoldfishCard? answer = null)
+    {
+        GoldfishCard fuel = manufactor ? Manufactor : Jaheira;
+        GoldfishDeck[] decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank],
+            [Bill, Lonis, fuel, payoff, .. Enumerable.Repeat(Forest, green), .. Enumerable.Repeat(Land, white)],
+            new GoldfishCombo([Bill.Name, Lonis.Name, fuel.Name], GoldfishComboResult.ColoredMana));
+        if (reshuffler)
+        {
+            var ulamog = Blank with
+            {
+                Name = "Ulamog, the Infinite Gyre",
+                OracleText = "When Ulamog is put into a graveyard from anywhere, its owner shuffles their graveyard into their library.",
+            };
+            decks[1] = Deck([Blank], Enumerable.Repeat(ulamog, 60).ToArray());
+        }
+        else if (answer is not null)
+        {
+            decks[1] = Deck([Blank], [answer, Land]);
+        }
+
+        return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
+    }
+
+    private static void PlaceEngine(TableGame.Seat seat, int lonisCounters, int payoffCounters, int mana)
+    {
+        GoldfishPlayer player = seat.Player;
+        player.Hand.Clear();
+        for (int id = 1; id <= 4; id++)
+        {
+            GoldfishCard card = player.Card(id);
+            // The three pieces work while tapped. Neither Bill's ability nor the payoff taps.
+            var permanent = new GoldfishPlayer.Permanent(card, id, player.Driver.Turn, false, true, card.Power);
+            player.Board.Add(permanent);
+            GoldfishEffects.AddPowerCounters(player, permanent, id == 2 ? lonisCounters : id == 4 ? payoffCounters : 0);
+        }
+
+        for (int id = 5; id < 5 + mana; id++)
+        {
+            player.EnterLand(id, forceTapped: false);
+        }
+    }
+}

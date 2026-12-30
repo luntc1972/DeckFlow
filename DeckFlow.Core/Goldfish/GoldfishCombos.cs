@@ -4,7 +4,8 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<GoldfishCombos.Attempt> attempts)
 {
-    internal sealed record Attempt(GoldfishCombo Combo, IReadOnlyList<string> CardNames, string? Payoff, int MinimumCharge, bool UsesLonisExtruder = false);
+    internal sealed record Attempt(GoldfishCombo Combo, IReadOnlyList<string> CardNames, string? Payoff, int MinimumCharge,
+        bool UsesLonisExtruder = false, bool UsesBillLonis = false);
 
     private readonly IReadOnlyList<Attempt> _attempts = attempts;
     private int _lastAttempt;
@@ -16,7 +17,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         foreach (GoldfishCombo combo in combos)
         {
             int pieceCount = combo.CardNames.Count;
-            if (pieceCount is 0 or > 4)
+            if (pieceCount is 0 or > 4 || TableGame.IsBillLonisLoop(combo))
             {
                 continue;
             }
@@ -44,6 +45,12 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         List<Attempt>? tableAttempts = null;
         foreach (GoldfishCombo combo in combos)
         {
+            foreach (string payoff in TableGame.BillLonisPayoffs(combo, cards))
+            {
+                tableAttempts ??= new List<Attempt>(attempts);
+                tableAttempts.Add(new Attempt(combo, [.. combo.CardNames, payoff], payoff, 0, UsesBillLonis: true));
+            }
+
             foreach (string payoff in TableGame.LonisExtruderPayoffs(combo, cards))
             {
                 tableAttempts ??= new List<Attempt>(attempts);
@@ -147,6 +154,17 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         List<GoldfishPlayer.Permanent>? boardPieces = null;
         foreach (Attempt combo in _attempts)
         {
+            if (combo.UsesBillLonis)
+            {
+                if (player.Driver is TableGame.Seat pilot && pilot.TryBillLonisPayoff(combo.Combo, combo.Payoff!))
+                {
+                    _lastAttempt = player.Driver.Turn;
+                    return true;
+                }
+
+                continue;
+            }
+
             if (combo.UsesLonisExtruder)
             {
                 if (player.Driver is TableGame.Seat pilot && pilot.TryLonisExtruderPayoff(combo.Payoff!))

@@ -93,7 +93,7 @@ internal sealed partial class TableGame
     }
 
     private bool FindBallistaShots(Seat caster, Permanent ballista, Span<LifeChange> shots, out int count, out int required,
-        bool checkCounters = true)
+        bool checkCounters = true, Permanent? modeledReplacement = null)
     {
         count = 0;
         required = 0;
@@ -109,7 +109,7 @@ internal sealed partial class TableGame
                 continue;
             }
 
-            if (seat.Player.Board.Any(piece => HasUnresolvedFinishEffect(piece, seat != caster))
+            if (seat.Player.Board.Any(piece => piece != modeledReplacement && HasUnresolvedFinishEffect(piece, seat != caster))
                 || seat != caster && seat.Player.Hand.Any(id => HasUnresolvedFinishResponse(seat.Player.Card(id))))
             {
                 return false;
@@ -121,7 +121,8 @@ internal sealed partial class TableGame
             }
 
             double damage = Math.Ceiling(seat.Life);
-            if (damage <= 0 || (checkCounters && damage > ballista.PowerCounters - required))
+            if (!double.IsFinite(damage) || damage <= 0 || damage > int.MaxValue - required
+                || (checkCounters && damage > ballista.PowerCounters - required))
             {
                 return false;
             }

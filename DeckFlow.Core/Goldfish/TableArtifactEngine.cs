@@ -138,7 +138,7 @@ internal sealed partial class TableGame
         return remaining;
     }
 
-    private bool CanMillTable(Seat caster)
+    private bool CanMillTable(Seat caster, Permanent? modeledReplacement = null)
     {
         bool anyCards = false;
         foreach (Seat seat in Seats)
@@ -148,7 +148,7 @@ internal sealed partial class TableGame
                 continue;
             }
 
-            if (seat.Player.Board.Any(piece => HasUnresolvedFinishEffect(piece, seat != caster)
+            if (seat.Player.Board.Any(piece => (piece != modeledReplacement && HasUnresolvedFinishEffect(piece, seat != caster))
                 || UnresolvedMill.IsMatch(piece.Card.OracleText)))
             {
                 return false;

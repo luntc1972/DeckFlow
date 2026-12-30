@@ -102,6 +102,7 @@ internal sealed partial class TableGame
         bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
             => _game.ResolveComboPieces(this, pending, boardPieces, tapPieces);
         internal bool TryLonisExtruderPayoff(string payoff) => _game.TryLonisExtruderPayoff(this, payoff);
+        internal bool TryBillLonisPayoff(GoldfishCombo combo, string payoff) => _game.TryBillLonisPayoff(this, combo, payoff);
 
         internal void GrowWalkingBallista() => _game.GrowWalkingBallista(this);
         internal bool TryWalkingBallistaFinish() => _game.TryWalkingBallistaFinish(this);

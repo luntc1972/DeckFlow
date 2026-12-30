@@ -85,7 +85,8 @@ internal static class GoldfishComboBuilder
 
                 var combo = new GoldfishCombo(names, results);
                 if (results.HasFlag(Win) || (payoffResult is not null && combo.HasPayoff(deckCards))
-                    || TableGame.LonisExtruderPayoffs(combo, deckCards).Any())
+                    || TableGame.LonisExtruderPayoffs(combo, deckCards).Any()
+                    || TableGame.BillLonisPayoffs(combo, deckCards).Any())
                 {
                     combos.Add(combo);
                     continue;

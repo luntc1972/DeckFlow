@@ -1,0 +1,209 @@
+using System.Text.RegularExpressions;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
+
+namespace DeckFlow.Core.Goldfish;
+
+internal sealed partial class TableGame
+{
+    private const string BillName = "Bristly Bill, Spine Sower";
+    private const string ManufactorName = "Academy Manufactor";
+    private const string JaheiraName = "Jaheira, Friend of the Forest";
+    private const int BillManaCost = 5;
+
+    private static readonly Cost BillCost = new()
+    {
+        Generic = 3,
+        Symbols = [new Symbol(ManaColor.Green), new Symbol(ManaColor.Green)],
+    };
+
+    private static readonly Regex UnresolvedBillLoopEffect = new(
+        @"\b(?:triggers an additional time|(?:when|whenever)\b[^.,\n]*\b(?:counters?|artifacts?|tokens?|permanents?)\b)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    internal static bool IsBillLonisLoop(GoldfishCombo combo) =>
+        combo.CardNames.Count == 3 && combo.CardNames.Contains(BillName, StringComparer.OrdinalIgnoreCase)
+        && combo.CardNames.Contains(LonisName, StringComparer.OrdinalIgnoreCase)
+        && (UsesManufactor(combo) || combo.CardNames.Contains(JaheiraName, StringComparer.OrdinalIgnoreCase));
+
+    internal static IEnumerable<string> BillLonisPayoffs(GoldfishCombo combo, IReadOnlyList<GoldfishCard> cards)
+    {
+        if (!IsBillLonisLoop(combo) || !cards.Any(IsBill) || !cards.Any(IsLonis)
+            || !cards.Any(card => IsBillFuel(card, UsesManufactor(combo))))
+        {
+            yield break;
+        }
+
+        if (cards.Any(IsWalkingBallista))
+        {
+            yield return BallistaName;
+        }
+
+        if (cards.Any(IsMillAltar))
+        {
+            yield return AltarName;
+        }
+    }
+
+    private static bool UsesManufactor(GoldfishCombo combo) =>
+        combo.CardNames.Contains(ManufactorName, StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsBill(GoldfishCard card) => card.Name == BillName && card.IsCreature
+        && HasOracleLine(card, "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.");
+
+    private static bool IsBillFuel(GoldfishCard card, bool manufactor) => card.IsCreature && (
+        manufactor ? card.Name == ManufactorName && card.Types.HasFlag(CardType.Artifact)
+            && HasOracleLine(card, "If you would create a Clue, Food, or Treasure token, instead create one of each.")
+        : card.Name == JaheiraName && HasOracleLine(card, "Tokens you control have \"{T}: Add {G}.\""));
+
+    private bool TryBillLonisPayoff(Seat caster, GoldfishCombo combo, string payoff)
+    {
+        if (caster != _active || !caster.MainPhase || caster.Loss is not null || Finished || _queue.IsResolving)
+        {
+            return false;
+        }
+
+        GoldfishPlayer player = caster.Player;
+        bool manufactor = UsesManufactor(combo);
+        bool mill = payoff == AltarName;
+        Permanent? bill = player.Board.Find(piece => !piece.Removed && piece.Creature && IsBill(piece.Card));
+        Permanent? lonis = player.Board.Find(piece => !piece.Removed && piece.Creature && IsLonis(piece.Card));
+        Permanent? fuel = player.Board.Find(piece => !piece.Removed && piece.Creature && IsBillFuel(piece.Card, manufactor));
+        Permanent? converter = player.Board.Find(piece => !piece.Removed && (mill ? IsMillAltar(piece.Card) : IsWalkingBallista(piece.Card)));
+        if (bill is null || lonis is null || fuel is null || converter is null)
+        {
+            return false;
+        }
+
+        List<Permanent> pieces = [bill, lonis, fuel, converter];
+        Permanent? replacement = manufactor ? fuel : null;
+        Span<LifeChange> shots = stackalloc LifeChange[TableSimulator.SeatCount - 1];
+        if (!PlanBillLoop(caster, pieces, mill, replacement, shots, out _)
+            || !player.Mana.Pay(BillCost))
+        {
+            return false;
+        }
+
+        if (!ResolveComboPieces(caster, [], pieces, []) || Finished || caster.Loss is not null
+            || pieces.Any(piece => piece.Removed || !player.Board.Contains(piece))
+            || !PlanBillLoop(caster, pieces, mill, replacement, shots, out int rounds))
+        {
+            return true;
+        }
+
+        for (int round = 0; round < rounds; round++)
+        {
+            if (round > 0 && manufactor)
+            {
+                player.SetTokenCount(GoldfishTokenType.Treasure, player.TokenCount(GoldfishTokenType.Treasure) - BillManaCost);
+                player.TreasurePaymentCommitted(BillManaCost);
+            }
+
+            // Jaheira taps five fresh noncreature Clues each repeat. They stay on the board
+            // and the fresh-token funding is internal to this loop.
+            int made = lonis.PowerCounters;
+            foreach (Permanent creature in player.Board)
+            {
+                if (IsCounteredBillCreature(creature))
+                {
+                    GoldfishEffects.AddPowerCounters(player, creature, creature.PowerCounters);
+                }
+            }
+
+            player.MakeTokens(GoldfishTokenType.Clue, made);
+            if (manufactor)
+            {
+                player.MakeTokens(GoldfishTokenType.Food, made);
+                player.MakeTokens(GoldfishTokenType.Treasure, made);
+            }
+
+            if (mill)
+            {
+                foreach (Seat opponent in Seats)
+                {
+                    if (opponent != caster && opponent.Loss is null)
+                    {
+                        long copies = (long)made * (manufactor ? 3 : 1);
+                        opponent.Player.MillFromTop((int)Math.Min(copies, opponent.Player.Library.Length));
+                    }
+                }
+            }
+
+            _queue.Resolve();
+        }
+
+        if (!mill && !Finished
+            && FindBallistaShots(caster, converter, shots, out int count, out int required, modeledReplacement: replacement))
+        {
+            ResolveBallistaShots(caster, converter, shots[..count], required);
+        }
+
+        return true;
+    }
+
+    private bool PlanBillLoop(Seat caster, IReadOnlyList<Permanent> pieces, bool mill, Permanent? replacement,
+        Span<LifeChange> shots, out int rounds)
+    {
+        rounds = 0;
+        Permanent lonis = pieces[1];
+        Permanent converter = pieces[3];
+        if (lonis.PowerCounters < BillManaCost || (!mill && converter.PowerCounters <= 0)
+            || Seats.Any(seat => seat.Loss is null && seat.Player.Board.Any(piece =>
+                !piece.Removed && !pieces.Contains(piece) && HasUnresolvedBillEffect(piece.Card))))
+        {
+            return false;
+        }
+
+        int required;
+        if (mill)
+        {
+            if (!CanMillTable(caster, replacement))
+            {
+                return false;
+            }
+
+            required = RemainingOpponentCards(caster);
+        }
+        else if (!FindBallistaShots(caster, converter, shots, out _, out required,
+            checkCounters: false, modeledReplacement: replacement))
+        {
+            return false;
+        }
+
+        long factor = 1;
+        long seed = mill ? lonis.PowerCounters : converter.PowerCounters;
+        int tokensPerInvestigation = replacement is null ? 1 : 3;
+        long investigationsNeeded = (required + (long)tokensPerInvestigation - 1) / tokensPerInvestigation;
+        while (mill ? seed * (factor - 1) < investigationsNeeded : seed * factor < required)
+        {
+            rounds++;
+            factor *= 2;
+        }
+
+        GoldfishPlayer player = caster.Player;
+        long clues = lonis.PowerCounters * (factor - 1);
+        return rounds > 0 && FitsBillTokens(player, GoldfishTokenType.Clue, clues)
+            && (replacement is null || (FitsBillTokens(player, GoldfishTokenType.Food, clues)
+                && FitsBillTokens(player, GoldfishTokenType.Treasure, clues)))
+            && player.Board.All(piece => !IsCounteredBillCreature(piece) || FitsBillCounters(player, piece, factor));
+    }
+
+    private static bool FitsBillTokens(GoldfishPlayer player, GoldfishTokenType type, long increase) =>
+        player.TokenCount(type) + increase <= int.MaxValue;
+
+    private static bool IsCounteredBillCreature(Permanent piece) =>
+        !piece.Removed && piece.Creature && piece.PowerCounters > 0;
+
+    private static bool FitsBillCounters(GoldfishPlayer player, Permanent piece, long factor)
+    {
+        long finalCounters = piece.PowerCounters * factor;
+        long finalPower = piece.Power + finalCounters - piece.PowerCounters;
+        long largestIncrease = finalCounters / 2;
+        return finalCounters <= int.MaxValue && finalPower <= int.MaxValue
+            && player.CounterAmount(piece.Card, (int)largestIncrease) == largestIncrease;
+    }
+
+    private static bool HasUnresolvedBillEffect(GoldfishCard card) =>
+        UnresolvedBillLoopEffect.IsMatch(card.OracleText) || card.Effects.Any(effect =>
+            effect.Trigger is Trigger.TokenMade or Trigger.AnyTokenMade or Trigger.TokenSacrificed or Trigger.ClueSacrificed);
+}
