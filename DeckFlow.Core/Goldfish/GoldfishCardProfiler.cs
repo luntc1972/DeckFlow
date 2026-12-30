@@ -205,6 +205,7 @@ public static partial class GoldfishCardProfiler
         var profile = new GoldfishCard
         {
             Name = fact.Name,
+            CastingRestriction = GoldfishCastingRestrictions.Read(fact.FrontOracleText),
             ManaValue = fact.ManaValue,
             CastingCost = castingCost,
             HasConvoke = HasWord(keywordLines, "Convoke"),

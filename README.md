@@ -150,6 +150,8 @@ The table models Dovin's Veto as uncounterable, gives the countered spell's cont
 
 Niv-Mizzet, Ghost Counsel can tap to drain each opponent for one and gain one life when eligible to activate. Its controller can spend a life-gain event on that many cards when the resulting life total stays positive and the library has enough cards.
 
+Table casting restrictions apply from live sources. Eidolon of Rhetoric limits every player to one spell per turn. Deafening Silence and Ethersworn Canonist limit their specified spell categories. Drannith Magistrate restricts opposing casts to cards in hand, and Voice of Victory stops opposing spells during its controller's turn.
+
 The Third Doctor counts your current noncreature tokens for its power and toughness, including tapped tokens. Tokens animated as creatures stop contributing while animated. Its pilot chooses Treasure on entry by default, Food when low on life with mana available, or a Clue when out of cards in hand with mana available.
 
 Astrid Peth creates Food on entry and attack and explores when her controller sacrifices a Clue or Food. The pilot keeps revealed nonlands on top. Belladonna Took rewards the first three token entries each turn with life, a draw, and a +1/+1 counter on each controlled creature, in that order.

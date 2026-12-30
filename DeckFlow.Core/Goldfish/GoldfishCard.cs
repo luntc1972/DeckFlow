@@ -132,6 +132,8 @@ public sealed record GoldfishCard
     public bool IsLegendary { get; init; }
 
     internal bool IsSaga { get; init; }
+    internal GoldfishCastingRestrictions.Rule CastingRestriction { get; init; }
+
     internal bool IsHistoric => IsLegendary || IsSaga || Types.HasFlag(CardType.Artifact);
 
     /// <summary>Colors used when this creature convokes a spell.</summary>

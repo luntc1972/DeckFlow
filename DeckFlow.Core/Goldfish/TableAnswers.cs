@@ -91,7 +91,7 @@ internal sealed partial class TableGame
         foreach (int id in player.HandWithFreeAnswersFirst())
         {
             GoldfishCard answer = player.Card(id);
-            if (!TableCounterspell.Matches(answer, spell)
+            if (!player.MayCast(id) || !TableCounterspell.Matches(answer, spell)
                 || (!player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: GoldfishPolicy.LifeLoss(player, id))
                     && !TryPayCounterspellSacrifice(player, answer)))
             {

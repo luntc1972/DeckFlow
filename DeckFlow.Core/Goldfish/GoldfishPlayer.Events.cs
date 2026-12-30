@@ -35,7 +35,9 @@ internal sealed partial class GoldfishPlayer
         }
         _playableExile?.Clear();
         _cardsDrawn = 0;
-        _spellsCast = 0;
+        SpellsCastThisTurn = 0;
+        NoncreatureSpellsCastThisTurn = 0;
+        NonartifactSpellsCastThisTurn = 0;
     }
 
     internal void QueueTrigger(Trigger trigger, Permanent? subject = null, int amount = 0, GoldfishTokenType? tokenType = null,

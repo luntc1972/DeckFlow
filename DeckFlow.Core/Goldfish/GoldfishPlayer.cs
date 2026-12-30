@@ -82,7 +82,9 @@ internal sealed partial class GoldfishPlayer
     private readonly GoldfishScript? _script;
     private int _remaining;
     private int _lastTurn;
-    private int _spellsCast;
+    internal int SpellsCastThisTurn { get; private set; }
+    internal int NoncreatureSpellsCastThisTurn { get; private set; }
+    internal int NonartifactSpellsCastThisTurn { get; private set; }
     private readonly int _approximationSeed;
     private Random? _approximation;
 
@@ -225,6 +227,10 @@ internal sealed partial class GoldfishPlayer
     internal static double ManaNeeded(GoldfishCard card, Cost cost, int tax, bool discounted) =>
         discounted ? ManaNeeded(cost, tax) : card.ManaValue + tax;
 
+    /// <summary>Checks the proposed origin against table rules before paying a cost or casting for free.</summary>
+    internal bool MayCast(int id, bool fromTop = false) =>
+        !Driver.ChecksCastingRestrictions || Driver.MayCastSpell(Card(id), !fromTop && Hand.Contains(id));
+
     internal Cost CostToPay(int id, out int tax, out bool discounted, int walkingBallistaX = 1, Cost? alternativeCost = null)
     {
         discounted = false;
@@ -241,6 +247,11 @@ internal sealed partial class GoldfishPlayer
         }
 
         tax = Tax(id);
+        if (!MayCast(id))
+        {
+            return cost with { IsPayable = false };
+        }
+
         if (alternativeCost is null && CastsFreeWithCommander(card))
         {
             discounted = true;
@@ -614,7 +625,7 @@ internal sealed partial class GoldfishPlayer
     internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false,
         bool fromTop = false, Permanent? historicPermission = null, int walkingBallistaX = 1)
     {
-        if (Driver.Finished || Driver.Life <= GoldfishPolicy.LifeLoss(this, id)
+        if (Driver.Finished || !MayCast(id, fromTop || historicPermission is not null) || Driver.Life <= GoldfishPolicy.LifeLoss(this, id)
             || ((fromTop || historicPermission is not null) && id != TopCard)
             || (historicPermission is not null && HistoricTopSource(id) != historicPermission)
             || (free && target.Removal.Kind == TableRemoval.Kind.OpponentsBounce))
@@ -661,7 +672,10 @@ internal sealed partial class GoldfishPlayer
     internal void TakeFromOrigin(int id)
     {
         CardsTakenFromOrigin++;
-        _spellsCast++;
+        GoldfishCard card = Card(id);
+        SpellsCastThisTurn++;
+        NoncreatureSpellsCastThisTurn += card.IsCreature ? 0 : 1;
+        NonartifactSpellsCastThisTurn += card.Types.HasFlag(CardType.Artifact) ? 0 : 1;
         if (id < CommanderCount)
         {
             _casts[id]++;
@@ -674,7 +688,6 @@ internal sealed partial class GoldfishPlayer
         }
 
         Driver.SpellCast();
-        GoldfishCard card = Card(id);
         CardType types = card.Types;
         bool instantOrSorcery = (types & (CardType.Instant | CardType.Sorcery)) != 0;
         if (_triggers is not null)
@@ -721,7 +734,7 @@ internal sealed partial class GoldfishPlayer
             GoldfishApproximationInput.Artifacts => Board.Count(permanent => permanent.Card.Types.HasFlag(CardType.Artifact)),
             GoldfishApproximationInput.Creatures => Board.Count(permanent => permanent.Creature),
             GoldfishApproximationInput.Lands => Board.Count(permanent => permanent.Land),
-            GoldfishApproximationInput.SpellsCastThisTurn => _spellsCast,
+            GoldfishApproximationInput.SpellsCastThisTurn => SpellsCastThisTurn,
             GoldfishApproximationInput.LivingOpponents => Driver.LivingOpponents,
             _ => 0,
         };

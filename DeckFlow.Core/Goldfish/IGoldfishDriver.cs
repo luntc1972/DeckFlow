@@ -26,6 +26,10 @@ internal interface IGoldfishDriver
     bool WouldAttackForLethal(GoldfishPlayer.Permanent permanent, int power);
     bool AnswerSpell(GoldfishCard spell, bool commander);
     bool AnswerSpell(GoldfishCard spell, bool commander, TableRemoval.Target target) => AnswerSpell(spell, commander);
+    /// <summary>Indicates whether this game needs to check continuous casting restrictions.</summary>
+    bool ChecksCastingRestrictions => false;
+    /// <summary>Checks whether the seat may cast this spell from the indicated zone.</summary>
+    bool MayCastSpell(GoldfishCard spell, bool fromHand) => true;
     void SpellCast() { }
     void CardsDrawn(int count) { }
     GoldfishTriggerQueue.CastScope DeferCastTriggers() => default;

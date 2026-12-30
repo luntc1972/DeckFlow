@@ -41,6 +41,13 @@ internal sealed partial class TableGame
         GoldfishTriggerQueue.CastScope IGoldfishDriver.DeferCastTriggers() =>
             _game._hasOpponentCastEvents || _game._hasOpponentDrawEvents ? _game._queue.DeferCastTriggers() : default;
 
+        /// <summary>Indicates whether this game needs to check continuous casting restrictions.</summary>
+        bool IGoldfishDriver.ChecksCastingRestrictions => _game._hasCastingRestrictions;
+
+        /// <summary>Checks whether the seat may cast this spell from the indicated zone.</summary>
+        bool IGoldfishDriver.MayCastSpell(GoldfishCard spell, bool fromHand) =>
+            _game.MayCastUnderTableRules(this, spell, fromHand);
+
         void IGoldfishDriver.SpellCast()
         {
             if (!_game._hasOpponentCastEvents)
@@ -245,6 +252,7 @@ internal sealed partial class TableGame
     private readonly GoldfishTriggerQueue _queue;
     private readonly bool _hasOpponentCastEvents;
     private readonly bool _hasOpponentDrawEvents;
+    private readonly bool _hasCastingRestrictions;
     private readonly bool _enableRepeatableUntapFinish;
     private TableLoss? _lastLoss;
     private bool _lastLossWasFromCombo;
@@ -268,6 +276,7 @@ internal sealed partial class TableGame
 
         _hasOpponentCastEvents = Seats.Any(seat => seat.Player.HasOpponentCastEvents);
         _hasOpponentDrawEvents = Seats.Any(seat => seat.Player.HasOpponentDrawEvents);
+        _hasCastingRestrictions = decks.Any(deck => deck.Facts.Cards.Any(card => card.CastingRestriction != GoldfishCastingRestrictions.Rule.None));
         Order = order ?? Enumerable.Range(0, TableSimulator.SeatCount).ToArray();
         if (order is null)
         {
