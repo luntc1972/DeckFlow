@@ -779,6 +779,44 @@ public sealed class AgentProposalDecisionTests : BunitContext
         Assert.Empty(page.FindAll(Banner + " [role='alert']"));
     }
 
+    /// <summary>Preserves the Chat refusal sentence when two Accept events share the same decision.</summary>
+    [Fact]
+    public async Task Accept_SecondEventBeforeButtonsDisable_TellsOwnerOnceInStatus()
+    {
+        await AssertDuplicateDecisionInChatAsync(reject: false);
+    }
+
+    /// <summary>Shows one alert on the refused proposal when two Accept events share the same decision.</summary>
+    [Fact]
+    public async Task Accept_SecondEventBeforeButtonsDisable_AlertsOnceInProposalReview()
+    {
+        using var run = CreateRun();
+        var refused = Store(run, Second);
+        var other = Store(run, Third);
+        var runner = new DuplicateDecisionRunner(_runner);
+        using var page = OpenWithCli(run, runner: runner);
+        await SelectAsync(page, refused.Id);
+        var clicked = OpenCard(page);
+        var before = _runner.Invocations.Count;
+
+        var current = await CompleteLateRefusalAsync(page, run, other, () => Task.CompletedTask,
+            clickDecision: () => ClickDecisionTwiceAsync(page, runner, AcceptButton));
+
+        Assert.Equal(new[] { "apply", "status" }, _runner.Invocations.Skip(before).Select(call => call.ExpectedCommand));
+        Assert.Single(page.FindAll(Banner));
+        Assert.Single(page.FindAll(Banner + " [role='alert']"));
+        Assert.Equal(MovedMessage(run, current), BannerMessage(page));
+        Assert.Empty(OperationStatus(page));
+        AssertRefusedCard(page, clicked);
+    }
+
+    /// <summary>Preserves the Chat refusal sentence when two Reject events share the same decision.</summary>
+    [Fact]
+    public async Task Reject_SecondEventBeforeButtonsDisable_TellsOwnerOnceInStatus()
+    {
+        await AssertDuplicateDecisionInChatAsync(reject: true);
+    }
+
     /// <summary>Announces the refusal without replacing the other proposal the owner has open.</summary>
     [Fact]
     public async Task Refusal_ArrivesWhileOtherProposalIsOpen_ShowsSentenceInStatus()
@@ -1876,14 +1914,77 @@ public sealed class AgentProposalDecisionTests : BunitContext
         Assert.DoesNotContain("Tell the agent in its terminal to continue.", page.Markup);
     }
 
+    private async Task AssertDuplicateDecisionInChatAsync(bool reject)
+    {
+        using var run = CreateRun();
+        var refused = Store(run, Second);
+        var other = Store(run, Third);
+        var runner = new DuplicateDecisionRunner(_runner);
+        using var page = OpenWithCli(run, runner: runner);
+        await SelectAsync(page, refused.Id);
+        var clicked = OpenCard(page);
+        if (reject)
+        {
+            await TypeReasonAsync(page);
+        }
+
+        var command = reject ? "reject" : "apply";
+        var button = reject ? RejectButton : AcceptButton;
+        var before = _runner.Invocations.Count;
+        var current = await CompleteLateRefusalAsync(page, run, other,
+            () => ClickAsync(page, ".stage-dock button:nth-child(2)"), reject,
+            () => ClickDecisionTwiceAsync(page, runner, button));
+
+        Assert.Equal(new[] { command, "status" }, _runner.Invocations.Skip(before).Select(call => call.ExpectedCommand));
+        Assert.Empty(page.FindAll(Banner));
+        Assert.Equal(MovedMessage(run, current), OperationStatus(page));
+
+        await ClickAsync(page, ".stage-dock button:first-child");
+
+        AssertRefusedCard(page, clicked);
+        Assert.Single(page.FindAll(Banner));
+        Assert.Equal(MovedMessage(run, current), BannerMessage(page));
+        Assert.Empty(OperationStatus(page));
+        Assert.Empty(page.FindAll(Banner + " [role='alert']"));
+    }
+
+    private static Task ClickDecisionTwiceAsync(IRenderedComponent<AgentWorkbench> page,
+        DuplicateDecisionRunner runner, string selector) =>
+        page.InvokeAsync(() =>
+        {
+            var button = page.Find(selector);
+            Task? second = null;
+            // The coordinator has registered the pending decision when the CLI starts, and the first click
+            // has not returned control to the renderer to disable the button.
+            runner.OnNextInvocation = () => second = button.ClickAsync(new MouseEventArgs());
+            var first = button.ClickAsync(new MouseEventArgs());
+            var secondClick = Assert.IsAssignableFrom<Task>(second);
+            Assert.False(secondClick.IsCompletedSuccessfully);
+            return Task.WhenAll(first, secondClick);
+        }).WaitAsync(Timeout);
+
+    private sealed class DuplicateDecisionRunner(FakeAgentCliRunner runner) : IAgentCliRunner
+    {
+        public Action? OnNextInvocation { get; set; }
+
+        public Task<AgentCliRunResult> RunAsync(AgentCliInvocation invocation, CancellationToken cancellationToken = default)
+        {
+            var result = runner.RunAsync(invocation, cancellationToken);
+            var onInvocation = OnNextInvocation;
+            OnNextInvocation = null;
+            onInvocation?.Invoke();
+            return result;
+        }
+    }
+
     private async Task<Guid> CompleteLateRefusalAsync(IRenderedComponent<AgentWorkbench> page, AgentRunReaderFixture run,
-        AgentRevisionPreview competing, Func<Task> whilePending, bool reject = false)
+        AgentRevisionPreview competing, Func<Task> whilePending, bool reject = false, Func<Task>? clickDecision = null)
     {
         var command = reject ? "reject" : "apply";
         var before = _runner.Invocations.Count;
         var reply = new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         _runner.Enqueue(reply.Task);
-        var click = ClickAsync(page, reject ? RejectButton : AcceptButton);
+        var click = clickDecision?.Invoke() ?? ClickAsync(page, reject ? RejectButton : AcceptButton);
         Guid current;
         try
         {
@@ -1979,11 +2080,12 @@ public sealed class AgentProposalDecisionTests : BunitContext
             [nameof(AgentWorkbench.RunId)] = runId
         }));
 
-    private IRenderedComponent<AgentWorkbench> OpenWithCli(AgentRunReaderFixture run, TaskCompletionSource? focused = null)
+    private IRenderedComponent<AgentWorkbench> OpenWithCli(AgentRunReaderFixture run, TaskCompletionSource? focused = null,
+        IAgentCliRunner? runner = null)
     {
         Services.AddStoreBackedAgentWorkbench(run.Root);
         Services.AddSingleton<TimeProvider>(_clock);
-        Services.AddSingleton<IAgentCliRunner>(_runner);
+        Services.AddSingleton<IAgentCliRunner>(runner ?? _runner);
         Services.AddScoped<NavRailState>();
         JSInterop.SetupVoid(Focus, _ =>
         {

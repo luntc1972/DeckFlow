@@ -1040,7 +1040,7 @@ public sealed partial class AgentWorkbench
     private Task ShowResultAsync(Func<CancellationToken, Task<string>> operation) =>
         ShowResultCoreAsync(operation, onResult: null);
 
-    private async Task ShowResultCoreAsync(Func<CancellationToken, Task<string>> operation, Action? onResult)
+    private async Task ShowResultCoreAsync(Func<CancellationToken, Task<string>> operation, Action<string?>? onResult)
     {
         if (_snapshot is not { } snapshot)
         {
@@ -1059,8 +1059,9 @@ public sealed partial class AgentWorkbench
             if (generation == _feedGeneration && version == _loadVersion && !cancellationToken.IsCancellationRequested)
             {
                 SetSnapshot(Coordinator.GetSnapshot(snapshot.Run.RunId) ?? snapshot);
+                var previousMessage = _operationMessage;
                 _operationMessage = message;
-                onResult?.Invoke();
+                onResult?.Invoke(previousMessage);
                 await UpdateFirstActionAsync(_snapshot);
             }
         }
@@ -1926,7 +1927,7 @@ public sealed partial class AgentWorkbench
                         snapshot.Run.RunId, exception.GetType().Name);
                     return AgentProposalService.UnconfirmedDecisionMessage;
                 }
-            }, () =>
+            }, previousMessage =>
             {
                 _decisionView.EndDecision(proposal, result);
                 handled = true;
@@ -1943,7 +1944,11 @@ public sealed partial class AgentWorkbench
                 else if (_snapshot is { } refused && MatchingRefusal(refused) is { } refusal)
                 {
                     _decisionView.KeepRefusedProposal(proposal);
-                    _operationMessage = AnnounceRefusal(refused, refusal);
+                    // Why: A duplicate completion must keep the refusal already shown in status.
+                    _operationMessage = AnnounceRefusal(refused, refusal)
+                        ?? (previousMessage == refusal.Message && VisibleDecisionRefusal(refused) is null
+                            ? previousMessage
+                            : null);
                 }
 
                 _decisionView.ClearPendingProposal(proposal);
