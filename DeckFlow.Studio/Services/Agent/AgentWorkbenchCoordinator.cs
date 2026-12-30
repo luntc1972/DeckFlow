@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text.RegularExpressions;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Core.Knowledge;
@@ -1519,9 +1518,9 @@ public sealed class AgentWorkbenchCoordinator(
     {
         if (result.Outcome == AgentWorkbenchOutcome.Stale)
         {
-            return Regex.Replace(result.Message,
-                @"\AThe run moved to (?<current>[0-9a-f-]{36})\. This proposal was made against (?<base>[0-9a-f-]{36})\.\z",
-                match => $"The run moved to {Label(match.Groups["current"].Value)}. This proposal was made against {Label(match.Groups["base"].Value)}.");
+            return result.StaleRevisions is { } revisions
+                ? AgentStaleRevisions.Describe(Label(revisions.CurrentRevisionId), Label(revisions.BaseRevisionId))
+                : result.Message;
         }
 
         if (result.ErrorCode == AgentErrorCode.ProposalAlreadyDecided)
@@ -1536,9 +1535,7 @@ public sealed class AgentWorkbenchCoordinator(
             ? rationale
             : null;
 
-        string Label(string identifier) => Guid.TryParseExact(identifier, "D", out var id)
-            ? KnownRevisionLabel(view.Snapshot, id) ?? identifier
-            : identifier;
+        string Label(Guid id) => KnownRevisionLabel(view.Snapshot, id) ?? id.ToString("D");
     }
 
     private static string ActivityState(AgentWorkbenchOutcome outcome) => outcome switch

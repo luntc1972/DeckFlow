@@ -34,6 +34,48 @@ public sealed class AgentDecisionRefusalTests
     public Task Accept_StoreChangedButCoordinatorDidNotSeeIt_SetsSameRefusal() =>
         AssertRunMovedAsync(accept: true, loadCurrent: false);
 
+    /// <summary>Labels the supplied revision IDs when the service uses different wording.</summary>
+    [Fact]
+    public async Task AcceptAsync_StaleResultWithRevisionIdsAndOtherWording_ShowsRevisionLabels()
+    {
+        var service = new DecisionService();
+        using var test = new DecisionFixture(decisionService: service);
+        var shown = await test.LoadAsync();
+        var current = test.ApplySibling();
+        var baseRevision = test.Run.Initial.RevisionId;
+        service.Result = AgentWorkbenchResult.StaleRevision(Guid.NewGuid(), current, baseRevision)
+            with
+        {
+            Message = "This proposal is out of date."
+        };
+        test.QueueStatus();
+
+        var result = await test.Accept(shown).WaitAsync(TestTimeout);
+
+        test.AssertRefusal(result, AgentWorkbenchOutcome.Stale, MovedMessage(Label(current), Label(baseRevision)));
+    }
+
+    /// <summary>Keeps the service's stale message when it supplies no structured revision IDs.</summary>
+    [Fact]
+    public async Task AcceptAsync_StaleResultWithoutRevisionIds_KeepsMessage()
+    {
+        var service = new DecisionService();
+        using var test = new DecisionFixture(decisionService: service);
+        var shown = await test.LoadAsync();
+        var current = test.ApplySibling();
+        var baseRevision = test.Run.Initial.RevisionId;
+        var message = MovedMessage(current.ToString("D"), baseRevision.ToString("D"));
+        service.Result = AgentWorkbenchResult.Stale(Guid.NewGuid(), message);
+        test.QueueStatus();
+
+        var result = await test.Accept(shown).WaitAsync(TestTimeout);
+
+        var refreshed = test.Snapshot();
+        Assert.Equal(current.ToString("D"), refreshed.CurrentRevisionId);
+        Assert.Equal(Label(current), refreshed.Run.CurrentRevisionLabel);
+        test.AssertRefusal(result, AgentWorkbenchOutcome.Stale, message);
+    }
+
     /// <summary>Projects the exact stale or already-decided reason after a CLI refusal.</summary>
     [Theory]
     [InlineData("moved")]
@@ -342,12 +384,48 @@ public sealed class AgentDecisionRefusalTests
     private static string MovedMessage(string current, string baseline) =>
         $"The run moved to {current}. This proposal was made against {baseline}.";
 
+    private sealed class DecisionService : IAgentProposalService
+    {
+        internal AgentWorkbenchResult? Result { private get; set; }
+
+        Task<AgentWorkbenchResult<AgentProposalPreview>> IAgentProposalService.PreviewAsync(AgentPreviewRequest request,
+            AgentWorkbenchOperationContext context, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<AgentWorkbenchResult> IAgentProposalService.ApplyAsync(Guid runId, AgentProposalViewToken view,
+            AgentWorkbenchOperationContext context, CancellationToken cancellationToken) =>
+            Task.FromResult(Assert.IsType<AgentWorkbenchResult>(Result));
+
+        Task<AgentWorkbenchResult> IAgentProposalService.RejectAsync(AgentRejectRequest request,
+            AgentWorkbenchOperationContext context, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<AgentWorkbenchResult<AgentEvaluationResult>> IAgentProposalService.RollbackAsync(AgentRollbackRequest request,
+            AgentWorkbenchOperationContext context, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<AgentWorkbenchResult<AgentDeckRevision>> IAgentProposalService.ImportAsync(AgentImportRequest request,
+            AgentWorkbenchOperationContext context, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        Task<AgentWorkbenchResult<AgentAnalyzeResult>> IAgentProposalService.CompareAnalyzeAsync(Guid runId,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        Task<AgentWorkbenchResult<AgentObservationResult>> IAgentProposalService.CompareRevisionsAsync(
+            Guid runId, Guid revisionId, Guid againstRevisionId, AgentWorkbenchOperationContext context,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        Task<AgentWorkbenchResult<AgentRunOutcome>> IAgentProposalService.FinishAsync(Guid runId,
+            AgentWorkbenchOperationContext context, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
+
     private sealed class DecisionFixture : IDisposable
     {
         private readonly ServiceProvider _provider;
         private readonly IServiceScope _scope;
 
-        internal DecisionFixture(bool withGoal = false)
+        internal DecisionFixture(bool withGoal = false, DecisionService? decisionService = null)
         {
             IReadOnlyList<AgentGoal> goals = withGoal
                 ? [new AgentGoal { Kind = AgentGoalKind.Castability, Unit = AgentGoalUnit.PercentagePoints, Direction = AgentGoalDirection.Increase }]
@@ -356,12 +434,17 @@ public sealed class AgentDecisionRefusalTests
             Preview = withGoal
                 ? Run.Evaluate(Run.Preview(removes: [Card(First), Card(Second)]), 40, 60)
                 : Run.Preview(removes: [Card(First)]);
-            _provider = new ServiceCollection()
+            var services = new ServiceCollection()
                 .AddLogging()
                 .AddStoreBackedAgentWorkbench(Run.Root)
                 .AddSingleton<TimeProvider>(new FakeSuppressionTimeProvider(Run.Initial.CreatedAt))
-                .AddSingleton<IAgentCliRunner>(Runner)
-                .BuildServiceProvider();
+                .AddSingleton<IAgentCliRunner>(Runner);
+            if (decisionService is not null)
+            {
+                services.AddSingleton<IAgentProposalService>(decisionService);
+            }
+
+            _provider = services.BuildServiceProvider();
             _scope = _provider.CreateScope();
             Coordinator = _scope.ServiceProvider.GetRequiredService<AgentWorkbenchCoordinator>();
         }

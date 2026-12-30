@@ -50,8 +50,7 @@ internal sealed class AgentProposalDecisionGuard(
 
         if (state.CurrentRevisionId != view.CurrentRevisionId || proposal.Status == AgentStoredProposalStatus.Superseded)
         {
-            return AgentWorkbenchResult.Stale(operationId,
-                $"The run moved to {state.CurrentRevisionId}. This proposal was made against {proposal.BaseRevisionId}.");
+            return AgentWorkbenchResult.StaleRevision(operationId, state.CurrentRevisionId, proposal.BaseRevisionId);
         }
 
         if (string.IsNullOrEmpty(view.PreviewBlobHash) || !string.Equals(view.PreviewBlobHash, proposal.BlobHash, StringComparison.Ordinal))

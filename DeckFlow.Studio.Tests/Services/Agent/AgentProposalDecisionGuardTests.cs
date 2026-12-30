@@ -185,8 +185,13 @@ public sealed class AgentProposalDecisionGuardTests
         var view = View(run, preview);
         var current = run.Apply(run.Preview(removes: [Card(Second)])).CurrentRevisionId;
 
-        AssertRefusal(Check(run, view with { CurrentRevisionId = current }), AgentWorkbenchOutcome.Stale,
+        var result = Check(run, view with { CurrentRevisionId = current });
+
+        AssertRefusal(result, AgentWorkbenchOutcome.Stale,
             AgentErrorCode.StaleRevision, $"The run moved to {current}. This proposal was made against {run.Initial.RevisionId}.");
+        var revisions = Assert.IsType<AgentStaleRevisions>(result?.StaleRevisions);
+        Assert.Equal(current, revisions.CurrentRevisionId);
+        Assert.Equal(run.Initial.RevisionId, revisions.BaseRevisionId);
     }
 
     /// <summary>Refuses a token for different preview content under the same ID.</summary>

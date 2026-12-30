@@ -5,6 +5,25 @@ namespace DeckFlow.Core.Tests;
 
 public sealed class AgentWorkbenchResultTests
 {
+    /// <summary>Carries both revision IDs and the stale refusal sentence.</summary>
+    [Fact]
+    public void StaleRevision_TwoRevisions_CarriesIdsAndSentence()
+    {
+        var operationId = Guid.NewGuid();
+        var current = Guid.NewGuid();
+        var baseRevision = Guid.NewGuid();
+
+        var result = AgentWorkbenchResult.StaleRevision(operationId, current, baseRevision);
+
+        Assert.Equal(AgentWorkbenchOutcome.Stale, result.Outcome);
+        Assert.Equal(AgentErrorCode.StaleRevision, result.ErrorCode);
+        Assert.Equal(operationId, result.OperationId);
+        var revisions = Assert.IsType<AgentStaleRevisions>(result.StaleRevisions);
+        Assert.Equal(current, revisions.CurrentRevisionId);
+        Assert.Equal(baseRevision, revisions.BaseRevisionId);
+        Assert.Equal($"The run moved to {current:D}. This proposal was made against {baseRevision:D}.", result.Message);
+    }
+
     [Fact]
     public void FactoriesClassifyAgentAndDraftToolResults()
     {

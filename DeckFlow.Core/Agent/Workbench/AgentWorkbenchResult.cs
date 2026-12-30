@@ -15,6 +15,9 @@ public sealed record AgentWorkbenchResult
     /// <summary>Gets the operation correlation ID.</summary>
     public Guid OperationId { get; init; }
 
+    /// <summary>Gets the revision IDs when a proposal decision found a stale revision.</summary>
+    public AgentStaleRevisions? StaleRevisions { get; init; }
+
     /// <summary>Gets post-call envelope status, including failures when a run was opened.</summary>
     public AgentRunStatusSummary? Status { get; init; }
 
@@ -83,6 +86,14 @@ public sealed record AgentWorkbenchResult
         Status = status,
         SchemaVersion = schemaVersion
     };
+
+    /// <summary>Creates a stale result with the current run revision and the proposal's base revision.</summary>
+    public static AgentWorkbenchResult StaleRevision(Guid operationId, Guid currentRevisionId, Guid baseRevisionId) =>
+        Stale(operationId, AgentStaleRevisions.Describe(currentRevisionId.ToString("D"), baseRevisionId.ToString("D")))
+        with
+        {
+            StaleRevisions = new(currentRevisionId, baseRevisionId)
+        };
 
     /// <summary>Creates a result with outcome <see cref="AgentWorkbenchOutcome.Cancelled"/>.</summary>
     public static AgentWorkbenchResult Cancelled(Guid operationId, string message, AgentRunStatusSummary? status = null, int? schemaVersion = null) => new()
