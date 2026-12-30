@@ -5,7 +5,26 @@ public static class GoldfishReadingApplicator
 {
     /// <summary>Returns a new deck when any readings take effect, preserving the original profile.</summary>
     /// <exception cref="ArgumentException">The reader reported validation errors.</exception>
-    public static GoldfishReadingApplication Apply(GoldfishDeck deck, GoldfishReadingResult result)
+    public static GoldfishReadingApplication Apply(GoldfishDeck deck, GoldfishReadingResult result) =>
+        Apply(deck, result, shipped: false);
+
+    /// <summary>Applies only the shipped readings indexed for cards in this deck.</summary>
+    internal static GoldfishReadingApplication ApplyShipped(GoldfishDeck deck, ILookup<string, GoldfishReading> rules)
+    {
+        if (rules.Count == 0)
+        {
+            return new(deck, Array.Empty<GoldfishReading>(), Array.Empty<string>());
+        }
+
+        GoldfishReading[] readings = deck.Commanders.Concat(deck.Library).Select(card => card.Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase).SelectMany(name => rules[name]).ToArray();
+        return readings.Length == 0
+            ? new(deck, Array.Empty<GoldfishReading>(), Array.Empty<string>())
+            : Apply(deck, new GoldfishReadingResult(readings, Array.Empty<string>()), shipped: true);
+    }
+
+    /// <summary>Matches readings with the eligibility and warnings for their source.</summary>
+    private static GoldfishReadingApplication Apply(GoldfishDeck deck, GoldfishReadingResult result, bool shipped)
     {
         if (result.Errors.Count > 0)
         {
@@ -21,7 +40,11 @@ public static class GoldfishReadingApplicator
         {
             if (!profiles.Contains(reading.Card))
             {
-                warnings.Add($"{reading.Card}: card is not in the deck.");
+                if (!shipped)
+                {
+                    warnings.Add($"{reading.Card}: card is not in the deck.");
+                }
+
                 continue;
             }
 
@@ -30,11 +53,25 @@ public static class GoldfishReadingApplicator
             foreach (GoldfishCard profile in profiles[reading.Card])
             {
                 int[] indexes = Enumerable.Range(0, profile.Lines.Count)
-                    .Where(index => profile.Lines[index].NeedsReading && GoldfishReadingReader.NormalizeLine(profile.Lines[index].Text) == line)
+                    .Where(index => Eligible(profile.Lines[index], shipped)
+                        && GoldfishReadingReader.NormalizeLine(profile.Lines[index].Text) == line)
                     .ToArray();
+                if (!shipped && indexes.Length > 1)
+                {
+                    int[] ruleIndexes = Array.FindAll(indexes, index => profile.Lines[index].FromCardRule);
+                    if (ruleIndexes.Length == 1)
+                    {
+                        indexes = ruleIndexes;
+                    }
+                }
+
                 if (indexes.Length != 1)
                 {
-                    warnings.Add($"{profile.Name}: expected one partly read or unread line matching \"{reading.Line}\". Found {indexes.Length}.");
+                    if (!shipped)
+                    {
+                        warnings.Add($"{profile.Name}: expected one partly read or unread line matching \"{reading.Line}\". Found {indexes.Length}.");
+                    }
+
                     continue;
                 }
 
@@ -44,10 +81,45 @@ public static class GoldfishReadingApplicator
                     continue;
                 }
 
-                if (HasProtectedEffect(profile, indexes[0]))
+                int index = indexes[0];
+                bool hasEffects = reading.Effects.Count > 0;
+                if ((hasEffects && profile.SearchLineIndex == index) || HasProtectedEffect(profile, index))
                 {
                     warnings.Add($"{profile.Name}: \"{reading.Line}\" has a protected mana or search effect.");
                     continue;
+                }
+
+                if (profile.IsLand && reading.Effects.Any(effect => effect.Trigger == GoldfishCard.Trigger.Resolution
+                    || (shipped && effect.Trigger is GoldfishCard.Trigger.EntersOrAttacks or GoldfishCard.Trigger.EntersAndUpkeep)))
+                {
+                    warnings.Add($"{profile.Name}: \"{reading.Line}\" has a trigger that cannot run when a land enters.");
+                    continue;
+                }
+
+                if (shipped && profile.Lines[index].Status == GoldfishLineStatus.PartlyRead
+                    && !profile.EffectLineIndexes.Contains(index))
+                {
+                    warnings.Add($"{profile.Name}: \"{reading.Line}\" has a native effect that cannot be replaced by a shipped rule.");
+                    continue;
+                }
+
+                if (profile.Lines[index].BackFace)
+                {
+                    warnings.Add($"{profile.Name}: reading for back-face line \"{reading.Line}\" was applied to the front face.");
+                }
+
+                if (profile.SimulationNote is { } note)
+                {
+                    if (shipped)
+                    {
+                        warnings.Add($"{profile.Name}: shipped reading for \"{reading.Line}\" was refused because of the simulation note: {note}");
+                        continue;
+                    }
+
+                    if (hasEffects)
+                    {
+                        warnings.Add($"{profile.Name}: reading for \"{reading.Line}\" was applied alongside the simulation note: {note}");
+                    }
                 }
 
                 if (!replacements.TryGetValue(profile, out var lines))
@@ -56,7 +128,7 @@ public static class GoldfishReadingApplicator
                     replacements.Add(profile, lines);
                 }
 
-                lines.Add(indexes[0], reading);
+                lines.Add(index, reading);
                 matched = true;
             }
 
@@ -75,13 +147,17 @@ public static class GoldfishReadingApplicator
             return new(deck, Array.Empty<GoldfishReading>(), warnings.AsReadOnly()) { AcceptedReadings = accepted.AsReadOnly() };
         }
 
-        var updated = replacements.ToDictionary(pair => pair.Key, pair => ReplaceLines(pair.Key, pair.Value));
+        var updated = replacements.ToDictionary(pair => pair.Key, pair => ReplaceLines(pair.Key, pair.Value, shipped));
         // Apply the selected interpretation in place of the native effects for this Oracle line.
         GoldfishCard Replace(GoldfishCard card) => updated.GetValueOrDefault(card, card);
         return new(new GoldfishDeck(deck.Commanders.Select(Replace).ToArray(), deck.Library.Select(Replace).ToArray(), deck.Combos),
             applied.AsReadOnly(), warnings.AsReadOnly())
         { AcceptedReadings = accepted.AsReadOnly() };
     }
+
+    /// <summary>Limits shipped rules to incomplete front lines and lets user readings override shipped rules.</summary>
+    private static bool Eligible(GoldfishOracleLine line, bool shipped) =>
+        shipped ? !line.BackFace && line.NeedsReading : line.NeedsReading || line.FromCardRule;
 
     /// <summary>Checks whether a supported native effect prevents replacing the line.</summary>
     private static bool HasProtectedEffect(GoldfishCard card, int line)
@@ -102,14 +178,14 @@ public static class GoldfishReadingApplicator
     }
 
     /// <summary>Builds the updated line statuses after applying the selected readings.</summary>
-    private static GoldfishCard ReplaceLines(GoldfishCard card, Dictionary<int, GoldfishReading> replacements)
+    private static GoldfishCard ReplaceLines(GoldfishCard card, Dictionary<int, GoldfishReading> replacements, bool shipped)
     {
         var lines = card.Lines.ToArray();
-        if (card.WithoutNewRemoval is { } baseline && replacements.Values.Any(reading => reading.Effects.Count > 0))
+        if (!shipped && card.WithoutNewRemoval is { } baseline && replacements.Values.Any(reading => reading.Effects.Count > 0))
         {
             for (int index = 0; index < baseline.FrontLines.Count; index++)
             {
-                if (lines[index].Status is not (GoldfishLineStatus.AiRead or GoldfishLineStatus.Approximate))
+                if (!lines[index].FromCardRule && lines[index].Status is not (GoldfishLineStatus.AiRead or GoldfishLineStatus.Approximate))
                 {
                     lines[index] = baseline.FrontLines[index];
                 }
@@ -154,7 +230,9 @@ public static class GoldfishReadingApplicator
             GoldfishReading reading = replacements[index];
             lines[index] = lines[index] with
             {
-                Status = reading.Outcome == GoldfishReadingOutcome.Approximate ? GoldfishLineStatus.Approximate : GoldfishLineStatus.AiRead,
+                Status = shipped ? GoldfishLineStatus.Read
+                    : reading.Outcome == GoldfishReadingOutcome.Approximate ? GoldfishLineStatus.Approximate : GoldfishLineStatus.AiRead,
+                FromCardRule = shipped,
                 ApproximationReason = reading.Reason,
             };
             IReadOnlyList<GoldfishCard.Effect> newEffects = replacements[index].Effects;

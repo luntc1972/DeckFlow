@@ -161,7 +161,7 @@ internal static class GoldfishTool
 
             var data = new GoldfishData(result.Report, result.SkippedCombos);
             return new AgentToolOutcome(data,
-                GoldfishReportText.Format(result.Report, result.SkippedCombos), result.Warnings.Concat(warnings).ToArray(), null);
+                GoldfishReportText.Format(result.Report, result.SkippedCombos), result.Warnings.Concat(warnings).Distinct(StringComparer.Ordinal).ToArray(), null);
         }, requiresKnowledge: false);
         return command;
     }
@@ -267,6 +267,6 @@ internal static class GoldfishTool
         var result = await RunWithReadingsAsync(preparedDecks, services, importPath, ignoreSaved, warnings,
             selection => goldfish.RunTableAsync(prepared, options, cancellationToken, selection?.Readings), cancellationToken).ConfigureAwait(false);
 
-        return new AgentToolOutcome(result.Report, GoldfishTableReportText.Format(result.Report), result.Warnings.Concat(warnings).ToArray(), null);
+        return new AgentToolOutcome(result.Report, GoldfishTableReportText.Format(result.Report), result.Warnings.Concat(warnings).Distinct(StringComparer.Ordinal).ToArray(), null);
     }
 }

@@ -44,7 +44,17 @@ public static partial class GoldfishCardProfiler
     /// <summary>Profiles the deck and expands library and commander quantities.</summary>
     /// <param name="entries">Deck entries. An unresolved card has a name and no type data.</param>
     /// <param name="combos">Winning combos identified by the caller, when available.</param>
-    public static GoldfishDeck Profile(IEnumerable<DeckCardEntry> entries, IReadOnlyList<GoldfishCombo>? combos = null)
+    public static GoldfishDeck Profile(IEnumerable<DeckCardEntry> entries, IReadOnlyList<GoldfishCombo>? combos = null) =>
+        Profile(entries, combos, GoldfishShippedRules.ByCard);
+
+    /// <summary>Profiles a deck with supplied rule JSON in place of the embedded files.</summary>
+    internal static GoldfishDeck Profile(IEnumerable<DeckCardEntry> entries, IReadOnlyList<GoldfishCombo>? combos, string ruleText) =>
+        Profile(entries, combos, GoldfishShippedRules.Read("supplied card rules", ruleText)
+            .ToLookup(reading => reading.Card, StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>Profiles the Oracle text before applying the selected shipped readings.</summary>
+    private static GoldfishDeck Profile(IEnumerable<DeckCardEntry> entries, IReadOnlyList<GoldfishCombo>? combos,
+        ILookup<string, GoldfishReading> rules)
     {
         DeckCardEntry[] deckEntries = entries.ToArray();
         IReadOnlyList<CardFact> facts = ScryfallCardFactMapper.ToCardFacts(deckEntries);
@@ -71,7 +81,14 @@ public static partial class GoldfishCardProfiler
             (entry.IsCommander ? commanders : library).AddRange(Enumerable.Repeat(profile, entry.Quantity));
         }
 
-        return new GoldfishDeck(commanders, library, combos ?? Array.Empty<GoldfishCombo>());
+        var deck = new GoldfishDeck(commanders, library, combos ?? Array.Empty<GoldfishCombo>());
+        GoldfishReadingApplication application = GoldfishReadingApplicator.ApplyShipped(deck, rules);
+        foreach (string warning in application.Warnings)
+        {
+            System.Diagnostics.Trace.TraceWarning(warning);
+        }
+
+        return application.Deck;
     }
 
     /// <summary>Builds the simulator card profile and classifies its Oracle lines.</summary>
@@ -271,6 +288,7 @@ public static partial class GoldfishCardProfiler
             HasVigilance = (creature || spacecraft) && HasWord(keywordLines, "Vigilance"),
             HasTapAbility = TapAbility.IsMatch(text),
             Search = search,
+            SearchLineIndex = search is not null || toBattlefield + toHand > 0 ? searchLine : null,
             Effects = effects,
             EffectLineIndexes = effectLineIndexes,
         };
@@ -296,7 +314,7 @@ public static partial class GoldfishCardProfiler
             {
                 bool landFace = index == 0 && !isLand && land is not null && fact.LandFaceOracleText is not null;
                 return OracleLines(QuotedOrReminder.Replace(face, ""))
-                    .Select(line => ReadLine(profile, fact.TypeLine, line, null, landFace, backFace: true));
+                    .Select(line => ReadLine(profile, fact.TypeLine, line, null, landFace, backFace: true) with { BackFace = true });
             }));
         }
 

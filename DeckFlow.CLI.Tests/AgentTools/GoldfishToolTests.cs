@@ -757,6 +757,30 @@ public sealed class GoldfishToolTests
         Assert.False(File.Exists(fixture.SavedPath));
     }
 
+    /// <summary>Reports an accepted import's simulation note warning once in either command mode.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData(TableDecks)]
+    public async Task ImportedReadingWithASimulationNoteWarnsOnce(string tableDecks)
+    {
+        const string name = "Temple of Mystery";
+        const string line = "You get a poison counter.";
+        using var fixture = new Fixture
+        {
+            Payoff = new ScryfallCard(name, null, "Land", line, null, null, [], [], null, null, null),
+        };
+        string reading = $$"""
+            [{"card":"{{name}}","line":"{{line}}","outcome":"effects",
+              "effects":[{"kind":"draw","trigger":"landfall","amount":1}]}]
+            """;
+        string path = Path.Combine(fixture.DataDirectory, "import.json");
+        await File.WriteAllTextAsync(path, reading);
+        Assert.Equal(0, await fixture.InvokeAsync($"{tableDecks} --ai-cards \"{path}\""));
+        using var json = fixture.ReadResult();
+        Assert.Contains("was applied alongside the simulation note: Scries one on entry.", Warning(json));
+        Assert.True(File.Exists(fixture.SavedPath));
+    }
+
     /// <summary>Verifies that incompatible reading options are rejected together.</summary>
     [Theory]
     [InlineData("--ai-brief --no-ai-cards")]

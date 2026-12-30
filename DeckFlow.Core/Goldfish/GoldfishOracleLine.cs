@@ -11,5 +11,11 @@ public sealed record GoldfishOracleLine(string Text, GoldfishLineStatus Status)
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ApproximationReason { get; init; }
 
+    /// <summary>Whether the current reading came from an embedded card rule.</summary>
+    internal bool FromCardRule { get; init; }
+
+    /// <summary>Whether this Oracle line belongs to an alternate face.</summary>
+    internal bool BackFace { get; init; }
+
     internal bool NeedsReading => Status is GoldfishLineStatus.PartlyRead or GoldfishLineStatus.Unread;
 }

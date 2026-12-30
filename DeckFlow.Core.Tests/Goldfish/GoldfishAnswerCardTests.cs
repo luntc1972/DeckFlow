@@ -214,7 +214,7 @@ public sealed class GoldfishAnswerCardTests
         var result = GoldfishReadingReader.Read($$"""[{"card":"{{name}}","line":"{{DrawMode}}",{{reading}}}]""");
         Assert.Empty(result.Errors);
         var applied = GoldfishReadingApplicator.Apply(deck, result);
-        Assert.Empty(applied.Warnings);
+        Assert.DoesNotContain(applied.Warnings, warning => !warning.Contains("applied alongside the simulation note", StringComparison.Ordinal));
         return applied;
     }
 
