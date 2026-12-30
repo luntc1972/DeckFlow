@@ -432,6 +432,19 @@ public sealed class AgentProposalServiceTests
         Assert.DoesNotContain(test.Log.Entries, entry => entry.Level == LogLevel.Warning);
     }
 
+    /// <summary>Propagates runner cancellation during rejection without logging a warning.</summary>
+    [Fact]
+    public async Task RejectAsync_RunnerThrowsOperationCanceled_IsCancellationNotUnconfirmed()
+    {
+        using var test = new DecisionFixture();
+        test.Runner.Enqueue(Task.FromException<AgentCliRunResult>(new OperationCanceledException()));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            test.Decide(accept: false, cancellationToken: CancellationToken.None).WaitAsync(TestTimeout));
+
+        Assert.DoesNotContain(test.Log.Entries, entry => entry.Level == LogLevel.Warning);
+    }
+
     /// <summary>Refuses a non-owner apply decision without invoking the CLI.</summary>
     [Fact]
     public async Task ApplyAsync_NonOwnerCaller_ReturnsMalformedInputAndStartsNoProcess()
@@ -441,6 +454,22 @@ public sealed class AgentProposalServiceTests
         test.Runner.Enqueue(test.Reply("apply"));
 
         var result = await test.Service.ApplyAsync(test.Run.RunGuid, test.View, context).WaitAsync(TestTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
+        Assert.Equal("Proposal decisions require the owner caller.", result.Message);
+        Assert.Equal(context.OperationId, result.OperationId);
+        Assert.Empty(test.Runner.Invocations);
+    }
+
+    /// <summary>Refuses a non-owner apply decision before checking the stale view.</summary>
+    [Fact]
+    public async Task ApplyAsync_NonOwnerCallerWithStaleView_ReturnsMalformedInput()
+    {
+        using var test = new DecisionFixture();
+        var context = test.Context with { Caller = AgentWorkbenchCaller.Model };
+        var view = test.View with { PreviewBlobHash = null };
+
+        var result = await test.Service.ApplyAsync(test.Run.RunGuid, view, context).WaitAsync(TestTimeout);
 
         Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
         Assert.Equal("Proposal decisions require the owner caller.", result.Message);

@@ -82,6 +82,85 @@ public sealed class PublishedPageTests : BunitContext
         }
     }
 
+    /// <summary>Verifies that a cancelled body read releases the move button for the selected artifact.</summary>
+    [Fact]
+    public async Task Select_BodyReadCancelled_EnablesMoveAgain()
+    {
+        const string notes = "---\ntitle: Artifact A\nsource: Creator\n---\nNotes";
+        var root = Directory.CreateTempSubdirectory();
+        var read = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root.FullName, "content-kb", "creator"));
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "a.md"), notes);
+            var cut = RenderWithReader(root.FullName, (_, _) => read.Task);
+            cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".list-group-item button")));
+
+            var selection = cut.Find(".list-group-item button").TriggerEventAsync("onclick", new MouseEventArgs());
+            try
+            {
+                cut.WaitForAssertion(() => Assert.True(MoveButton().HasAttribute("disabled")));
+            }
+            finally
+            {
+                read.SetCanceled();
+                await selection;
+            }
+
+            cut.WaitForAssertion(() => Assert.False(MoveButton().HasAttribute("disabled")));
+
+            AngleSharp.Dom.IElement MoveButton() =>
+                cut.FindAll("button").Single(button => button.TextContent.Trim() == "Unpublish");
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    /// <summary>Verifies that a pending body read only blocks moving that artifact.</summary>
+    [Fact]
+    public async Task Select_OtherArtifactWhileFirstStillReads_KeepsOtherMovable()
+    {
+        const string firstNotes = "---\ntitle: Artifact A\nsource: Creator\n---\nFirst notes";
+        const string secondNotes = "---\ntitle: Artifact B\nsource: Creator\n---\nOther notes";
+        var root = Directory.CreateTempSubdirectory();
+        var firstRead = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root.FullName, "content-kb", "creator"));
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "a.md"), firstNotes);
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "b.md"), secondNotes);
+            var cut = RenderWithReader(root.FullName, (path, _) =>
+                Path.GetFileName(path) == "a.md" ? firstRead.Task : Task.FromResult(secondNotes));
+            cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".list-group-item button").Count));
+
+            var firstSelection = Button("Artifact A").TriggerEventAsync("onclick", new MouseEventArgs());
+            try
+            {
+                cut.WaitForAssertion(() => Assert.True(Button("Unpublish").HasAttribute("disabled")));
+
+                await Button("Artifact B").TriggerEventAsync("onclick", new MouseEventArgs());
+
+                Assert.False(firstSelection.IsCompleted);
+                Assert.Contains("Other notes", cut.Find(".published-body").TextContent);
+                Assert.False(Button("Unpublish").HasAttribute("disabled"));
+            }
+            finally
+            {
+                firstRead.SetResult(firstNotes);
+                await firstSelection;
+            }
+
+            AngleSharp.Dom.IElement Button(string label) =>
+                cut.FindAll("button").Single(button => button.TextContent.Trim() == label);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
     /// <summary>Verifies that a pending prompt read blocks confirmation even after returning to Notes.</summary>
     [Fact]
     public async Task Prompt_StillLoadingAfterReturningToNotes_DisablesConfirmUnpublish()
@@ -134,10 +213,12 @@ public sealed class PublishedPageTests : BunitContext
         }
     }
 
+    /// <summary>Verifies that selecting an artifact twice blocks moving it until both reads finish.</summary>
     [Fact]
     public Task Select_SameArtifactTwice_KeepsMoveDisabledUntilLastReadCompletes() =>
         AssertOverlappingBodyReadsBlockMoveAsync("Artifact A", "Artifact A");
 
+    /// <summary>Verifies that reselecting an artifact keeps its move button disabled while its earlier read is pending.</summary>
     [Fact]
     public Task Select_ReturnToArtifactWhileFirstReadOpen_KeepsMoveDisabled() =>
         AssertOverlappingBodyReadsBlockMoveAsync("Artifact A", "Artifact B", "Artifact A");
@@ -206,6 +287,7 @@ public sealed class PublishedPageTests : BunitContext
         }
     }
 
+    /// <summary>Verifies that a pending prompt read still blocks moving the artifact after refresh and reselection.</summary>
     [Fact]
     public async Task Refresh_PromptReadStillOpen_KeepsMoveDisabledAfterReselect()
     {
@@ -247,6 +329,7 @@ public sealed class PublishedPageTests : BunitContext
         }
     }
 
+    /// <summary>Verifies that a queued move click cannot move an artifact while its prompt is loading.</summary>
     [Fact]
     public async Task Move_PromptStillLoading_DoesNotMove()
     {

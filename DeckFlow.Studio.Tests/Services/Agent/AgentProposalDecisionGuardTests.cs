@@ -137,6 +137,30 @@ public sealed class AgentProposalDecisionGuardTests
             "This proposal was already accepted at 14:05.");
     }
 
+    /// <summary>Includes the local date when the decision was recorded before today.</summary>
+    [Fact]
+    public void Check_DecidedOnAnEarlierDay_ShowsTheDate()
+    {
+        var recordedAt = new DateTimeOffset(2026, 12, 12, 12, 5, 0, TimeSpan.Zero);
+        using var run = new AgentRunReaderFixture(Deck(102, Card(First), Card(Second)), startTime: recordedAt);
+        var clock = new ManualAgentTimeProvider
+        {
+            Zone = TimeZoneInfo.CreateCustomTimeZone("UTC+02:00", TimeSpan.FromHours(2), "UTC+02:00", "UTC+02:00")
+        };
+        clock.Advance(recordedAt.AddDays(1) - DateTimeOffset.UnixEpoch);
+        var preview = run.Preview(removes: [Card(First)]);
+        var view = View(run, preview);
+        var decision = Assert.Single(run.Apply(preview).Decisions);
+
+        var refusal = Check(run, view, clock: clock);
+
+        AssertRefusal(refusal, AgentWorkbenchOutcome.Rejected, AgentErrorCode.ProposalAlreadyDecided,
+            "This proposal was already accepted at 12 Dec 14:05.");
+        Assert.NotEqual(
+            $"This proposal was already accepted at {AgentRunClockText.FormatLocalTime(decision.RecordedAt, decision.RecordedAt, clock.LocalTimeZone)}.",
+            refusal?.Message);
+    }
+
     /// <summary>Reports the captured head and the proposal's base when the token is stale.</summary>
     [Fact]
     public void Check_RunMovedOn_RefusesWithBothRevisions()

@@ -6683,8 +6683,8 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         using var run = CreateDecisionRun(clock);
         StoreDecisionProposal(run, AgentRunReaderFixture.Second, clock);
         var agent = ConnectDecisionRun(run);
-        var logger = new FakeLogger<AgentWorkbenchCoordinator>();
-        Services.AddSingleton<ILogger<AgentWorkbenchCoordinator>>(logger);
+        using var logs = new CapturingLoggerProvider();
+        Services.AddLogging(builder => builder.AddProvider(logs));
         var readerClock = new ManualAgentTimeProvider();
         Services.AddSingleton(provider => new AgentRunStoreReader(run.Root,
             provider.GetRequiredService<IAgentRunRootProbe>(), readerClock, retryCount: 0));
@@ -6692,9 +6692,10 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var snapshot = DecisionSnapshot(agent);
         var proposal = Assert.Single(snapshot.Proposals);
         const string message = "The proposal was stored before the reload failed.";
+        var exception = new InvalidOperationException("Proposal reload failed.");
         agent.ApplyOverride = (_, _, context, _) =>
         {
-            readerClock.OnReadUtcNow = () => throw new InvalidOperationException("Proposal reload failed.");
+            readerClock.OnReadUtcNow = () => throw exception;
             return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, message));
         };
 
@@ -6705,8 +6706,41 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         var activity = DecisionSnapshot(agent).Activity.Last();
         Assert.Equal(message, activity.Outcome);
         Assert.Equal("Completed", activity.State);
-        var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+        var warning = Assert.Single(logs.Logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Same(exception, warning.Exception);
         Assert.DoesNotContain("Proposal reload failed.", warning.Message);
+    }
+
+    /// <summary>Checks that a cancelled reload keeps the service result and logs only the exception type.</summary>
+    [Fact]
+    public async Task Accept_ReloadCancelledAfterServiceAnswered_LogsWithoutExceptionObject()
+    {
+        var clock = UseDeadlineClock();
+        using var run = CreateDecisionRun(clock);
+        StoreDecisionProposal(run, AgentRunReaderFixture.Second, clock);
+        var agent = ConnectDecisionRun(run);
+        using var logs = new CapturingLoggerProvider();
+        Services.AddLogging(builder => builder.AddProvider(logs));
+        var readerClock = new ManualAgentTimeProvider();
+        Services.AddSingleton(provider => new AgentRunStoreReader(run.Root,
+            provider.GetRequiredService<IAgentRunRootProbe>(), readerClock, retryCount: 0));
+        await DecisionCoordinator.LoadAsync(run.RunId).WaitAsync(DecisionTimeout);
+        var snapshot = DecisionSnapshot(agent);
+        var proposal = Assert.Single(snapshot.Proposals);
+        const string message = "The proposal was stored before the reload was cancelled.";
+        agent.ApplyOverride = (_, _, context, _) =>
+        {
+            readerClock.OnReadUtcNow = () => throw new OperationCanceledException();
+            return Task.FromResult(AgentWorkbenchResult.Succeeded(context.OperationId, message));
+        };
+
+        var result = await DecisionCoordinator.AcceptAsync(snapshot, proposal).WaitAsync(DecisionTimeout);
+
+        Assert.Equal(AgentWorkbenchOutcome.Succeeded, result.Outcome);
+        Assert.Equal(message, result.Message);
+        var warning = Assert.Single(logs.Logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Null(warning.Exception);
+        Assert.Contains(nameof(OperationCanceledException), warning.Message);
     }
 
     [Fact]
@@ -6746,6 +6780,30 @@ public sealed class AgentWorkbenchPageTests : BunitContext
         await ClickDecisionAsync(page, reject: false).WaitAsync(DecisionTimeout);
 
         Assert.Equal(2, agent.ApplyRequests.Count);
+    }
+
+    /// <summary>Checks that a failed decision warning includes the run and exception type without exposing exception details.</summary>
+    [Fact]
+    public async Task Decision_ServiceThrows_PageLogsRunAndExceptionType()
+    {
+        using var logs = new CapturingLoggerProvider();
+        Services.AddLogging(builder => builder.AddProvider(logs));
+        var agent = Connect(AgentMode.Tune);
+        await SeedEligibleProposalAsync(agent).WaitAsync(DecisionTimeout);
+        StubFocusInterop();
+        var runId = agent.RunId.ToString();
+        using var page = OpenRun(runId);
+        const string marker = "Private decision service failure details.";
+        agent.ApplyOverride = (_, _, _, _) => Task.FromException<AgentWorkbenchResult>(new InvalidOperationException(marker));
+
+        await ClickDecisionAsync(page, reject: false).WaitAsync(DecisionTimeout);
+
+        var warning = Assert.Single(logs.Logger.Entries, entry => entry.Level == LogLevel.Warning
+            && entry.Message.StartsWith("Proposal decision failed", StringComparison.Ordinal));
+        Assert.Contains(runId, warning.Message);
+        Assert.Contains(nameof(InvalidOperationException), warning.Message);
+        Assert.Null(warning.Exception);
+        Assert.DoesNotContain(marker, warning.Message);
     }
 
     [Fact]
