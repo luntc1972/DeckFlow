@@ -84,7 +84,8 @@ internal static class TableCombat
             return;
         }
 
-        attackers = Fighters(attacker, attacker.Player.Board.Where(declared.Contains));
+        var stillAttacking = declared.ToHashSet();
+        attackers = Fighters(attacker, attacker.Player.Board.Where(stillAttacking.Contains));
         blockers = Blockers(defender);
         blocks = blocks[..attackers.Length];
         AssignBlocks(attacker, defender, attackers, blockers, blocks);
@@ -103,13 +104,16 @@ internal static class TableCombat
                 }
 
                 // Blocks stay assigned while removal and its triggers change the battlefield.
+                var attackerStats = new GoldfishEffects.BoardStats(attacker.Player);
                 for (int j = 0; j < attackers.Length; j++)
                 {
-                    attackers[j] = ReadFighter(attacker.Player, attackers[j].Permanent);
+                    attackers[j] = ReadFighter(attackerStats, attackers[j].Permanent);
                 }
+
+                var defenderStats = new GoldfishEffects.BoardStats(defender.Player);
                 for (int j = 0; j < blockers.Length; j++)
                 {
-                    blockers[j] = ReadFighter(defender.Player, blockers[j].Permanent);
+                    blockers[j] = ReadFighter(defenderStats, blockers[j].Permanent);
                 }
                 break;
             }
@@ -118,13 +122,20 @@ internal static class TableCombat
         DealDamage(game, attacker, defender, attackers, blockers, blocks);
     }
 
-    private static Fighter[] Fighters(Seat seat, IEnumerable<Permanent> board) =>
-        board.Select(creature => ReadFighter(seat.Player, creature)).OrderByDescending(creature => creature.Power).ToArray();
+    private static Fighter[] Fighters(Seat seat, IEnumerable<Permanent> board)
+    {
+        var stats = new GoldfishEffects.BoardStats(seat.Player);
+        return board.Select(creature => ReadFighter(stats, creature)).OrderByDescending(creature => creature.Power).ToArray();
+    }
 
-    private static Fighter[] Blockers(Seat seat) => seat.Player.Board.Where(creature => creature.Creature && !creature.Tapped)
-        .Select(creature => ReadFighter(seat.Player, creature)).ToArray();
+    private static Fighter[] Blockers(Seat seat)
+    {
+        var stats = new GoldfishEffects.BoardStats(seat.Player);
+        return seat.Player.Board.Where(creature => creature.Creature && !creature.Tapped)
+            .Select(creature => ReadFighter(stats, creature)).ToArray();
+    }
 
-    private static Fighter ReadFighter(GoldfishPlayer player, Permanent creature)
+    private static Fighter ReadFighter(GoldfishEffects.BoardStats stats, Permanent creature)
     {
         bool infect = false;
         bool lifelink = false;
@@ -142,8 +153,8 @@ internal static class TableCombat
             }
         }
 
-        return new Fighter(creature, Math.Max(0, GoldfishEffects.Power(player, creature)),
-            GoldfishEffects.Toughness(player, creature), infect, toxic, lifelink, GoldfishEffects.HasFlying(player, creature));
+        return new Fighter(creature, Math.Max(0, stats.Power(creature)),
+            stats.Toughness(creature), infect, toxic, lifelink, stats.HasFlying(creature));
     }
 
     private static bool HasSafeBlock(Fighter attacker, Fighter[] blockers)
@@ -216,8 +227,14 @@ internal static class TableCombat
     private static void AssignBlocks(Seat attacker, Seat defender, Fighter[] attackers, Fighter[] blockers, Span<int> blocks)
     {
         blocks.Fill(-1);
+        int remaining = blockers.Length;
+        if (remaining == 0)
+        {
+            return;
+        }
+
         Span<bool> used = blockers.Length <= 128 ? stackalloc bool[blockers.Length] : new bool[blockers.Length];
-        for (int i = 0; i < attackers.Length; i++)
+        for (int i = 0; i < attackers.Length && remaining > 0; i++)
         {
             for (int j = 0; j < blockers.Length; j++)
             {
@@ -225,12 +242,18 @@ internal static class TableCombat
                 {
                     blocks[i] = j;
                     used[j] = true;
+                    remaining--;
                     break;
                 }
             }
         }
 
-        for (int i = 0; i < attackers.Length && Lethal(attacker, defender, attackers, blockers, blocks); i++)
+        if (remaining == 0 || !Lethal(attacker, defender, attackers, blockers, blocks))
+        {
+            return;
+        }
+
+        for (int i = 0; i < attackers.Length; i++)
         {
             if (blocks[i] >= 0)
             {
@@ -254,6 +277,10 @@ internal static class TableCombat
 
             blocks[i] = smallest;
             used[smallest] = true;
+            if (--remaining == 0 || !Lethal(attacker, defender, attackers, blockers, blocks))
+            {
+                return;
+            }
         }
     }
 

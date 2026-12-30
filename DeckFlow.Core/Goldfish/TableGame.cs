@@ -583,14 +583,15 @@ internal sealed partial class TableGame
                 continue;
             }
 
+            var stats = new GoldfishEffects.BoardStats(seat.Player);
             foreach (GoldfishPlayer.Permanent permanent in seat.Player.Board)
             {
-                if (!removal.Matches(seat, permanent))
+                if (!removal.Matches(seat, permanent, stats: stats))
                 {
                     continue;
                 }
 
-                int power = permanent.Creature ? Math.Max(0, GoldfishEffects.Power(seat.Player, permanent)) : 0;
+                int power = permanent.Creature ? Math.Max(0, stats.Power(permanent)) : 0;
                 if (seat == caster)
                 {
                     ownPower += power;
@@ -683,9 +684,10 @@ internal sealed partial class TableGame
     internal static int Threat(Seat seat)
     {
         int threat = seat.Player.Policy.HasNearCombo ? 10 : 0;
+        var stats = new GoldfishEffects.BoardStats(seat.Player);
         foreach (GoldfishPlayer.Permanent permanent in seat.Player.Board)
         {
-            threat += permanent.Creature ? GoldfishEffects.Power(seat.Player, permanent) : 0;
+            threat += permanent.Creature ? stats.Power(permanent) : 0;
             threat += seat.Player.IsCommander(permanent.Id) ? 5 : 0;
         }
 

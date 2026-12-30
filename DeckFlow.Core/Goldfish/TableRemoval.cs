@@ -44,7 +44,7 @@ internal static class TableRemoval
     {
         internal bool IsSupported => Kind is TableRemoval.Kind.Targeted or TableRemoval.Kind.Sweep or TableRemoval.Kind.PlayerBounce;
 
-        internal bool Matches(Seat owner, Permanent permanent, Seat? caster = null)
+        internal bool Matches(Seat owner, Permanent permanent, Seat? caster = null, GoldfishEffects.BoardStats? stats = null)
         {
             if (Kind == TableRemoval.Kind.Targeted && caster != owner && TableProtection.IsActive(owner.Player, permanent))
             {
@@ -52,7 +52,7 @@ internal static class TableRemoval
             }
 
             if (Kind == TableRemoval.Kind.Sweep && !Exile && !ReducesToughness && TableProtection.IsActive(owner.Player, permanent)
-                && (!permanent.Creature || GoldfishEffects.Toughness(owner.Player, permanent) > 0))
+                && (!permanent.Creature || (stats?.Toughness(permanent) ?? GoldfishEffects.Toughness(owner.Player, permanent)) > 0))
             {
                 return false;
             }
@@ -66,7 +66,7 @@ internal static class TableRemoval
                     || (Types.HasFlag(Victims.Enchantment) && permanent.Card.Types.HasFlag(CardType.Enchantment))
                     || (Types.HasFlag(Victims.Planeswalker) && permanent.Card.IsPlaneswalker)
                     || (Types.HasFlag(Victims.Land) && permanent.Land))
-                && (ToughnessLimit is not int limit || GoldfishEffects.Toughness(owner.Player, permanent) <= limit);
+                && (ToughnessLimit is not int limit || (stats?.Toughness(permanent) ?? GoldfishEffects.Toughness(owner.Player, permanent)) <= limit);
         }
     }
 
@@ -347,9 +347,10 @@ internal static class TableRemoval
 
             Permanent? target = null;
             int bestTargetThreat = int.MinValue;
+            var stats = new GoldfishEffects.BoardStats(opponent.Player);
             foreach (Permanent permanent in opponent.Player.Board)
             {
-                if (!spell.TableInteraction.Matches(opponent, permanent, caster))
+                if (!spell.TableInteraction.Matches(opponent, permanent, caster, stats))
                 {
                     continue;
                 }
@@ -357,7 +358,7 @@ internal static class TableRemoval
                 int targetThreat = GoldfishPolicy.Threat(permanent.Card);
                 if (permanent.Creature)
                 {
-                    targetThreat += 3 * (GoldfishEffects.Power(opponent.Player, permanent) - permanent.Card.Power);
+                    targetThreat += 3 * (stats.Power(permanent) - permanent.Card.Power);
                 }
                 if (opponent.Player.IsCommander(permanent.Id))
                 {

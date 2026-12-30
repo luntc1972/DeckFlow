@@ -421,7 +421,26 @@ internal static class GoldfishEffects
         creature.Card.HasFlying || (creature.Artifact && player.Board.Any(source => source != creature
             && source.Card.Effects.Any(effect => effect.Kind == EffectKind.GrantArtifactFlying && source.IsActive(effect))));
 
-    private static int Stat(GoldfishPlayer player, GoldfishPlayer.Permanent attacker, bool toughness)
+    internal sealed class BoardStats(GoldfishPlayer player)
+    {
+        private readonly GoldfishPlayer _player = player;
+        private readonly GoldfishPlayer.Permanent[] _teamPumps = player.Board
+            .Where(source => !source.Land && source.Card.Effects.Any(effect => effect.Trigger == Trigger.Continuous
+                && effect.Kind == EffectKind.TeamPump && source.IsActive(effect))).ToArray();
+        private readonly GoldfishPlayer.Permanent[] _artifactFlight = player.Board
+            .Where(source => source.Card.Effects.Any(effect => effect.Kind == EffectKind.GrantArtifactFlying && source.IsActive(effect))).ToArray();
+        private readonly int _noncreatureTokens = player.NoncreatureTokenCount();
+
+        internal int Power(GoldfishPlayer.Permanent creature) => Stat(_player, creature, false, _teamPumps, _noncreatureTokens);
+
+        internal int Toughness(GoldfishPlayer.Permanent creature) => Stat(_player, creature, true, _teamPumps, _noncreatureTokens);
+
+        internal bool HasFlying(GoldfishPlayer.Permanent creature) =>
+            creature.Card.HasFlying || (creature.Artifact && _artifactFlight.Any(source => source != creature));
+    }
+
+    private static int Stat(GoldfishPlayer player, GoldfishPlayer.Permanent attacker, bool toughness,
+        IReadOnlyList<GoldfishPlayer.Permanent>? teamPumps = null, int? noncreatureTokens = null)
     {
         int startingToughness = attacker.BaseToughness ?? attacker.StartingPower;
         int startingPower = attacker.AnimatedBasePower ?? attacker.StartingPower;
@@ -433,7 +452,7 @@ internal static class GoldfishEffects
             power += player.Policy.DistinctLandNames();
         }
 
-        foreach (var permanent in player.Board)
+        foreach (var permanent in teamPumps ?? player.Board)
         {
             if (permanent.Land)
             {
@@ -453,7 +472,7 @@ internal static class GoldfishEffects
                 }
                 else if (effect.Kind == EffectKind.NoncreatureTokenPump && permanent == attacker)
                 {
-                    power += player.NoncreatureTokenCount();
+                    power += noncreatureTokens ?? player.NoncreatureTokenCount();
                 }
             }
         }

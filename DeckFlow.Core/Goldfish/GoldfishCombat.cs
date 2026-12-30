@@ -12,13 +12,13 @@ internal static class GoldfishCombat
             return;
         }
 
-        var attackers = player.Board.Where(creature => creature.Creature && !creature.Tapped && player.Ready(creature))
-            .OrderByDescending(creature => GoldfishEffects.Power(player, creature)).ToArray();
-        if (attackers.Length == 0)
+        var ready = player.Board.Where(creature => creature.Creature && !creature.Tapped && player.Ready(creature));
+        if (!ready.Any())
         {
             return;
         }
 
-        player.Driver.Attack(attackers);
+        var stats = new GoldfishEffects.BoardStats(player);
+        player.Driver.Attack(ready.OrderByDescending(stats.Power).ToArray());
     }
 }
