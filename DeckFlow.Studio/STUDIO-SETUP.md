@@ -30,6 +30,9 @@ Data defaults to `%LOCALAPPDATA%\DeckFlow` when WSL can resolve the Windows fold
 
 ## Agent Workbench settings
 
+In a supervised run the agent only proposes changes. The owner accepts or rejects each
+proposal in the Workbench; the agent cannot apply one itself.
+
 `AgentWorkbench:ApiKeyFile` is the optional path to the owner's API key file.
 Studio passes the path unchanged to `agent init` only and never opens the file.
 Without a local category database, `agent init` uses the key to get category data for card roles.
