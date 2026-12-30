@@ -1,4 +1,5 @@
 using DeckFlow.CLI.AgentTools;
+using DeckFlow.CLI.AgentTools.Rulings;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Integration.Scryfall;
@@ -21,10 +22,54 @@ internal sealed class AgentRoleCountGoalProducer(
     IReadOnlyDictionary<Guid, string> cardNames,
     TimeProvider clock,
     Func<HttpMessageHandler>? transportHandlerFactory = null,
-    Action<IServiceCollection>? configureServices = null) : IAgentGoalEvidenceProducer
+    Action<IServiceCollection>? configureServices = null,
+    AgentRunDeckRulings? deckRulings = null) : IAgentGoalEvidenceProducer
 {
     /// <inheritdoc />
     public IReadOnlyList<AgentGoalKind> GoalKinds { get; init; } = [AgentGoalKind.RoleCount];
+
+    /// <inheritdoc />
+    public Task<bool> HasOutdatedEvidenceAsync(
+        AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
+        IReadOnlyList<int> goalIndexes, CancellationToken cancellationToken)
+    {
+        if (deckRulings is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        try
+        {
+            var evidence = (from revisionId in new[] { baseline.RevisionId, candidate.RevisionId }
+                            let goals = state.GoalMeasurements.GetValueOrDefault(revisionId)
+                            from index in goalIndexes
+                            where state.RunSpec.Goals[index].Kind == AgentGoalKind.RoleCount
+                            let stored = goals?.GetValueOrDefault(index)?.Evidence
+                            where stored is { Status: AgentEvidenceStatus.Available }
+                            select stored!).ToArray();
+            // Why: Without stored role-count evidence, there is no rulings identity to compare.
+            if (evidence.Length == 0)
+            {
+                return Task.FromResult(false);
+            }
+
+            var rulings = deckRulings.Read();
+            if (rulings.IsNotNamed)
+            {
+                return Task.FromResult(false);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            var identity = ComputeRulingsIdentity(rulings);
+            return Task.FromResult(evidence.Any(stored =>
+                !string.Equals(stored.Fingerprint.ResponseHash, identity, StringComparison.Ordinal)));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // Why: If freshness cannot be checked, returning the stored preview avoids spending an observation.
+            return Task.FromResult(false);
+        }
+    }
 
     /// <inheritdoc />
     public Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasureAsync(
@@ -58,6 +103,15 @@ internal sealed class AgentRoleCountGoalProducer(
 
         try
         {
+            var rulings = deckRulings?.Read();
+            if (rulings is { IsNotNamed: false })
+            {
+                // Why: The synchronous read can wait on a lock without observing cancellation.
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var overrides = rulings?.Rulings is { } saved ? CutLabRulingOverrides.ToRoleOverrides(saved) : null;
+            var rulingsIdentity = ComputeRulingsIdentity(rulings);
             var snapshot = await ReadSnapshotAsync(cancellationToken);
             await using var services = AgentToolHost.Build(
                 new AgentToolHostOptions(AgentKnowledgeSource.Local, dataDir, AppContext.BaseDirectory, null),
@@ -111,7 +165,24 @@ internal sealed class AgentRoleCountGoalProducer(
             }
 
             var before = await AssignAsync(baselinePool, pinnedFacts);
+            before = ApplyOverrides(before, baselinePool);
             var after = await AssignAsync(candidatePool, pinnedFacts);
+            after = ApplyOverrides(after, candidatePool);
+
+            CutLabAnalysisContext ApplyOverrides(CutLabAnalysisContext context, Dictionary<Guid, CutLabPoolCard> pool)
+            {
+                if (overrides is null or { Count: 0 })
+                {
+                    return context;
+                }
+
+                // Why: The sanitizer needs resolved type lines while assignment and caching use the original pool.
+                var sanitizerPool = pool.Select(entry => entry.Value with
+                {
+                    TypeLine = pinnedFacts.RoleCount.GetValueOrDefault(entry.Key)?.TypeLine ?? string.Empty
+                }).ToArray();
+                return CutLabRoleOverrideRules.ApplyToContext(context, overrides, sanitizerPool, CommanderNames(sanitizerPool));
+            }
 
             async Task ResolveAsync(Dictionary<Guid, CutLabPoolCard> pool, AgentPinnedGoalFacts pinned)
             {
@@ -150,9 +221,12 @@ internal sealed class AgentRoleCountGoalProducer(
                     .Select(entry => entry.Value.Name).ToArray();
                 // Why: Use the winning facts; unresolved names have already had their lookup opportunity.
                 cache.Set(poolKey, resolved, unresolved);
-                var commanders = cards.Where(card => card.IsCommander).Select(card => card.Name).ToArray();
+                var commanders = CommanderNames(cards);
                 return builder.BuildAsync(cards, string.Empty, commanders, poolKey: poolKey, cancellationToken: cancellationToken);
             }
+
+            static string[] CommanderNames(CutLabPoolCard[] cards) =>
+                cards.Where(card => card.IsCommander).Select(card => card.Name).ToArray();
 
             if (snapshot != await ReadSnapshotAsync(cancellationToken))
             {
@@ -198,7 +272,17 @@ internal sealed class AgentRoleCountGoalProducer(
                             assignmentSucceeded: true, subject: spec.Goals[index].Subject), evidenceHash, observedAt, categoryLookupMode,
                         oracleTagRolesEnabled, oracleTagRolesApplied, oracleTagRoleIndexHash);
                     return measurement.Evidence is { } evidence
-                        ? measurement with { Evidence = evidence with { Diagnostic = diagnostic } }
+                        ? measurement with
+                        {
+                            Evidence = evidence with
+                            {
+                                Diagnostic = diagnostic,
+                                // Why: The rulings identity keeps evidence from different rulings from being compared.
+                                Fingerprint = rulingsIdentity is null
+                                    ? evidence.Fingerprint
+                                    : evidence.Fingerprint with { ResponseHash = rulingsIdentity }
+                            }
+                        }
                         : measurement;
                 });
             }
@@ -212,6 +296,16 @@ internal sealed class AgentRoleCountGoalProducer(
         IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> Omit(string reason) =>
             AgentGoalMeasurementOmissions.Omit(measurements, indexes, baseline.RevisionId, candidate.RevisionId, reason);
     }
+
+    // Why: A failed read needs its own identity so counts taken without rulings are never compared with counts taken with them.
+    internal static string? ComputeRulingsIdentity(AgentRunDeckRulingsResult? rulings) =>
+        rulings is { IsNotNamed: false }
+            ? AgentLocalFingerprint.Hash(new
+            {
+                Overrides = rulings.Rulings is { } saved ? CutLabRulingOverrides.ToRoleOverrides(saved) : null,
+                rulings.Problem
+            })
+            : null;
 
     private async Task<string> ReadSnapshotAsync(CancellationToken cancellationToken)
     {

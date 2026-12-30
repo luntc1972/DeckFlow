@@ -65,7 +65,7 @@ public sealed class AgentAnalyzeGoalEvidenceTests
     [Fact]
     public async Task CompareAnalyzeVersions_ReusedImportMeasurement_ReportsNotice()
     {
-        var producer = new AgentGoalEvidenceProducerFixture { OmitOnCall = 2 };
+        var producer = new AgentGoalEvidenceProducerFixture { OmitOnCalls = [2] };
         using var run = new AgentAnalyzeCommandFixture(goal: RoleGoal(), goalEvidenceProducer: producer);
         var imported = await run.ImportFullVersionAsync();
         var original = run.State.GoalMeasurements[imported][0].Evidence!;

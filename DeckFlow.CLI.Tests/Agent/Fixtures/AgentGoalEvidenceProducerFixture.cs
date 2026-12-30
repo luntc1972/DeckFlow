@@ -12,10 +12,21 @@ internal sealed class AgentGoalEvidenceProducerFixture : IAgentGoalEvidenceProdu
 
     internal int Calls { get; private set; }
     internal bool OmitFirstMeasurement { get; init; }
-    internal int? OmitOnCall { get; init; }
+    internal IReadOnlyList<int> OmitOnCalls { get; init; } = [];
+    internal bool HasOutdatedEvidence { get; set; }
+    internal int OutdatedEvidenceCalls { get; private set; }
     internal Action? OnMeasure { get; init; }
     internal TimeProvider? Clock { get; set; }
     internal Func<AgentDeckRevision, decimal>? MeasureValue { get; init; }
+
+    /// <inheritdoc />
+    public Task<bool> HasOutdatedEvidenceAsync(
+        AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
+        IReadOnlyList<int> goalIndexes, CancellationToken cancellationToken)
+    {
+        OutdatedEvidenceCalls++;
+        return Task.FromResult(HasOutdatedEvidence);
+    }
 
     public Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasureAsync(
         AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
@@ -24,7 +35,8 @@ internal sealed class AgentGoalEvidenceProducerFixture : IAgentGoalEvidenceProdu
         Calls++;
         OnMeasure?.Invoke();
         return Task.FromResult(Pair(state.RunSpec, baseline, candidate, goalIndexes,
-            (OmitFirstMeasurement && Calls == 1) || Calls == OmitOnCall, Clock?.GetUtcNow(), MeasureValue));
+            (OmitFirstMeasurement && Calls == 1) || OmitOnCalls.Contains(Calls),
+            Clock?.GetUtcNow(), MeasureValue));
     }
 
     internal static IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> Pair(

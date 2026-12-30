@@ -20,7 +20,7 @@ internal sealed class AgentCommandSession(
     IAgentRunRootProbe? rootProbe,
     Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory,
     Func<AgentObservationRequestBudget?, ServiceProvider>? cardResolutionServices,
-    Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory = null,
+    Func<AgentRunDeckRulings, IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory = null,
     Func<CategoryKnowledgeApiClientOptions, ServiceProvider>? apiRoleServices = null)
 {
     internal AgentCommandSession(
@@ -30,7 +30,7 @@ internal sealed class AgentCommandSession(
         IAgentRunRootProbe? rootProbe,
         Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory,
         Func<ServiceProvider>? unbudgetedCardResolutionServices,
-        Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory = null,
+        Func<AgentRunDeckRulings, IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory = null,
         Func<CategoryKnowledgeApiClientOptions, ServiceProvider>? apiRoleServices = null)
         : this(getEnvironment, stdin, clock, rootProbe, observationFactory,
             unbudgetedCardResolutionServices is null ? null : _ => unbudgetedCardResolutionServices(),
@@ -53,6 +53,9 @@ internal sealed class AgentCommandSession(
 
     /// <summary>Creates a rulings store using the command session clock.</summary>
     private RulingsStore CreateRulingsStore(string folder) => new(folder, clock);
+
+    private AgentRunDeckRulings CreateDeckRulings(IServiceProvider services, AgentRunState state) =>
+        new(state.RunSpec.DeckName, getEnvironment, services.GetRequiredService<IAgentRunRootProbe>(), CreateRulingsStore);
 
     internal AgentRunState Open(string runId)
     {
@@ -638,9 +641,7 @@ internal sealed class AgentCommandSession(
             }
 
             var deckRulings = tool == "cutlab"
-                ? new AgentRunDeckRulings(state.RunSpec.DeckName, getEnvironment,
-                    services.GetRequiredService<IAgentRunRootProbe>(),
-                    CreateRulingsStore)
+                ? CreateDeckRulings(services, state)
                 : null;
             return await observation.ObserveDeckToolAsync(source, tool, state.RunSpec.ToolSettings,
                 revision, comparison, catalog, commanderNames.FirstOrDefault(), deckRulings, cancellationToken);
@@ -773,14 +774,16 @@ internal sealed class AgentCommandSession(
     {
         var store = services.GetRequiredService<AgentRunStore>();
         catalog ??= ReadCatalog(store, request.State!);
+        var deckRulings = CreateDeckRulings(services, request.State!);
         return new AgentRevisionWorkflow(store, new AgentDeckValidator(catalog, catalog,
             () => AgentValidationComposition.ReadGameChangerList(services)), catalog.Names,
             goalEvidenceProducerFactory is null
                 ? new AgentCompositeGoalEvidenceProducer(
-                    new AgentRoleCountGoalProducer(store, PrivateDataDir()!, catalog.Names, clock),
+                    new AgentRoleCountGoalProducer(store, PrivateDataDir()!, catalog.Names, clock,
+                        deckRulings: deckRulings),
                     new AgentCastabilityGoalProducer(store, catalog.Names, clock, BuildCardResolutionServices),
                     new AgentBracketGoalProducer(PrivateDataDir()!, catalog.Names, clock))
-                : goalEvidenceProducerFactory());
+                : goalEvidenceProducerFactory(deckRulings));
     }
 
     private static AgentKnowledgeSource KnowledgeSourceFor(AgentRunState state) =>

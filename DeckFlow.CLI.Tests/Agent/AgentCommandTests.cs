@@ -2645,8 +2645,13 @@ public sealed partial class AgentCommandTests
         internal Task<CommandResult> InvokeAsync(string input, params string[] args) =>
             InvokeWithGoalEvidenceFactoryAsync(input, () => _goalEvidenceProducer, args);
 
+        internal Task<CommandResult> InvokeWithGoalEvidenceFactoryAsync(
+            string input, Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory, params string[] args) =>
+            InvokeWithGoalEvidenceFactoryAsync(input,
+                goalEvidenceProducerFactory is null ? null : _ => goalEvidenceProducerFactory(), args);
+
         internal async Task<CommandResult> InvokeWithGoalEvidenceFactoryAsync(
-            string input, Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory, params string[] args)
+            string input, Func<AgentRunDeckRulings, IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory, params string[] args)
         {
             using var stdin = new StringReader(input);
             using var stdout = new StringWriter();

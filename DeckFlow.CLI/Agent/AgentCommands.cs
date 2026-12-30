@@ -44,7 +44,7 @@ internal sealed class AgentCommands : Command
         IAgentRunRootProbe? rootProbe,
         Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory,
         Func<ServiceProvider>? cardResolutionServices,
-        Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory,
+        Func<AgentRunDeckRulings, IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory,
         Func<CategoryKnowledgeApiClientOptions, ServiceProvider>? apiRoleServices = null)
     {
         var group = new AgentCommands(

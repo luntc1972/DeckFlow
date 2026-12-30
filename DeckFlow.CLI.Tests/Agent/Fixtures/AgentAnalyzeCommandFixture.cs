@@ -316,7 +316,7 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
                 _ => null
             }, stdout, stderr, stdin,
                 _clock, _probe, CreateObservation, cardResolutionServices: null,
-                goalEvidenceProducerFactory: _goalEvidenceProducer is null ? null : () => _goalEvidenceProducer)
+                goalEvidenceProducerFactory: _goalEvidenceProducer is null ? null : _ => _goalEvidenceProducer)
         };
         var code = await AgentToolCommandLine.InvokeAsync(root, ["agent", .. args]);
         Assert.Equal("", stderr.ToString());

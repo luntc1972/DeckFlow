@@ -34,13 +34,15 @@ internal sealed class AgentRoleCountProducerFixture : IDisposable
     internal Guid? UnresolvedId { get; init; }
     internal ConcurrentQueue<IReadOnlyList<string>> NameBatches { get; init; } = new();
     internal string SpellOracleText { get; init; } = "Draw two cards.";
+    internal bool SpellHasTransformLandBack { get; init; }
 
     internal ConcurrentQueue<IReadOnlyList<Guid>> IdBatches { get; init; } = new();
     internal string DataDir => _dataDir;
 
     internal AgentRoleCountGoalProducer Create(
         AgentRunStore store, IReadOnlyDictionary<Guid, string> names, CutLabCategoryLookupMode? categoryLookupMode = null,
-        IOracleTagRoleIndexProvider? oracleTagRoles = null, bool removeBundledOracleTagRoleIndexProvider = false) =>
+        IOracleTagRoleIndexProvider? oracleTagRoles = null, bool removeBundledOracleTagRoleIndexProvider = false,
+        AgentRunDeckRulings? deckRulings = null) =>
         new(store, _dataDir, names, new FixedClock(),
             () => CreateTransport(names),
             services =>
@@ -61,7 +63,7 @@ internal sealed class AgentRoleCountProducerFixture : IDisposable
                 {
                     services.AddSingleton(Options.Create(new CutLabCategoryOptions { Mode = mode }));
                 }
-            });
+            }, deckRulings: deckRulings);
 
     internal HttpMessageHandler CreateTransport(IReadOnlyDictionary<Guid, string> names) => new ScryfallTransport(this, names);
 
@@ -119,7 +121,7 @@ internal sealed class AgentRoleCountProducerFixture : IDisposable
             var id = _ids[name];
             var land = id == AgentWorkflowFixture.Island;
             var commander = id == AgentWorkflowFixture.Commander;
-            return new
+            var data = new
             {
                 @object = "card",
                 id,
@@ -135,6 +137,21 @@ internal sealed class AgentRoleCountProducerFixture : IDisposable
                 layout = "normal",
                 legalities = new { commander = "legal" }
             };
+
+            if (land || commander || !fixture.SpellHasTransformLandBack)
+            {
+                return data;
+            }
+
+            var transform = JsonSerializer.SerializeToNode(data)!.AsObject();
+            transform["layout"] = "transform";
+            transform["type_line"] = "Legendary Enchantment // Legendary Land";
+            transform["card_faces"] = JsonSerializer.SerializeToNode(new[]
+            {
+                new { name = names[id], type_line = "Legendary Enchantment", mana_cost = "{2}{U}", oracle_text = fixture.SpellOracleText },
+                new { name = "Fixture Land Back", type_line = "Legendary Land", mana_cost = "", oracle_text = "" }
+            });
+            return transform;
         }
 
         private static HttpResponseMessage Json(HttpStatusCode status, object value) => new(status)
