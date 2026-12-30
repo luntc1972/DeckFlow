@@ -9,6 +9,9 @@ internal static class GoldfishCounterEngineCards
     private const string BillName = "Bristly Bill, Spine Sower";
     private const string BillLandfall = "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature.";
     private const string BillDoubling = "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.";
+    private const string ExtruderName = "Extruder";
+    private const string ExtruderEcho = "Echo {4}";
+    private const string ExtruderSacrifice = "Sacrifice an artifact: Put a +1/+1 counter on target creature.";
     private const string LonisName = "Lonis, Genetics Expert";
     private const string LonisInvestigate = "Whenever one or more +1/+1 counters are put on Lonis, investigate that many times.";
     private const string LonisClue = "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.";
@@ -17,10 +20,10 @@ internal static class GoldfishCounterEngineCards
         @"(?:^|\n|,\s*)(?:shroud|protection from)\b|can't be the target of spells or abilities",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    internal static void Read(string cardName, bool creature, string[] lines, ref IReadOnlyList<Effect> effects,
+    internal static void Read(string cardName, CardType types, string[] lines, ref IReadOnlyList<Effect> effects,
         ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
     {
-        if (!creature)
+        if (!types.HasFlag(CardType.Creature))
         {
             return;
         }
@@ -33,6 +36,34 @@ internal static class GoldfishCounterEngineCards
         {
             ReadLonis(lines, ref effects, ref effectLines, reads);
         }
+        else if (cardName == ExtruderName && types.HasFlag(CardType.Artifact))
+        {
+            ReadExtruder(lines, ref effects, ref effectLines, reads);
+        }
+    }
+
+    private static void ReadExtruder(string[] lines, ref IReadOnlyList<Effect> effects,
+        ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
+    {
+        int echo = Array.IndexOf(lines, ExtruderEcho);
+        int sacrifice = Array.IndexOf(lines, ExtruderSacrifice);
+        if (echo < 0 || sacrifice < 0)
+        {
+            return;
+        }
+
+        effects =
+        [
+            .. effects,
+            new Effect(EffectKind.Echo, Trigger.TurnStart, 4),
+            new Effect(EffectKind.SacrificeArtifactForCounter, Trigger.Activation, 1)
+            {
+                ActivationCost = new Cost(),
+            },
+        ];
+        effectLines = [.. effectLines.Union([echo, sacrifice]).Order()];
+        reads[echo] = [(0, lines[echo].Length)];
+        reads[sacrifice] = [(0, lines[sacrifice].Length)];
     }
 
     private static void ReadBill(string[] lines, ref IReadOnlyList<Effect> effects,
@@ -90,5 +121,5 @@ internal static class GoldfishCounterEngineCards
             || GoldfishEffects.Toughness(player, entrant) > GoldfishEffects.Toughness(player, source));
 
     internal static bool CanTargetForCounter(Permanent source, Permanent target) =>
-        source.Card.Name is not (LonisName or BillName) || !UnresolvedTargetProtection.IsMatch(target.Card.OracleText);
+        source.Card.Name is not (LonisName or BillName or ExtruderName) || !UnresolvedTargetProtection.IsMatch(target.Card.OracleText);
 }

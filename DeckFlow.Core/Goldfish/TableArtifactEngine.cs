@@ -47,9 +47,8 @@ internal sealed partial class TableGame
     private static bool IsMillAltar(GoldfishCard card) => card.Name == AltarName && card.Types.HasFlag(CardType.Artifact)
         && HasOracleLine(card, "Whenever another permanent you control enters, each opponent mills a card.");
 
-    // Echo is outside the table model, so only use Extruder before a possible echo payment.
-    private bool IsUsableExtruder(Permanent piece) =>
-        piece.Creature && !piece.Removed && piece.Entered == Turn && IsExtruder(piece.Card);
+    private bool IsUsableExtruder(Permanent piece) => piece.Creature && !piece.Removed && IsExtruder(piece.Card)
+        && (piece.Entered == Turn || piece.Card.Effects.Any(effect => effect.Kind == GoldfishCard.EffectKind.Echo));
 
     private bool TryLonisExtruderPayoff(Seat caster, string payoff)
     {

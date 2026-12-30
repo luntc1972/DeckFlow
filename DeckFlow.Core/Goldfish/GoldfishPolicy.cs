@@ -579,6 +579,17 @@ internal sealed class GoldfishPolicy
                         break;
                     }
 
+                    if (effect.Kind == EffectKind.SacrificeArtifactForCounter)
+                    {
+                        if (!TrySacrificeForCounter(permanent, effect))
+                        {
+                            break;
+                        }
+
+                        used++;
+                        continue;
+                    }
+
                     if (effect.Kind == EffectKind.ArtifactSearch)
                     {
                         if (!TradeArtifact(permanent))
@@ -624,6 +635,54 @@ internal sealed class GoldfishPolicy
                 }
             }
         }
+    }
+
+    private bool TrySacrificeForCounter(GoldfishPlayer.Permanent source, Effect effect)
+    {
+        GoldfishPlayer.Permanent? target = _player.Board
+            .Where(candidate => candidate.Creature && !candidate.Removed && GoldfishCounterEngineCards.CanTargetForCounter(source, candidate))
+            .OrderByDescending(candidate => candidate.Card.Effects.Any(ability => ability.Kind == EffectKind.InvestigateFromCounters))
+            .ThenByDescending(candidate => candidate.Power)
+            .FirstOrDefault();
+        if (target is null)
+        {
+            return false;
+        }
+
+        if (!TrySacrificeCounterResource(target))
+        {
+            GoldfishPlayer.Permanent? artifact = _player.Board.Find(candidate => candidate != source && candidate != target
+                && candidate.Artifact && candidate.ResourceToken is null && !candidate.Removed
+                && !_player.IsCommander(candidate.Id) && !IsPiece(candidate.Id)
+                && ((candidate.Id == -1 && candidate.Creature) || (!candidate.Creature && !candidate.Card.IsModelled)));
+            if (artifact is null)
+            {
+                return false;
+            }
+
+            _player.Remove(artifact);
+        }
+
+        if (!Driver.Finished)
+        {
+            GoldfishEffects.ApplyEffect(_player, effect, source, eventTarget: target);
+        }
+
+        return true;
+    }
+
+    private bool TrySacrificeCounterResource(GoldfishPlayer.Permanent target)
+    {
+        ReadOnlySpan<GoldfishTokenType> types = [GoldfishTokenType.Food, GoldfishTokenType.Blood, GoldfishTokenType.Clue, GoldfishTokenType.Treasure];
+        foreach (GoldfishTokenType type in types)
+        {
+            if (target.ResourceToken != type && _player.TrySacrificeTokens(type, 1))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool TradeArtifact(GoldfishPlayer.Permanent source)

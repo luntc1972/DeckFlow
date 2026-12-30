@@ -497,6 +497,12 @@ public sealed record GoldfishCard
 
         /// <summary>Offers the drawing opponent a payment before creating Treasure.</summary>
         OpponentDrawTax,
+
+        /// <summary>Pay the upkeep echo cost or sacrifice the source.</summary>
+        Echo,
+
+        /// <summary>Sacrifice an artifact to put a counter on a target creature.</summary>
+        SacrificeArtifactForCounter,
     }
 
     /// <summary>When an effect applies.</summary>

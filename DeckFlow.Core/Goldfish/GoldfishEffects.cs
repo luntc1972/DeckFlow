@@ -101,7 +101,8 @@ internal static class GoldfishEffects
                 break;
             case EffectKind.OtherCreatureCounter:
             case EffectKind.TargetCreatureCounter:
-                if (eventTarget is not null && (effect.Kind == EffectKind.TargetCreatureCounter || eventTarget != source)
+            case EffectKind.SacrificeArtifactForCounter:
+                if (eventTarget is not null && (effect.Kind != EffectKind.OtherCreatureCounter || eventTarget != source)
                     && player.Board.Contains(eventTarget) && eventTarget.Creature && !eventTarget.Removed
                     && (source is null || GoldfishCounterEngineCards.CanTargetForCounter(source, eventTarget)))
                 {
@@ -132,6 +133,13 @@ internal static class GoldfishEffects
                 break;
             case EffectKind.ChooseClueFoodTreasure:
                 player.MakeTokens(player.ChooseClueFoodTreasure(), amount);
+                break;
+            case EffectKind.Echo:
+                if (source is { Removed: false } && source.EnteredOnOwnerTurn == player.Driver.OwnTurns - 1
+                    && !player.Mana.Pay(new Cost { Generic = amount }))
+                {
+                    player.Remove(source);
+                }
                 break;
             case EffectKind.DoubleCreatureCounters:
                 foreach (var creature in player.Board)

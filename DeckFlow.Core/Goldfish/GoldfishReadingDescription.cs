@@ -53,6 +53,8 @@ public static class GoldfishReadingDescription
         EffectKind.Evolve => "put a +1/+1 counter on this creature if the entering creature is larger",
         EffectKind.TargetCreatureCounter => "put a +1/+1 counter on a creature you control",
         EffectKind.DoubleCreatureCounters => "double the +1/+1 counters on creatures you control",
+        EffectKind.Echo => "pay this creature's upkeep cost or sacrifice it",
+        EffectKind.SacrificeArtifactForCounter => "sacrifice an artifact to put a +1/+1 counter on a creature",
         EffectKind.InvestigateFromCounters => "investigate for each counter added",
         EffectKind.SourceCounter => $"this card gets {Amount(effect, estimate, "+1/+1 counters")}",
         EffectKind.Investigate => $"you create {Amount(effect, estimate, "Clue")}",
