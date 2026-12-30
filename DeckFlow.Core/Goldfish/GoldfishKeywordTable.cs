@@ -263,7 +263,7 @@ public static class GoldfishKeywordTable
         new("Planeswalk", "701.31", Section.Action, Status.NotPlayed),
         new("Set in Motion", "701.32", Section.Action, Status.NotPlayed),
         new("Abandon", "701.33", Section.Action, Status.NotPlayed),
-        new("Proliferate", "701.34", Section.Action, Status.Played, "Adds to existing charge, +1/+1, and poison counters only."),
+        new("Proliferate", "701.34", Section.Action, Status.Played, "Adds to existing modeled counters, including loyalty and poison."),
         new("Detain", "701.35", Section.Action, Status.NotPlayed),
         new("Populate", "701.36", Section.Action, Status.NotPlayed),
         new("Monstrosity", "701.37", Section.Action, Status.NotPlayed),

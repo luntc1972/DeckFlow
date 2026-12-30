@@ -613,6 +613,32 @@ public sealed class GoldfishWordingTests
     }
 
     [Theory]
+    [InlineData("4", 4, 5)]
+    [InlineData("X", 0, 0)]
+    public void Proliferate_AddsOnlyExistingPrintedLoyalty(string printed, int initial, int after)
+    {
+        const string name = "Loyalty fixture";
+        var walker = Assert.Single(GoldfishCardProfilerTests.Profile(new ScryfallCardData
+        {
+            Name = name,
+            TypeLine = "Legendary Planeswalker",
+            ManaCost = "{2}{U}",
+            Loyalty = printed,
+            Cmc = 3,
+        }).Library, card => card.Name == name);
+        var player = Player([walker], []);
+        player.Resolve(0);
+        var permanent = Assert.Single(player.Board);
+        Assert.Equal(initial, permanent.LoyaltyCounters);
+
+        player.Proliferate();
+
+        Assert.Equal(after, permanent.LoyaltyCounters);
+        Assert.Equal(0, permanent.PowerCounters);
+        Assert.False(permanent.Creature);
+    }
+
+    [Theory]
     [InlineData("Instant", 1)]
     [InlineData("Sorcery", 1)]
     [InlineData("Creature", 2)]

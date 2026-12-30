@@ -30,6 +30,7 @@ internal sealed partial class GoldfishPlayer
         internal int Power { get; set; } = power;
         internal int PowerCounters { get; set; }
         internal int ForeshadowCounters { get; set; }
+        internal int LoyaltyCounters { get; set; } = card.StartingLoyalty ?? 0;
         internal int LastChargeTurn { get; set; } = -1;
         internal int LastHistoricCastTurn { get; set; } = -1;
         internal int LastBelladonnaTurn { get; set; } = -1;

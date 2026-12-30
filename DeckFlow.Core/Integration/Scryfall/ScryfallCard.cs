@@ -35,4 +35,5 @@ public sealed record ScryfallCard(
     [property: JsonPropertyName("rarity")] string? Rarity = null,
     [property: JsonPropertyName("oracle_id")] string? OracleId = null,
     [property: JsonPropertyName("legalities")]
-    IReadOnlyDictionary<string, string>? Legalities = null);
+    IReadOnlyDictionary<string, string>? Legalities = null,
+    [property: JsonPropertyName("loyalty")] string? Loyalty = null);

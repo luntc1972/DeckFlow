@@ -61,15 +61,12 @@ public static class GoldfishSimulator
             return profiles.Select(profile => Simulate(scenarioDeck, options, profile, cancellationToken, delay: delay).Pod.WinRate).ToArray();
         }
 
-        bool hasProliferate = deck.Commanders.Concat(deck.Library).Any(card => card.Effects.Any(effect => effect.Kind == GoldfishCard.EffectKind.Proliferate));
         return new GoldfishReport(solo, pods, deck.UnmodelledCardNames, deck.Coverage, pacePods, delay, namedPod)
         {
             Health = health,
             LearnedPlay = options.Learn ? Learn(deck, options, profiles, cancellationToken) : null,
             Scenarios = scenarios,
-            Assumptions =
-                GoldfishReport.DefaultAssumptions
-                + (hasProliferate ? " Proliferate does not model loyalty counters." : "")
+            Assumptions = GoldfishReport.DefaultAssumptions
         };
     }
 

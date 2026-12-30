@@ -26,6 +26,7 @@ public static class ScryfallCardDataMapper
             Keywords = card.Keywords,
             Power = card.Power,
             Toughness = card.Toughness,
+            Loyalty = card.Loyalty,
             ProducedMana = card.ProducedMana,
             ColorIdentity = card.ColorIdentity,
             Rarity = card.Rarity,
@@ -46,5 +47,6 @@ public static class ScryfallCardDataMapper
         OracleText = face.OracleText,
         Power = face.Power,
         Toughness = face.Toughness,
+        Loyalty = face.Loyalty,
     };
 }

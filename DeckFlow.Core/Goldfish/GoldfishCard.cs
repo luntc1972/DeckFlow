@@ -76,6 +76,7 @@ public sealed record GoldfishCard
 
     internal int? Toughness { get; init; }
     internal bool IsPlaneswalker { get; init; }
+    internal int? StartingLoyalty { get; init; }
     internal TableCounterspell.Profile? Counterspell { get; init; }
     internal TableRemoval.Interaction TableInteraction { get; init; }
 

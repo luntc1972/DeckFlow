@@ -70,6 +70,10 @@ public sealed record ScryfallCardData
     [JsonPropertyName("toughness")]
     public string? Toughness { get; init; }
 
+    /// <summary>Printed loyalty for a planeswalker or planeswalker face.</summary>
+    [JsonPropertyName("loyalty")]
+    public string? Loyalty { get; init; }
+
     /// <summary>Per-face payloads for multi-faced cards (MDFC, split, adventure, transform).</summary>
     [JsonPropertyName("card_faces")]
     public IReadOnlyList<ScryfallFaceData>? CardFaces { get; init; }
@@ -106,4 +110,8 @@ public sealed record ScryfallFaceData
     /// <summary>Face printed toughness for a creature face (e.g. "5", "*"); null otherwise.</summary>
     [JsonPropertyName("toughness")]
     public string? Toughness { get; init; }
+
+    /// <summary>Printed loyalty for a planeswalker or planeswalker face.</summary>
+    [JsonPropertyName("loyalty")]
+    public string? Loyalty { get; init; }
 }

@@ -177,6 +177,11 @@ internal sealed partial class GoldfishPlayer
                     continue;
                 }
 
+                if (permanent.LoyaltyCounters > 0)
+                {
+                    permanent.LoyaltyCounters++;
+                }
+
                 if ((permanent.Card.Types & CardType.Spacecraft) != 0 && permanent.Charge > 0)
                 {
                     AddCharge(permanent, 1);

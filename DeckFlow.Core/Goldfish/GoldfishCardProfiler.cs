@@ -234,6 +234,9 @@ public static partial class GoldfishCardProfiler
             IsInstantSpeed = instantSpeed,
             IsTargetedRemoval = targeted || newTargeted,
             IsPlaneswalker = HasWord(type, "Planeswalker"),
+            StartingLoyalty = HasWord(type, "Planeswalker")
+                && int.TryParse(card.Loyalty ?? card.CardFaces?.FirstOrDefault()?.Loyalty, out int loyalty) && loyalty >= 0
+                ? loyalty : null,
             TableInteraction = TableRemoval.Profile(text, removalSpell, targeted || newTargeted, sweeper, fact.Name, hasXCost),
             IsSweeper = sweeper,
             Answers = answers,
