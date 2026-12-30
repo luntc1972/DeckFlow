@@ -4,7 +4,7 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<GoldfishCombos.Attempt> attempts)
 {
-    internal sealed record Attempt(GoldfishCombo Combo, IReadOnlyList<string> CardNames, string? Payoff, int MinimumCharge);
+    internal sealed record Attempt(GoldfishCombo Combo, IReadOnlyList<string> CardNames, string? Payoff, int MinimumCharge, bool UsesLonisExtruder = false);
 
     private readonly IReadOnlyList<Attempt> _attempts = attempts;
     private int _lastAttempt;
@@ -36,6 +36,22 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         }
 
         return attempts.AsReadOnly();
+    }
+
+    internal static IReadOnlyList<Attempt> AddTableAttempts(IReadOnlyList<Attempt> attempts, IReadOnlyList<GoldfishCard> cards,
+        IReadOnlyList<GoldfishCombo> combos)
+    {
+        List<Attempt>? tableAttempts = null;
+        foreach (GoldfishCombo combo in combos)
+        {
+            foreach (string payoff in TableGame.LonisExtruderPayoffs(combo, cards))
+            {
+                tableAttempts ??= new List<Attempt>(attempts);
+                tableAttempts.Add(new Attempt(combo, [.. combo.CardNames, payoff], payoff, 0, UsesLonisExtruder: true));
+            }
+        }
+
+        return tableAttempts?.AsReadOnly() ?? attempts;
     }
 
     internal bool IsPiece(string name)
@@ -131,6 +147,17 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         List<GoldfishPlayer.Permanent>? boardPieces = null;
         foreach (Attempt combo in _attempts)
         {
+            if (combo.UsesLonisExtruder)
+            {
+                if (player.Driver is TableGame.Seat pilot && pilot.TryLonisExtruderPayoff(combo.Payoff!))
+                {
+                    _lastAttempt = player.Driver.Turn;
+                    return true;
+                }
+
+                continue;
+            }
+
             int pieceCount = 0;
             int handPieces = 0;
             int tapCount = 0;

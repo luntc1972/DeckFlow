@@ -146,6 +146,8 @@ The table simulator plays River's Rebuke-style bounce against one opponent. It r
 
 Rosie Cotton of South Lane creates a Food on entry and can put a +1/+1 counter on another creature for each token you create, including creature and pooled artifact tokens. The table pilot can pay for Walking Ballista's X with spare mana and prioritizes it for Rosie's counters. When Ballista has enough counters to eliminate every surviving opponent, the pilot spends the required counters after the modeled removal window. Opposing effects that can interfere outside that window can suppress the finish.
 
+With a Clue in play, a matched Lonis, Genetics Expert and Extruder line can replenish that Clue and add counters to an existing Walking Ballista. With Altar of the Brood, the line mills opponents through their remaining libraries. They lose when they try to draw from their empty libraries. The mill is skipped when remaining cards such as Ulamog, the Infinite Gyre have unresolved reshuffle effects.
+
 Ominous Seas gains foreshadow counters from draws and proliferate. The simulator spends them in its precombat main phase to create 8/8 blue Kraken tokens. Cycling uses the existing leftover-mana policy.
 Lotus Cobra adds one mana of any color on landfall. The pilot chooses Treasure for Tireless Provisioner's landfall trigger.
 

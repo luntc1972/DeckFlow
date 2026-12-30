@@ -134,7 +134,8 @@ internal sealed partial class GoldfishPlayer
         _script = script;
         PolicyRandom = policy;
         Mana = new GoldfishMana(this);
-        Policy = new GoldfishPolicy(this, facts.ComboAttempts, deck.BreakTiesBySlot, chooser);
+        Policy = new GoldfishPolicy(this, driver is TableGame.Seat ? facts.TableComboAttempts : facts.ComboAttempts,
+            deck.BreakTiesBySlot, chooser);
     }
 
     internal IGoldfishDriver Driver { get; }
@@ -963,6 +964,8 @@ internal sealed partial class GoldfishPlayer
     }
 
     internal GoldfishStatistics? SlotAccess { get; init; }
+
+    internal void MillFromTop(int count) => _remaining = Math.Max(0, _remaining - count);
 
     internal void RecordSlotAccess(int id) => SlotAccess?.RecordSlotAccess(id, Driver.Turn);
 

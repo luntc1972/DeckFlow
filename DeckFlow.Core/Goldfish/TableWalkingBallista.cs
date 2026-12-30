@@ -41,6 +41,12 @@ internal sealed partial class TableGame
             return true;
         }
 
+        ResolveBallistaShots(caster, ballista, shots[..count], required);
+        return true;
+    }
+
+    private void ResolveBallistaShots(Seat caster, Permanent ballista, ReadOnlySpan<LifeChange> shots, int required)
+    {
         // The shots have been activated. A Ballista that dies to its own counter cost no longer needs to stay in play.
         ballista.PowerCounters -= required;
         ballista.Power -= required;
@@ -51,13 +57,12 @@ internal sealed partial class TableGame
 
         if (!Finished && caster.Loss is null)
         {
-            ChangeLife(shots[..count]);
+            ChangeLife(shots);
         }
-
-        return true;
     }
 
-    private bool FindBallistaShots(Seat caster, Permanent ballista, Span<LifeChange> shots, out int count, out int required)
+    private bool FindBallistaShots(Seat caster, Permanent ballista, Span<LifeChange> shots, out int count, out int required,
+        bool checkCounters = true)
     {
         count = 0;
         required = 0;
@@ -85,7 +90,7 @@ internal sealed partial class TableGame
             }
 
             double damage = Math.Ceiling(seat.Life);
-            if (damage <= 0 || damage > ballista.PowerCounters - required)
+            if (damage <= 0 || (checkCounters && damage > ballista.PowerCounters - required))
             {
                 return false;
             }

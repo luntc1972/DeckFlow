@@ -39,6 +39,7 @@ internal sealed class GoldfishDeckFacts
         HasActivations = Cards.Any(card => card.Effects.Any(effect => effect.ActivationCost is not null));
         BatchDeaths = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.CreatureDies or Trigger.OtherCreatureDies));
         ComboAttempts = GoldfishCombos.BuildAttempts(Cards, deck.Combos);
+        TableComboAttempts = GoldfishCombos.AddTableAttempts(ComboAttempts, Cards, deck.Combos);
     }
 
     internal IReadOnlyList<GoldfishCard> Cards { get; }
@@ -70,4 +71,5 @@ internal sealed class GoldfishDeckFacts
     internal bool HasHistoricCastEvents { get; }
     internal bool NeedsTriggerQueue { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> ComboAttempts { get; }
+    internal IReadOnlyList<GoldfishCombos.Attempt> TableComboAttempts { get; }
 }
