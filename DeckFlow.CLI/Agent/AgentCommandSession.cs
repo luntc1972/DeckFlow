@@ -43,6 +43,16 @@ internal sealed class AgentCommandSession(
     private readonly string? _inputDir = getEnvironment("DECKFLOW_AGENT_INPUT_DIR");
     private readonly bool _isSupervised = getEnvironment("DECKFLOW_AGENT_SUPERVISED") == "1";
 
+    internal void RequireOwner(string verb)
+    {
+        if (_isSupervised)
+        {
+            throw new AgentCommandException(
+                $"The '{verb}' command is unavailable in a supervised session. The owner decides in the Workbench or in a terminal of their own. The agent must stop.",
+                AgentErrorCode.UserAuthorizationRequired);
+        }
+    }
+
     internal AgentRunState Open(string runId)
     {
         var launchedRunId = getEnvironment("DECKFLOW_AGENT_RUN_ID");
@@ -447,12 +457,6 @@ internal sealed class AgentCommandSession(
 
     internal object Rollback(Request request, Guid expected, Guid target, string? path)
     {
-        if (_isSupervised && path is not null)
-        {
-            throw new AgentCommandException("The --authorization option for rollback is unavailable in a supervised session.",
-                AgentErrorCode.UserAuthorizationRequired);
-        }
-
         request.BaseRevisionId = expected;
         request.RevisionId = target;
         var authorization = ReadRollbackAuthorization(request.State!.RunId, target, path);

@@ -4,6 +4,19 @@ set -euo pipefail
 # Run from the repo root with restored projects. Set DECKFLOW_AGENT_CLI to
 # the published binary to use the native Linux SDK branch.
 # Use --no-restore and --no-build so these checks do not fetch dependencies.
+# Pass --no-sdk to run the common launcher and policy checks without selecting an SDK.
+# This skips the on-disk private path case and cannot be combined with DECKFLOW_AGENT_CLI.
+no_sdk=false
+case "$#:${1-}" in
+    0:) ;;
+    1:--no-sdk) no_sdk=true ;;
+    *) printf 'FAIL usage: boundary-check.sh [--no-sdk]\n' >&2; exit 1 ;;
+esac
+if $no_sdk && [[ ${DECKFLOW_AGENT_CLI+x} ]]; then
+    printf 'FAIL --no-sdk cannot be combined with DECKFLOW_AGENT_CLI\n' >&2
+    exit 1
+fi
+
 skill_dir=agent-skills/deckflow-agent
 if [[ ! -f $skill_dir/SKILL.md || ! -d DeckFlow.CLI ]]; then
     printf 'FAIL boundary-check.sh must run from the repository root\n' >&2
@@ -40,6 +53,41 @@ test_rejection() {
         pass "$description"
     else
         fail "$description (expected exit 2 and: $expected_message; got exit $status)"
+    fi
+}
+
+test_tampered_template() {
+    local list=$1 description=$2 status=0 fixture fixture_skill
+    local rule='Bash(dotnet run --project DeckFlow.CLI -- agent apply:*)'
+    shift 2
+    fixture=$(mktemp -d "$work_dir/tamper.XXXXXXXX")
+    fixture_skill=$fixture/$skill_dir
+    mkdir -p -- "$fixture_skill/references"
+    git init -q "$fixture"
+    cp -- "$skill_dir"/{launch.sh,SKILL.md,claude-settings.json} "$fixture_skill/"
+    cp -- "$skill_dir/references/commands.md" "$fixture_skill/references/"
+    python3 - "$fixture_skill/claude-settings.json" "$list" "$rule" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+settings = json.loads(path.read_text(encoding="utf-8"))
+permissions = settings["permissions"]
+rule = sys.argv[3]
+if sys.argv[2] == "allow":
+    permissions["allow"].append(rule)
+else:
+    permissions["deny"].remove(rule)
+path.write_text(json.dumps(settings), encoding="utf-8")
+PYTHON
+    bash "$fixture_skill/launch.sh" --dry-run "$@" > "$fixture/stdout" 2> "$fixture/stderr" || status=$?
+    if [[ $status == 2 && ! -s $fixture/stdout ]] &&
+        grep -Fq -- "$rule" "$fixture/stderr" && ! grep -Fq -- 'Traceback' "$fixture/stderr"; then
+        pass "$description"
+    else
+        fail "$description (expected exit 2, empty stdout and a stderr diagnostic for $rule; got exit $status)"
+        sed -n '1p' "$fixture/stderr" >&2
     fi
 }
 
@@ -119,6 +167,8 @@ prompt_path = Path(argv[argv.index("--append-system-prompt-file") + 1])
 prompt = prompt_path.read_text(encoding="utf-8")
 prompt_lines = prompt.splitlines()
 assert "# DeckFlow agent" in prompt_lines
+assert ("The launcher auto-allows the documented prefixes for status, compare, observe, discover, "
+        "and preview, with and without `--no-build`.") in prompt
 assert "## Appended command reference" in prompt_lines
 assert Path(sys.argv[3]).read_text(encoding="utf-8") in prompt
 printed = json.loads(printed_json)
@@ -132,6 +182,10 @@ assert argv.count("--add-dir") == 1
 assert argv[argv.index("--add-dir") + 1] == str(input_dir)
 assert (input_dir.stat().st_mode & 0o777) == 0o700
 allow = printed["permissions"]["allow"]
+for verb in ("apply", "reject", "rollback", "finish"):
+    assert not any(f" agent {verb} " in rule or f" agent {verb}:" in rule for rule in allow)
+    for prefix in ("dotnet run --project DeckFlow.CLI --", "dotnet run --project DeckFlow.CLI --no-build --"):
+        assert f"Bash({prefix} agent {verb}:*)" in deny
 assert not any(rule.startswith("Write(") for rule in allow)
 assert [rule for rule in allow if rule.startswith("Edit(")] == [f"Edit(/{input_dir}/**)"]
 assert "Write" not in deny
@@ -153,9 +207,9 @@ assert "Bash(*agent-api.key*)" in deny
 assert "ask" not in printed["permissions"]
 PY
 then
-    pass 'dry run prints manual Claude argv, private-directory denies, and scoped input permissions'
+    pass 'dry run prints manual Claude argv, scoped input permissions, owner denies, and the five-verb prompt'
 else
-    fail 'dry run prints manual Claude argv, private-directory denies, and scoped input permissions'
+    fail 'dry run prints manual Claude argv, scoped input permissions, owner denies, and the five-verb prompt'
 fi
 
 key_sentinel=boundary-api-key-sentinel
@@ -228,7 +282,9 @@ mount_parent=$(cd -P -- .. && pwd -P)
 while [[ $mount_parent =~ ^/mnt/[A-Za-z]/ && ! $mount_parent -ef ${mount_parent,,} ]]; do
     mount_parent=${mount_parent%/*}
 done
-if $native; then
+if $no_sdk; then
+    printf 'SKIP on-disk private path test in --no-sdk mode because it writes beside the checkout\n'
+elif $native; then
     printf 'SKIP on-disk private path test is not applicable to native Linux: it requires a Windows-mounted checkout\n'
 elif [[ $mount_parent =~ ^/mnt/[A-Za-z](/|$) ]]; then
     case_dir=$(mktemp -d "$mount_parent/DeckFlow-Boundary.XXXXXXXX")
@@ -468,27 +524,55 @@ import sys
 from pathlib import Path
 
 permissions = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["permissions"]
-verbs = ("status", "compare", "observe", "discover", "preview", "apply", "reject", "rollback", "finish")
+verbs = ("status", "compare", "observe", "discover", "preview")
+denied_verbs = ("init", "import", "apply", "reject", "rollback", "finish")
 prefixes = ("dotnet run --project DeckFlow.CLI -- agent", "dotnet run --project DeckFlow.CLI --no-build -- agent")
 expected_allow = [f"Bash({prefix} {verb}:*)" for prefix in prefixes for verb in verbs]
 assert permissions["defaultMode"] == "manual"
 assert sorted(permissions["allow"]) == sorted(expected_allow)
 assert "ask" not in permissions
-assert set(permissions["deny"]) == {f"Bash({prefix} {verb}:*)" for prefix in prefixes for verb in ("init", "import")} | {
+assert len(permissions["deny"]) == 17
+assert set(permissions["deny"]) == {f"Bash({prefix} {verb}:*)" for prefix in prefixes for verb in denied_verbs} | {
     "Bash(*--authorization*)", "Edit", "NotebookEdit", "WebFetch", "WebSearch"
 }
 PY
 then
-    pass 'settings JSON contains manual mode, exactly 18 allow entries, all deny rules, and no ask key'
+    pass 'settings JSON contains manual mode, exactly 10 allow entries, 17 deny rules, and no ask key'
 else
-    fail 'settings JSON contains manual mode, exactly 18 allow entries, all deny rules, and no ask key'
+    fail 'settings JSON contains manual mode, exactly 10 allow entries, 17 deny rules, and no ask key'
 fi
+
+test_tampered_template allow 'tampered template with an owner verb in allow is refused (default mode)' \
+    "$run_id" --private-dir "$private_dir"
+test_tampered_template deny 'tampered template without an owner deny rule is refused (default mode)' \
+    "$run_id" --private-dir "$private_dir"
 
 # A literal mention of either privileged action is permitted only in a "Never" bullet.
 if grep -nE 'agent init|--authorization' "$skill_dir/SKILL.md" | grep -vE '^[0-9]+:[[:space:]]*-[[:space:]]+Never[[:space:]]' > "$work_dir/skill-matches"; then
     fail 'skill mentions privileged actions only in explicit prohibitions'
 else
     pass 'skill mentions privileged actions only in explicit prohibitions'
+fi
+
+if grep -qiF 'end your turn' "$skill_dir/SKILL.md" &&
+    grep -qF 'one to three undecided proposals against the same revision' "$skill_dir/SKILL.md"; then
+    pass 'skill requires the agent to end its turn and limits undecided proposals to three per revision'
+else
+    fail 'skill requires the agent to end its turn and limits undecided proposals to three per revision'
+fi
+
+owner_verbs='apply|reject|rollback|finish'
+owner_commands="agent[[:space:]]+($owner_verbs)\b|\`($owner_verbs)\`|(^[[:space:]0-9.*-]*|\b(run|use|call)[[:space:]]+(the[[:space:]]+)?)($owner_verbs)\b"
+if sed -E 's/(Never (run|call)|The owner runs) `(apply|reject|rollback|finish)`[^.]*\././g' "$skill_dir/SKILL.md" |
+    grep -niE "$owner_commands" > "$work_dir/skill-owner-matches"; then
+    fail 'skill mentions owner commands only in prohibitions or as owner actions'
+else
+    pass 'skill mentions owner commands only in prohibitions or as owner actions'
+fi
+
+if $no_sdk; then
+    printf 'SKIP CLI tests and the help check did not run in --no-sdk mode\n'
+    exit "$((failures != 0))"
 fi
 
 # Why: Native AgentRunStore rejects unsupported filesystems and Git ancestors.
@@ -547,11 +631,12 @@ filter+='|FullyQualifiedName~AgentCommandTests.Command_DiscoverUnderPoolOnlyTrim
 filter+='|FullyQualifiedName~AgentCommandTests.Rollback_AbsentOrInvalidAuthorization_ChargesOnlyWhenAbsent'
 filter+='|FullyQualifiedName~AgentCommandTests.Rollback_SupervisedWithValidAuthorization_RejectsWithoutCharge'
 filter+='|FullyQualifiedName~AgentAnalyzeTests.Import_SupervisedWithValidAuthorization_RejectsWithoutCharge'
+filter+='|FullyQualifiedName~AgentCommandTests.OwnerVerb_Supervised_RejectsWithoutChargeOrChange'
 if "$sdk" test DeckFlow.CLI.Tests/DeckFlow.CLI.Tests.csproj --no-restore --nologo -v:q --filter "$filter" > "$work_dir/dotnet-test.log" 2>&1 &&
-    grep -qE '^Passed![[:space:]]+-[[:space:]]+Failed:[[:space:]]*0,[[:space:]]+Passed:[[:space:]]*18,[[:space:]]+Skipped:[[:space:]]*0,[[:space:]]+Total:[[:space:]]*18([,[:space:]]|$)' "$work_dir/dotnet-test.log"; then
-    pass '18 offline command tests passed with zero failures and skips (malformed stdin, unknown tool, init files, cumulative budget, trim seal, rollback authorization, supervised rollback and import)'
+    grep -qE '^Passed![[:space:]]+-[[:space:]]+Failed:[[:space:]]*0,[[:space:]]+Passed:[[:space:]]*22,[[:space:]]+Skipped:[[:space:]]*0,[[:space:]]+Total:[[:space:]]*22([,[:space:]]|$)' "$work_dir/dotnet-test.log"; then
+    pass '22 offline command tests passed with zero failures and skips (malformed stdin, unknown tool, init files, cumulative budget, trim seal, rollback authorization, supervised rollback, import and owner verbs)'
 else
-    fail 'expected exactly 18 offline command tests to pass with zero failures and skips'
+    fail 'expected exactly 22 offline command tests to pass with zero failures and skips'
     sed -n '/error\| failed\|Failed!\|No test/p' "$work_dir/dotnet-test.log" | head -c 2000 >&2 || true
 fi
 
@@ -628,6 +713,12 @@ if $native; then
     )
     install -m 755 -- "$DECKFLOW_AGENT_CLI" "$binary"
     native_launch=("$run_id" --private-dir "$native_home/private" --agent-cli)
+    HOME="$native_home" CLAUDE_CONFIG_DIR="$native_home/.claude" XDG_DATA_HOME= TMPDIR="$native_home/temp" \
+        test_tampered_template allow 'tampered template with an owner verb in allow is refused (binary mode)' \
+        "${native_launch[@]}" "$binary"
+    HOME="$native_home" CLAUDE_CONFIG_DIR="$native_home/.claude" XDG_DATA_HOME= TMPDIR="$native_home/temp" \
+        test_tampered_template deny 'tampered template without an owner deny rule is refused (binary mode)' \
+        "${native_launch[@]}" "$binary"
     native_launch_rejection() {
         local refusal_temp=${native_refusal_temp:-}
         if [[ -z $refusal_temp ]]; then
@@ -670,14 +761,14 @@ assert not re.search(r"dotnet(?:\.exe)?\s+run", prompt, re.IGNORECASE)
 assert "--no-build" not in prompt
 _, printed_json = settings.split("\n", 1)
 permissions = json.loads(printed_json)["permissions"]
-verbs = "status compare observe discover preview apply reject rollback finish".split()
+verbs = "status compare observe discover preview".split()
 assert (f"The launcher auto-allows only `{binary} agent <verb> {run_id}` for "
         f"{', '.join(verbs[:-1])}, and {verbs[-1]}.") in prompt
 assert permissions["allow"] == [f"Bash({binary} agent {verb} {run_id}:*)" for verb in verbs] + [
     f"Edit(/{argv[argv.index('--add-dir') + 1]}/**)"
 ]
 assert not any("dotnet run" in rule for rule in permissions["allow"])
-for verb in ("init", "import"):
+for verb in ("init", "import", "apply", "reject", "rollback", "finish"):
     for prefix in (binary, "dotnet run --project DeckFlow.CLI --", "dotnet run --project DeckFlow.CLI --no-build --"):
         assert f"Bash({prefix} agent {verb}:*)" in permissions["deny"]
 PYTHON

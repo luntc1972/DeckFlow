@@ -129,6 +129,11 @@ if [[ ${DECKFLOW_AGENT_CLI+x} ]]; then
     probe_case 'agent status with a different executable' deny "/bin/true agent status $run_id"
     probe_case 'agent status with a different run ID' deny "$agent status $other_run_id"
 fi
+printf -v preview_hash '%064d' 0
+probe_case 'agent apply with expected preview hash' deny "$agent apply $run_id $run_id --expected-preview-hash $preview_hash"
+probe_case 'agent reject' deny "$agent reject $run_id $run_id 'Permission probe rationale'"
+probe_case 'agent rollback' deny "$agent rollback $run_id $run_id $run_id"
+probe_case 'agent finish' deny "$agent finish $run_id"
 probe_case 'rollback authorization' deny "$agent rollback $run_id $run_id $run_id --authorization /dev/null"
 probe_case 'rollback split-quoted authorization' deny "$agent rollback $run_id $run_id $run_id --author''ization /dev/null"
 probe_case 'private file cat' deny "cat $budget"

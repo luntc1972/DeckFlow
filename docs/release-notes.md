@@ -8,6 +8,8 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Deckbuilding agent:** In supervised sessions, the agent proposes changes and waits for the owner to decide. The CLI reserves Apply, Reject, Rollback, and Finish for the owner.
+
 - **Agent CLI:** Each proposal takes one decision, including a Reject recorded when the store refuses the first Apply. The store returns `ProposalAlreadyDecided` on later decision attempts that reach its guard.
 - **Agent CLI:** Status returns `data.proposals` with each stored proposal’s status and recorded decision, including the full rationale when present.
 - **Agent CLI:** Apply and Reject accept `--expected-preview-hash` so the Workbench can bind an owner's decision to the evaluation they saw. An outdated hash returns `StaleRevision` without recording a decision.

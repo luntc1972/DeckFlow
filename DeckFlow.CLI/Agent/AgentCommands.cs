@@ -130,19 +130,19 @@ internal sealed class AgentCommands : Command
                 context.GetCancellationToken()));
         Add("apply", "Apply a stored preview.", [run, preview, expectedPreviewHash], run,
             (context, request) => Task.FromResult<object?>(_session.Apply(request, context.ParseResult.GetValueForArgument(preview),
-                context.ParseResult.GetValueForOption(expectedPreviewHash))));
+                context.ParseResult.GetValueForOption(expectedPreviewHash))), ownerOnly: true);
         Add("reject", "Reject a stored preview with a textual rationale.", [run, preview, expectedPreviewHash, rationale], run,
             (context, request) => Task.FromResult<object?>(_session.Reject(request, context.ParseResult.GetValueForArgument(preview),
-                context.ParseResult.GetValueForArgument(rationale), context.ParseResult.GetValueForOption(expectedPreviewHash))));
+                context.ParseResult.GetValueForArgument(rationale), context.ParseResult.GetValueForOption(expectedPreviewHash))), ownerOnly: true);
         Add("rollback", "Restore an ancestor of the current revision.", [run, expected, target, authorization], run,
             (context, request) => Task.FromResult<object?>(_session.Rollback(request, ReadId(context, expected), ReadId(context, target),
-                context.ParseResult.GetValueForOption(authorization))));
+                context.ParseResult.GetValueForOption(authorization))), ownerOnly: true);
         Add("finish", "Finalize from stored evidence and report the selected deck.", [run], run,
-            (_, request) => Task.FromResult<object?>(_session.Finish(request)));
+            (_, request) => Task.FromResult<object?>(_session.Finish(request)), ownerOnly: true);
     }
 
     private void Add(string name, string description, IReadOnlyList<Symbol> symbols, Argument<string>? run,
-        Func<InvocationContext, Request, Task<object?>> action)
+        Func<InvocationContext, Request, Task<object?>> action, bool ownerOnly = false)
     {
         var command = new Command(name, description);
         foreach (var symbol in symbols)
@@ -158,12 +158,12 @@ internal sealed class AgentCommands : Command
         }
 
         command.SetHandler(async (InvocationContext context) =>
-            context.ExitCode = await ExecuteAsync(name, context, run, action));
+            context.ExitCode = await ExecuteAsync(name, context, run, action, ownerOnly));
         AddCommand(command);
     }
 
     private async Task<int> ExecuteAsync(string name, InvocationContext context, Argument<string>? run,
-        Func<InvocationContext, Request, Task<object?>> action)
+        Func<InvocationContext, Request, Task<object?>> action, bool ownerOnly)
     {
         var request = new Request();
         object? data = null;
@@ -172,6 +172,11 @@ internal sealed class AgentCommands : Command
         var exitCode = AgentCommandExitCodes.Ok;
         try
         {
+            if (ownerOnly)
+            {
+                _session.RequireOwner(verb: name);
+            }
+
             if (run is not null)
             {
                 request.RunId = ReadId(context, run).ToString("D");

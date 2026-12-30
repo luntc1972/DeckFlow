@@ -56,9 +56,11 @@ These rules exist because breaking them produced silent, hard-to-report bugs. Th
 ## Agent CLI
 
 The [deckbuilding agent guide](docs/agent-deckbuilding.md) documents the
-`agent` command group for supervised Commander deck work. Build starts from
+`agent` command group for Commander deck work. In a supervised session, the agent proposes changes and stops for the owner to decide in the Workbench. Build runs require multiple applied batches and cannot use `launch.sh`.
+
+Build starts from
 sealed commander slots and an incomplete draft, using only an approved pool.
-Apply batches that increase the draft count and meet hard constraints. The
+Each applied batch increases the draft count and meets hard constraints. The
 final preview and finish both require a legal 100-card deck that meets the
 sealed packages and goal targets and has a `Favorable` assessment for every
 strategic goal.

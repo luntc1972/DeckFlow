@@ -208,6 +208,20 @@ from itertools import product
 from posixpath import normpath
 from pathlib import Path
 
+agent_verbs = ("status", "compare", "observe", "discover", "preview")
+owner_verbs = ("apply", "reject", "rollback", "finish")
+project_prefixes = ("dotnet run --project DeckFlow.CLI --", "dotnet run --project DeckFlow.CLI --no-build --")
+
+
+def require_owner_denies(deny, prefixes, source):
+    for prefix in prefixes:
+        for verb in owner_verbs:
+            rule = f"Bash({prefix} agent {verb}:*)"
+            if rule not in deny:
+                print(f"Invalid {source}: missing owner deny rule {rule!r}.", file=sys.stderr)
+                sys.exit(2)
+
+
 def reject_non_json_constant(value):
     raise ValueError(f"invalid JSON constant {value}")
 
@@ -317,6 +331,13 @@ def on_disk_spelling(path):
 template, output, private_dir, user_config, repo_root, managed_root, run_id, input_dir, agent_cli = sys.argv[1:]
 settings = json.loads(Path(template).read_text(encoding="utf-8"))
 permissions = settings["permissions"]
+template_allow = {f"Bash({prefix} agent {verb}:*)" for prefix in project_prefixes for verb in agent_verbs}
+for rule in permissions["allow"]:
+    if not isinstance(rule, str) or rule not in template_allow:
+        print(f"Invalid settings template: unexpected allow rule {rule!r}.", file=sys.stderr)
+        sys.exit(2)
+require_owner_denies(permissions["deny"], project_prefixes, "settings template")
+
 permissions["deny"].extend(["Bash(*DECKFLOW_AGENT_API_KEY*)", "Bash(*agent-api.key*)"])
 private_paths = [private_dir]
 if re.match(r"^/mnt/[A-Za-z](?:/|$)", private_dir):
@@ -325,12 +346,12 @@ for path in dict.fromkeys(private_paths):
     permissions["deny"].extend([f"Read(/{path}/**)", f"Bash(*{path}*)"])
 
 if agent_cli:
-    verbs = ("status", "compare", "observe", "discover", "preview", "apply", "reject", "rollback", "finish")
-    permissions["allow"] = [f"Bash({agent_cli} agent {verb} {run_id}:*)" for verb in verbs]
-    if (sum(rule.startswith("Bash(") for rule in permissions["allow"]) != 9
+    permissions["allow"] = [f"Bash({agent_cli} agent {verb} {run_id}:*)" for verb in agent_verbs]
+    if (sum(rule.startswith("Bash(") for rule in permissions["allow"]) != 5
             or any("dotnet run" in rule for rule in permissions["allow"])):
-        sys.exit("Invalid binary-mode allow list: expected nine Bash rules and no dotnet run rule.")
-    permissions["deny"].extend(f"Bash({agent_cli} agent {verb}:*)" for verb in ("init", "import"))
+        print("Invalid binary-mode allow list: expected five Bash rules and no dotnet run rule.", file=sys.stderr)
+        sys.exit(2)
+    permissions["deny"].extend(f"Bash({agent_cli} agent {verb}:*)" for verb in ("init", "import", *owner_verbs))
 else:
     permissions["allow"] = [f"{rule[:-3]} {run_id}:*)" for rule in permissions["allow"]]
 approved = set(permissions["allow"])
@@ -395,6 +416,12 @@ for path in inherited_files:
             permissions["deny"].append(rule)
             denied.add(rule)
 
+for rule in permissions["allow"]:
+    if any(verb in owner_verbs for verb in re.findall(r" agent ([^\s:*)]+)", rule)):
+        print(f"Invalid final settings: owner verb in allow rule {rule!r}.", file=sys.stderr)
+        sys.exit(2)
+active_prefixes = (*project_prefixes, agent_cli) if agent_cli else project_prefixes
+require_owner_denies(permissions["deny"], active_prefixes, "final settings")
 Path(output).write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
 PY
 
@@ -413,7 +440,7 @@ if [[ -n $agent_cli ]]; then
     write_prompt | sed -E \
         -e 's/`dotnet run --project DeckFlow\.CLI --` or `dotnet run --project DeckFlow\.CLI --no-build --`/`dotnet run --project DeckFlow.CLI --`/g' \
         -e "s|dotnet run --project DeckFlow\\.CLI( --no-build)? --|$agent_cli|g" \
-        -e 's|The launcher auto-allows the documented prefixes for status, compare, observe, discover, preview, apply, reject, rollback, and finish, with and without `--no-build`\.|'"The launcher auto-allows only \`$agent_cli agent <verb> $run_id\` for status, compare, observe, discover, preview, apply, reject, rollback, and finish.|" > "$prompt_path"
+        -e 's|The launcher auto-allows the documented prefixes for status, compare, observe, discover, and preview, with and without `--no-build`\.|'"The launcher auto-allows only \`$agent_cli agent <verb> $run_id\` for status, compare, observe, discover, and preview.|" > "$prompt_path"
     rendered_prompt=$(<"$prompt_path")
     if [[ ${rendered_prompt,,} =~ dotnet(\.exe)?[[:space:]]+run ]]; then
         fail 'Binary-mode prompt contains an unhandled dotnet run command.'
