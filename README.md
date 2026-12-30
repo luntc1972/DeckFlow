@@ -210,6 +210,7 @@ Nuka-Cola Vending Machine makes Food and creates tapped Treasure when you sacrif
 A sacrifice cost that requires no tap can use tapped artifact tokens. Urza’s Construct tokens require separate producer support.
 Mox Amber uses the printed mana colors of controlled legendary creatures and planeswalkers. Mox Opal counts actual artifact cards and tokens. Reserving mana accounts for artifacts spent to pay the current cost. Alternate color indicators still require source color metadata.
 Delighted Halfling makes unrestricted colorless mana or colored mana for a legendary spell. Only a spell paid for with its colored-mana ability gains counter protection.
+Urza, Lord High Artificer can tap an untapped artifact for blue mana, including a newly controlled artifact creature. The planner preserves ordinary Treasure spending and checks one alternate artifact mana mode per payment.
 
 The goldfish reading brief supports approximate readings for effects it cannot express exactly. Exact readings take precedence. The accuracy check covered only the kinds of effects in one deck, and the reader refuses effect and trigger pairs that failed. An approximate card is checked only when every approximate effect on it was checked.
 

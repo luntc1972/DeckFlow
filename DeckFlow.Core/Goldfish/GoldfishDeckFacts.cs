@@ -16,7 +16,8 @@ internal sealed class GoldfishDeckFacts
         HasCounterRules = Cards.Any(card => card.CounterMultiplier > 1 || card.TapCounterBonus > 0);
         HasCostReducers = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SpellsCostLess));
         HasArtifactTokenReplacement = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ReplaceClueFoodTreasure));
-        TracksArtifactTokens = HasArtifactTokenReplacement || Cards.Any(card => card.Effects.Any(effect =>
+        HasArtifactBlueMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ArtifactBlueMana));
+        TracksArtifactTokens = HasArtifactTokenReplacement || HasArtifactBlueMana || Cards.Any(card => card.Effects.Any(effect =>
             effect.Kind == EffectKind.AnimateArtifacts || effect.TokensEnterTapped));
         HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
         HasDiscardEvents = Cards.Any(card => card.Effects.Any(effect =>
@@ -54,6 +55,8 @@ internal sealed class GoldfishDeckFacts
     internal bool HasAdditionalLands { get; }
     internal bool HasUntappedLands { get; }
     internal bool HasLegendaryCreatureMana { get; }
+
+    internal bool HasArtifactBlueMana { get; }
     internal bool HasConvoke { get; }
     internal bool HasWarp { get; }
     internal bool HasCycling { get; }

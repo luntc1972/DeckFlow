@@ -124,6 +124,7 @@ internal sealed partial class GoldfishPlayer
         _hasAdditionalLands = facts.HasAdditionalLands;
         _hasUntappedLands = facts.HasUntappedLands;
         HasLegendaryCreatureMana = facts.HasLegendaryCreatureMana;
+        HasArtifactBlueMana = facts.HasArtifactBlueMana;
         HasConvoke = facts.HasConvoke;
         HasWarp = facts.HasWarp;
         HasCycling = facts.HasCycling;
@@ -290,6 +291,8 @@ internal sealed partial class GoldfishPlayer
     internal IReadOnlyList<int> WarpedExile => _warpedExile is null ? Array.Empty<int>() : _warpedExile;
     internal bool HasConvoke { get; }
     internal bool HasLegendaryCreatureMana { get; }
+
+    internal bool HasArtifactBlueMana { get; }
     internal bool AfterCombat { get; private set; }
 
     internal bool Ready(Permanent permanent) => !permanent.Creature

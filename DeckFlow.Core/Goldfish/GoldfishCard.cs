@@ -491,6 +491,9 @@ public sealed record GoldfishCard
 
         /// <summary>Makes Martha Jones and up to one other target creature unblockable this turn.</summary>
         MarthaClueEvasion,
+
+        /// <summary>Lets the controller tap an untapped artifact for blue mana.</summary>
+        ArtifactBlueMana,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -612,6 +615,8 @@ public sealed record GoldfishCard
     public readonly record struct Mana(ManaColor Colors, int Amount)
     {
         internal bool LegendaryColorChoice { get; init; }
+        internal bool UrzaBlueAlternative { get; init; }
+        internal bool UrzaTap { get; init; }
     }
 
     /// <summary>One mana symbol with one or more permitted payments.</summary>

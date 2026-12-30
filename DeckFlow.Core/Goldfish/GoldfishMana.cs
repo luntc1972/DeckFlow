@@ -5,6 +5,7 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed class GoldfishMana(GoldfishPlayer player)
 {
     private const ManaColor GenericConvoke = (ManaColor)64;
+    private static readonly Mana UrzaMana = new(ManaColor.Blue, 1) { UrzaTap = true };
     internal const ManaColor AnyColor = ManaColor.White | ManaColor.Blue | ManaColor.Black | ManaColor.Red | ManaColor.Green;
 
     private Mana[] _sources = new Mana[104];
@@ -55,16 +56,15 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     internal bool Enables(Cost cost, Mana source, int tax)
     {
         Refresh();
-        SetLegendaryColorChoices(_sources.AsSpan(0, _sourceCount), cost.LegendarySpell);
         int life = (int)Math.Ceiling(player.Driver.Life) - 1;
         if (cost.Generic + cost.Symbols.Count + tax > Total() + source.Amount
-            || ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent, life, tax))
+            || CanPayWithUrzaOption(cost, tax, null, life, _sourceCount, false))
         {
             return false;
         }
 
         Add(source);
-        return ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent, life, tax);
+        return CanPayWithUrzaOption(cost, tax, null, life, _sourceCount, false);
     }
 
     internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default,
@@ -98,7 +98,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
 
         int life = (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife;
         if ((effectLife > 0 && player.Driver.Life <= effectLife)
-            || !CanPay(cost, tax, reserve, life, manaSources,
+            || !CanPayWithUrzaOption(cost, tax, reserve, life, manaSources,
                 persistentReserve && player.Driver.KeepsReserveUntapped))
         {
             return false;
@@ -150,7 +150,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
                     continue;
                 }
 
-                if (SacrificesForMana(owner))
+                if (!_sources[i].UrzaTap && SacrificesForMana(owner))
                 {
                     player.Remove(owner);
                 }
@@ -259,6 +259,39 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         }
 
         return true;
+    }
+
+    private bool CanPayWithUrzaOption(Cost cost, int tax, Cost? reserve, int life, int manaSources, bool persistentReserve)
+    {
+        if (CanPay(cost, tax, reserve, life, manaSources, persistentReserve))
+        {
+            return true;
+        }
+
+        if (!player.HasArtifactBlueMana)
+        {
+            return false;
+        }
+
+        // A multi-mana artifact can supply its own output or Urza's one blue, never both.
+        for (int i = 0; i < manaSources; i++)
+        {
+            Mana native = _sources[i];
+            if (!native.UrzaBlueAlternative)
+            {
+                continue;
+            }
+
+            _sources[i] = UrzaMana;
+            if (CanPay(cost, tax, reserve, life, manaSources, persistentReserve))
+            {
+                return true;
+            }
+
+            _sources[i] = native;
+        }
+
+        return false;
     }
 
     private bool CanPay(Cost cost, int tax, Cost? reserve, int life, int manaSources = -1, bool persistentReserve = false,
@@ -401,7 +434,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             if (source.Card.IsLegendary && (source.Creature || source.Card.IsPlaneswalker))
             {
                 int index = manaSources > 0 && SacrificesForMana(source) ? Array.IndexOf(_owners, source, 0, manaSources) : -1;
-                if (index < 0 || _spent[index] == 0)
+                if (index < 0 || _spent[index] == 0 || _sources[index].UrzaTap)
                 {
                     colors |= source.Card.PermanentColors;
                 }
@@ -421,7 +454,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
         int artifacts = player.ArtifactCount - _spent[floatingCount];
         for (int i = floatingCount + 1; i < manaSources; i++)
         {
-            if (_spent[i] > 0 && _owners[i] is { Artifact: true } owner && SacrificesForMana(owner))
+            if (_spent[i] > 0 && !_sources[i].UrzaTap && _owners[i] is { Artifact: true } owner && SacrificesForMana(owner))
             {
                 artifacts--;
             }
@@ -433,7 +466,7 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
     private Mana RemainingMana(int index, (int Artifacts, ManaColor Legendary) conditions)
     {
         Mana left = _sources[index] with { Amount = _sources[index].Amount - _spent[index] };
-        return _owners[index]?.Card.ConditionalMana switch
+        return (left.UrzaTap ? null : _owners[index]?.Card.ConditionalMana) switch
         {
             ManaCondition.LegendaryColors when conditions.Legendary == ManaColor.None => default,
             ManaCondition.LegendaryColors => left with { Colors = left.Colors & conditions.Legendary },
@@ -454,6 +487,8 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
 
         Add(new Mana(AnyColor, Treasure));
         bool canTapLegendary = CanTapLegendaryCreature;
+        bool canTapArtifact = player.HasArtifactBlueMana && player.Board.Exists(source => source.Card.Effects.Any(effect =>
+            effect.Kind == EffectKind.ArtifactBlueMana && source.IsActive(effect)));
         int? artifacts = null;
         ManaColor? legendary = null;
         foreach (var permanent in player.Board)
@@ -475,9 +510,21 @@ internal sealed class GoldfishMana(GoldfishPlayer player)
             {
                 Add(new Mana(AnyColor, 1), permanent);
             }
-            else if (mana.Amount > 0 && mana.Colors != ManaColor.None && player.Ready(permanent))
+            else
             {
-                Add(mana, permanent);
+                bool nativeReady = mana.Amount > 0 && mana.Colors != ManaColor.None && player.Ready(permanent);
+                if (canTapArtifact && permanent.Artifact && (permanent.ResourceToken != GoldfishTokenType.Treasure || !player.Ready(permanent)))
+                {
+                    Mana available = !nativeReady ? UrzaMana
+                        : mana.Amount == 1 && !SacrificesForMana(permanent) && !mana.LegendaryColorChoice
+                            ? mana with { Colors = mana.Colors | ManaColor.Blue }
+                            : mana with { UrzaBlueAlternative = true };
+                    Add(available, permanent);
+                }
+                else if (nativeReady)
+                {
+                    Add(mana, permanent);
+                }
             }
         }
     }

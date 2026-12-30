@@ -1,0 +1,83 @@
+using DeckFlow.Core.Goldfish;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+using static DeckFlow.Core.Tests.Goldfish.GoldfishCardProfilerTests;
+using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
+
+namespace DeckFlow.Core.Tests.Goldfish;
+
+/// <summary>Urza grants one shared, physical artifact tap source.</summary>
+public sealed class UrzaArtifactManaTests
+{
+    private static readonly GoldfishCard Urza = Profile(Card("Urza, Lord High Artificer", "Legendary Creature",
+        "Tap an untapped artifact you control: Add {U}.", "{2}{U}{U}", 4)).Library.Single(card => card.Name == "Urza, Lord High Artificer");
+
+    [Fact]
+    public void Pay_UrzaTapsFreshOwnedArtifactsAndKeepsClueInPlay()
+    {
+        GoldfishCard construct = Profile(Card("Construct", "Artifact Creature — Construct", "", "{2}", 2))
+            .Library.Single(card => card.Name == "Construct");
+        TableGame game = Setup(construct);
+        game.Run(default, active =>
+        {
+            GoldfishPlayer player = game.Seats[0].Player;
+            if (game.Turn == 1)
+            {
+                player.Resolve(1);
+                player.Resolve(2);
+                player.MakeTokens(GoldfishTokenType.Clue, 1);
+                game.Seats[1].Player.MakeTokens(GoldfishTokenType.Food, 1);
+
+                var creature = player.Board.Single(piece => piece.Id == 2);
+                Assert.False(player.Ready(creature));
+                Assert.False(player.Mana.Pay(Colors(ManaColor.Blue, ManaColor.Blue, ManaColor.Blue), spend: false));
+                Assert.True(player.Mana.Pay(Colors(ManaColor.Blue, ManaColor.Blue)));
+                Assert.True(creature.Tapped);
+                Assert.True(Assert.Single(player.Board, piece => piece.ResourceToken == GoldfishTokenType.Clue).Tapped);
+                Assert.Equal(1, player.ResourceTokenCount(GoldfishTokenType.Clue));
+                player.Remove(player.Board.Single(piece => piece.Id == 1));
+            }
+            else if (game.Turn == 5)
+            {
+                Assert.False(player.Mana.Pay(Colors(ManaColor.Blue), spend: false));
+            }
+        });
+    }
+
+    [Fact]
+    public void Pay_UrzaAndSolRing_CannotSpendBothModesOfOneTap()
+    {
+        GoldfishCard ring = Profile(Card("Sol Ring", "Artifact", "{T}: Add {C}{C}.", "{1}", 1) with
+        {
+            ProducedMana = ["C"],
+        }).Library.Single(card => card.Name == "Sol Ring");
+        TableGame game = Setup(ring);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            GoldfishPlayer player = active.Player;
+            player.Resolve(1);
+            player.Resolve(2);
+
+            Assert.True(player.Mana.Pay(Colors(ManaColor.Colorless, ManaColor.Colorless), spend: false));
+            Assert.False(player.Mana.Pay(Colors(ManaColor.Blue, ManaColor.Colorless), spend: false));
+            Assert.True(player.Mana.Pay(Colors(ManaColor.Blue)));
+            Assert.Equal(0, player.Mana.Available);
+        });
+    }
+
+    private static Cost Colors(params ManaColor[] colors) => new()
+    {
+        Symbols = colors.Select(color => new Symbol(color, 0)).ToArray(),
+    };
+
+    private static TableGame Setup(GoldfishCard other)
+    {
+        GoldfishDeck[] decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [Urza, other]);
+        return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
+    }
+}
