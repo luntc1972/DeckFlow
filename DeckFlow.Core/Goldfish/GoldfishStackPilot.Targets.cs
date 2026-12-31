@@ -82,14 +82,11 @@ internal sealed partial class GoldfishStackPilot
         (_targetResponses ??= new()).Enqueue(new TargetResponse(caster, id, target));
     }
 
-    private (TableGame.Seat Defender, Aim Attacker)? _combatDefense;
+    private (TableGame.Seat Defender, Func<Aim?> Choose)? _combatDefense;
 
-    internal bool PassBlockers(TableGame.Seat defender, Aim? lethalAttacker)
+    internal bool PassBlockers(TableGame.Seat defender, Func<Aim?> choose)
     {
-        if (lethalAttacker is { } target)
-        {
-            _combatDefense = (defender, target);
-        }
+        _combatDefense = (defender, choose);
         try
         {
             return PassPriority(TurnStep.DeclareBlockers);
@@ -100,23 +97,37 @@ internal sealed partial class GoldfishStackPilot
         }
     }
 
-    private bool TryDefendCombat(TableGame.Seat seat)
+    internal static bool CanBounce(TableGame.Seat owner, GoldfishPlayer.Permanent creature, TableGame.Seat caster) =>
+        !owner.ProtectedUntilUntap && !creature.Removed && CreatureTarget.Matches(owner, creature, caster);
+
+    internal int? FindCombatBounce(TableGame.Seat seat)
     {
-        if (_stack.Depth != 0 || _combatDefense is not { } defense || defense.Defender != seat)
+        if (!_useTablePolicy || seat.Loss is not null)
         {
-            return false;
+            return null;
         }
 
         var player = seat.Player;
         foreach (int id in player.Hand)
         {
-            if (player.Card(id).OracleText == BounceOne && CanAnnounce(seat, id, [defense.Attacker])
+            if (player.Card(id).OracleText == BounceOne && player.MayCast(id)
                 && player.Mana.Pay(player.CostToPay(id, out int tax), tax, spend: false))
             {
-                return CommitTargeted(seat, id, new TargetedSpell([defense.Attacker]), pay: true) != 0;
+                return id;
             }
         }
-        return false;
+        return null;
+    }
+
+    private bool TryDefendCombat(TableGame.Seat seat)
+    {
+        if (_stack.Depth != 0 || _combatDefense is not { } defense || defense.Defender != seat
+            || FindCombatBounce(seat) is not { } id || defense.Choose() is not { } target
+            || !CanAnnounce(seat, id, [target]))
+        {
+            return false;
+        }
+        return CommitTargeted(seat, id, new TargetedSpell([target]), pay: true) != 0;
     }
 
     private bool TryRespondWithTarget(int seat, out bool committed)

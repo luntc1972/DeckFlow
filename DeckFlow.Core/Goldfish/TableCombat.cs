@@ -118,6 +118,14 @@ internal static class TableCombat
         {
             return;
         }
+        if (stack is not null && attacker.Loss is not null)
+        {
+            if (stack.PassPriority(GoldfishStackPilot.TurnStep.DeclareBlockers))
+            {
+                stack.PassPriority(GoldfishStackPilot.TurnStep.CombatDamage);
+            }
+            return;
+        }
         var stillAttacking = declared.ToHashSet();
         attacker.Player.AddStargazerAttackers(stillAttacking);
         for (int i = 0; i < winotaLooks && attacker.Loss is null; i++)
@@ -138,7 +146,7 @@ internal static class TableCombat
         {
             if (stack.PassPriority(GoldfishStackPilot.TurnStep.DeclareBlockers))
             {
-                PassDamageWithoutDefender(stack, attackers);
+                PassEmptyDamageSteps(stack, attacker.Loss is null && attackers.Any(Strikes));
             }
             return;
         }
@@ -148,16 +156,19 @@ internal static class TableCombat
         bool threatensLethal = Lethal(attacker, defender, attackers, blockers, blocks);
         if (stack is not null)
         {
-            int unblocked = blocks.IndexOf(-1);
-            GoldfishStackPilot.Aim? target = threatensLethal && unblocked >= 0
-                ? new(attacker, attackers[unblocked].Permanent) : null;
-            if (!stack.PassBlockers(defender, target))
+            bool passed = threatensLethal && stack.FindCombatBounce(defender).HasValue
+                ? DefendWithBounce(stack, attacker, defender, attackers, blockers, blocks)
+                : stack.PassPriority(GoldfishStackPilot.TurnStep.DeclareBlockers);
+            if (!passed)
             {
                 return;
             }
-            if (defender.Loss is not null)
+            if (attacker.Loss is not null || defender.Loss is not null)
             {
-                PassDamageWithoutDefender(stack, attackers);
+                // A declared blocker stays in combat even when its attacker leaves (509.1g).
+                bool strikes = attacker.Loss is null && attackers.Any(Strikes)
+                    || defender.Loss is null && HasStrikeBlocker(blockers, blocks);
+                PassEmptyDamageSteps(stack, strikes);
                 return;
             }
             Refresh(attacker, attackers);
@@ -184,19 +195,17 @@ internal static class TableCombat
             }
         }
 
-        Dictionary<Permanent, int>? marked = null;
         if (stack is not null && HasStrikeCombat(attackers, blockers, blocks))
         {
             // Strike abilities are static in the supported profiles. Keep the same combatants across steps.
-            marked = [];
             SelectDamageStep(attackers, first: true);
             SelectDamageStep(blockers, first: true);
-            DealDamage(game, attacker, defender, attackers, blockers, blocks, marked);
+            DealDamage(game, attacker, defender, attackers, blockers, blocks);
             if (!stack.PassPriority(GoldfishStackPilot.TurnStep.FirstStrikeDamage))
             {
                 return;
             }
-            if (defender.Loss is not null)
+            if (attacker.Loss is not null || defender.Loss is not null)
             {
                 stack.PassPriority(GoldfishStackPilot.TurnStep.CombatDamage);
                 return;
@@ -206,28 +215,30 @@ internal static class TableCombat
             SelectDamageStep(attackers, first: false);
             SelectDamageStep(blockers, first: false);
         }
-        DealDamage(game, attacker, defender, attackers, blockers, blocks, marked);
+        DealDamage(game, attacker, defender, attackers, blockers, blocks);
         stack?.PassPriority(GoldfishStackPilot.TurnStep.CombatDamage);
     }
 
-    // Declaring an attack is enough to keep both subsequent steps, even with no living defender.
-    private static void PassDamageWithoutDefender(GoldfishStackPilot stack, Fighter[] attackers)
+    // Once attackers are declared, players receive priority even if no one can deal damage.
+    private static void PassEmptyDamageSteps(GoldfishStackPilot stack, bool strikes)
     {
-        if (attackers.Any(f => !f.Permanent.Removed && f.StrikesEarly)
-            && !stack.PassPriority(GoldfishStackPilot.TurnStep.FirstStrikeDamage))
+        if (strikes && !stack.PassPriority(GoldfishStackPilot.TurnStep.FirstStrikeDamage))
         {
             return;
         }
         stack.PassPriority(GoldfishStackPilot.TurnStep.CombatDamage);
     }
 
-    private static bool HasStrikeCombat(Fighter[] attackers, Fighter[] blockers, ReadOnlySpan<int> blocks)
-    {
-        static bool Strikes(Fighter fighter) => !fighter.Permanent.Removed && fighter.StrikesEarly;
+    private static bool Strikes(Fighter fighter) => !fighter.Permanent.Removed && fighter.StrikesEarly;
 
-        for (int i = 0; i < attackers.Length; i++)
+    private static bool HasStrikeCombat(Fighter[] attackers, Fighter[] blockers, ReadOnlySpan<int> blocks) =>
+        attackers.Any(Strikes) || HasStrikeBlocker(blockers, blocks);
+
+    private static bool HasStrikeBlocker(Fighter[] blockers, ReadOnlySpan<int> blocks)
+    {
+        foreach (int index in blocks)
         {
-            if (Strikes(attackers[i]) || blocks[i] >= 0 && Strikes(blockers[blocks[i]]))
+            if (index >= 0 && Strikes(blockers[index]))
             {
                 return true;
             }
@@ -351,15 +362,143 @@ internal static class TableCombat
     private static bool IsCommander(Seat attacker, Fighter fighter) =>
         attacker.Player.IsCommander(fighter.Permanent.Id);
 
-    /// <summary>Estimates whether the assigned attacks and blocks can eliminate the defending seat.</summary>
-    private static bool Lethal(Seat attacker, Seat defender, Fighter[] attackers, Fighter[] blockers, ReadOnlySpan<int> blocks)
+    // Infect changes the result of damage, but commander damage still uses the full amount dealt.
+    private static bool CommanderLethal(Seat attacker, Seat defender, Fighter fighter, int damage) =>
+        damage > 0 && IsCommander(attacker, fighter)
+        && PriorDamage(attacker, defender, fighter) + damage >= PodRules.CommanderDamage;
+
+    private static bool DefendWithBounce(GoldfishStackPilot stack, Seat attacker, Seat defender, Fighter[] attackers,
+        Fighter[] blockers, Span<int> blocks)
     {
+        if (blocks.ContainsAnyExcept(-1))
+        {
+            PlanBlocksWithBounce(attacker, defender, attackers, blockers, blocks);
+        }
+
+        var declared = blocks.ToArray();
+        return stack.PassBlockers(defender, () =>
+        {
+            // Priority can return after a counter, a bounce, or a trigger that changes the battlefield.
+            if (attacker.Loss is not null)
+            {
+                return null;
+            }
+            Refresh(attacker, attackers);
+            Refresh(defender, blockers);
+            return ChooseBounce(attacker, defender, attackers, blockers, declared);
+        });
+    }
+
+    // Before declaring blockers, reassign the entire defense for each legal bounce. Never move a
+    // blocker in response to a spell. The projected fighters retain their original attack indices.
+    private static void PlanBlocksWithBounce(Seat attacker, Seat defender, Fighter[] attackers, Fighter[] blockers,
+        Span<int> blocks)
+    {
+        var order = new int[attackers.Length - 1];
+        var projected = new Fighter[order.Length];
+        var trial = new int[order.Length];
+        var byPower = Comparer<Fighter>.Create(static (a, b) => b.CombatPower.CompareTo(a.CombatPower));
+        int bestCost = int.MaxValue;
+        for (int omit = 0; omit < attackers.Length; omit++)
+        {
+            if (!GoldfishStackPilot.CanBounce(attacker, attackers[omit].Permanent, defender))
+            {
+                continue;
+            }
+            int count = 0;
+            for (int i = 0; i < attackers.Length; i++)
+            {
+                if (i == omit)
+                {
+                    continue;
+                }
+                order[count] = i;
+                projected[count++] = AfterBounce(attackers[i], attackers[omit].Permanent.Artifact);
+            }
+            Array.Sort(projected, order, byPower);
+            AssignBlocks(attacker, defender, projected, blockers, trial);
+            if (Lethal(attacker, defender, projected, blockers, trial))
+            {
+                continue;
+            }
+            int cost = 0;
+            for (int i = 0; i < trial.Length; i++)
+            {
+                if (trial[i] >= 0 && !SafeKill(projected[i], blockers[trial[i]]))
+                {
+                    cost++;
+                }
+            }
+            if (cost >= bestCost)
+            {
+                continue;
+            }
+            blocks[omit] = -1;
+            for (int i = 0; i < trial.Length; i++)
+            {
+                blocks[order[i]] = trial[i];
+            }
+            bestCost = cost;
+            if (cost == 0)
+            {
+                return;
+            }
+        }
+    }
+
+    private static Fighter AfterBounce(Fighter fighter, bool losesArtifact) =>
+        losesArtifact && fighter.Permanent.Card.ScalingToken == GoldfishScalingToken.Construct
+            ? fighter with { Power = Math.Max(0, fighter.Power - 1) } : fighter;
+
+    // When several answers are necessary, reduce lethal damage with each one.
+    private static GoldfishStackPilot.Aim? ChooseBounce(Seat attacker, Seat defender, Fighter[] attackers, Fighter[] blockers,
+        ReadOnlySpan<int> blocks)
+    {
+        var best = LossExposure(attacker, defender, attackers, blockers, blocks);
+        if (best == default)
+        {
+            return null;
+        }
+        GoldfishStackPilot.Aim? choice = null;
+        for (int i = 0; i < attackers.Length; i++)
+        {
+            if (blocks[i] >= 0 || !GoldfishStackPilot.CanBounce(attacker, attackers[i].Permanent, defender))
+            {
+                continue;
+            }
+            var exposure = LossExposure(attacker, defender, attackers, blockers, blocks, omitted: i);
+            if (exposure.CompareTo(best) < 0)
+            {
+                choice = new(attacker, attackers[i].Permanent);
+                best = exposure;
+                if (best == default)
+                {
+                    break;
+                }
+            }
+        }
+        return choice;
+    }
+
+    private static bool Lethal(Seat attacker, Seat defender, Fighter[] attackers, Fighter[] blockers,
+        ReadOnlySpan<int> blocks) => LossExposure(attacker, defender, attackers, blockers, blocks) != default;
+
+    // Zero in all three fields means the defender survives. Count lethal commanders separately.
+    private static (int Commanders, int Poison, double Life) LossExposure(Seat attacker, Seat defender, Fighter[] attackers,
+        Fighter[] blockers, ReadOnlySpan<int> blocks, int omitted = -1)
+    {
+        int commanders = 0;
         int life = 0;
         int lifeGain = 0;
         int poison = defender.Poison;
+        bool losesArtifact = omitted >= 0 && attackers[omitted].Permanent.Artifact;
         for (int i = 0; i < attackers.Length; i++)
         {
-            Fighter fighter = attackers[i];
+            if (i == omitted || attackers[i].Permanent.Removed)
+            {
+                continue;
+            }
+            Fighter fighter = AfterBounce(attackers[i], losesArtifact);
             // A defender must consider both hits before deciding whether to block.
             int playerDamage = blocks[i] < 0 ? fighter.CombatPower : fighter.Power;
             if (blocks[i] >= 0)
@@ -374,14 +513,80 @@ internal static class TableCombat
 
             life += fighter.LifeDamage(playerDamage);
             poison += fighter.Poison(playerDamage);
-            if (playerDamage > 0 && IsCommander(attacker, fighter)
-                && PriorDamage(attacker, defender, fighter) + playerDamage >= PodRules.CommanderDamage)
+            if (CommanderLethal(attacker, defender, fighter, playerDamage))
             {
-                return true;
+                commanders++;
             }
         }
 
-        return life >= defender.Life + lifeGain || poison >= PodRules.LethalPoison;
+        return (commanders, Math.Max(0, poison - PodRules.LethalPoison + 1),
+            Math.Max(0, life - Math.Ceiling(defender.Life + lifeGain) + 1));
+    }
+
+    // Reserve blocks against each lethal total before spending creatures on favorable trades.
+    private static int ReserveBlocks(Seat attacker, Seat defender, Fighter[] attackers, Fighter[] blockers,
+        Span<int> blocks, Span<bool> used)
+    {
+        double life = defender.Life;
+        int poison = defender.Poison;
+        foreach (var fighter in attackers)
+        {
+            life -= fighter.LifeDamage(fighter.CombatPower);
+            poison += fighter.Poison(fighter.CombatPower);
+        }
+
+        int reserved = 0;
+        // A lethal commander must be stopped even if another block would cover life or poison.
+        for (int pass = 0; pass < 2 && reserved < blockers.Length; pass++)
+        {
+            for (int i = 0; i < attackers.Length && reserved < blockers.Length; i++)
+            {
+                var fighter = attackers[i];
+                int damage = fighter.LifeDamage(fighter.CombatPower);
+                int counters = fighter.Poison(fighter.CombatPower);
+                bool urgent = pass == 0
+                    ? CommanderLethal(attacker, defender, fighter, fighter.CombatPower)
+                    : (damage > 0 && life <= 0) || (counters > 0 && poison >= PodRules.LethalPoison);
+                if (!urgent || blocks[i] >= 0)
+                {
+                    continue;
+                }
+
+                int best = PickBlocker(fighter, blockers, used);
+                if (best < 0)
+                {
+                    continue;
+                }
+
+                blocks[i] = best;
+                used[best] = true;
+                reserved++;
+                life += damage;
+                poison -= counters;
+            }
+        }
+        return reserved;
+    }
+
+    private static int PickBlocker(Fighter attacker, Fighter[] blockers, ReadOnlySpan<bool> used)
+    {
+        int smallest = -1;
+        for (int i = 0; i < blockers.Length; i++)
+        {
+            if (used[i] || !CanBlock(attacker, blockers[i]))
+            {
+                continue;
+            }
+            if (SafeKill(attacker, blockers[i]))
+            {
+                return i;
+            }
+            if (smallest < 0 || blockers[i].Power < blockers[smallest].Power)
+            {
+                smallest = i;
+            }
+        }
+        return smallest;
     }
 
     /// <summary>Pairs eligible blockers with attackers according to the table combat policy.</summary>
@@ -395,8 +600,16 @@ internal static class TableCombat
         }
 
         Span<bool> used = blockers.Length <= 128 ? stackalloc bool[blockers.Length] : new bool[blockers.Length];
+        if (attacker.Game.StackPilot is not null)
+        {
+            remaining -= ReserveBlocks(attacker, defender, attackers, blockers, blocks, used);
+        }
         for (int i = 0; i < attackers.Length && remaining > 0; i++)
         {
+            if (blocks[i] >= 0)
+            {
+                continue;
+            }
             for (int j = 0; j < blockers.Length; j++)
             {
                 if (!used[j] && SafeKill(attackers[i], blockers[j]))
@@ -447,7 +660,7 @@ internal static class TableCombat
 
     /// <summary>Applies combat damage, life gain, and simultaneous creature deaths.</summary>
     private static void DealDamage(TableGame game, Seat attacker, Seat defender, Fighter[] attackers, Fighter[] blockers,
-        ReadOnlySpan<int> blocks, Dictionary<Permanent, int>? marked)
+        ReadOnlySpan<int> blocks)
     {
         int damage = 0;
         int lifeGain = 0;
@@ -480,11 +693,11 @@ internal static class TableCombat
                         defenderLifeGain += blocker.Power;
                     }
 
-                    if (ReceiveDamage(defender.Player, fighter, blocker, assigned, marked))
+                    if (ReceiveDamage(defender.Player, fighter, blocker, assigned, game.StackPilot))
                     {
                         (defendingDeaths ??= []).Add(blocker.Permanent);
                     }
-                    if (ReceiveDamage(attacker.Player, blocker, fighter, blocker.Power, marked))
+                    if (ReceiveDamage(attacker.Player, blocker, fighter, blocker.Power, game.StackPilot))
                     {
                         (attackingDeaths ??= []).Add(fighter.Permanent);
                     }
@@ -521,18 +734,24 @@ internal static class TableCombat
         game.ResolveCombat(attacker, defender, damage, lifeGain, defenderLifeGain, commanderLethal, attackingDeaths, defendingDeaths);
     }
 
+    // Continuous effects may change toughness between damage and a later priority window.
+    internal static bool HasLethalDamage(GoldfishPlayer player, Permanent permanent, int damage)
+    {
+        var fighter = ReadFighter(player, new GoldfishEffects.BoardStats(player), permanent);
+        return fighter.Toughness <= 0 || !fighter.Indestructible && damage >= fighter.Toughness;
+    }
+
     /// <summary>Applies the modeled damage effects and determines whether the target creature dies.</summary>
     private static bool ReceiveDamage(GoldfishPlayer targetPlayer, Fighter source, Fighter target, int damage,
-        Dictionary<Permanent, int>? marked)
+        GoldfishStackPilot? stack)
     {
         if (source.Infect)
         {
             GoldfishEffects.AddPowerCounters(targetPlayer, target.Permanent, -damage);
         }
-        else if (marked is not null && damage > 0)
+        else if (stack is not null && damage > 0)
         {
-            damage += marked.GetValueOrDefault(target.Permanent);
-            marked[target.Permanent] = damage;
+            damage = stack.MarkDamage(target.Permanent, damage);
         }
         return source.DealsLethalDamage(target, damage);
     }

@@ -149,7 +149,7 @@ foreach (int g in new[] { 0, 1 })
 
 ## S0–S2 pilot results
 
-These results describe the earlier pilot. See the [S4 combat priority](#s4-combat-priority) for the latest decision.
+These results describe the earlier pilot. See the [S4 combat follow-up](#s4-combat-follow-up) for the latest decision.
 
 The experiments above describe T14 and the temporary guard. The subsequent implementation adds an internal, opt-in scheduler to scripted table games. Ordinary games, CLI commands and web requests still run the existing scheduler. No configuration or card rule enables the pilot.
 
@@ -221,6 +221,8 @@ Release verification passed all 1,843 Goldfish tests and the changed-lines forma
 
 ## S4 combat priority
 
+The [follow-up](#s4-combat-follow-up) records the fixes and subsequent review.
+
 **Keep the stack in pilot.** The table now offers priority at beginning of combat, after attackers and blockers are declared, after damage and at end of combat. No attackers means the blockers and damage steps are skipped. Supported first strike and double strike fixtures give each player a chance to respond between damage steps. See [Wizards’ Comprehensive Rules 507–511](https://media.wizards.com/2026/downloads/MagicCompRules%2020260619.pdf#page=82).
 
 The tests cover removing an attacker, bouncing a blocker before and after declaration, responding between strikes, defender departure, commander damage, poison, and protecting a commander with a counterspell. Scripted answers for future spells no longer hide live responses in a turn action. The pilot recognizes a narrow set of static combat abilities. The default scheduler remains unchanged.
@@ -230,3 +232,19 @@ Release verification passed 1,861 Goldfish tests, including 145 stack tests. The
 1. Damage marked on a survivor must persist through the turn. Recheck lethal damage at each state-based action check when another artifact leaves and a Construct shrinks. Test both the first and ordinary damage steps.
 2. A defender on eight poison may need to bounce an unblocked 2/2 with infect ahead of a 5/5. Compare the outcome after removing each legal threat.
 3. If the active player leaves during combat, surviving players may still need priority in the remaining steps. Test this separately from defender departure.
+
+## S4 combat follow-up
+
+**Internal pilot only.** Claude’s static review passed the three findings from the combat checkpoint and graded this increment PASS_WITH_NOTES. S4 remains incomplete and the default scheduler is unchanged.
+
+- Combat damage stays on the damaged permanent through the turn. Before priority, another state-based check removes creatures that die when toughness drops. Cleanup clears marked damage. Negative counters from infect remain.
+- A defender considers lethal life damage, poison and cumulative commander damage. It can reassign blockers before declaration to account for a bounce, then reevaluates the remaining threats after each resolution. A second Construct loses power when an artifact leaves.
+- Survivors keep their remaining combat priority windows if the active player leaves. The six departure fixtures cover the beginning of combat through combat damage, including a surviving first-strike blocker.
+
+Release verification passed 1,883 Goldfish tests including 167 stack tests. The changed-lines formatter passed. The default scheduler matched all 5,000 GAME records and 2,400 CHECK records against T14. Only the assembly digest changed in the report. This replay does not measure stack-enabled accuracy or performance.
+
+### Open review notes
+
+The static reviewer identified two cases to reproduce. Current block planning considers one bounce in advance, even when two spells can be paid for. At four life, a defender with a 1/2 Guard, two Islands and two Unsummons can survive two 2/2 Constructs and three 2/2 Bears by blocking a Bear, then bouncing one Construct and one Bear. Blocking a Construct can lose that combat. Also check the toughness used when forecasting a smaller Construct for a safe block. The projection currently reduces power alone.
+
+S4 still requires the remaining callers and wider policy coverage. S5 still requires stack-enabled four-deck replay, profiling, compatibility checks and rollback evidence.

@@ -17,7 +17,7 @@ internal static class GoldfishCombat
         }
 
         var ready = player.Board.Where(creature => creature.Creature && !creature.Tapped && player.Ready(creature));
-        if (!ready.Any())
+        if (player.Driver.Finished || !ready.Any())
         {
             stack?.PassPriority(GoldfishStackPilot.TurnStep.DeclareAttackers);
             return;

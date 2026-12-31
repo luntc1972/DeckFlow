@@ -17,6 +17,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     private GoldfishStack<Item> _stack = null!;
     private readonly TableGame.LifeChange[] _causes = new TableGame.LifeChange[TableSimulator.SeatCount];
     private readonly List<string> _trace = [];
+    private readonly Dictionary<GoldfishPlayer.Permanent, int> _markedDamage = [];
     private readonly List<StackAnswer> _answers = [.. answers];
     private int _active;
     private int _root;
@@ -490,7 +491,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             _root = 0;
             action();
-            if (!_game.Finished && _game.Seats[_active].Loss is null)
+            if (!_game.Finished)
             {
                 PassPriority(finalStep);
             }
@@ -516,7 +517,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             {
                 _game.StopStackPilot();
             }
-            return Exit == StackExit.AllPassed;
+            // Under 800.4j the remaining players still receive priority for the rest of the turn.
+            return Exit is StackExit.AllPassed or StackExit.ActiveDeparted;
         }
         finally
         {
@@ -547,14 +549,63 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
     }
 
+    // Damage belongs to this battlefield object. Leaving and reentering creates a new one.
+    internal int MarkDamage(GoldfishPlayer.Permanent creature, int amount) =>
+        _markedDamage[creature] = _markedDamage.GetValueOrDefault(creature) + amount;
+
+    internal void ClearDamage() => _markedDamage.Clear();
+
+    private bool CheckCreatureDamage()
+    {
+        List<(GoldfishPlayer Player, List<GoldfishPlayer.Permanent> Dying)>? deaths = null;
+        foreach (var seat in _game.Seats)
+        {
+            if (seat.Loss is not null)
+            {
+                continue;
+            }
+            List<GoldfishPlayer.Permanent>? dying = null;
+            foreach (var permanent in seat.Player.Board)
+            {
+                // Infect reduces toughness with counters that remain after cleanup.
+                int damage = _markedDamage.GetValueOrDefault(permanent);
+                if (permanent.Creature && (damage > 0 || permanent.PowerCounters < 0)
+                    && TableCombat.HasLethalDamage(seat.Player, permanent, damage))
+                {
+                    (dying ??= []).Add(permanent);
+                }
+            }
+            if (dying is not null)
+            {
+                (deaths ??= []).Add((seat.Player, dying));
+            }
+        }
+        if (deaths is null)
+        {
+            return false;
+        }
+
+        // All listeners see the same board before any of these creatures leave.
+        foreach (var (player, dying) in deaths)
+        {
+            player.QueueCreatureDeaths(dying);
+        }
+        foreach (var (player, dying) in deaths)
+        {
+            player.PutInGraveyard(dying);
+        }
+        return true;
+    }
+
     bool IGoldfishStackHost<Item>.ApplyStateBasedActions()
     {
+        bool creaturesDied = CheckCreatureDamage();
         bool changed = _game.CheckStackLosses(_causes, _emptyDraws);
         if (RecordTrace && changed)
         {
             _trace.Add("Loss wave");
         }
-        return changed;
+        return creaturesDied || changed;
     }
 
     bool IGoldfishStackHost<Item>.IsAlive(int seat) => _game.Seats[seat].Loss is null;

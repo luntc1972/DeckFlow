@@ -435,6 +435,7 @@ internal sealed partial class TableGame
                     active.MainPhase = false;
                 }
 
+                StackPilot?.ClearDamage();
                 foreach (Seat seat in Seats)
                 {
                     seat.Player.EndTurnState();

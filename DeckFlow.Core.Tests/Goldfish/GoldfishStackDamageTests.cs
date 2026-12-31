@@ -1,0 +1,294 @@
+using DeckFlow.Core.Goldfish;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
+using static DeckFlow.Core.Tests.Goldfish.TableAnswerTestDecks;
+using static DeckFlow.Core.Tests.Goldfish.TableTestDecks;
+using static DeckFlow.Core.Goldfish.GoldfishStackPilot;
+
+namespace DeckFlow.Core.Tests.Goldfish;
+
+/// <summary>Checks combat damage as creatures change size and priority passes.</summary>
+public sealed class GoldfishStackDamageTests
+{
+    private static GoldfishCard Unsummon => Interaction("Return target creature to its owner's hand.");
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, true)]
+    public void Run_DamagedConstructShrinks_CleanupClearsDamageButNotCounters(bool firstStrike, bool nextTurn, bool infect)
+    {
+        var urza = Creature("Urza, Lord High Artificer", 1) with { IsLegendary = true };
+        var gandalf = Creature("Gandalf the White", 4) with { IsLegendary = true };
+        var guard = Body("Guard", 1, 1) with
+        {
+            OracleText = firstStrike ? "First strike" : "",
+            Effects = infect ? [new Effect(EffectKind.Infect, Trigger.Continuous, 1)] : [],
+        };
+        var step = nextTurn ? TurnStep.Draw : firstStrike ? TurnStep.FirstStrikeDamage : TurnStep.CombatDamage;
+        GoldfishPlayer.Permanent[] constructs = [];
+        TableGame game = null!;
+        GoldfishStackPilot pilot = null!;
+        bool responded = false;
+        bool checkedDamage = false;
+        pilot = new GoldfishStackPilot
+        {
+            BeforePriority = position =>
+            {
+                if (!responded && position == 1 && pilot.CurrentStep == step)
+                {
+                    responded = true;
+                    Assert.Equal(infect ? 1 : 2, GoldfishEffects.Toughness(game.Seats[0].Player, constructs[0]));
+                    pilot.QueueTargetedResponse(game.Seats[1], 3, new Aim(game.Seats[0], constructs[1]));
+                }
+            },
+        };
+        game = Table(pilot, [urza, gandalf], [guard, Island, Unsummon]);
+        var defender = game.Seats[1];
+        defender.Life = 3;
+        game.Run(default, active =>
+        {
+            if (game.Turn == 1)
+            {
+                Assert.True(active.Player.Cast(2, free: true));
+                Assert.True(active.Player.Cast(1, free: true));
+                constructs = active.Player.Board.Where(p => p.Card.Name == "Construct").ToArray();
+                Assert.Equal(2, constructs.Length);
+                Assert.True(defender.Player.Hand.Remove(1));
+                defender.Player.Resolve(1);
+                Assert.True(defender.Player.Hand.Remove(2));
+                defender.Player.EnterLand(2, forceTapped: false);
+            }
+            if (game.Turn == 5)
+            {
+                foreach (var creature in active.Player.Board.Where(p => !p.Artifact))
+                {
+                    creature.Tapped = true;
+                }
+                pilot.AdvanceTurnAction(() => GoldfishCombat.Attack(active.Player), TurnStep.EndOfCombat);
+            }
+            if (nextTurn && game.Turn == 6)
+            {
+                pilot.AdvanceTurnAction(() => active.Player.Draw(1));
+            }
+            if (game.Turn == (nextTurn ? 6 : 5))
+            {
+                Assert.True(responded);
+                Assert.True(constructs[1].Removed);
+                Assert.Equal(!nextTurn || infect, constructs[0].Removed);
+                Assert.Equal(firstStrike, defender.Player.Board.Any(p => p.Creature));
+                Assert.Equal(0, pilot.UnusedAnswers);
+                checkedDamage = true;
+            }
+        });
+        Assert.True(checkedDamage);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Run_DefenderNearPoisonLimit_StopsInfectInsteadOfBiggerAttacker(bool bounce)
+    {
+        TableGame game = null!;
+        GoldfishStackPilot pilot = null!;
+        double? life = null;
+        int? poison = null;
+        pilot = new GoldfishStackPilot
+        {
+            BeforePriority = seat =>
+            {
+                if (game.Turn == 5 && seat == 0 && pilot.CurrentStep == TurnStep.EndOfCombat)
+                {
+                    life = game.Seats[1].Life;
+                    poison = game.Seats[1].Poison;
+                }
+            },
+        };
+        var infector = Body("Infector", 2, 1) with
+        {
+            Effects = [new Effect(EffectKind.Infect, Trigger.Continuous, 1)],
+        };
+        game = Table(pilot, [Island, Body("Giant", 5, 0), infector], [Island, bounce ? Unsummon : Body("Guard", 1, 1)]);
+        game.Seats[1].Poison = 8;
+        game.Run(default);
+
+        Assert.Equal(8, poison);
+        Assert.Equal(35d, life);
+        Assert.Equal(0, pilot.LegacyDispatchAttempts);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Run_LethalInfect_ReservesEnoughBlockersBeforeSafeTrades(bool multiple)
+    {
+        var infector = Body("Infector", 2, 0) with { Effects = [new Effect(EffectKind.Infect, Trigger.Continuous, 1)] };
+        var guard = Body("Guard", multiple ? 1 : 3, 0);
+        var attacker = Body("Attacker", multiple ? 5 : 2, 0);
+        TableGame game = null!;
+        int? poison = null;
+        GoldfishStackPilot pilot = null!;
+        pilot = new GoldfishStackPilot
+        {
+            BeforePriority = seat =>
+            {
+                if (game.Turn == 5 && seat == 0 && pilot.CurrentStep == TurnStep.EndOfCombat)
+                {
+                    poison = game.Seats[1].Poison;
+                }
+            },
+        };
+        game = Table(pilot, [attacker, infector, multiple ? infector : Blank], [guard, multiple ? guard : Blank]);
+        game.Seats[1].Poison = 8;
+        game.Run(default);
+
+        Assert.Equal(8, poison);
+    }
+
+    [Fact]
+    public void Run_InfectCommanderNearTwentyOne_BlocksCommanderEvenWhenPoisonIsNotLethal()
+    {
+        var commander = Body("Commander", 2, 1) with { Effects = [new Effect(EffectKind.Infect, Trigger.Continuous, 1)] };
+        TableGame game = null!;
+        GoldfishStackPilot pilot = null!;
+        int? total = null;
+        pilot = new GoldfishStackPilot
+        {
+            BeforePriority = seat =>
+            {
+                if (game.Turn == 5 && seat == 0 && pilot.CurrentStep == TurnStep.EndOfCombat)
+                {
+                    total = game.Seats[1].CommanderDamage![(0, 0)];
+                }
+            },
+        };
+        var attacker = Deck([commander], [Island, Body("Giant", 5, 0)]);
+        var defender = Deck([Blank], [Body("Guard", 1, 0)]);
+        game = new TableGame([attacker, defender, Deck([Blank], []), Deck([Blank], [])], 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Seats[1].CommanderDamage = new() { [(0, 0)] = 19 };
+        game.Run(default);
+
+        Assert.Equal(19, total);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Run_EqualPowerAttackers_BouncingConstructAlsoShrinksOtherConstruct(int guards)
+    {
+        var urza = Creature("Urza, Lord High Artificer", 1) with { IsLegendary = true };
+        var gandalf = Creature("Gandalf the White", 4) with { IsLegendary = true };
+        var pilot = new GoldfishStackPilot();
+        var bear = Body("Bear", 2, 1);
+        var guard = Body("Guard", 1, 1);
+        var game = Table(pilot, [bear, urza, gandalf, bear], [Island, Unsummon, guard, guard]);
+        var defender = game.Seats[1];
+        defender.Life = guards > 0 ? 2 : 4;
+        pilot.UseTablePolicy();
+        game.Run(default, active =>
+        {
+            if (game.Turn == 1)
+            {
+                int[] order = guards switch
+                {
+                    0 => [1, 3, 2],
+                    1 => [3, 2, 1],
+                    _ => [3, 2, 1, 4],
+                };
+                foreach (int id in order)
+                {
+                    Assert.True(active.Player.Cast(id, free: true));
+                }
+                for (int i = 0; i < guards; i++)
+                {
+                    Assert.True(defender.Player.Hand.Remove(3 + i));
+                    defender.Player.Resolve(3 + i);
+                }
+                Assert.True(defender.Player.Hand.Remove(1));
+                defender.Player.EnterLand(1, forceTapped: false);
+            }
+            if (game.Turn == 5)
+            {
+                foreach (var creature in active.Player.Board.Where(p => p.Card.IsLegendary))
+                {
+                    creature.Tapped = true;
+                }
+                pilot.AdvanceTurnAction(() => GoldfishCombat.Attack(active.Player), TurnStep.EndOfCombat);
+            }
+        });
+
+        Assert.Equal(1, defender.Life);
+        Assert.Null(defender.Loss);
+    }
+
+    [Fact]
+    public void Run_SafeBlockAlreadySavesDefender_PreservesBlocker()
+    {
+        TableGame game = null!;
+        GoldfishStackPilot pilot = null!;
+        bool? survived = null;
+        pilot = new GoldfishStackPilot
+        {
+            BeforePriority = seat =>
+            {
+                if (game.Turn == 5 && seat == 0 && pilot.CurrentStep == TurnStep.EndOfCombat)
+                {
+                    Assert.Equal(2, game.Seats[1].Life);
+                    survived = game.Seats[1].Player.Board.Any(p => p.Creature);
+                }
+            },
+        };
+        var bear = Body("Bear", 2, 0);
+        game = Table(pilot, [Body("Giant", 5, 0), bear, bear], [Body("Guard", 3, 0), Island, Unsummon]);
+        game.Seats[1].Life = 4;
+        game.Run(default);
+        Assert.True(survived);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Run_TwoLethalInfectAttackers_ReevaluatesAfterEachBounce(bool extraAttacker)
+    {
+        var infector = Body("Infector", 2, 0) with { Effects = [new Effect(EffectKind.Infect, Trigger.Continuous, 1)] };
+        var pilot = new GoldfishStackPilot();
+        var game = Table(pilot, [infector, infector, Body("Giant", 5, 0)], [Island, Island, Unsummon, Unsummon]);
+        var defender = game.Seats[1];
+        defender.Poison = 8;
+        pilot.UseTablePolicy();
+        game.Run(default, active =>
+        {
+            if (game.Turn == 1)
+            {
+                if (extraAttacker)
+                {
+                    Assert.True(active.Player.Cast(3, free: true));
+                }
+                foreach (int id in new[] { 1, 2 })
+                {
+                    Assert.True(active.Player.Cast(id, free: true));
+                    Assert.True(defender.Player.Hand.Remove(id));
+                    defender.Player.EnterLand(id, forceTapped: false);
+                }
+            }
+            if (game.Turn == 5)
+            {
+                pilot.AdvanceTurnAction(() => GoldfishCombat.Attack(active.Player), TurnStep.EndOfCombat);
+            }
+        });
+
+        Assert.Equal(8, defender.Poison);
+        Assert.Null(defender.Loss);
+        Assert.All(defender.Player.Board, p => Assert.True(p.Land));
+        Assert.DoesNotContain(3, defender.Player.Hand);
+        Assert.DoesNotContain(4, defender.Player.Hand);
+    }
+
+    private static TableGame Table(GoldfishStackPilot pilot, GoldfishCard[] first, GoldfishCard[] second) =>
+        new([Deck([Blank], first), Deck([Blank], second), Deck([Blank], []), Deck([Blank], [])], 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+}
