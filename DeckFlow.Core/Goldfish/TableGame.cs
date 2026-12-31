@@ -420,7 +420,16 @@ internal sealed partial class TableGame
 
                 active.OwnTurns++;
                 ReturnPhasedCreatures(active);
-                active.Player.StartOwnTurn();
+                var turnStack = playTurn is null ? StackPilot : null;
+                if (turnStack is null)
+                {
+                    active.Player.StartOwnTurn();
+                }
+                else
+                {
+                    // Untap grants no priority. Its pending triggers wait until upkeep.
+                    turnStack.AdvanceTurnAction(active.Player.StartOwnTurn, GoldfishStackPilot.TurnStep.Upkeep);
+                }
                 if (!Finished && active.Loss is null)
                 {
                     if (playTurn is null)
@@ -435,6 +444,10 @@ internal sealed partial class TableGame
                     active.MainPhase = false;
                 }
 
+                if (active.Loss is not null && !Finished)
+                {
+                    turnStack?.FinishDepartedTurn();
+                }
                 StackPilot?.ClearDamage();
                 foreach (Seat seat in Seats)
                 {

@@ -252,6 +252,74 @@ public sealed class GoldfishStackTargetTests
         Assert.DoesNotContain(pilot.Trace, line => line.StartsWith("Commit", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Cast_ActivePlayerHoldsPriority_CastsTwoInstantsBeforeOpponentCanAct()
+    {
+        var priority = new List<(int Seat, int Depth)>();
+        GoldfishStackPilot pilot = null!;
+        pilot = new GoldfishStackPilot
+        {
+            RecordTrace = true,
+            BeforePriority = seat => priority.Add((seat, pilot.Depth)),
+        };
+        Run([Pack(Bear, Unsummon, Unsummon, Island, Island), Pack(Bear), Pack(Bear), Pack()], (stack, seats) =>
+        {
+            var first = Deploy(seats[1]);
+            var second = Deploy(seats[2]);
+            PlayLand(seats[0], 4);
+            PlayLand(seats[0], 5);
+            stack.QueueTargetedResponse(seats[0], 2, first);
+            stack.QueueTargetedResponse(seats[0], 3, second);
+
+            Assert.True(seats[0].Player.Cast(1, free: true));
+
+            Assert.Equal([(0, 1), (0, 2), (0, 3), (1, 3), (2, 3), (3, 3), (0, 2)], priority.Take(7));
+            Assert.Equal(["Complete 3 Resolved", "Complete 2 Resolved", "Complete 1 Resolved"],
+                stack.Trace.Where(line => line.StartsWith("Complete", StringComparison.Ordinal)));
+            Assert.True(first.Permanent!.Removed);
+            Assert.True(second.Permanent!.Removed);
+            Assert.Equal(0, stack.UnusedAnswers);
+        }, pilot);
+    }
+
+    [Fact]
+    public void Run_OpponentBouncesAtEndOfMain_ActivePlayerRecastsBeforeCombat()
+    {
+        TableGame game = null!;
+        GoldfishStackPilot pilot = null!;
+        bool bounced = false;
+        bool? replayed = null;
+        pilot = new GoldfishStackPilot
+        {
+            BeforePriority = seat =>
+            {
+                if (game.Turn != 5)
+                {
+                    return;
+                }
+                if (!bounced && seat == 1 && pilot.CurrentStep == GoldfishStackPilot.TurnStep.PrecombatMain)
+                {
+                    var creature = Assert.Single(game.Seats[0].Player.Board, p => p.Creature);
+                    pilot.QueueTargetedResponse(game.Seats[1], 2, new Aim(game.Seats[0], creature));
+                    bounced = true;
+                }
+                if (seat == 0 && pilot.CurrentStep == GoldfishStackPilot.TurnStep.BeginningOfCombat)
+                {
+                    replayed = game.Seats[0].Player.Board.Any(p => p.Creature && p.Entered == game.Turn);
+                }
+            },
+        };
+        game = new TableGame([Pack(Island, TableAnswerTestDecks.Body("Bear", 2, 1)), Pack(Island, Unsummon), Pack(), Pack()],
+            7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+
+        game.Run(default);
+
+        Assert.True(bounced);
+        Assert.True(replayed);
+        Assert.Equal(0, pilot.UnusedAnswers);
+        Assert.Equal(0, pilot.LegacyDispatchAttempts);
+    }
+
     private static GoldfishCard Read(string name, string type, string line, string cost, int value) =>
         Profile(Card(name, type, line, cost, value)).Library[0];
 

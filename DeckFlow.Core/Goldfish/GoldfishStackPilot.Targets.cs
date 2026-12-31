@@ -100,29 +100,53 @@ internal sealed partial class GoldfishStackPilot
     internal static bool CanBounce(TableGame.Seat owner, GoldfishPlayer.Permanent creature, TableGame.Seat caster) =>
         !owner.ProtectedUntilUntap && !creature.Removed && CreatureTarget.Matches(owner, creature, caster);
 
-    internal int? FindCombatBounce(TableGame.Seat seat)
+    // Each supported bounce is a single blue instant. Preflight their combined cost so two
+    // proposals cannot count the same untapped source. Real payments still happen one at a time.
+    internal (int First, int Count) CombatBounces(TableGame.Seat seat, int limit)
     {
         if (!_useTablePolicy || seat.Loss is not null)
         {
-            return null;
+            return default;
         }
 
         var player = seat.Player;
+        int first = -1;
+        int count = 0;
+        Cost? total = null;
         foreach (int id in player.Hand)
         {
-            if (player.Card(id).OracleText == BounceOne && player.MayCast(id)
-                && player.Mana.Pay(player.CostToPay(id, out int tax), tax, spend: false))
+            if (player.Card(id).OracleText != BounceOne || !player.MayCast(id))
             {
-                return id;
+                continue;
             }
+            var cost = player.CostToPay(id, out int tax);
+            var combined = total is null ? cost : new Cost
+            {
+                Generic = total.Generic + cost.Generic,
+                Symbols = [.. total.Symbols, .. cost.Symbols],
+                Life = total.Life + cost.Life,
+            };
+            if (!cost.IsPayable || !player.Mana.Pay(combined, tax, spend: false))
+            {
+                continue;
+            }
+            if (count == 0)
+            {
+                first = id;
+            }
+            if (++count == limit)
+            {
+                break;
+            }
+            total = combined with { Generic = combined.Generic + tax };
         }
-        return null;
+        return (first, count);
     }
 
     private bool TryDefendCombat(TableGame.Seat seat)
     {
         if (_stack.Depth != 0 || _combatDefense is not { } defense || defense.Defender != seat
-            || FindCombatBounce(seat) is not { } id || defense.Choose() is not { } target
+            || CombatBounces(seat, 1) is not { Count: 1, First: var id } || defense.Choose() is not { } target
             || !CanAnnounce(seat, id, [target]))
         {
             return false;

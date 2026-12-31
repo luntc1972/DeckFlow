@@ -149,7 +149,7 @@ foreach (int g in new[] { 0, 1 })
 
 ## S0–S2 pilot results
 
-These results describe the earlier pilot. See the [S4 combat follow-up](#s4-combat-follow-up) for the latest decision.
+These results describe the earlier pilot. See the [S4 priority and defense](#s4-priority-and-defense) for the latest decision.
 
 The experiments above describe T14 and the temporary guard. The subsequent implementation adds an internal, opt-in scheduler to scripted table games. Ordinary games, CLI commands and web requests still run the existing scheduler. No configuration or card rule enables the pilot.
 
@@ -243,8 +243,30 @@ Release verification passed 1,861 Goldfish tests, including 145 stack tests. The
 
 Release verification passed 1,883 Goldfish tests including 167 stack tests. The changed-lines formatter passed. The default scheduler matched all 5,000 GAME records and 2,400 CHECK records against T14. Only the assembly digest changed in the report. This replay does not measure stack-enabled accuracy or performance.
 
-### Open review notes
+### Review notes at the combat checkpoint
+
+Both examples are covered in the [next increment](#s4-priority-and-defense).
 
 The static reviewer identified two cases to reproduce. Current block planning considers one bounce in advance, even when two spells can be paid for. At four life, a defender with a 1/2 Guard, two Islands and two Unsummons can survive two 2/2 Constructs and three 2/2 Bears by blocking a Bear, then bouncing one Construct and one Bear. Blocking a Construct can lose that combat. Also check the toughness used when forecasting a smaller Construct for a safe block. The projection currently reduces power alone.
 
 S4 still requires the remaining callers and wider policy coverage. S5 still requires stack-enabled four-deck replay, profiling, compatibility checks and rollback evidence.
+
+## S4 priority and defense
+
+**The stack remains internal.** Claude’s static review passed this increment with notes. The public simulator still uses the earlier scheduler.
+
+### Priority in ordinary turns
+
+- The player who casts a spell or activates an ability gets priority again before opponents can respond. A real-card fixture puts two paid instants above the active player’s own creature spell before the next seat can act. The last instant resolves first.
+- After a spell or ability resolves, the active player gets priority. If an opponent bounces a creature during the last round of passes in a main phase, the active player can cast it again on an empty stack. Everyone must pass again before the phase ends. See [CR 117.3b–c](https://media.wizards.com/2026/downloads/MagicCompRules%2020260619.pdf#page=32).
+- Ordinary tables give priority during upkeep, after the draw, during both main phases, during the applicable combat steps and during the end step. There is no normal priority window during untap or cleanup. If the active player leaves, surviving seats finish the turn. A lethal Kambal trigger during a cast closes the current main phase after one empty-stack round of passes.
+
+### Combat defense
+
+Before assigning blocks the pilot checks the combined cost of the available bounce spells. It extends the best forecast one spell at a time, accounting for lost Construct power and toughness. Once blocks are declared, it keeps assignments fixed and recalculates legal targets on each response. When several targets save the defender, the pilot prefers to preserve favorable blocks. Tests cover casting the Bear before or after Urza, a two-spell defense, tapped Islands and unavailable colors.
+
+### Verification and limits
+
+Release checks passed all 1,897 Goldfish tests, including 181 stack tests, and the changed-lines format gate. The default simulator matched all 5,000 GAME and 2,400 CHECK records. Only the report’s assembly hash changed. The comparison does not establish stack-enabled four-deck parity.
+
+Two strategy limits remain. The active policy retries casting after a main-phase response but does not revisit land plays or activations. The greedy defense can miss a lifesaving combination. Reproduce a defender at five life and nine poison with one Guard and two payable Unsummons against four 4/4 Constructs and a 1/1 creature with infect. Blocking infect and bouncing two Constructs should leave the defender at one life. S4 caller migration and the S5 rollout checks remain open.

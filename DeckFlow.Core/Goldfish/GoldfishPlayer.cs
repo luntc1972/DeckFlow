@@ -524,7 +524,12 @@ internal sealed partial class GoldfishPlayer
             GoldfishStation.Play(this, beforeCombat: true);
             PlayAdditionalLands(ref landPlays);
             UseClueForMartha();
+            stack?.PassEmptyStep(GoldfishStackPilot.TurnStep.PrecombatMain);
             Driver.SetMainPhase(false);
+            if (stack is not null && Driver.Finished)
+            {
+                return;
+            }
             if (stack is null)
             {
                 GoldfishCombat.Attack(this);
@@ -563,16 +568,33 @@ internal sealed partial class GoldfishPlayer
                 seat.GrowWalkingBallista();
             }
 
+            stack?.PassEmptyStep(GoldfishStackPilot.TurnStep.PostcombatMain);
             Driver.SetMainPhase(false);
+            if (stack is not null && Driver.Finished)
+            {
+                return;
+            }
             if (warped is { Removed: false } && Board.Contains(warped))
             {
                 RemoveFromBoard(warped);
                 (_warpedExile ??= []).Add(warped.Id);
             }
 
-            Fire(Trigger.EndStep);
-            EndCardModels();
+            if (stack is null)
+            {
+                StartEndStep();
+            }
+            else
+            {
+                stack.AdvanceTurnAction(StartEndStep, GoldfishStackPilot.TurnStep.EndStep);
+            }
         }
+    }
+
+    private void StartEndStep()
+    {
+        Fire(Trigger.EndStep);
+        EndCardModels();
     }
 
     /// <summary>Attempts the supported postcombat casts that can use newly available creature mana.</summary>

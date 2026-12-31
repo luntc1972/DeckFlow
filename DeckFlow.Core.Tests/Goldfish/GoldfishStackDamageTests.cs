@@ -225,6 +225,88 @@ public sealed class GoldfishStackDamageTests
         Assert.Null(defender.Loss);
     }
 
+    [Theory]
+    [InlineData(true, false, 2)]
+    [InlineData(true, true, 1)]
+    [InlineData(false, false, 1)]
+    public void CombatBounces_CombinedCost_UsesOnlyAvailableBlueMana(bool blue, bool tapped, int expected)
+    {
+        var pilot = new GoldfishStackPilot();
+        var game = Table(pilot, [], [Island, blue ? Island : Land, Unsummon, Unsummon]);
+        pilot.UseTablePolicy();
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            var defender = game.Seats[1];
+            var player = defender.Player;
+            Assert.True(player.Hand.Remove(1));
+            Assert.True(player.Hand.Remove(2));
+            player.EnterLand(1, forceTapped: false);
+            player.EnterLand(2, forceTapped: tapped);
+
+            Assert.Equal(expected, pilot.CombatBounces(defender, 2).Count);
+            Assert.Equal(1, pilot.CombatBounces(defender, 1).Count);
+            Assert.False(player.Board[0].Tapped);
+            Assert.Equal(tapped, player.Board[1].Tapped);
+            Assert.Contains(3, player.Hand);
+            Assert.Contains(4, player.Hand);
+        });
+    }
+
+    [Theory]
+    [InlineData(1, 2, false)]
+    [InlineData(1, 2, true)]
+    [InlineData(2, 1, false)]
+    public void Run_ConstructShrink_PlansBlocksWithAvailableBounces(int bounces, int expectedLife, bool bearFirst)
+    {
+        var urza = Creature("Urza, Lord High Artificer", 1) with { IsLegendary = true };
+        var gandalf = Creature("Gandalf the White", 4) with { IsLegendary = true };
+        var bear = Body("Bear", 2, 1);
+        var guard = Body("Guard", 1, 1) with { Toughness = 2 };
+        var pilot = new GoldfishStackPilot();
+        var game = Table(pilot, [gandalf, urza, bear, bear, bear], [guard, Island, Unsummon, Island, Unsummon]);
+        var defender = game.Seats[1];
+        defender.Life = 4;
+        pilot.UseTablePolicy();
+        game.Run(default, active =>
+        {
+            if (game.Turn == 1)
+            {
+                // One Bear allows a safe block on a shrunken Construct. Three Bears require blocking a Bear.
+                int attackers = bounces == 1 ? 3 : 5;
+                int[] order = bearFirst ? [3, 1, 2] : Enumerable.Range(1, attackers).ToArray();
+                foreach (int id in order)
+                {
+                    Assert.True(active.Player.Cast(id, free: true));
+                }
+                Assert.True(defender.Player.Hand.Remove(1));
+                defender.Player.Resolve(1);
+                for (int i = 1; i <= bounces; i++)
+                {
+                    Assert.True(defender.Player.Hand.Remove(2 * i));
+                    defender.Player.EnterLand(2 * i, forceTapped: false);
+                }
+            }
+            if (game.Turn == 5)
+            {
+                foreach (var legend in active.Player.Board.Where(p => p.Card.IsLegendary))
+                {
+                    legend.Tapped = true;
+                }
+                pilot.AdvanceTurnAction(() => GoldfishCombat.Attack(active.Player), TurnStep.EndOfCombat);
+            }
+        });
+
+        Assert.Equal(expectedLife, defender.Life);
+        Assert.Equal(bounces, defender.Player.Board.Count(p => p.Land));
+        Assert.Equal(0, pilot.LegacyDispatchAttempts);
+        Assert.Null(defender.Loss);
+        Assert.Equal(bounces == 1, defender.Player.Board.Any(p => p.Creature));
+    }
+
     [Fact]
     public void Run_SafeBlockAlreadySavesDefender_PreservesBlocker()
     {

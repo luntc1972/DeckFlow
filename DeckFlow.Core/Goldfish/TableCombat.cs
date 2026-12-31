@@ -156,8 +156,9 @@ internal static class TableCombat
         bool threatensLethal = Lethal(attacker, defender, attackers, blockers, blocks);
         if (stack is not null)
         {
-            bool passed = threatensLethal && stack.FindCombatBounce(defender).HasValue
-                ? DefendWithBounce(stack, attacker, defender, attackers, blockers, blocks)
+            int bounces = threatensLethal ? stack.CombatBounces(defender, attackers.Length).Count : 0;
+            bool passed = bounces > 0
+                ? DefendWithBounce(stack, attacker, defender, attackers, blockers, blocks, bounces)
                 : stack.PassPriority(GoldfishStackPilot.TurnStep.DeclareBlockers);
             if (!passed)
             {
@@ -368,11 +369,11 @@ internal static class TableCombat
         && PriorDamage(attacker, defender, fighter) + damage >= PodRules.CommanderDamage;
 
     private static bool DefendWithBounce(GoldfishStackPilot stack, Seat attacker, Seat defender, Fighter[] attackers,
-        Fighter[] blockers, Span<int> blocks)
+        Fighter[] blockers, Span<int> blocks, int bounces)
     {
         if (blocks.ContainsAnyExcept(-1))
         {
-            PlanBlocksWithBounce(attacker, defender, attackers, blockers, blocks);
+            PlanBlocksWithBounce(attacker, defender, attackers, blockers, blocks, bounces);
         }
 
         var declared = blocks.ToArray();
@@ -389,66 +390,103 @@ internal static class TableCombat
         });
     }
 
-    // Before declaring blockers, reassign the entire defense for each legal bounce. Never move a
-    // blocker in response to a spell. The projected fighters retain their original attack indices.
+    // Extend the best forecast one payable spell at a time. Reassign blockers only while planning.
+    // Keep the original combatant indices so no hypothetical zone change touches the live game.
     private static void PlanBlocksWithBounce(Seat attacker, Seat defender, Fighter[] attackers, Fighter[] blockers,
-        Span<int> blocks)
+        Span<int> blocks, int bounces)
     {
-        var order = new int[attackers.Length - 1];
-        var projected = new Fighter[order.Length];
-        var trial = new int[order.Length];
+        var omitted = new bool[attackers.Length];
+        int artifactsLost = 0;
         var byPower = Comparer<Fighter>.Create(static (a, b) => b.CombatPower.CompareTo(a.CombatPower));
-        int bestCost = int.MaxValue;
-        for (int omit = 0; omit < attackers.Length; omit++)
+        for (int step = 1; step <= bounces; step++)
         {
-            if (!GoldfishStackPilot.CanBounce(attacker, attackers[omit].Permanent, defender))
+            int remaining = attackers.Length - step;
+            var order = new int[remaining];
+            var projected = new Fighter[remaining];
+            var trial = new int[remaining];
+            int pick = -1;
+            (int Commanders, int Poison, double Life) best = default;
+            int bestCost = int.MaxValue;
+            for (int omit = 0; omit < attackers.Length; omit++)
             {
-                continue;
-            }
-            int count = 0;
-            for (int i = 0; i < attackers.Length; i++)
-            {
-                if (i == omit)
+                var creature = attackers[omit].Permanent;
+                if (omitted[omit] || !GoldfishStackPilot.CanBounce(attacker, creature, defender))
                 {
                     continue;
                 }
-                order[count] = i;
-                projected[count++] = AfterBounce(attackers[i], attackers[omit].Permanent.Artifact);
-            }
-            Array.Sort(projected, order, byPower);
-            AssignBlocks(attacker, defender, projected, blockers, trial);
-            if (Lethal(attacker, defender, projected, blockers, trial))
-            {
-                continue;
-            }
-            int cost = 0;
-            for (int i = 0; i < trial.Length; i++)
-            {
-                if (trial[i] >= 0 && !SafeKill(projected[i], blockers[trial[i]]))
+
+                int count = 0;
+                int lost = artifactsLost + (creature.Artifact ? 1 : 0);
+                for (int i = 0; i < attackers.Length; i++)
                 {
-                    cost++;
+                    if (i == omit || omitted[i])
+                    {
+                        continue;
+                    }
+                    order[count] = i;
+                    projected[count++] = AfterBounce(attackers[i], lost);
+                }
+                Array.Sort(projected, order, byPower);
+                AssignBlocks(attacker, defender, projected, blockers, trial);
+                var exposure = LossExposure(attacker, defender, projected, blockers, trial);
+                int cost = BlockCost(projected, blockers, trial);
+                if (pick >= 0 && (exposure.CompareTo(best) > 0 || exposure == best && cost >= bestCost))
+                {
+                    continue;
+                }
+
+                pick = omit;
+                best = exposure;
+                bestCost = cost;
+                if (exposure == default)
+                {
+                    blocks.Fill(-1);
+                    for (int i = 0; i < trial.Length; i++)
+                    {
+                        blocks[order[i]] = trial[i];
+                    }
+                    if (cost == 0)
+                    {
+                        return;
+                    }
                 }
             }
-            if (cost >= bestCost)
-            {
-                continue;
-            }
-            blocks[omit] = -1;
-            for (int i = 0; i < trial.Length; i++)
-            {
-                blocks[order[i]] = trial[i];
-            }
-            bestCost = cost;
-            if (cost == 0)
+
+            if (pick < 0 || best == default)
             {
                 return;
+            }
+            omitted[pick] = true;
+            if (attackers[pick].Permanent.Artifact)
+            {
+                artifactsLost++;
             }
         }
     }
 
-    private static Fighter AfterBounce(Fighter fighter, bool losesArtifact) =>
-        losesArtifact && fighter.Permanent.Card.ScalingToken == GoldfishScalingToken.Construct
-            ? fighter with { Power = Math.Max(0, fighter.Power - 1) } : fighter;
+    private static Fighter AfterBounce(Fighter fighter, int artifactsLost) =>
+        artifactsLost > 0 && fighter.Permanent.Card.ScalingToken == GoldfishScalingToken.Construct
+            ? fighter with
+            {
+                Power = Math.Max(0, fighter.Power - artifactsLost),
+                Toughness = fighter.Toughness - artifactsLost,
+            }
+            : fighter;
+
+    // Score the actual targets the same way as the forecast, independent of battlefield order.
+    private static int BlockCost(Fighter[] attackers, Fighter[] blockers, ReadOnlySpan<int> blocks, int artifactsLost = 0)
+    {
+        int cost = 0;
+        for (int i = 0; i < blocks.Length; i++)
+        {
+            if (blocks[i] >= 0 && !attackers[i].Permanent.Removed
+                && !SafeKill(AfterBounce(attackers[i], artifactsLost), blockers[blocks[i]]))
+            {
+                cost++;
+            }
+        }
+        return cost;
+    }
 
     // When several answers are necessary, reduce lethal damage with each one.
     private static GoldfishStackPilot.Aim? ChooseBounce(Seat attacker, Seat defender, Fighter[] attackers, Fighter[] blockers,
@@ -460,6 +498,7 @@ internal static class TableCombat
             return null;
         }
         GoldfishStackPilot.Aim? choice = null;
+        int bestCost = int.MaxValue;
         for (int i = 0; i < attackers.Length; i++)
         {
             if (blocks[i] >= 0 || !GoldfishStackPilot.CanBounce(attacker, attackers[i].Permanent, defender))
@@ -467,11 +506,13 @@ internal static class TableCombat
                 continue;
             }
             var exposure = LossExposure(attacker, defender, attackers, blockers, blocks, omitted: i);
-            if (exposure.CompareTo(best) < 0)
+            int cost = BlockCost(attackers, blockers, blocks, attackers[i].Permanent.Artifact ? 1 : 0);
+            if (exposure.CompareTo(best) < 0 || choice.HasValue && exposure == best && cost < bestCost)
             {
                 choice = new(attacker, attackers[i].Permanent);
                 best = exposure;
-                if (best == default)
+                bestCost = cost;
+                if (best == default && cost == 0)
                 {
                     break;
                 }
@@ -498,7 +539,7 @@ internal static class TableCombat
             {
                 continue;
             }
-            Fighter fighter = AfterBounce(attackers[i], losesArtifact);
+            Fighter fighter = AfterBounce(attackers[i], losesArtifact ? 1 : 0);
             // A defender must consider both hits before deciding whether to block.
             int playerDamage = blocks[i] < 0 ? fighter.CombatPower : fighter.Power;
             if (blocks[i] >= 0)

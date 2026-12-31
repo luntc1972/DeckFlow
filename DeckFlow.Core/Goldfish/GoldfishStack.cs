@@ -212,9 +212,10 @@ internal sealed class GoldfishStack<T> where T : struct
     }
 
     /// <summary>Offers every seat priority on an empty stack as well as after each resolution.</summary>
-    internal StackExit PassTurnStep() => Advance(_activeIndex, false, offerEmptyStack: true);
+    internal StackExit PassTurnStep(bool resumeMain = false) =>
+        Advance(_activeIndex, false, offerEmptyStack: true, resumeMain: resumeMain);
 
-    private StackExit Advance(int priority, bool pilotPassed, bool offerEmptyStack = false)
+    private StackExit Advance(int priority, bool pilotPassed, bool offerEmptyStack = false, bool resumeMain = false)
     {
         if (_advancing)
         {
@@ -275,6 +276,11 @@ internal sealed class GoldfishStack<T> where T : struct
                     return activeAlive ? StackExit.AllPassed : StackExit.ActiveDeparted;
                 }
                 ResolveTop();
+                // An earlier pass cannot bind the active player once a response has resolved.
+                if (resumeMain)
+                {
+                    offerEmptyStack = false;
+                }
                 passes = 0;
                 priority = _activeIndex;
             }

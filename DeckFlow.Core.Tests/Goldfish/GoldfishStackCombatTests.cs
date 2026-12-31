@@ -125,8 +125,9 @@ public sealed class GoldfishStackCombatTests
         var game = Table(pilot, Pack());
         game.Run(default);
 
-        Assert.Equal(["Priority Draw", "Priority BeginningOfCombat", "Priority DeclareAttackers",
-            "Priority EndOfCombat", "Priority Draw"], pilot.Trace.Take(5));
+        Assert.Equal(["Priority Upkeep", "Priority Draw", "Priority PrecombatMain", "Priority BeginningOfCombat",
+            "Priority DeclareAttackers", "Priority EndOfCombat", "Priority PostcombatMain", "Priority EndStep",
+            "Priority Upkeep"], pilot.Trace.Take(9));
     }
 
     [Theory]
@@ -256,8 +257,8 @@ public sealed class GoldfishStackCombatTests
 
         Assert.True(cast);
         Assert.Equal(1, game.Seats[1].OwnTurns);
-        Assert.Equal(["Draw", "BeginningOfCombat", "DeclareAttackers", "DeclareBlockers", "CombatDamage", "EndOfCombat"],
-            windows.Distinct());
+        Assert.Equal(["Upkeep", "Draw", "PrecombatMain", "BeginningOfCombat", "DeclareAttackers", "DeclareBlockers",
+            "CombatDamage", "EndOfCombat", "PostcombatMain", "EndStep"], windows.Distinct());
     }
 
     [Theory]

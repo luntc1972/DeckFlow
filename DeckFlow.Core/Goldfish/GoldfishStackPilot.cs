@@ -164,6 +164,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     {
         ResetPaymentPlans();
         _active = position;
+        _lastStep = TurnStep.Upkeep;
         _stack.BeginTurn(position);
     }
 
@@ -191,6 +192,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             _root = commit();
             Exit = _stack.AdvanceToEmptyStackDecision(_root);
+            if (Exit == StackExit.ActiveDeparted)
+            {
+                // The surviving seats already passed on an empty stack during this main phase.
+                _lastStep = _lastStep < TurnStep.EndOfCombat ? TurnStep.PrecombatMain : TurnStep.PostcombatMain;
+            }
             if (RecordTrace)
             {
                 _trace.Add(StopReason is null ? $"Exit {Exit}" : $"Exit {Exit} ({StopReason})");
@@ -467,16 +473,63 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
 
     internal enum TurnStep
     {
+        Upkeep,
         Draw,
+        PrecombatMain,
         BeginningOfCombat,
         DeclareAttackers,
         DeclareBlockers,
         FirstStrikeDamage,
         CombatDamage,
         EndOfCombat,
+        PostcombatMain,
+        EndStep,
     }
 
+    private TurnStep _lastStep;
+
     internal TurnStep? CurrentStep { get; private set; }
+
+    internal void PassEmptyStep(TurnStep step)
+    {
+        if (_game.Finished || step <= _lastStep)
+        {
+            return;
+        }
+
+        var active = _game.Seats[_active].Player;
+        while (true)
+        {
+            AdvanceTurnAction(static () => { }, step);
+            if (Exit != StackExit.Decision)
+            {
+                return;
+            }
+
+            // Only main phases yield here. Let the outer policy act with an empty stack.
+            while (!active.Driver.Finished && active.Policy.CastNext() == GoldfishCastResult.Progress)
+            {
+            }
+            if (active.Driver.Finished)
+            {
+                return;
+            }
+        }
+    }
+
+    // A departed player takes no more actions. Combat already in progress finishes in TableCombat.
+    internal void FinishDepartedTurn()
+    {
+        ReadOnlySpan<TurnStep> remaining =
+        [
+            TurnStep.Draw, TurnStep.PrecombatMain, TurnStep.BeginningOfCombat, TurnStep.DeclareAttackers,
+            TurnStep.EndOfCombat, TurnStep.PostcombatMain, TurnStep.EndStep,
+        ];
+        foreach (var step in remaining)
+        {
+            PassEmptyStep(step);
+        }
+    }
 
     // Turn-based actions do not use the stack. Their triggers wait for the next priority window.
     internal void AdvanceTurnAction(Action action, TurnStep finalStep = TurnStep.Draw)
@@ -505,6 +558,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     internal bool PassPriority(TurnStep step)
     {
         RequireActiveAction();
+        _lastStep = step;
         CurrentStep = step;
         try
         {
@@ -512,7 +566,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             {
                 _trace.Add($"Priority {step}");
             }
-            Exit = _stack.PassTurnStep();
+            Exit = _stack.PassTurnStep(resumeMain: step is TurnStep.PrecombatMain or TurnStep.PostcombatMain);
             if (Exit == StackExit.Stopped)
             {
                 _game.StopStackPilot();
