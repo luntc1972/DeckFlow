@@ -164,6 +164,10 @@ internal sealed partial class TableGame
             _game.Drain(this, singleTarget, amount, casterPosition);
         /// <summary>Gives poison counters to eligible living opposing seats and credits poison losses.</summary>
         void IGoldfishDriver.PoisonOpponents(int amount, bool alreadyPoisoned) => _game.PoisonOpponents(this, amount, alreadyPoisoned);
+
+        /// <summary>Whether another living seat already has poison.</summary>
+        bool IGoldfishDriver.HasPoisonedOpponent =>
+            _game.Seats.Any(seat => seat != this && seat.Loss is null && seat.Poison != 0);
         /// <summary>Resolves queued table effects once the poison effect and its other instructions are complete.</summary>
         void IGoldfishDriver.ResolvePoisonOutcome() => _game._queue.Resolve();
 
@@ -323,6 +327,10 @@ internal sealed partial class TableGame
 
     /// <summary>Whether any seat uses the table-only draw rules dispatched alongside card models.</summary>
     internal bool HasOpponentDrawRules { get; }
+
+    /// <summary>Whether any seat has a card that listens for opponents searching their libraries.</summary>
+    internal bool HasOpponentSearchEvents { get; }
+
     private readonly bool _hasCastingRestrictions;
     private readonly bool _enableRepeatableUntapFinish;
     private TableLoss? _lastLoss;
@@ -348,6 +356,7 @@ internal sealed partial class TableGame
 
         _hasOpponentCastEvents = Seats.Any(seat => seat.Player.HasOpponentCastEvents);
         _hasOpponentDrawEvents = Seats.Any(seat => seat.Player.HasOpponentDrawEvents);
+        HasOpponentSearchEvents = decks.Any(deck => deck.Facts.HasOpponentSearchEvents);
         HasOpponentDrawRules = decks.Any(deck => deck.Facts.HasOpponentDrawRules || deck.Facts.HasOpponentSecondDrawRules);
         _hasCastingRestrictions = decks.Any(deck => deck.Facts.Cards.Any(card => card.CastingRestriction != GoldfishCastingRestrictions.Rule.None));
         Order = order ?? Enumerable.Range(0, TableSimulator.SeatCount).ToArray();

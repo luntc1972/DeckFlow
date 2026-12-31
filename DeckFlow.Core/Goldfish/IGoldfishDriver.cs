@@ -33,6 +33,9 @@ internal interface IGoldfishDriver
     int? DrainOpponents(bool singleTarget, int amount, int? casterPosition);
     /// <summary>Gives poison counters to eligible living opponents, optionally requiring existing poison.</summary>
     void PoisonOpponents(int amount, bool alreadyPoisoned = false);
+
+    /// <summary>Whether a living opponent is eligible for an additional poison counter when proliferating.</summary>
+    bool HasPoisonedOpponent { get; }
     /// <summary>Settles the consequences of newly placed poison counters at the appropriate resolution point.</summary>
     void ResolvePoisonOutcome();
     /// <summary>Declares eligible attackers and resolves their combat against the game opponents.</summary>

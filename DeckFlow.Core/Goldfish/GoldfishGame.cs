@@ -135,6 +135,9 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
     }
 
+    /// <summary>Whether a living rival already has poison.</summary>
+    bool IGoldfishDriver.HasPoisonedOpponent => Rivals.Any(rival => rival.Alive && rival.Poison > 0);
+
     /// <summary>Adds poison to eligible living rivals and optionally requires them to have poison already.</summary>
     void IGoldfishDriver.PoisonOpponents(int amount, bool alreadyPoisoned)
     {

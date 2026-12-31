@@ -140,7 +140,7 @@ internal sealed partial class TableGame
         {
             owner.PutOnTop(permanent.Id);
         }
-        owner.Shuffle();
+        owner.Shuffle(searchedLibrary: false);
         int id = owner.TopCard;
         if (id < 0)
         {

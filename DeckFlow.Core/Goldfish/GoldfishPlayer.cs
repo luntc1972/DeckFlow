@@ -383,7 +383,7 @@ internal sealed partial class GoldfishPlayer
                 _library[i] = CommanderCount + _library.Length - i - 1;
             }
 
-            Shuffle();
+            Shuffle(searchedLibrary: false);
             Hand.Clear();
             Draw(PodRules.HandSize, opening: true);
             int bottoms = Math.Max(0, mulligans - 1);
@@ -694,13 +694,16 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Whether an active effect on this battlefield makes lands enter untapped.</summary>
+    private bool LandsEnterUntapped => _hasUntappedLands && Board.Exists(source => source.Card.Effects.Any(effect =>
+        effect.Kind == EffectKind.UntappedLands && source.IsActive(effect)));
+
     /// <summary>Puts a land on the battlefield with its entry tap state and fires landfall.</summary>
     internal void EnterLand(int id, bool forceTapped = false)
     {
         GoldfishCard card = Card(id);
         bool tapped = forceTapped || LandEntersTapped(card);
-        if (tapped && _hasUntappedLands && Board.Exists(source => source.Card.Effects.Any(effect =>
-            effect.Kind == EffectKind.UntappedLands && source.IsActive(effect))))
+        if (tapped && LandsEnterUntapped)
         {
             tapped = false;
         }
@@ -1231,23 +1234,34 @@ internal sealed partial class GoldfishPlayer
         _library[_remaining++] = id;
     }
 
-    /// <summary>Shuffles the remaining library with this pilot's deck random stream.</summary>
-    internal void Shuffle()
+    /// <summary>Shuffles the remaining library and notifies living rivals if the shuffle ends a search.</summary>
+    internal void Shuffle(bool searchedLibrary)
     {
-        if (Driver is TableGame.Seat seat && seat.MainPhase)
-        {
-            foreach (var rival in LiveRivals())
-            {
-                if (rival.Player.ControlsCounsel("Archivist of Oghma"))
-                {
-                    rival.Player.GainLife(1);
-                    rival.Player.Draw(1);
-                }
-            }
-        }
         if (_script?.KeepDeckOrder != true)
         {
             _shuffle.Shuffle(_library.AsSpan(0, _remaining));
+        }
+
+        if (!searchedLibrary || Driver is not TableGame.Seat seat || !seat.Game.HasOpponentSearchEvents || Driver.Finished)
+        {
+            return;
+        }
+
+        foreach (var rival in LiveRivals())
+        {
+            if (seat.Game.Finished)
+            {
+                break;
+            }
+
+            if (rival.Player.ControlsCounsel(ArchivistOfOghma))
+            {
+                rival.Player.GainLife(1);
+                if (!rival.Player.Driver.Finished)
+                {
+                    rival.Player.Draw(1);
+                }
+            }
         }
     }
 }

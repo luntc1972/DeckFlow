@@ -8,6 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- Goldfish skips paid proliferate when no counters can increase, triggers Archivist of Oghma after an opponent searches their library, and requires an active untapped-land effect to waive land-entry life payments.
 - Goldfish ships JSON card rules for 37 cards. To add a card, write one JSON file for it and try it with `--ai-cards <file>`. Then copy it to `DeckFlow.Core/Goldfish/CardRules/`, add the card's Scryfall data to `DeckFlow.Core.Tests/TestData/goldfish-card-rules-cards.json`, and rebuild. The tests check each shipped line and any known gaps on the card. The simulator version changes with the rule files.
   Use `landEnters` for a land’s own entry, tapped or untapped, and `magecraft` when you cast or copy an instant or sorcery spell. In table games, use `opponentDraws` for each card an opponent draws, `opponentSecondDraw` for an opponent's second draw that turn, and `opponentNoncreatureCast` for a noncreature spell an opponent casts. Use exact effects on front-face Oracle lines, with at most one activated effect per line. Skip lines with “Activate only” or “Activate this ability only,” Spacecraft charge lines such as `8+ | ...`, and cards with card-specific C# rules.
 - Use `--no-ai-cards` to ignore saved readings and keep shipped rules active. A user reading that applies to the same line replaces the shipped reading.

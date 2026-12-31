@@ -195,6 +195,14 @@ internal sealed partial class GoldfishPlayer
         ResolveTriggers();
     }
 
+    /// <summary>Checks whether proliferating would increase any supported counter.</summary>
+    internal bool WouldProliferateChangeAnything() => Board.Exists(permanent =>
+        permanent.LoyaltyCounters > 0
+        || ((permanent.Card.Types & CardType.Spacecraft) != 0 && permanent.Charge > 0)
+        || (permanent.Creature && permanent.PowerCounters > 0)
+        || (!permanent.Removed && permanent.ForeshadowCounters > 0))
+        || Driver.HasPoisonedOpponent;
+
     /// <summary>Adds to existing supported counter types on the pilot's permanents and to modeled poison.</summary>
     internal void Proliferate()
     {

@@ -28,12 +28,12 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
             {
                 int id = _player.Library[index];
                 _player.SetAside(index);
-                _player.Shuffle();
+                _player.Shuffle(searchedLibrary: true);
                 PutTutorTarget(id, tutor);
             }
             else
             {
-                _player.Shuffle();
+                _player.Shuffle(searchedLibrary: true);
             }
 
             return;
@@ -67,7 +67,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
             colors |= _player.Card(id).LandMana.Colors;
         }
 
-        _player.Shuffle();
+        _player.Shuffle(searchedLibrary: true);
         for (int i = 0; i < found && !Driver.Finished; i++)
         {
             int id = chosen[i];
@@ -174,7 +174,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         int id = _player.Library[index];
         _player.SetAside(index);
         _player.Resolve(id, charge: charge);
-        _player.Shuffle();
+        _player.Shuffle(searchedLibrary: true);
     }
 
     /// <summary>Finds an eligible artifact for the upgrade effect.</summary>
@@ -195,7 +195,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
             _player.SetAside(index);
         }
 
-        _player.Shuffle();
+        _player.Shuffle(searchedLibrary: true);
         if (index >= 0)
         {
             _player.Resolve(id, free: true);

@@ -158,7 +158,7 @@ internal sealed partial class GoldfishPlayer
             {
                 SetAside(Library.IndexOf(target));
             }
-            Shuffle();
+            Shuffle(searchedLibrary: true);
             if (target >= 0)
             {
                 Resolve(target);
@@ -325,7 +325,7 @@ internal sealed partial class GoldfishPlayer
                     UseDoctorTop(source);
                     break;
                 case DoctorUrza when TopCard >= 0 && Mana.Pay(new Cost { Generic = 5 }):
-                    Shuffle();
+                    Shuffle(searchedLibrary: false);
                     int id = TopCard;
                     if (id >= 0 && !Card(id).IsLand && Policy.WantsFreeCast(id, Card(id)))
                     {
@@ -400,7 +400,7 @@ internal sealed partial class GoldfishPlayer
         {
             SetAside(slot);
             Hand.Add(target);
-            Shuffle();
+            Shuffle(searchedLibrary: true);
         }
     }
 }

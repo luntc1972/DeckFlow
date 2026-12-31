@@ -659,6 +659,11 @@ internal sealed class GoldfishPolicy
                     && (!effect.ActivationTaps || (!permanent.Tapped && _player.Ready(permanent)
                         && (_player.TapIsFree(permanent) || !WouldAttackForLethal(permanent)))))
                 {
+                    if (effect.Kind == EffectKind.Proliferate && !_player.WouldProliferateChangeAnything())
+                    {
+                        break;
+                    }
+
                     if (effect.Kind == EffectKind.DoubleCreatureCounters
                         && !_player.Board.Exists(creature => creature.Creature && !creature.Removed && creature.PowerCounters > 0))
                     {

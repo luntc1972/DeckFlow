@@ -19,6 +19,7 @@ internal sealed class GoldfishDeckFacts
         HasSpockModels = Cards.Any(c => GoldfishPlayer.SpockModel(c.Name) is not null);
         HasDoctorModels = Cards.Any(c => GoldfishPlayer.DoctorModel(c.Name) is not null);
         HasRalModels = HasMagecraftEvents || Cards.Any(c => GoldfishPlayer.RalModel(c.Name) is not null);
+        HasOpponentSearchEvents = Cards.Any(card => card.Name == GoldfishPlayer.ArchivistOfOghma);
         HasOpponentDrawRules = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentDraws));
         HasOpponentSecondDrawRules = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentSecondDraw));
         HasOpponentNoncreatureCastRules = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentNoncreatureCast));
@@ -124,6 +125,9 @@ internal sealed class GoldfishDeckFacts
 
     /// <summary>Whether the deck reacts to each card an opponent draws at a table.</summary>
     internal bool HasOpponentDrawRules { get; }
+
+    /// <summary>Whether this deck includes a card that listens for opponents searching their libraries.</summary>
+    internal bool HasOpponentSearchEvents { get; }
 
     /// <summary>Whether the deck reacts to an opponent's second draw at a table.</summary>
     internal bool HasOpponentSecondDrawRules { get; }

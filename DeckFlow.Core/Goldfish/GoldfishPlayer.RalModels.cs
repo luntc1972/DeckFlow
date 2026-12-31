@@ -641,7 +641,7 @@ internal sealed partial class GoldfishPlayer
                     source.LoyaltyCounters -= 3;
                     Hand.Add(id);
                     SetAside(i);
-                    Shuffle();
+                    Shuffle(searchedLibrary: true);
                     return;
                 }
             }

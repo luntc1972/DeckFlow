@@ -87,7 +87,7 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        Shuffle();
+        Shuffle(searchedLibrary: true);
     }
 
     /// <summary>Rutherford takes one artifact, preserving the order of all cards outside the six looked at.</summary>

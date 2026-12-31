@@ -117,7 +117,7 @@ internal sealed partial class GoldfishPlayer
     internal void EnterLandModel(Permanent land)
     {
         int payment = land.Card.LandEntry.Life;
-        if (!land.Tapped && payment > 0 && Driver.Life > payment && !_hasUntappedLands)
+        if (!land.Tapped && payment > 0 && Driver.Life > payment && !LandsEnterUntapped)
         {
             Driver.ChangeLife(-payment, checkForLoss: true);
         }
@@ -223,7 +223,7 @@ internal sealed partial class GoldfishPlayer
             Remove(land);
             int id = _library[i];
             SetAside(i);
-            Shuffle();
+            Shuffle(searchedLibrary: true);
             bool tapped = basic && (land.Card.Name != "Fabled Passage" || Board.Count(p => p.Land) < 3);
             EnterLand(id, forceTapped: tapped);
             return;
@@ -261,7 +261,7 @@ internal sealed partial class GoldfishPlayer
                     SetAside(Library.IndexOf(target));
                     Resolve(target);
                 }
-                Shuffle();
+                Shuffle(searchedLibrary: true);
                 Remove(land);
             }
         }
@@ -284,8 +284,7 @@ internal sealed partial class GoldfishPlayer
                     && PayLandAbility(land, 1, ManaColor.Blue):
                     ReturnLandTarget(c => c.Types.HasFlag(CardType.Artifact));
                     break;
-                case "Karn's Bastion" when Board.Exists(p => p.PowerCounters + p.LoyaltyCounters + p.Charge > 0)
-                    && PayLandAbility(land, 4):
+                case "Karn's Bastion" when WouldProliferateChangeAnything() && PayLandAbility(land, 4):
                     Proliferate();
                     break;
                 case "The Shire":
@@ -330,7 +329,7 @@ internal sealed partial class GoldfishPlayer
                         Remove(land);
                         SetAside(Library.IndexOf(target));
                         Hand.Add(target);
-                        Shuffle();
+                        Shuffle(searchedLibrary: true);
                     }
                     break;
                 case "Treasure Vault" when AfterCombat && Board.Count(p => p.Land) >= 6:
@@ -443,7 +442,7 @@ internal sealed partial class GoldfishPlayer
         {
             owner.SetAside(owner.Library.IndexOf(replacement));
             owner.EnterLand(replacement);
-            owner.Shuffle();
+            owner.Shuffle(searchedLibrary: true);
         }
     }
 }
