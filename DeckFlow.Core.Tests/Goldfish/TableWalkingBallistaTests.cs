@@ -188,6 +188,81 @@ public sealed class TableWalkingBallistaTests
         }
     }
 
+    [Theory]
+    [InlineData(11, 22, 3)]
+    [InlineData(12, 12, 4)]
+    public void PlayOwnTurn_BallistaHasDamageButNoLegalFinish_PreservesMana(int counters, int expected, int mana)
+    {
+        var doubler = TableAnswerTestDecks.Body("Grower", 1, 0) with
+        {
+            Effects = [new Effect(EffectKind.DoubleCreatureCounters, Trigger.Activation, 0)
+                { ActivationCost = new Cost { Generic = 1 } }],
+        };
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [Ballista, doubler, Land, Land, Land, Land]);
+        var pilot = new GoldfishStackPilot { UseCardModels = true };
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            var player = active.Player;
+            player.Hand.Clear();
+            player.Resolve(1, powerCounters: counters);
+            player.Resolve(2, powerCounters: 1);
+            for (int id = 3; id <= 6; id++)
+            {
+                player.EnterLand(id);
+            }
+            foreach (var opponent in game.Seats.Where(seat => seat != active))
+            {
+                opponent.Life = 4;
+            }
+            game.Seats[1].Player.Board.Add(new GoldfishPlayer.Permanent(
+                Land with { OracleText = "You have hexproof." }, 1, 0, true, false, 0));
+
+            player.PlayOwnTurn();
+
+            Assert.Equal(expected, player.Board.Single(p => p.Id == 1).PowerCounters);
+            Assert.Equal(mana, player.Mana.Available);
+            Assert.Null(game.Winner);
+            Assert.False(game.WonByWalkingBallista);
+        });
+    }
+
+    [Fact]
+    public void CheckBoardCombo_SecondBallistaHasEnoughCounters_UsesThatCopy()
+    {
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [Ballista, Ballista]);
+        var pilot = new GoldfishStackPilot { UseCardModels = true };
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            active.Player.Hand.Clear();
+            active.Player.Resolve(1, powerCounters: 1);
+            active.Player.Resolve(2, powerCounters: 13);
+            foreach (var opponent in game.Seats.Where(seat => seat != active))
+            {
+                opponent.Life = 4;
+            }
+
+            active.Player.Policy.CheckBoardCombo();
+
+            Assert.True(game.WonByWalkingBallista);
+            Assert.All(active.Player.Board, piece => Assert.Equal(1, piece.PowerCounters));
+            Assert.Same(active, game.Winner);
+        });
+    }
+
     /// <summary>Creates a deterministic Ballista table with the supplied opponent interaction when applicable.</summary>
     private static TableGame CreateGame()
     {

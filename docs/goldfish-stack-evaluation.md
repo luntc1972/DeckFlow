@@ -334,3 +334,27 @@ The winning seat or winner status differed in 1,410 paired games. Neither engine
 A diagnostic run during development sampled the first main-phase priority window with a complete Doctor line in 228 games. All 228 had at least one other board or hand effect flagged by the finish checks. That sample preceded the three-color mana fix. It did not check funding, every later window, or whether each flag represented actual disruption. Test each rejection against the specific payoff before relaxing the finish checks.
 
 The Release Goldfish filter passed 1,971 tests and the changed-lines format check passed. S5 remains blocked. Investigate the earliest changed outcome and the new trigger stops, including optional counter doubling and the resulting token volume, before assessing accuracy.
+
+## S4 repeated activation decisions
+
+The 45 stopped games from the previous checkpoint included repeated optional actions. In game 181 the Doctor player grew Lonis from five counters to 160 despite already having a lethal attack at 20. The profiled pilot now forecasts combat using the same blocker assignments as the attack policy before paying for another counter doubling. It also conserves mana if ordinary hits by the creatures with counters are already individually lethal, except when trample or a Ballista payoff warrants further growth. When Ballista has enough counters to cover all remaining life totals, the pilot stops spending on more counters. The separate legality check still decides whether a win is available. This distinction matters in game 1536. The pilot now wins that game through combat.
+
+The profiled pilot carries the existing five-use limit on discretionary permanent activations across priority windows in the same turn. It budgets five Food activations when spending surplus Food for payoffs, allowing more to recover starting life. These are strategy choices. They can leave damage or value unused, particularly when another activation could win through a noncombat payoff. Mandatory triggers retain the same 1,000-trigger budget. The pilot offers priority before resolving counter doubling and Doctor Doom’s draw ability.
+
+Both engines now draw the final card when available and lose one life before Doctor Doom’s empty-library victory. At one life with more than one card remaining the policy leaves Doom untapped. The simulator retains the existing Combo outcome for this alternate win. The diagnostic marker distinguishes these wins from catalog attempts.
+
+### Matched runs
+
+The profiled pilot completed all 5,000 games twice with byte-identical result logs at seed 12271. No run fell back to the legacy scheduler or stopped on a budget. Both engines used the same frozen inputs and Release assembly.
+
+| Outcome | Default | Profiled pilot |
+| --- | ---: | ---: |
+| Commander Spock | 1,961 | 2,185 |
+| Fourth Doctor and Sarah Jane Smith | 462 | 433 |
+| Ral | 891 | 688 |
+| Niv-Mizzet | 1,658 | 1,597 |
+| No recorded winner | 28 | 97 |
+
+The winner or winner status differed in 1,414 games. A total of 2,720 records differed when also comparing the cause, round and turn. Of the 97 pilot games with no winner, 48 reached round 20. Each engine recorded 50 Combo victories. Every one was a Doctor Doom victory. Neither engine committed to a catalog line in this sample. Completed simulations alone do not establish improved accuracy.
+
+Relative to the previous default engine, five GAME records changed at indices 62, 1434, 1500, 2193 and 3581. Only 3581 changed winners. Three of 2,400 CHECK records changed, all table states with the same winner, cause and round. The solo checks matched. The Release Goldfish filter passed 1,988 tests and the changed-lines format check passed. Review the changed decisions, the excessive no-winner count and catalog eligibility before adoption. S5 remains open.

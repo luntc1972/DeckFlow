@@ -12,7 +12,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         Effect? Effect = null, GoldfishRuleAction? Action = null, int? Caster = null, int Amount = 0,
         GoldfishCardRule? Rule = null, StationActivation? Station = null, GoldfishCard? CopyOf = null,
         TargetedSpell? Targeted = null, bool Free = false, ModelSpell? Model = null,
-        GoldfishPlayer.Permanent? Subject = null, bool Combo = false);
+        GoldfishPlayer.Permanent? Subject = null, ModelAbility Ability = ModelAbility.None);
 
     internal sealed record ModelSpell(GoldfishCard Spell, TableRemoval.Target Target, int Counters, bool Wins);
 
@@ -414,7 +414,12 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     {
         var player = _game.Seats[frame.Controller].Player;
         var item = frame.Payload;
-        if (item.Combo)
+        if (item.Ability == ModelAbility.DoctorDoom)
+        {
+            player.ResolveDoomDraw();
+            return StackOutcome.Resolved;
+        }
+        if (item.Ability == ModelAbility.BoardCombo)
         {
             return StackOutcome.Resolved;
         }

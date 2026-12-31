@@ -700,6 +700,13 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    private void DrawIntoHand()
+    {
+        int id = _library[--_remaining];
+        RecordSlotAccess(id);
+        Hand.Add(id);
+    }
+
     /// <summary>Moves cards from the top of the library to hand and queues the applicable draw events.</summary>
     internal void Draw(int count, bool opening = false, int lifeLoss = 0)
     {
@@ -716,9 +723,7 @@ internal sealed partial class GoldfishPlayer
                 break;
             }
 
-            int id = _library[--_remaining];
-            RecordSlotAccess(id);
-            Hand.Add(id);
+            DrawIntoHand();
             if (!opening)
             {
                 drawn++;

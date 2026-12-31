@@ -160,7 +160,7 @@ Feast of Sanity and Confessor trigger for each actual discarded card. In table p
 
 The Goldfisher counts life spent on colored Talisman mana when planning rituals. In a one-deck game, a refused payment that leaves the game unchanged ends that casting attempt so the turn can continue.
 
-The [shared stack experiment](docs/goldfish-stack-evaluation.md#s4-catalog-attempts-and-token-triggers) can run profiled decks internally. The public Goldfisher still uses the existing scheduler.
+The [shared stack experiment](docs/goldfish-stack-evaluation.md#s4-repeated-activation-decisions) can run profiled decks internally. The public Goldfisher still uses the existing scheduler. Doctor Doom’s alternate win now accounts for the last draw and life loss. With one life and more than one card left, the pilot declines the activation.
 
 Table simulations recognize three-color mana choices when checking whether an opposing land can interfere with a finish. Catalog attempt tracking includes specialized artifact and token combos once the player commits, even if an opponent interrupts them.
 

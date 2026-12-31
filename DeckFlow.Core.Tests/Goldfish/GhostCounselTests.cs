@@ -80,6 +80,64 @@ public sealed class GhostCounselTests
         });
     }
 
+    /// <summary>Checks Doom’s draw, payment and victory during resolution.</summary>
+    [Theory]
+    [InlineData(false, 0, 1)]
+    [InlineData(false, 1, 1)]
+    [InlineData(false, 2, 1)]
+    [InlineData(true, 0, 1)]
+    [InlineData(true, 1, 1)]
+    [InlineData(true, 2, 1)]
+    [InlineData(true, 2, 2)]
+    public void Activate_DoctorDoom_ChecksLibraryAfterDrawingAndLosingLife(bool stack, int cards, int life)
+    {
+        var doom = GoldfishCardProfilerTests.Profile(GoldfishCardProfilerTests.Card(
+            "Doctor Doom, Unrivaled", "Legendary Creature — Human Scientist Villain",
+            "Lifelink\n{T}: You draw a card and lose 1 life. Then if your library has no cards in it, you win the game.",
+            "{2}{B}{B}", 4)).Library.Single(c => c.Name == "Doctor Doom, Unrivaled");
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([doom], []);
+        bool priority = false;
+        GoldfishStackPilot? pilot = null;
+        pilot = stack ? new GoldfishStackPilot
+        {
+            UseCardModels = true,
+            BeforePriority = _ => priority |= pilot!.Depth > 0,
+        } : null;
+        var game = new TableGame(decks, 19, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true }, stackPilot: pilot);
+        bool checkedResult = false;
+        game.Run(default, active =>
+        {
+            var player = active.Player;
+            if (game.Turn == 1)
+            {
+                player.Resolve(0);
+            }
+            if (game.Turn != 5)
+            {
+                return;
+            }
+            player.MillFromTop(player.Library.Length - cards);
+            active.Life = life;
+            int hand = player.Hand.Count;
+            bool win = cards <= 1;
+            bool use = win || life > 1;
+            player.Policy.Activate();
+
+            Assert.Equal(use, player.Board.Single(p => p.Id == 0).Tapped);
+            Assert.Equal(life - (use ? 1 : 0), active.Life);
+            Assert.Equal(hand + (use && cards > 0 ? 1 : 0), player.Hand.Count);
+            Assert.Equal(cards - (use && cards > 0 ? 1 : 0), player.Library.Length);
+            Assert.Equal(win, game.Winner == active);
+            Assert.Equal(win, player.WonByDoctorDoom);
+            Assert.Equal(stack && use, priority);
+            Assert.Null(active.Loss);
+            Assert.Null(active.FirstCatalogComboAttemptTurn);
+            checkedResult = true;
+        });
+        Assert.True(checkedResult);
+    }
+
     /// <summary>Builds the table fixture with Ghost Counsel and the requested draw capacity.</summary>
     private static TableGame CreateGame()
     {

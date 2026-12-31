@@ -5,6 +5,54 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed partial class GoldfishStackPilot
 {
+    internal enum ModelAbility
+    {
+        None,
+        BoardCombo,
+        DoctorDoom,
+    }
+
+    internal bool ActivateCounterDoubling(TableGame.Seat seat, Permanent source, Effect effect, Cost cost, Cost? reserve)
+    {
+        int[] unavailable = effect.ActivationTaps ? [source.Id] : [];
+        if (!seat.Player.Mana.Pay(cost, spend: false, reserve: reserve, unavailable: unavailable))
+        {
+            return false;
+        }
+
+        return AdvanceRoot(() =>
+        {
+            int id = _stack.Commit(seat.Position, new Item(source.Id, Source: source, Effect: effect));
+            if (id == 0)
+            {
+                return 0;
+            }
+            if (!seat.Player.Mana.Pay(cost, reserve: reserve, unavailable: unavailable))
+            {
+                throw new InvalidOperationException("A preflighted activation payment became unavailable.");
+            }
+            source.ForeshadowCounters -= effect.ActivationForeshadowCost;
+            if (effect.ActivationTaps)
+            {
+                seat.Player.Tap(source);
+            }
+            return id;
+        });
+    }
+
+    internal void ActivateDoom(TableGame.Seat seat, Permanent doom)
+    {
+        AdvanceRoot(() =>
+        {
+            int frame = _stack.Commit(seat.Position, new Item(doom.Id, Source: doom, Ability: ModelAbility.DoctorDoom));
+            if (frame != 0)
+            {
+                seat.Player.Tap(doom);
+            }
+            return frame;
+        });
+    }
+
     // Cleanup only gives priority if discarding produces work. Then repeat cleanup after it resolves.
     internal void Cleanup(TableGame.Seat active)
     {
@@ -99,6 +147,6 @@ internal sealed partial class GoldfishStackPilot
             return false;
         }
         var source = pieces[0];
-        return AdvanceRoot(() => _stack.Commit(seat.Position, new Item(source.Id, Source: source, Combo: true)));
+        return AdvanceRoot(() => _stack.Commit(seat.Position, new Item(source.Id, Source: source, Ability: ModelAbility.BoardCombo)));
     }
 }

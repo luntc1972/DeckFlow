@@ -36,15 +36,25 @@ internal static class TableCombat
                 || !target.Indestructible && (Deathtouch || damage >= target.Toughness));
     }
 
-    /// <summary>Chooses a defender and resolves combat from declaration through damage.</summary>
-    internal static void Attack(TableGame game, Seat attacker, Permanent[] ready)
+    /// <summary>Forecast combat using the current creatures and the table's actual block policy.</summary>
+    internal static bool CanAttackForLethal(Seat attacker)
     {
-        Fighter[] attackers = Fighters(attacker, ready);
-        Seat? defender = null;
-        Fighter[] blockers = [];
-        bool lethal = false;
-        int start = Array.IndexOf(game.Order, attacker.Position);
+        var player = attacker.Player;
+        var attackers = Fighters(attacker, player.Board.Where(p => p.Creature && !p.Tapped && player.Ready(p)));
+        if (attackers.Length == 0)
+        {
+            return false;
+        }
         Span<int> blocks = attackers.Length <= 128 ? stackalloc int[attackers.Length] : new int[attackers.Length];
+        return FindLethalDefender(attacker.Game, attacker, attackers, blocks, out _) is not null;
+    }
+
+    private static Seat? FindLethalDefender(TableGame game, Seat attacker, Fighter[] attackers, Span<int> blocks,
+        out Fighter[] blockers)
+    {
+        Seat? defender = null;
+        blockers = [];
+        int start = Array.IndexOf(game.Order, attacker.Position);
         for (int offset = 1; offset < TableSimulator.SeatCount; offset++)
         {
             Seat opponent = game.SeatAtOffset(start, offset);
@@ -59,10 +69,19 @@ internal static class TableCombat
             {
                 defender = opponent;
                 blockers = available;
-                lethal = true;
             }
         }
 
+        return defender;
+    }
+
+    /// <summary>Chooses a defender and resolves combat from declaration through damage.</summary>
+    internal static void Attack(TableGame game, Seat attacker, Permanent[] ready)
+    {
+        Fighter[] attackers = Fighters(attacker, ready);
+        Span<int> blocks = attackers.Length <= 128 ? stackalloc int[attackers.Length] : new int[attackers.Length];
+        Seat? defender = FindLethalDefender(game, attacker, attackers, blocks, out var blockers);
+        bool lethal = defender is not null;
         if (defender is null)
         {
             defender = game.OpponentWithHighestThreat(attacker);

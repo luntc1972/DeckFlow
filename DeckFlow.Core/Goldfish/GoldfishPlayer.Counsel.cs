@@ -10,6 +10,7 @@ internal sealed partial class GoldfishPlayer
     private int _lurrusTurn = -1;
     private int _orbTurn = -1;
     private int _lastDoomDraw = -1;
+    internal bool WonByDoctorDoom { get; private set; }
     private Permanent? _rebirth;
     private int _rebirthTurn;
     private Permanent? _mindStone;
@@ -368,6 +369,33 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Check the library during resolution, before a failed draw or zero life can cause a loss.</summary>
+    internal void ResolveDoomDraw()
+    {
+        if (_remaining > 1)
+        {
+            Draw(1, lifeLoss: 1);
+            return;
+        }
+
+        // The game ends in this ability. No draw or life-loss triggers get to resolve first.
+        if (_remaining == 1)
+        {
+            DrawIntoHand();
+            _health?.SeeCard();
+        }
+        if (Driver is TableGame.Seat seat)
+        {
+            seat.LoseLifeDuringWinningAbility();
+        }
+        else
+        {
+            Driver.ChangeLife(-1, checkForLoss: false);
+        }
+        WonByDoctorDoom = true;
+        Driver.WinByCombo();
+    }
+
     /// <summary>Uses once-per-turn choices for activated draw and graveyard effects.</summary>
     private void ActivateCounsel()
     {
@@ -392,17 +420,22 @@ internal sealed partial class GoldfishPlayer
             Remove(land);
             GainLife(2);
         }
-        if (_lastDoomDraw != Driver.Turn && Board.Find(p => p.Card.Name == "Doctor Doom, Unrivaled" && !p.Tapped && Ready(p)) is { } doom)
+        if (_lastDoomDraw != Driver.Turn && (_remaining <= 1 || Driver.Life > 1)
+            && Board.Find(p => p.Card.Name == "Doctor Doom, Unrivaled" && !p.Tapped && Ready(p)) is { } doom)
         {
             _lastDoomDraw = Driver.Turn;
-            Tap(doom);
-            if (_remaining <= 1)
+            if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot } seat)
             {
-                Driver.WinByCombo();
+                pilot.ActivateDoom(seat, doom);
             }
-            else if (Driver.Life > 1)
+            else
             {
-                Draw(1, lifeLoss: 1);
+                Tap(doom);
+                ResolveDoomDraw();
+            }
+            if (Driver.Finished)
+            {
+                return;
             }
         }
         if ((_soulStone is null || _soulStone.Removed) && Board.Find(p => p.Card.Name == "The Soul Stone" && !p.Tapped) is { } soul

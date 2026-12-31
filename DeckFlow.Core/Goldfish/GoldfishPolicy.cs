@@ -12,6 +12,8 @@ internal sealed class GoldfishPolicy
     private readonly GoldfishChooser? _chooser;
     private bool _held;
     private int _decisionNumber;
+    internal const int ActivationLimit = 5;
+    private Dictionary<GoldfishPlayer.Permanent, int>? _activationCounts;
     private IGoldfishDriver Driver => _player.Driver;
 
     /// <summary>Initializes the pilot policy with its known combos and optional decision chooser.</summary>
@@ -38,7 +40,11 @@ internal sealed class GoldfishPolicy
     internal GoldfishSituation? Situation => _chooser?.Situation;
 
     /// <summary>Clears the pilot's decision to hold spells at the start of its turn.</summary>
-    internal void StartTurn() => _held = false;
+    internal void StartTurn()
+    {
+        _held = false;
+        _activationCounts?.Clear();
+    }
 
     /// <summary>Asks the optional chooser to select from the legal options or keeps the policy default.</summary>
     internal int Choose(GoldfishDecisionKind kind, GoldfishCastingPass pass, int defaultId, IReadOnlyList<GoldfishOption> options,
@@ -665,7 +671,8 @@ internal sealed class GoldfishPolicy
         Cost? reserve = Reserve(_player.Mana.Available);
         foreach (var permanent in _player.Board.ToArray())
         {
-            int used = 0;
+            // A returned priority window resumes the same turn and the same battlefield objects.
+            int used = _activationCounts?.GetValueOrDefault(permanent) ?? 0;
             foreach (Effect effect in permanent.Card.Effects)
             {
                 if (effect.ActivationCost is not { } cost || permanent.Charge < effect.MinimumCharge)
@@ -674,7 +681,7 @@ internal sealed class GoldfishPolicy
                 }
 
                 ReadOnlySpan<int> unavailable = effect.ActivationTaps ? [permanent.Id] : [];
-                while (used < 5 && !Driver.Finished && !permanent.Removed
+                while (used < ActivationLimit && !Driver.Finished && !permanent.Removed
                     && permanent.ForeshadowCounters >= effect.ActivationForeshadowCost
                     && (!effect.ActivationTaps || (!permanent.Tapped && _player.Ready(permanent)
                         && (_player.TapIsFree(permanent) || !WouldAttackForLethal(permanent)))))
@@ -738,6 +745,18 @@ internal sealed class GoldfishPolicy
                     }
 
                     reserve = Driver.KeepsReserveUntapped ? TableReserve() : reserve ?? Reserve(_player.Mana.Available);
+                    if (effect.Kind == EffectKind.DoubleCreatureCounters
+                        && Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } models } seat)
+                    {
+                        if (!ShouldDoubleCounters(seat)
+                            || !models.ActivateCounterDoubling(seat, permanent, effect, cost, reserve))
+                        {
+                            break;
+                        }
+                        used++;
+                        continue;
+                    }
+
                     if (!_player.Mana.Pay(cost, reserve: reserve, unavailable: unavailable, effectLife: LifeLoss(effect)))
                     {
                         break;
@@ -774,7 +793,47 @@ internal sealed class GoldfishPolicy
                     stack?.FinishModelAction();
                 }
             }
+
+            if (used > 0 && stack is { UseCardModels: true })
+            {
+                (_activationCounts ??= new())[permanent] = used;
+            }
         }
+    }
+
+    // Outside an explicit combo, conserve mana once the current attack is lethal or each
+    // growing creature already hits for a full life total. Ballista can divide its damage.
+    private bool ShouldDoubleCounters(TableGame.Seat seat)
+    {
+        // If the damage is already funded, adding counters cannot remove a targeting restriction.
+        if (_player.HasWalkingBallista && TableGame.FindBallistaWithDamage(seat) is not null)
+        {
+            return false;
+        }
+
+        double largest = 0;
+        foreach (var opponent in seat.Game.Seats)
+        {
+            if (opponent != seat && opponent.Loss is null)
+            {
+                largest = Math.Max(largest, opponent.Life);
+            }
+        }
+
+        var stats = new GoldfishEffects.BoardStats(_player);
+        foreach (var creature in _player.Board)
+        {
+            if (!creature.Creature || creature.Removed || creature.PowerCounters <= 0)
+            {
+                continue;
+            }
+
+            if (TableGame.IsWalkingBallista(creature.Card) || stats.Power(creature) < largest || creature.HasTrample)
+            {
+                return _player.AfterCombat || !TableCombat.CanAttackForLethal(seat);
+            }
+        }
+        return false;
     }
 
     /// <summary>Attempts a supported sacrifice activation that puts a counter on a creature.</summary>

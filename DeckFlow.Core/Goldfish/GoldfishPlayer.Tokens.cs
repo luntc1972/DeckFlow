@@ -322,7 +322,14 @@ internal sealed partial class GoldfishPlayer
                 || effect.Trigger == Trigger.TokenSacrificed && effect.TokenType is null or GoldfishTokenType.Food)));
         int needed = (int)Math.Ceiling(Math.Max(0, PodRules.StartingLife - Driver.Life)
             / TokenUses[(int)GoldfishTokenType.Food].ResultAmount);
-        UseTokens(GoldfishTokenType.Food, limit: payoff ? int.MaxValue : needed);
+        // Keep enough activations to recover life. A replenishing reward alone should not
+        // spend the entire turn converting Food into more Food and Treasure.
+        int limit = payoff ? int.MaxValue : needed;
+        if (payoff && Driver is TableGame.Seat { Game.StackPilot.UseCardModels: true })
+        {
+            limit = Math.Max(needed, GoldfishPolicy.ActivationLimit);
+        }
+        UseTokens(GoldfishTokenType.Food, limit: limit);
     }
 
     /// <summary>Pays for and resolves the selected resource token abilities up to the usage limit.</summary>

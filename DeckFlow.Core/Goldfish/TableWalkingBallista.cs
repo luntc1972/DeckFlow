@@ -20,6 +20,21 @@ internal sealed partial class TableGame
         (ballista.BaseToughness ?? ballista.StartingPower) + ballista.PowerCounters
         + ballista.ToughnessAdjustment + ballista.TemporaryToughness;
 
+    // Use the same candidate for mana decisions and the finish. FindBallistaShots still checks legality.
+    internal static Permanent? FindBallistaWithDamage(Seat caster)
+    {
+        double required = 0;
+        foreach (var seat in caster.Game.Seats)
+        {
+            if (seat != caster && seat.Loss is null)
+            {
+                required += Math.Ceiling(seat.Life);
+            }
+        }
+        return caster.Player.Board.Find(piece => piece.Creature && !piece.Removed && piece.PowerCounters > 0
+            && piece.PowerCounters >= required && IsWalkingBallista(piece.Card) && BallistaToughness(piece) > 0);
+    }
+
     /// <summary>Pays for supported Ballista counter activations when they contribute to a viable finish.</summary>
     private void GrowWalkingBallista(Seat caster)
     {
@@ -38,7 +53,9 @@ internal sealed partial class TableGame
 
         while (!Finished && caster.Loss is null && !ballista.Removed)
         {
-            if (TryWalkingBallistaFinish(caster) || !player.Mana.Pay(BallistaCounterCost, reserve: player.Policy.TableReserve())
+            if (TryWalkingBallistaFinish(caster)
+                || (StackPilot is { UseCardModels: true } && FindBallistaWithDamage(caster) is not null)
+                || !player.Mana.Pay(BallistaCounterCost, reserve: player.Policy.TableReserve())
                 || Finished || caster.Loss is not null || ballista.Removed)
             {
                 return;
@@ -56,8 +73,10 @@ internal sealed partial class TableGame
             return false;
         }
 
-        Permanent? ballista = caster.Player.Board.Find(piece => piece.Creature && !piece.Removed
-            && piece.PowerCounters > 0 && IsWalkingBallista(piece.Card) && BallistaToughness(piece) > 0);
+        Permanent? ballista = StackPilot is { UseCardModels: true }
+            ? FindBallistaWithDamage(caster)
+            : caster.Player.Board.Find(piece => piece.Creature && !piece.Removed
+                && piece.PowerCounters > 0 && IsWalkingBallista(piece.Card) && BallistaToughness(piece) > 0);
         if (ballista is null)
         {
             return false;

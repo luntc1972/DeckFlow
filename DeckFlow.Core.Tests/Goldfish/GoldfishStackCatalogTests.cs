@@ -9,6 +9,118 @@ namespace DeckFlow.Core.Tests.Goldfish;
 /// <summary>Exercises catalog attempts through the shared scheduler with real costs and responses.</summary>
 public sealed class GoldfishStackCatalogTests
 {
+    [Theory]
+    [InlineData(false, 4, 1)]
+    [InlineData(false, 3, 0)]
+    [InlineData(true, 4, 2)]
+    public void Activate_DoubleCounters_SavesManaOnceCombatIsLethal(bool blocked, int life, int spent)
+    {
+        var creature = Body("Grower", 1, 0) with
+        {
+            HasHaste = true,
+            Effects = [new Effect(EffectKind.DoubleCreatureCounters, Trigger.Activation, 0)
+                { ActivationCost = new Cost { Generic = 1 } }],
+        };
+        var decks = Create();
+        decks[0] = Deck([Blank], [creature, Island, Island]);
+        decks[1] = Deck([Blank], [Body("Guard", 1, 0)]);
+        var pilot = new GoldfishStackPilot { UseCardModels = true };
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            Prepare(seat, 1, 2);
+            seat.Player.EnterLand(3);
+            Assert.True(seat.Player.Hand.Remove(1));
+            seat.Player.Resolve(1, powerCounters: 2);
+            var opponent = game.Seats[1];
+            opponent.Life = life;
+            if (blocked)
+            {
+                Assert.True(opponent.Player.Hand.Remove(1));
+                opponent.Player.Resolve(1);
+            }
+
+            seat.Player.Policy.Activate();
+
+            Assert.Equal(spent, seat.Player.Board.Count(p => p.Land && p.Tapped));
+            Assert.Equal(2 << spent, seat.Player.Board.Single(p => p.Id == 1).PowerCounters);
+        });
+    }
+
+    [Theory]
+    [InlineData(100, 5)]
+    [InlineData(4, 1)]
+    public void Activate_SecondDecision_UsesRemainingActivationsUntilEachHitIsLethal(int life, int expected)
+    {
+        var source = Body("Grower", 1, 0) with
+        {
+            Effects = [new Effect(EffectKind.DoubleCreatureCounters, Trigger.Activation, 0)
+                { ActivationCost = new Cost() }],
+        };
+        var decks = Create();
+        decks[0] = Deck([Blank], [source]);
+        var pilot = new GoldfishStackPilot { UseCardModels = true };
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            Assert.True(seat.Player.Hand.Remove(1));
+            seat.Player.Resolve(1, powerCounters: 2);
+            foreach (var opponent in game.Seats.Where(o => o != seat))
+            {
+                opponent.Life = life;
+            }
+            seat.Player.Policy.Activate();
+            seat.Player.Policy.Activate();
+            Assert.Equal(2 << expected, seat.Player.Board.Single(p => p.Id == 1).PowerCounters);
+        });
+    }
+
+    [Theory]
+    [InlineData(40, 55)]
+    [InlineData(19, 40)]
+    public void PlayOwnTurn_FoodReward_LimitsSurplusButStillRecoversLife(int life, int expected)
+    {
+        var source = Body("Reward", 1, 0) with
+        {
+            Effects = [new Effect(EffectKind.Treasure, Trigger.TokenSacrificed, 1) { TokenType = GoldfishTokenType.Food }],
+        };
+        var decks = Create();
+        decks[0] = Deck([Blank], [source, .. Enumerable.Repeat(Island, 20)]);
+        var pilot = new GoldfishStackPilot { UseCardModels = true };
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            seat.Player.Draw(14);
+            Assert.True(seat.Player.Hand.Remove(1));
+            seat.Player.Resolve(1);
+            foreach (int id in seat.Player.Hand.ToArray())
+            {
+                seat.Player.Hand.Remove(id);
+                seat.Player.EnterLand(id);
+            }
+            seat.Player.MakeTokens(GoldfishTokenType.Food, 10);
+            seat.Life = life;
+            seat.Player.PlayOwnTurn();
+            Assert.Equal(expected, seat.Life);
+            Assert.Equal(10 - (expected - life) / 3, seat.Player.ResourceTokenCount(GoldfishTokenType.Food));
+        });
+    }
+
     [Fact]
     public void Activate_DoubleCounters_ResolvesEachInvestigationBeforeActivatingAgain()
     {
@@ -22,9 +134,19 @@ public sealed class GoldfishStackCatalogTests
         };
         var decks = Create();
         decks[0] = Deck([Blank], [source, Island, Island]);
-        int? first = null;
+        var observed = new List<int>();
         GoldfishPlayer.Permanent? body = null;
-        var pilot = new GoldfishStackPilot { UseCardModels = true, BeforePriority = _ => first ??= body?.PowerCounters };
+        var pilot = new GoldfishStackPilot
+        {
+            UseCardModels = true,
+            BeforePriority = seat =>
+            {
+                if (seat == 0 && body is not null)
+                {
+                    observed.Add(body.PowerCounters);
+                }
+            },
+        };
         var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
             new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
         game.Run(default, seat =>
@@ -40,7 +162,8 @@ public sealed class GoldfishStackCatalogTests
             body = seat.Player.Board.Single(p => p.Id == 1);
             body.PowerCounters = 1;
             seat.Player.Policy.Activate();
-            Assert.Equal(2, first);
+            // The activation and its investigation each give priority before resolving.
+            Assert.Equal([1, 2, 2, 4], observed);
             Assert.Equal(4, body.PowerCounters);
             Assert.Equal(3, seat.Player.TokenCount(GoldfishTokenType.Clue));
         });
