@@ -11,7 +11,7 @@ internal sealed class GoldfishDeckFacts
         CardRules = cardRules;
         Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).Select(cardRules.BindSparseRules).ToArray());
         HasManaModels = Cards.Any(c => GoldfishPlayer.ManaModel(c.Name) is not null);
-        HasLandModels = Cards.Any(c => GoldfishPlayer.LandModel(c.Name) is not null);
+        HasLandModels = Cards.Any(c => GoldfishPlayer.LandModel(c.Name) is not null || GoldfishPlayer.IsBasicFetchLand(c));
         HasCreatureEntryRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OtherCreatureEnters));
         HasEntryReplacements = Cards.Any(c => c.TapsOpposingCreatures || c.Name == "Blind Obedience");
         HasMagecraftRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery));

@@ -12,6 +12,9 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
     private Mana[] _sources = new Mana[104];
     private GoldfishPlayer.Permanent?[] _owners = new GoldfishPlayer.Permanent?[104];
     private int[] _spent = new int[104];
+    private bool[] _talismanSources = new bool[104];
+    private Mana[] _talismanUsed = [];
+    private int[] _talismanAssigned = [];
     private readonly List<Mana> _floating = [];
     private int _sourceCount;
     private bool _usesConditionalMana;
@@ -131,7 +134,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             }
         }
 
-        int pain = player.HasManaModels ? TalismanDamage(cost, tax, life, manaSources) : 0;
+        int pain = player.HasManaModels ? TalismanDamage(cost, tax, life, manaSources, _floating.Count) : 0;
         if (pain > 0 && pain + cost.Life > life)
         {
             return false;
@@ -329,14 +332,14 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         bool table = player.Driver.KeepsReserveUntapped;
         Refresh(unavailable);
         int life = (int)Math.Ceiling(player.Driver.Life) - 1;
-        if (life < effectLife || CanPay(cost, tax, reserve, life - effectLife, persistentReserve: table))
+        int floatingCount = _floating.Count;
+        if (life < effectLife || CanPayRitualPlanCost(cost, tax, reserve, life - effectLife, table, floatingCount, out _))
         {
             return null;
         }
 
         // Spend only scratch mana until a hand-order sequence pays for the follow-up.
         List<int> plan = [];
-        int floatingCount = _floating.Count;
         foreach (int id in player.Hand)
         {
             GoldfishCard card = player.Card(id);
@@ -353,8 +356,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             }
 
             Cost ritualCost = player.CostToPay(id, out int ritualTax);
-            if (!CanPay(ritualCost, ritualTax, table ? reserve : null, life - lifeLoss,
-                persistentReserve: table, floatingCount: floatingCount))
+            if (!CanPayRitualPlanCost(ritualCost, ritualTax, table ? reserve : null, life - lifeLoss,
+                table, floatingCount, out int pain))
             {
                 continue;
             }
@@ -373,17 +376,13 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
                     continue;
                 }
 
-                Mana remaining = _sources[i];
-                Array.Copy(_sources, floatingCount, _sources, floatingCount + 1, i - floatingCount);
-                _sources[floatingCount++] = remaining;
+                InsertForecastFloatingMana(floatingCount++, i, _sources[i]);
             }
 
             Add(default);
-            Array.Copy(_sources, floatingCount, _sources, floatingCount + 1, _sourceCount - floatingCount - 1);
-            _sources[floatingCount++] = output;
-            life -= ritualCost.Life + lifeLoss;
-            if (life >= effectLife && CanPay(cost, tax, reserve, life - effectLife,
-                persistentReserve: table, floatingCount: floatingCount))
+            InsertForecastFloatingMana(floatingCount++, _sourceCount - 1, output);
+            life -= ritualCost.Life + lifeLoss + pain;
+            if (life >= effectLife && CanPayRitualPlanCost(cost, tax, reserve, life - effectLife, table, floatingCount, out _))
             {
                 MeasureManaLeft(manaLeft, _sourceCount);
                 return plan;
@@ -391,6 +390,31 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         }
 
         return null;
+    }
+
+    /// <summary>Moves mana into the forecast's floating pool, where it no longer costs life.</summary>
+    private void InsertForecastFloatingMana(int index, int last, Mana mana)
+    {
+        Array.Copy(_sources, index, _sources, index + 1, last - index);
+        _sources[index] = mana;
+        if (player.HasManaModels)
+        {
+            Array.Copy(_talismanSources, index, _talismanSources, index + 1, last - index);
+            _talismanSources[index] = false;
+        }
+    }
+
+    /// <summary>Checks a forecast payment against the life left after earlier rituals.</summary>
+    private bool CanPayRitualPlanCost(Cost cost, int tax, Cost? reserve, int life, bool table, int floatingCount, out int pain)
+    {
+        pain = 0;
+        if (!CanPay(cost, tax, reserve, life, persistentReserve: table, floatingCount: floatingCount))
+        {
+            return false;
+        }
+
+        pain = player.HasManaModels ? TalismanDamage(cost, tax, life, _sourceCount, floatingCount) : 0;
+        return pain == 0 || pain + cost.Life <= life;
     }
 
     /// <summary>Pays for and casts the selected rituals in their planned order.</summary>
@@ -754,25 +778,43 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
     }
 
     /// <summary>Rechecks selected mana with each Talisman restricted to colorless, charging only needed colors.</summary>
-    private int TalismanDamage(Cost cost, int tax, int life, int manaSources)
+    private int TalismanDamage(Cost cost, int tax, int life, int manaSources, int floatingCount)
     {
         if (cost.Symbols.Count == 0)
         {
             return 0;
         }
 
-        Span<Mana> used = _sourceCount <= ManaPayment.StackSourceLimit ? stackalloc Mana[_sourceCount] : new Mana[_sourceCount];
-        Span<int> assigned = _sourceCount <= ManaPayment.StackSourceLimit ? stackalloc int[_sourceCount] : new int[_sourceCount];
+        int first = floatingCount + 1;
+        while (first < manaSources && !SpentTalisman(first))
+        {
+            first++;
+        }
+
+        if (first == manaSources)
+        {
+            return 0;
+        }
+
+        if (_sourceCount > ManaPayment.StackSourceLimit && _talismanUsed.Length < _sourceCount)
+        {
+            _talismanUsed = new Mana[_sources.Length];
+            _talismanAssigned = new int[_sources.Length];
+        }
+
+        Span<Mana> used = _sourceCount <= ManaPayment.StackSourceLimit
+            ? stackalloc Mana[_sourceCount] : _talismanUsed.AsSpan(0, _sourceCount);
+        Span<int> assigned = _sourceCount <= ManaPayment.StackSourceLimit
+            ? stackalloc int[_sourceCount] : _talismanAssigned.AsSpan(0, _sourceCount);
         for (int i = 0; i < _sourceCount; i++)
         {
             used[i] = _sources[i] with { Amount = _spent[i] };
         }
 
         int pain = 0;
-        for (int i = _floating.Count + 1; i < manaSources; i++)
+        for (int i = first; i < manaSources; i++)
         {
-            if (_spent[i] > 0 && !_sources[i].UrzaTap
-                && _owners[i]?.Card.Name is "Talisman of Progress" or "Talisman of Hierarchy" or "Talisman of Creativity")
+            if (SpentTalisman(i))
             {
                 var colored = used[i];
                 used[i] = new Mana(ManaColor.Colorless, 1);
@@ -804,6 +846,9 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         return Math.Min(2, Math.Min(coloredUnits, System.Numerics.BitOperations.PopCount((uint)colors)));
     }
 
+    /// <summary>Identifies selected Talisman mana that may cost life.</summary>
+    private bool SpentTalisman(int index) => _spent[index] > 0 && !_sources[index].UrzaTap && _talismanSources[index];
+
     /// <summary>Appends a mana source and records the permanent that provides it when applicable.</summary>
     private void Add(Mana mana, GoldfishPlayer.Permanent? owner = null)
     {
@@ -812,9 +857,12 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             Array.Resize(ref _sources, _sourceCount * 2);
             Array.Resize(ref _owners, _sources.Length);
             Array.Resize(ref _spent, _sources.Length);
+            Array.Resize(ref _talismanSources, _sources.Length);
         }
 
         _sources[_sourceCount] = mana;
+        _talismanSources[_sourceCount] = owner?.Card.Name is
+            "Talisman of Progress" or "Talisman of Hierarchy" or "Talisman of Creativity";
         _owners[_sourceCount++] = owner;
         _usesConditionalMana |= owner is { Card.ConditionalMana: not ManaCondition.None };
         _hasLegendaryColorChoice |= mana.LegendaryColorChoice;

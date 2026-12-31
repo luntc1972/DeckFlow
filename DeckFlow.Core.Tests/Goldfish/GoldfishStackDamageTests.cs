@@ -87,6 +87,73 @@ public sealed class GoldfishStackDamageTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Run_LethalTrampleAndSmallFlyer_BlocksTrampleWithTougherFlyer(bool flyerFirst)
+    {
+        TableGame game = null!;
+        GoldfishStackPilot pilot = null!;
+        double? life = null;
+        pilot = new GoldfishStackPilot
+        {
+            BeforePriority = seat =>
+            {
+                if (game.Turn == 5 && seat == 0 && pilot.CurrentStep == TurnStep.EndOfCombat)
+                {
+                    life = game.Seats[1].Life;
+                }
+            },
+        };
+        var trampler = Body("Trampler", 6, 0) with { TrampleCharge = 0 };
+        var flyer = Body("Flyer", 1, 0) with { HasFlying = true, Toughness = 6 };
+        var guard = Body("Guard", 1, 0);
+        game = Table(pilot, [trampler, Body("Bird", 2, 0) with { HasFlying = true }],
+            flyerFirst ? [flyer, guard] : [guard, flyer]);
+        game.Seats[1].Life = 5;
+        game.Run(default);
+
+        Assert.Equal(3d, life);
+        Assert.Equal(0, pilot.LegacyDispatchAttempts);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Run_LethalInfectAndFlying_ReservesOnlyFlyingBlocker(bool flyerFirst)
+    {
+        TableGame game = null!;
+        GoldfishStackPilot pilot = null!;
+        double? life = null;
+        int? poison = null;
+        pilot = new GoldfishStackPilot
+        {
+            BeforePriority = seat =>
+            {
+                if (game.Turn == 5 && seat == 0 && pilot.CurrentStep == TurnStep.EndOfCombat)
+                {
+                    life = game.Seats[1].Life;
+                    poison = game.Seats[1].Poison;
+                }
+            },
+        };
+        var infector = Body("Infector", 1, 0) with
+        {
+            Effects = [new Effect(EffectKind.Infect, Trigger.Continuous, 1)],
+        };
+        var flyer = Body("Flyer", 1, 0) with { HasFlying = true };
+        var guard = Body("Guard", 1, 0);
+        game = Table(pilot, [Body("Dragon", 5, 0) with { HasFlying = true }, infector],
+            flyerFirst ? [flyer, guard] : [guard, flyer]);
+        game.Seats[1].Poison = 9;
+        game.Seats[1].Life = 5;
+        game.Run(default);
+
+        Assert.Equal(5d, life);
+        Assert.Equal(9, poison);
+        Assert.Equal(0, pilot.LegacyDispatchAttempts);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void Run_DefenderNearPoisonLimit_StopsInfectInsteadOfBiggerAttacker(bool bounce)
@@ -305,6 +372,70 @@ public sealed class GoldfishStackDamageTests
         Assert.Equal(0, pilot.LegacyDispatchAttempts);
         Assert.Null(defender.Loss);
         Assert.Equal(bounces == 1, defender.Player.Board.Any(p => p.Creature));
+    }
+
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(1, false)]
+    public void Run_LethalInfectAndScalingAttackers_OnlyTwoBouncesAndBlockingInfectSaveDefender(int islands, bool survives)
+    {
+        var gandalf = Creature("Gandalf the White", 4) with { IsLegendary = true };
+        var urza = Creature("Urza, Lord High Artificer", 1) with { IsLegendary = true };
+        var blink = Interaction("Exile target creature you control, then return that card to the battlefield under your control.",
+            cost: "{W}");
+        var infector = Body("Infector", 1, 1) with { Effects = [new Effect(EffectKind.Infect, Trigger.Continuous, 1)] };
+        var pilot = new GoldfishStackPilot();
+        var game = Table(pilot, [gandalf, urza, blink, infector], [Body("Guard", 1, 1), Island, Island, Unsummon, Unsummon]);
+        var defender = game.Seats[1];
+        defender.Life = 5;
+        defender.Poison = 9;
+        pilot.UseTablePolicy();
+        bool attacked = false;
+        game.Run(default, active =>
+        {
+            if (game.Turn == 1)
+            {
+                Assert.True(active.Player.Cast(1, free: true));
+                Assert.True(active.Player.Cast(2, free: true));
+                var source = Assert.Single(active.Player.Board, p => p.Id == 2);
+                Assert.True(pilot.CastTargeted(active, 3, new Aim(active, source)));
+                Assert.True(active.Player.Cast(4, free: true));
+                Assert.True(defender.Player.Hand.Remove(1));
+                defender.Player.Resolve(1);
+                for (int id = 2; id < 2 + islands; id++)
+                {
+                    Assert.True(defender.Player.Hand.Remove(id));
+                    defender.Player.EnterLand(id, forceTapped: false);
+                }
+            }
+            if (game.Turn == 5)
+            {
+                foreach (var legend in active.Player.Board.Where(p => p.Card.IsLegendary))
+                {
+                    legend.Tapped = true;
+                }
+                var constructs = active.Player.Board.Where(p => p.Card.Name == "Construct").ToArray();
+                Assert.Equal(4, constructs.Length);
+                Assert.All(constructs, p => Assert.Equal(4, p.Power));
+                pilot.AdvanceTurnAction(() => GoldfishCombat.Attack(active.Player), TurnStep.EndOfCombat);
+                attacked = true;
+
+                Assert.Equal(survives, defender.Loss is null);
+                Assert.Equal(islands, defender.Player.Board.Count(p => p.Land && p.Tapped));
+                if (survives)
+                {
+                    // The Guard trades with the infector. Both unblocked Constructs shrink to 2/2.
+                    Assert.Equal(1, defender.Life);
+                    Assert.Equal(9, defender.Poison);
+                    Assert.Equal(2, constructs.Count(p => !p.Removed && p.Power == 2));
+                    Assert.DoesNotContain(active.Player.Board, p => p.Id == 4);
+                    Assert.DoesNotContain(4, active.Player.Hand);
+                    Assert.DoesNotContain(defender.Player.Board, p => p.Creature);
+                }
+            }
+        });
+        Assert.True(attacked);
+        Assert.Equal(0, pilot.LegacyDispatchAttempts);
     }
 
     [Fact]

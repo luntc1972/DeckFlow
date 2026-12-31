@@ -269,4 +269,20 @@ Before assigning blocks the pilot checks the combined cost of the available boun
 
 Release checks passed all 1,897 Goldfish tests, including 181 stack tests, and the changed-lines format gate. The default simulator matched all 5,000 GAME and 2,400 CHECK records. Only the report’s assembly hash changed. The comparison does not establish stack-enabled four-deck parity.
 
-Two strategy limits remain. The active policy retries casting after a main-phase response but does not revisit land plays or activations. The greedy defense can miss a lifesaving combination. Reproduce a defender at five life and nine poison with one Guard and two payable Unsummons against four 4/4 Constructs and a 1/1 creature with infect. Blocking infect and bouncing two Constructs should leave the defender at one life. S4 caller migration and the S5 rollout checks remain open.
+Two strategy limits remained at this checkpoint. The active policy retries casting after a main-phase response but does not revisit land plays or activations. The greedy defense can miss a lifesaving combination. Reproduce a defender at five life and nine poison with one Guard and two payable Unsummons against four 4/4 Constructs and a 1/1 creature with infect. Blocking infect and bouncing two Constructs should leave the defender at one life. S4 caller migration and the S5 rollout checks remain open.
+
+## S4 main phase and real decks
+
+After a response in either main phase, the active player reconsiders unspent land plays, casting and activations. A station activation also returns the decision to the active player. The tests include an opponent returning the tapped crew in response. The ship gains three charge from the original activation, then the recast crew can station again before combat.
+
+The pilot reserves blocks against lethal commander damage and poison before ordinary life damage. For a ground attacker it considers trample damage before saving a flying blocker for an unblocked flyer. Tests cover both the four-Construct defense above and a 6/6 trampler alongside a 2/2 flyer against a 1/6 flyer and a 1/1 guard. The latter defender survives at three life with either blocker order. The policy still chooses individual blocks greedily.
+
+### Default engine corrections
+
+The shared mana planner accounts for colored Talisman payments across a ritual sequence. A solo cast refusal with no state change can no longer keep the turn going. A direct regression starts at one life and bounds attempts. Additional regressions exercise fast lands, tapped basic fetches, Haliya’s end-step condition, Will of the Jeskai’s hand exchange and a sweep where Enterprise-E removes another creature during resolution. The sweep now skips removed objects. Simultaneous death counting still needs review.
+
+### Evidence and adoption
+
+The Release Goldfish filter passed 1,952 tests and the changed-lines format check passed. The default engine completed the frozen T14 comparison. Of 5,000 game records, 974 changed, including 545 changes to the winning seat or absence of a winner. Of 2,400 checks, 162 changed. The earlier run with just the refused-payment and pilot changes matched T14. Isolate and explain the changes from the subsequent card corrections before setting a new baseline.
+
+The internal pilot rejected the frozen table at Commander Spock. Its current eligibility check admitted 4 of 100 slots for Spock, 1 for Sarah Jane Smith and The Fourth Doctor, 8 for Ral and 5 for Niv-Mizzet. All commanders failed the check. These numbers measure which profiles the pilot will schedule. Many rejected profiles already have default-engine behavior. The next integration target is one complete four-deck game with no fallback, followed by the paired S5 comparisons. No pilot win rates were measured.

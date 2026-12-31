@@ -88,6 +88,7 @@ internal static class GoldfishOracle
     private static readonly Regex LandsFromTop = Pattern(@"^you may play lands from the top of your library$");
     private static readonly Regex SorceryRider = Pattern(@"\. Activate only as a sorcery$");
     private static readonly Regex Draw = Pattern($@"^(?:you may |you )?draw (?<count>{Number}) cards?\b");
+    private static readonly Regex DrawLifeGained = Pattern(@"^ if you've gained (?<count>[0-9]{1,3}) or more life this turn$");
     private static readonly Regex Treasure = Pattern($@"^(?:you may )?create (?<count>{Number}) Treasure tokens?\b");
     private static readonly Regex Tokens = Pattern(
         $@"^(?:you may )?create (?<count>{Number}) (?<power>[0-9]{{1,3}})/(?<toughness>[0-9]{{1,3}}) [^.\n]{{0,90}}\bcreature tokens?\b");
@@ -214,6 +215,13 @@ internal static class GoldfishOracle
         reads = new();
         foreach (var (timing, text, charge, lineIndex, sourceEnters) in abilities)
         {
+            if (cardName == "Will of the Jeskai"
+                && text.TrimStart('•', ' ').Equals("Each player may discard their hand and draw five cards.", StringComparison.OrdinalIgnoreCase))
+            {
+                // Ral's model discards the hand and draws as a single choice.
+                continue;
+            }
+
             if (cardName == "Black Market Connections")
             {
                 // Resolve the selected modes together at the first main phase, including their life costs.
@@ -960,10 +968,13 @@ internal static class GoldfishOracle
         Match counters = CounterPump.Match(text);
         if (draw.Success)
         {
+            Match lifeGained = timing == Trigger.EndStep ? DrawLifeGained.Match(text[draw.Length..]) : Match.Empty;
+            drawEnd += lifeGained.Length;
             effects.Add(new Effect(EffectKind.Draw, timing, Count(draw.Groups["count"].Value))
             {
                 AmountFromX = hasXCost && IsX(draw, "count"),
                 DrawLifeLoss = drawLoss.Success ? Count(drawLoss.Groups["count"].Value) : 0,
+                MinimumLifeGained = lifeGained.Success ? Count(lifeGained.Groups["count"].Value) : 0,
             });
         }
 

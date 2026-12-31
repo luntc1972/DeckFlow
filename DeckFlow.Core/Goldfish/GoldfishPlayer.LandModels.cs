@@ -78,7 +78,7 @@ internal sealed partial class GoldfishPlayer
                 or "Stormcarved Coast" or "Shattered Sanctum" => Board.Count(p => p.Land) < 2,
             "Mystic Sanctuary" => Board.Count(p => p.Land && (p.Card.LandTypes & ManaColor.Blue) != 0) < 3,
             "Eclipsed Steppe" or "Canopy Vista" or "Prairie Stream" or "Sodden Verdure" => Board.Count(p => p.Land && p.Card.IsBasicLand) < 2,
-            "Spirebluff Canal" or "Concealed Courtyard" => Board.Count(p => p.Land) > 2,
+            "Seachrome Coast" or "Spirebluff Canal" or "Concealed Courtyard" => Board.Count(p => p.Land) > 2,
             "Training Center" or "Rejuvenating Springs" or "Sea of Clouds" or "Vault of Champions" => Driver.LivingOpponents < 2,
             "Minas Tirith" or "The Shire" or "Rivendell" => !Board.Exists(p => p.Creature && p.Card.IsLegendary),
             "Turbulent Moor" or "Turbulent Springs" when Driver is TableGame.Seat seat =>
@@ -114,11 +114,17 @@ internal sealed partial class GoldfishPlayer
             case "Mystic Sanctuary" when !land.Tapped:
                 ReturnLandTarget(c => c.IsInstantOrSorcerySpell);
                 break;
+            case var _ when !land.Tapped && IsBasicFetchLand(land.Card):
             case "Fabled Passage" or "Tranquil Landscape" or "Marsh Flats" or "Polluted Delta" or "Scalding Tarn" when !land.Tapped:
                 UseFetchLand(land);
                 break;
         }
     }
+
+    /// <summary>Recognizes lands that sacrifice themselves to fetch any tapped basic.</summary>
+    internal static bool IsBasicFetchLand(GoldfishCard card) => card.IsLand
+        && card.OracleText.AsSpan().Trim().Equals("{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+            StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Inspects top cards, keeping combo pieces and sending expendable cards to the indicated zone.</summary>
     private void OrderLandCards(int count, bool surveil = false)
@@ -157,7 +163,7 @@ internal sealed partial class GoldfishPlayer
             "Tranquil Landscape" => ManaColor.White | ManaColor.Green | ManaColor.Blue,
             _ => ManaColor.None,
         };
-        bool basic = land.Card.Name is "Fabled Passage" or "Tranquil Landscape";
+        bool basic = land.Card.Name is "Fabled Passage" or "Tranquil Landscape" || IsBasicFetchLand(land.Card);
         if (!basic && Driver.Life <= 1)
         {
             return;

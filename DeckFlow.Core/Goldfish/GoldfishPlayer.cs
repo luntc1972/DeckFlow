@@ -521,10 +521,13 @@ internal sealed partial class GoldfishPlayer
 
         if (!Driver.Finished)
         {
-            GoldfishStation.Play(this, beforeCombat: true);
+            bool stationed = GoldfishStation.Play(this, beforeCombat: true);
             PlayAdditionalLands(ref landPlays);
             UseClueForMartha();
-            stack?.PassEmptyStep(GoldfishStackPilot.TurnStep.PrecombatMain);
+            if (stack is not null)
+            {
+                FinishStackMainPhase(stack, ref landPlays, stationed);
+            }
             Driver.SetMainPhase(false);
             if (stack is not null && Driver.Finished)
             {
@@ -543,7 +546,7 @@ internal sealed partial class GoldfishPlayer
 
         if (!Driver.Finished)
         {
-            GoldfishStation.Play(this, beforeCombat: false);
+            bool stationed = GoldfishStation.Play(this, beforeCombat: false);
             AfterCombat = true;
             Policy.ActivateCreatureTaps();
             while (!Driver.Finished && CastAfterCombat())
@@ -568,7 +571,10 @@ internal sealed partial class GoldfishPlayer
                 seat.GrowWalkingBallista();
             }
 
-            stack?.PassEmptyStep(GoldfishStackPilot.TurnStep.PostcombatMain);
+            if (stack is not null)
+            {
+                FinishStackMainPhase(stack, ref landPlays, stationed);
+            }
             Driver.SetMainPhase(false);
             if (stack is not null && Driver.Finished)
             {
@@ -591,6 +597,39 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    // A response can draw a land, return a spell to hand or make new crew available.
+    // Both main phases share the same land allowance, including every reopened decision.
+    private void FinishStackMainPhase(GoldfishStackPilot stack, ref int landPlays, bool stationed)
+    {
+        // A response to station can put a castable crew member back in hand. Reconsider it before passing.
+        while (!Driver.Finished && (stationed || stack.PassMainPhase(AfterCombat)))
+        {
+            do
+            {
+                if (landPlays == 0 && Policy.PlayLand())
+                {
+                    landPlays++;
+                }
+                PlayAdditionalLands(ref landPlays);
+            }
+            while (!Driver.Finished && Policy.CastNext() == GoldfishCastResult.Progress);
+
+            if (Driver.Finished)
+            {
+                return;
+            }
+            if (AfterCombat)
+            {
+                Policy.ActivateCreatureTaps();
+            }
+            else
+            {
+                Policy.Activate();
+            }
+            stationed = !Driver.Finished && GoldfishStation.Play(this, beforeCombat: !AfterCombat);
+        }
+    }
+
     private void StartEndStep()
     {
         Fire(Trigger.EndStep);
@@ -604,7 +643,7 @@ internal sealed partial class GoldfishPlayer
             ? Policy.CastNext()
             : GoldfishCastResult.None;
         return result == GoldfishCastResult.Progress || (result == GoldfishCastResult.None
-            && HasConvoke && Policy.CastNext(convokeOnly: true) == GoldfishCastResult.Progress);
+            && !Driver.Finished && HasConvoke && Policy.CastNext(convokeOnly: true) == GoldfishCastResult.Progress);
     }
 
     /// <summary>Clears turn-scoped permissions and effects and removes permanents scheduled to leave.</summary>
@@ -1189,12 +1228,14 @@ internal sealed partial class GoldfishPlayer
             return creatures.Length;
         }
 
+        // A death can remove other creatures or return a new battlefield object.
+        var snapshot = Board.Where(permanent => permanent.Creature).ToArray();
         int destroyed = 0;
-        for (int i = Board.Count - 1; i >= 0; i--)
+        for (int i = snapshot.Length - 1; i >= 0; i--)
         {
-            if (Board[i].Creature)
+            if (!snapshot[i].Removed)
             {
-                Remove(Board[i]);
+                Remove(snapshot[i]);
                 destroyed++;
             }
         }

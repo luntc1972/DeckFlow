@@ -66,6 +66,9 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Gets total life gained in the current turn.</summary>
+    internal int LifeGainedThisTurn => _lastLifeGainTurn == Driver.Turn ? _modelLifeGained : 0;
+
     /// <summary>Records life gained this turn separately from the net life change.</summary>
     internal void RecordModelLifeGain(int amount)
     {
@@ -82,7 +85,7 @@ internal sealed partial class GoldfishPlayer
     {
         if (_models.HasCounselModels)
         {
-            EndCounsel(_lastLifeGainTurn == Driver.Turn ? _modelLifeGained : 0);
+            EndCounsel();
         }
     }
 

@@ -490,31 +490,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
 
     internal TurnStep? CurrentStep { get; private set; }
 
-    internal void PassEmptyStep(TurnStep step)
+    /// <summary>Returns control to the active policy when a response resolves on an empty main-phase stack.</summary>
+    internal bool PassMainPhase(bool afterCombat)
     {
-        if (_game.Finished || step <= _lastStep)
-        {
-            return;
-        }
-
-        var active = _game.Seats[_active].Player;
-        while (true)
-        {
-            AdvanceTurnAction(static () => { }, step);
-            if (Exit != StackExit.Decision)
-            {
-                return;
-            }
-
-            // Only main phases yield here. Let the outer policy act with an empty stack.
-            while (!active.Driver.Finished && active.Policy.CastNext() == GoldfishCastResult.Progress)
-            {
-            }
-            if (active.Driver.Finished)
-            {
-                return;
-            }
-        }
+        AdvanceTurnAction(static () => { }, afterCombat ? TurnStep.PostcombatMain : TurnStep.PrecombatMain);
+        return Exit == StackExit.Decision;
     }
 
     // A departed player takes no more actions. Combat already in progress finishes in TableCombat.
@@ -527,7 +507,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         ];
         foreach (var step in remaining)
         {
-            PassEmptyStep(step);
+            if (!_game.Finished && step > _lastStep)
+            {
+                AdvanceTurnAction(static () => { }, step);
+            }
         }
     }
 

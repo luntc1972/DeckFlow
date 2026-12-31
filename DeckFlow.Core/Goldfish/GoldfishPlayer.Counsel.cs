@@ -358,13 +358,9 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Uses end-step thresholds and the harnessed Mind Stone's blink.</summary>
-    private void EndCounsel(int gained)
+    /// <summary>Uses the harnessed Mind Stone's end-step blink.</summary>
+    private void EndCounsel()
     {
-        if (gained >= 3 && ControlsCounsel("Haliya, Guided by Light"))
-        {
-            Draw(1);
-        }
         if (_mindStone is { Removed: false } && Board.Find(p => p.Creature && p.Id >= CommanderCount) is { } target)
         {
             RemoveFromBoard(target);

@@ -577,23 +577,27 @@ internal static class TableCombat
         }
 
         int reserved = 0;
-        // A lethal commander must be stopped even if another block would cover life or poison.
-        for (int pass = 0; pass < 2 && reserved < blockers.Length; pass++)
+        // Match the ranking in LossExposure. Otherwise an early block on a large attacker
+        // can force a bounce on a small infect creature and hide a survivable defense.
+        for (int pass = 0; pass < 3 && reserved < blockers.Length; pass++)
         {
             for (int i = 0; i < attackers.Length && reserved < blockers.Length; i++)
             {
                 var fighter = attackers[i];
                 int damage = fighter.LifeDamage(fighter.CombatPower);
                 int counters = fighter.Poison(fighter.CombatPower);
-                bool urgent = pass == 0
-                    ? CommanderLethal(attacker, defender, fighter, fighter.CombatPower)
-                    : (damage > 0 && life <= 0) || (counters > 0 && poison >= PodRules.LethalPoison);
+                bool urgent = pass switch
+                {
+                    0 => CommanderLethal(attacker, defender, fighter, fighter.CombatPower),
+                    1 => counters > 0 && poison >= PodRules.LethalPoison,
+                    _ => damage > 0 && life <= 0,
+                };
                 if (!urgent || blocks[i] >= 0)
                 {
                     continue;
                 }
 
-                int best = PickBlocker(fighter, blockers, used);
+                int best = PickBlocker(fighter, blockers, used, attackers, blocks);
                 if (best < 0)
                 {
                     continue;
@@ -602,32 +606,47 @@ internal static class TableCombat
                 blocks[i] = best;
                 used[best] = true;
                 reserved++;
-                life += damage;
-                poison -= counters;
+                int spill = Math.Max(0, fighter.CombatPower - fighter.DamageToBlocker(blockers[best]));
+                life += damage - fighter.LifeDamage(spill);
+                poison -= counters - fighter.Poison(spill);
             }
         }
         return reserved;
     }
 
-    private static int PickBlocker(Fighter attacker, Fighter[] blockers, ReadOnlySpan<bool> used)
+    private static int PickBlocker(Fighter attacker, Fighter[] blockers, ReadOnlySpan<bool> used,
+        Fighter[] attackers, ReadOnlySpan<int> blocks)
     {
-        int smallest = -1;
+        bool needFlight = false;
+        for (int i = 0; !attacker.Flying && i < attackers.Length; i++)
+        {
+            if (blocks[i] < 0 && attackers[i].Flying && !attackers[i].Permanent.Card.HasOtherEvasion)
+            {
+                needFlight = true;
+                break;
+            }
+        }
+
+        // Stop trample damage first. Among equivalent blocks, save flying or reach for a flyer.
+        int best = -1;
+        (int Absorbed, bool SavesFlight, bool Safe, int SparePower) bestRank = default;
         for (int i = 0; i < blockers.Length; i++)
         {
-            if (used[i] || !CanBlock(attacker, blockers[i]))
+            var blocker = blockers[i];
+            if (used[i] || !CanBlock(attacker, blocker))
             {
                 continue;
             }
-            if (SafeKill(attacker, blockers[i]))
+            bool savesFlight = !needFlight || !(blocker.Flying || blocker.Permanent.Card.HasReach);
+            bool safe = SafeKill(attacker, blocker);
+            var rank = (attacker.DamageToBlocker(blocker), savesFlight, safe, safe ? 0 : -blocker.Power);
+            if (best < 0 || rank.CompareTo(bestRank) > 0)
             {
-                return i;
-            }
-            if (smallest < 0 || blockers[i].Power < blockers[smallest].Power)
-            {
-                smallest = i;
+                best = i;
+                bestRank = rank;
             }
         }
-        return smallest;
+        return best;
     }
 
     /// <summary>Pairs eligible blockers with attackers according to the table combat policy.</summary>

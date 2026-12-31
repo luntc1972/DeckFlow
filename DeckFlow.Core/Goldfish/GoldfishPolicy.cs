@@ -8,6 +8,7 @@ internal sealed class GoldfishPolicy
 {
     private readonly GoldfishPlayer _player;
     private readonly GoldfishCombos _combos;
+    private readonly bool _hasComboAttempts;
     private readonly GoldfishChooser? _chooser;
     private bool _held;
     private int _decisionNumber;
@@ -21,6 +22,7 @@ internal sealed class GoldfishPolicy
         _chooser = chooser;
         BreakTiesBySlot = breakTiesBySlot;
         _combos = new GoldfishCombos(player, attempts);
+        _hasComboAttempts = attempts.Count > 0;
         Search = new GoldfishSearch(player, this, _combos);
     }
 
@@ -200,16 +202,18 @@ internal sealed class GoldfishPolicy
         bool requiresProgress = Driver.RequiresCastProgress;
         int cardsTaken = _player.CardsTakenFromOrigin;
         int discardManaActivations = _player.DiscardManaActivations;
-        if (!exileOnly && !convokeOnly && Driver.CanAttemptCombos && _combos.TryWin())
+        if (!exileOnly && !convokeOnly && Driver.CanAttemptCombos && (requiresProgress || _hasComboAttempts))
         {
-            if (!requiresProgress || _player.CardsTakenFromOrigin != cardsTaken || _player.DiscardManaActivations != discardManaActivations)
+            int availableBeforeCombo = requiresProgress ? 0 : _player.Mana.Available;
+            if (_combos.TryWin())
             {
-                return GoldfishCastResult.Progress;
-            }
-
-            if (Driver.Finished)
-            {
-                return GoldfishCastResult.None;
+                GoldfishCastResult result = _player.DiscardManaActivations != discardManaActivations
+                    ? GoldfishCastResult.Progress
+                    : ProgressAfterPayment(availableBeforeCombo);
+                if (result == GoldfishCastResult.Progress || Driver.Finished)
+                {
+                    return result;
+                }
             }
         }
 
@@ -267,20 +271,20 @@ internal sealed class GoldfishPolicy
             if (!_player.Mana.CastRituals(rituals, reserve: Driver.KeepsReserveUntapped ? SpellReserve(best, reserve) : null)
                 || Driver.Finished)
             {
-                return CastProgress(!requiresProgress || _player.CardsTakenFromOrigin != cardsTaken);
+                return ProgressAfterPayment(available);
             }
 
             if (!_player.Mana.Pay(_player.CostToPay(best, out int ritualTax),
                 ritualTax, spend: false, reserve: SpellReserve(best, reserve),
                 effectLife: LifeLoss(_player, best)))
             {
-                return CastProgress(!requiresProgress || _player.CardsTakenFromOrigin != cardsTaken);
+                return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
             }
         }
 
         if (best < 0 || (historicPermission is not null && _player.HistoricTopSource(best) != historicPermission))
         {
-            return CastProgress(requiresProgress && _player.CardsTakenFromOrigin != cardsTaken);
+            return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
         }
 
         GoldfishCard spell = _player.Card(best);
@@ -313,12 +317,17 @@ internal sealed class GoldfishPolicy
         if (!_player.Mana.Pay(cost, tax, effectLife: LifeLoss(_player, best),
             reserve: castReserve, convoke: spell.HasConvoke))
         {
-            return CastProgress(requiresProgress && _player.CardsTakenFromOrigin != cardsTaken);
+            return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
         }
 
         _player.Cast(best, target: target, paidSweep: spell.TableInteraction.Kind == TableRemoval.Kind.Sweep,
             historicPermission: historicPermission, walkingBallistaX: ballistaX);
-        return CastProgress(!requiresProgress || _player.CardsTakenFromOrigin != cardsTaken);
+        return ProgressAfterPayment(available);
+
+        // Each payment-only retry consumes a creature or life the refused spell or its payment needs,
+        // so retries end even if a trigger adds mana in between.
+        GoldfishCastResult ProgressAfterPayment(int manaBefore) => CastProgress(_player.CardsTakenFromOrigin != cardsTaken
+            || (!requiresProgress && _player.Mana.Available < manaBefore));
     }
 
     /// <summary>Finds a suitable spell whose payment can be enabled by discard mana.</summary>
@@ -959,9 +968,19 @@ internal sealed class GoldfishPolicy
         return Driver.WouldAttackForLethal(permanent, power);
     }
 
+    /// <summary>Checks whether Will of the Jeskai can exchange the hand, or returns null for another spell.</summary>
+    internal bool? CanExchangeWithJeskaiWill(int id, GoldfishCard card) => card.Name == "Will of the Jeskai"
+        ? _player.CanExchangeJeskaiHand(_player.Hand.Count - (_player.Hand.Contains(id) ? 1 : 0))
+        : null;
+
     /// <summary>Ranks a spell by its current role, interaction value, or combo priority.</summary>
     internal int Score(int id, GoldfishCard card)
     {
+        if (CanExchangeWithJeskaiWill(id, card) is bool exchange)
+        {
+            return exchange ? 500 : 0;
+        }
+
         if (Driver.InteractionScore(card) is int interactionScore)
         {
             return interactionScore;

@@ -92,8 +92,10 @@ internal static class GoldfishStation
         permanent.Power - (permanent.Card.Station is not null && !permanent.Creature ? 1 : 0);
 
     /// <summary>Spends eligible creature taps to station Spacecraft in the current phase.</summary>
-    internal static void Play(GoldfishPlayer player, bool beforeCombat)
+    /// <returns>Whether a station ability used the stack and returned priority to the active player.</returns>
+    internal static bool Play(GoldfishPlayer player, bool beforeCombat)
     {
+        bool resolved = false;
         while (true)
         {
             GoldfishPlayer.Permanent? bestShip = null;
@@ -125,15 +127,16 @@ internal static class GoldfishStation
 
             if (bestShip is null || bestCrew is null)
             {
-                return;
+                return resolved;
             }
 
             if (player.Driver is TableGame.Seat { Game.StackPilot: { } pilot } seat)
             {
                 if (!pilot.Station(seat, bestShip, bestCrew))
                 {
-                    return;
+                    return resolved;
                 }
+                resolved = true;
                 // The battlefield may have changed while players had priority.
                 continue;
             }
