@@ -51,6 +51,33 @@ public sealed class HandExchangeSpellTests
         Assert.Equal(librarySize, player.Library.Length);
     }
 
+    /// <summary>Checks that Snort pays its flashback cost, exchanges the hand and cannot be cast again.</summary>
+    [Fact]
+    public void CastNext_WithSnortInGraveyard_PaysFlashbackCostAndExilesAfterExchange()
+    {
+        GoldfishPlayer player = OpenExchange(Snort, 2, 10);
+        Assert.True(player.Hand.Remove(1));
+        player.RecordGraveyardCard(1);
+        int[] discarded = player.Hand.ToArray();
+        int[] drawn = player.Library[^5..].ToArray();
+
+        Assert.Equal(GoldfishCastResult.Progress, player.Policy.CastNext());
+
+        Assert.All(player.Board, permanent => Assert.True(permanent.Tapped));
+        Assert.Equal(drawn.Order(), player.Hand.Order());
+        Assert.All(discarded, id => Assert.Contains(id, player.Graveyard));
+        Assert.DoesNotContain(1, player.Hand);
+        Assert.DoesNotContain(1, player.Library.ToArray());
+        Assert.DoesNotContain(1, player.Graveyard);
+
+        player.DiscardCards(player.Hand.Count);
+        player.StartOwnTurn();
+
+        Assert.Equal(GoldfishCastResult.None, player.Policy.CastNext());
+        Assert.Empty(player.Hand);
+        Assert.Equal(5, player.Library.Length);
+    }
+
     /// <summary>Supplies red mana and sets the exact hand and library sizes independently.</summary>
     private static GoldfishPlayer OpenExchange(string name, int otherCards, int librarySize)
     {

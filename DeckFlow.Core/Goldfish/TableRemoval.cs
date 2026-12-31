@@ -71,7 +71,7 @@ internal static class TableRemoval
 
             bool artifact = permanent.Card.Types.HasFlag(CardType.Artifact);
             return (!Nonartifact || !artifact)
-                && (Dragons is not bool dragons || permanent.Card.CreatureSubtypes.Contains("Dragon") == dragons)
+                && (Dragons is not bool dragons || GoldfishWinota.IsCreatureType(permanent.Card, "Dragon") == dragons)
                 && (Types.HasFlag(Victims.Any)
                     || (Types.HasFlag(Victims.Nonland) && !permanent.Land)
                     || (Types.HasFlag(Victims.Creature) && permanent.Creature)

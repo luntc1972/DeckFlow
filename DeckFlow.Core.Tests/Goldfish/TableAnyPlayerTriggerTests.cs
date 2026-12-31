@@ -108,6 +108,25 @@ public sealed class TableAnyPlayerTriggerTests
         Assert.Equal(life + 1, controller.Life);
     }
 
+    /// <summary>Checks that only Soul Warden rewards rival entry when both listener scopes are present.</summary>
+    [Fact]
+    public void Cast_WithAnyPlayerAndControllerOnlyEntryListeners_OnlyControllerEntryRewardsBoth()
+    {
+        var listener = ProfileCard("Fixture listener", "Creature",
+            "Whenever another creature you control enters, you gain 1 life.", "{0}", 0);
+        var game = OpenTable([Warden, listener, Creature], [Creature]);
+        var controller = game.Seats[0];
+        PutIntoPlay(controller.Player, 1);
+        PutIntoPlay(controller.Player, 2);
+        double life = controller.Life;
+
+        CastOpeningSpell(game.Seats[1], 1);
+        Assert.Equal(life + 1, controller.Life);
+
+        CastOpeningSpell(controller, 3);
+        Assert.Equal(life + 3, controller.Life);
+    }
+
     /// <summary>Noncreature lands, artifacts and enchantments do not reward Soul Warden.</summary>
     [Fact]
     public void Resolve_NoncreaturePermanentsAtEitherSeat_DoesNotRewardSoulWarden()
@@ -162,17 +181,19 @@ public sealed class TableAnyPlayerTriggerTests
         Assert.Equal(life, controller.Life);
     }
 
-    /// <summary>Verdant Force and Celestial Force reward every living seat's upkeep for their controller.</summary>
+    /// <summary>Checks that the Forces reward every living upkeep and the controller-only effect rewards one upkeep.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Run_EachUpkeep_RewardsControllerForEachLivingSeat(bool eliminateSeat)
+    public void Run_WithEachUpkeepAndYourUpkeepEffects_RewardsOnlyMatchingUpkeeps(bool eliminateSeat)
     {
         var verdant = ProfileCard("Verdant Force", "Creature — Elemental",
             "At the beginning of each upkeep, " + SaprolingText, "{5}{G}{G}{G}", 8);
         var celestial = ProfileCard("Celestial Force", "Creature — Elemental",
             "At the beginning of each upkeep, you gain 3 life.", "{5}{W}{W}{W}", 8);
-        var game = CreateTable([verdant, celestial]);
+        var listener = ProfileCard("Fixture upkeep listener", "Enchantment",
+            "At the beginning of your upkeep, you gain 1 life.", "{0}", 0);
+        var game = CreateTable([verdant, celestial, listener]);
         var controller = game.Seats[0];
         int[] expectedSeats = eliminateSeat ? [1, 3, 0] : [1, 2, 3, 0];
         var observed = new List<(int Seat, int Saprolings, double LifeGained)>();
@@ -184,6 +205,7 @@ public sealed class TableAnyPlayerTriggerTests
             {
                 PutIntoPlay(controller.Player, 1);
                 PutIntoPlay(controller.Player, 2);
+                PutIntoPlay(controller.Player, 3);
                 if (eliminateSeat)
                 {
                     var eliminated = game.Seats[2];
@@ -200,7 +222,8 @@ public sealed class TableAnyPlayerTriggerTests
             }
         });
 
-        Assert.Equal(expectedSeats.Select((seat, index) => (seat, index + 1, (double)(3 * (index + 1)))), observed);
+        Assert.Equal(expectedSeats.Select((seat, index) =>
+            (seat, index + 1, 3d * (index + 1) + (seat == 0 ? 1 : 0))), observed);
     }
 
     /// <summary>An ability that specifies your upkeep rewards only its controller's upkeep.</summary>

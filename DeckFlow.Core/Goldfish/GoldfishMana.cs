@@ -81,9 +81,22 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
     /// <summary>Tests or commits a mana payment, accounting for tax, life, convoke, and reserves.</summary>
     internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default,
         int effectLife = 0, bool convoke = false, bool persistentReserve = true, bool untappedOnly = false,
-        bool allowReadyConvoke = false, Span<int> manaLeft = default)
+        bool allowReadyConvoke = false, Span<int> manaLeft = default) =>
+        Pay(-1, out _, cost, tax, spend, reserve, unavailable, effectLife, convoke, persistentReserve,
+            untappedOnly, allowReadyConvoke, manaLeft);
+
+    /// <summary>Validates X against the exact mana plan before committing either part of the cost.</summary>
+    internal bool PaySweep(int id, out TableRemoval.Target target, Cost cost, int tax, bool spend, Cost? reserve,
+        int effectLife, bool convoke, Span<int> manaLeft = default) =>
+        Pay(id, out target, cost, tax, spend, reserve, default, effectLife, convoke, true, false, false, manaLeft);
+
+    /// <summary>Plans the payment once so the forecast and the spending use the same mana sources.</summary>
+    private bool Pay(int sweepId, out TableRemoval.Target sweep, Cost cost, int tax, bool spend, Cost? reserve,
+        ReadOnlySpan<int> unavailable, int effectLife, bool convoke, bool persistentReserve, bool untappedOnly,
+        bool allowReadyConvoke, Span<int> manaLeft)
     {
-        if (spend)
+        sweep = default;
+        if (spend && sweepId < 0)
         {
             _paidWithLegendaryMana = false;
         }
@@ -116,6 +129,15 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         if (pain > 0 && pain + cost.Life > life)
         {
             return false;
+        }
+
+        if (sweepId >= 0)
+        {
+            sweep = TableChosenSweep.ChooseVariable(player, sweepId, player.Driver.Life - pain - cost.Life);
+            if (sweep.Removal.ToughnessLimit is null)
+            {
+                return false;
+            }
         }
 
         if (!spend)
@@ -300,7 +322,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
 
     /// <summary>Finds a sequence of rituals that can fund the target cost without committing the casts.</summary>
     internal List<int>? PlanRituals(Cost cost, int tax = 0, Cost? reserve = null,
-        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int excluded = -1, int effectLife = 0, Span<int> manaLeft = default)
+        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int excluded = -1, int effectLife = 0,
+        Span<int> manaLeft = default, bool chosenSweep = false)
     {
         if (!cost.IsPayable || !player.Hand.Any(id => player.RitualForecast(player.Card(id)).Amount > 0))
         {
@@ -309,7 +332,9 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
 
         bool table = player.Driver.KeepsReserveUntapped;
         Refresh(unavailable);
-        int life = (int)Math.Ceiling(player.Driver.Life) - 1;
+        double startingLife = player.Driver.Life;
+        int lifeBudget = (int)Math.Ceiling(startingLife) - 1;
+        int life = lifeBudget;
         int floatingCount = _floating.Count;
         if (life < effectLife || CanPayRitualPlanCost(cost, tax, reserve, life - effectLife, table, floatingCount, out _))
         {
@@ -360,7 +385,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             Add(default);
             InsertForecastFloatingMana(floatingCount++, _sourceCount - 1, output);
             life -= ritualCost.Life + lifeLoss + pain;
-            if (life >= effectLife && CanPayRitualPlanCost(cost, tax, reserve, life - effectLife, table, floatingCount, out _))
+            if (life >= effectLife
+                && CanPayRitualPlanCost(cost, tax, reserve, life - effectLife, table, floatingCount, out int paymentPain)
+                && (!chosenSweep || TableChosenSweep.ChooseVariable(player, excluded,
+                    startingLife - (lifeBudget - life) - paymentPain - cost.Life, plan.Count).Removal.ToughnessLimit is not null))
             {
                 MeasureManaLeft(manaLeft, _sourceCount);
                 return plan;

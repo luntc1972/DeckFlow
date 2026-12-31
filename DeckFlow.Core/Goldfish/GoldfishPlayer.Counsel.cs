@@ -33,7 +33,7 @@ internal sealed partial class GoldfishPlayer
         "Grand Abolisher" => "Prevents rival spell casts on its controller's turn.",
         "Haliya, Guided by Light" => "Checks total life gained for the end step draw.",
         "K'rrik, Son of Yawgmoth" => "Can pay life for black mana symbols on spells.",
-        "Light of Hope" => "Uses the four-life mode.",
+        "Light of Hope" => "Removes a target or gains four life.",
         "Lotho, Corrupt Shirriff" => "Pays life for Treasure on second spells.",
         "Lurrus of the Dream-Den" => "Casts a low-cost permanent from the graveyard once per turn.",
         "Malakir Rebirth // Malakir Mire" => "Protects a creature against death for the current turn.",

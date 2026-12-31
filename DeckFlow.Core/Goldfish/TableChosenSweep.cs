@@ -16,7 +16,7 @@ internal static class TableChosenSweep
     internal static int Amount(GoldfishCard card, double life, int otherCards) => card.Name switch
     {
         "Sickening Dreams" => Math.Min(otherCards, 3),
-        "Toxic Deluge" => (int)Math.Clamp(life - 1, 0, 4),
+        "Toxic Deluge" => (int)Math.Clamp(Math.Ceiling(life) - 1, 0, 4),
         _ => 0,
     };
 
@@ -56,9 +56,20 @@ internal static class TableChosenSweep
             }
         }
 
-        int amount = Amount(card, caster.Life, otherCards);
+        return ChooseVariable(caster, card, caster.Life, otherCards);
+    }
+
+    /// <summary>Chooses X using the life and hand that will remain after the planned payment.</summary>
+    internal static TableRemoval.Target ChooseVariable(GoldfishPlayer player, int id, double life, int spentCards = 0) =>
+        ChooseVariable(player.Driver as TableGame.Seat, player.Card(id), life,
+            player.Hand.Count - (player.Hand.Contains(id) ? 1 : 0) - spentCards);
+
+    /// <summary>Checks whether the same X is safe to pay and worth resolving at this table.</summary>
+    private static TableRemoval.Target ChooseVariable(TableGame.Seat? caster, GoldfishCard card, double life, int otherCards)
+    {
+        int amount = Amount(card, life, otherCards);
         var removal = new TableRemoval.Interaction(TableRemoval.Kind.Sweep, TableRemoval.Victims.Creature,
             ToughnessLimit: amount, ReducesToughness: card.Name == "Toxic Deluge");
-        return CanUseAmount(amount, caster.Life) && caster.CanSweepWith(removal) ? new(null, null, removal, caster) : default;
+        return CanUseAmount(amount, life) && (caster is null || caster.CanSweepWith(removal)) ? new(null, null, removal, caster) : default;
     }
 }

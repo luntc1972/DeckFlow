@@ -84,11 +84,54 @@ public sealed class TableChosenSweepTests
         });
     }
 
-    /// <summary>Checks that the worthwhile subtype mode removes only its own group.</summary>
+    /// <summary>Checks that paying for Deluge with a pain source either completes the sweep or spends nothing.</summary>
+    [Theory]
+    [InlineData(5, 2)]
+    [InlineData(4, 2)]
+    [InlineData(3, 1)]
+    [InlineData(2, 1)]
+    public void CastNext_WithTalismanAsOnlyBlackSource_CastsDelugeOrSpendsNothing(int life, int toughness)
+    {
+        var talisman = Profile(Card("Talisman of Hierarchy", "Artifact",
+            "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you.", "{2}", 2)).Library[0];
+        RunSpell(Sweep(Deluge), 0, (game, caster) =>
+        {
+            caster.Life = life;
+            var first = AddCreature(game.Seats[0], Body(4, toughness));
+            var second = AddCreature(game.Seats[1], Body(4, toughness));
+            var untapped = caster.Player.Board.Where(permanent => !permanent.Tapped).ToArray();
+
+            caster.Player.Policy.CastNext();
+
+            if (life >= 4)
+            {
+                Assert.DoesNotContain(1, caster.Player.Hand);
+            }
+
+            if (caster.Player.Hand.Contains(1))
+            {
+                Assert.Equal(life, caster.Life);
+                Assert.All(untapped, permanent => Assert.False(permanent.Tapped));
+                Assert.False(first.Removed);
+                Assert.False(second.Removed);
+                return;
+            }
+
+            Assert.True(life > 2);
+            Assert.True(first.Removed);
+            Assert.True(second.Removed);
+            Assert.True(Assert.Single(untapped, permanent => permanent.Card.Name == talisman.Name).Tapped);
+            int minimumX = toughness;
+            int maximumX = Math.Min(4, life - 2);
+            Assert.InRange(caster.Life, life - 1d - maximumX, life - 1d - minimumX);
+        }, manaArtifact: talisman);
+    }
+
+    /// <summary>Checks that Crux of Fate treats changeling as a Dragon in both modes.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void CastNext_WithOneWorthwhileCruxMode_SweepsOnlyThatGroup(bool dragons)
+    public void CastNext_WithChangelingAndOneWorthwhileCruxMode_SweepsOnlyThatGroup(bool dragons)
     {
         RunSpell(Sweep(Crux), 0, (game, caster) =>
         {
@@ -96,12 +139,14 @@ public sealed class TableChosenSweepTests
             var victim = AddCreature(rival, Body(6, 4, dragons));
             var survivor = AddCreature(rival, Body(3, 4, !dragons));
             var own = AddCreature(caster, Body(4, 4, !dragons));
+            var changeling = AddCreature(rival, Body(1, 4) with { OracleText = "Changeling" });
 
             Assert.Equal(GoldfishCastResult.Progress, caster.Player.Policy.CastNext());
 
             Assert.True(victim.Removed);
             Assert.False(survivor.Removed);
             Assert.False(own.Removed);
+            Assert.Equal(dragons, changeling.Removed);
             Assert.Equal(1, caster.SweepersCast);
         });
     }
@@ -142,10 +187,17 @@ public sealed class TableChosenSweepTests
 
     /// <summary>Runs one cast decision in the scripted caster's first main phase.</summary>
     internal static void RunSpell(GoldfishCard spell, int otherCards, Action<TableGame, TableGame.Seat> verify,
-        GoldfishCard? rivalCard = null)
+        GoldfishCard? rivalCard = null, GoldfishCard? manaArtifact = null)
     {
         GoldfishDeck[] decks = Create();
-        decks[2] = Deck([Blank], [spell, .. ManaLands]);
+        GoldfishCard colorless = Land with
+        {
+            LandMana = new Mana(ManaColor.Colorless, 1),
+            LandTypes = ManaColor.Colorless,
+        };
+        decks[2] = manaArtifact is null
+            ? Deck([Blank], [spell, .. ManaLands])
+            : Deck([Blank], [spell, .. Enumerable.Repeat(colorless, 5), manaArtifact]);
         if (rivalCard is not null)
         {
             decks[0] = Deck([Blank], [rivalCard]);
@@ -163,7 +215,12 @@ public sealed class TableChosenSweepTests
             }
 
             verified = true;
-            PrepareMana(seat.Player);
+            PrepareMana(seat.Player, manaArtifact is null ? 6 : 5);
+            if (manaArtifact is not null)
+            {
+                seat.Player.Resolve(7);
+            }
+
             seat.Player.Draw(otherCards);
             verify(game, seat);
         });
@@ -180,21 +237,21 @@ public sealed class TableChosenSweepTests
         Land with { LandMana = new Mana(ManaColor.Black, 1) },
     ];
 
-    /// <summary>Leaves only the test spell in hand and puts the six mana sources in play.</summary>
-    internal static void PrepareMana(GoldfishPlayer player)
+    /// <summary>Leaves only the test spell in hand and puts the fixture lands in play.</summary>
+    internal static void PrepareMana(GoldfishPlayer player, int landCount = 6)
     {
         player.Hand.Clear();
         player.Hand.Add(1);
-        for (int id = 2; id <= 7; id++)
+        for (int id = 2; id <= landCount + 1; id++)
         {
             player.EnterLand(id);
         }
     }
 
     /// <summary>Builds the same spell and mana fixture for an abstract game.</summary>
-    internal static GoldfishGame AbstractGame(GoldfishCard spell, PodProfile? profile)
+    internal static GoldfishGame AbstractGame(GoldfishCard spell, PodProfile? profile, int seed = 7)
     {
-        var game = new GoldfishGame(Deck([Blank], [spell, .. ManaLands]), profile, 7, 0, null,
+        var game = new GoldfishGame(Deck([Blank], [spell, .. ManaLands]), profile, seed, 0, null,
             new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true });
         game.Player!.Open();
         PrepareMana(game.Player!);

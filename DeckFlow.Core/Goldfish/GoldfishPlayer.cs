@@ -782,7 +782,8 @@ internal sealed partial class GoldfishPlayer
         {
             TakeFromGraveyard(id);
         }
-        TakeFromOrigin(id, amount);
+        bool removalMode = target.Controller is not null;
+        TakeFromOrigin(id, amount, removalMode);
         if (historicPermission is not null)
         {
             MakeTokens(GoldfishTokenType.Food, 1);
@@ -817,7 +818,7 @@ internal sealed partial class GoldfishPlayer
             Driver.DamageSelf(amount);
         }
         target.Resolve();
-        ResolvePlacement(id, free: free, powerCounters: counters, removalMode: target.Controller is not null);
+        ResolvePlacement(id, free: free, powerCounters: counters, removalMode: removalMode);
         if (flashback)
         {
             TakeFromGraveyard(id);
@@ -826,7 +827,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Removes the spell from its origin and records its cast before any response resolves.</summary>
-    internal void TakeFromOrigin(int id, int sweepAmount = 0)
+    internal void TakeFromOrigin(int id, int sweepAmount = 0, bool removalMode = false)
     {
         CardsTakenFromOrigin++;
         GoldfishCard card = Card(id);
@@ -860,7 +861,7 @@ internal sealed partial class GoldfishPlayer
         {
             PayChosenSweep(card, sweepAmount);
         }
-        CastCardModels(id);
+        CastCardModels(id, removalMode);
         if (_triggers is not null)
         {
             Trigger trigger = card.IsCreature ? Trigger.CreatureCast
@@ -958,22 +959,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         Mana.Float(HasManaModels ? RitualOutput(card) : card.RitualMana);
-        if (card.TableInteraction.Fallback == TableRemoval.Modal.None)
-        {
-            GoldfishEffects.Apply(this, card, Trigger.Resolution, permanent, free: free);
-        }
-        else if (!removalMode)
-        {
-            switch (card.TableInteraction.Fallback)
-            {
-                case TableRemoval.Modal.DrawTwo:
-                    Draw(2);
-                    break;
-                case TableRemoval.Modal.GainFour:
-                    GainLife(4);
-                    break;
-            }
-        }
+        ApplyResolutionEffects(card, permanent, free, removalMode);
         if (card.HandExchangeDrawCount > 0)
         {
             ResolveHandExchange(card.HandExchangeDrawCount);
@@ -999,6 +985,23 @@ internal sealed partial class GoldfishPlayer
         }
         ResolveCardModels(id, permanent, free);
         return permanent;
+    }
+
+    /// <summary>Applies the original spell's chosen mode for both the original and its copies.</summary>
+    private void ApplyResolutionEffects(GoldfishCard card, Permanent? source, bool free, bool removalMode)
+    {
+        switch (card.TableInteraction.Fallback)
+        {
+            case TableRemoval.Modal.None:
+                GoldfishEffects.Apply(this, card, Trigger.Resolution, source, free: free);
+                break;
+            case TableRemoval.Modal.DrawTwo when !removalMode:
+                Draw(2);
+                break;
+            case TableRemoval.Modal.GainFour when !removalMode:
+                GainLife(4);
+                break;
+        }
     }
 
     /// <summary>Checks whether a modeled effect applies to the entry life-loss forecast.</summary>
@@ -1086,8 +1089,8 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        if ((Card(best).Answers & allowed) == 0
-            && PolicyRandom.NextDouble() >= PodRules.ComboRemovalChance)
+        bool removalMode = (Card(best).Answers & allowed) == 0;
+        if (removalMode && PolicyRandom.NextDouble() >= PodRules.ComboRemovalChance)
         {
             return false;
         }
@@ -1097,8 +1100,8 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        TakeFromOrigin(best);
-        Resolve(best);
+        TakeFromOrigin(best, removalMode: removalMode);
+        ResolvePlacement(best, removalMode: removalMode);
         return true;
     }
 

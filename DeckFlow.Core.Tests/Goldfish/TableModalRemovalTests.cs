@@ -1,6 +1,7 @@
 using DeckFlow.Core.Goldfish;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishCardProfilerTests;
+using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishStationTests;
 using static DeckFlow.Core.Tests.Goldfish.TableChosenSweepTests;
 using static DeckFlow.Core.Tests.Goldfish.TableTestDecks;
@@ -96,6 +97,28 @@ public sealed class TableModalRemovalTests
         Assert.Contains(1, player.Graveyard);
     }
 
+    /// <summary>Checks that the original and the Galvanic Iteration copy each draw two cards.</summary>
+    [Fact]
+    public void CastNext_WithFlameOfAnorCopiedInSoloGame_DrawsFour()
+    {
+        var iteration = Spell("Galvanic Iteration", 0) with { Types = CardType.Instant };
+        GoldfishCard island = Land with { LandMana = new Mana(ManaColor.Blue, 1) };
+        GoldfishCard mountain = Land with { LandMana = new Mana(ManaColor.Red, 1) };
+        var game = new GoldfishGame(Deck([Blank], [Interaction(Flame), Land, island, mountain, iteration]),
+            null, 7, 0, null, new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true });
+        GoldfishPlayer player = game.Player!;
+        player.Open();
+        PrepareMana(player, 3);
+        player.Hand.Add(5);
+        Assert.True(player.Cast(5));
+        int[] draws = player.Library[^4..].ToArray().Reverse().ToArray();
+
+        Assert.Equal(GoldfishCastResult.Progress, player.Policy.CastNext());
+
+        Assert.DoesNotContain(1, player.Hand);
+        Assert.Equal(draws, player.Hand.ToArray());
+    }
+
     /// <summary>Guards proactive answer retention in a bracket game.</summary>
     [Theory]
     [InlineData(Hope)]
@@ -110,6 +133,24 @@ public sealed class TableModalRemovalTests
 
         Assert.Contains(1, player.Hand);
         Assert.Empty(player.Graveyard);
+    }
+
+    /// <summary>Checks that a modal removal spell used to stop a win gives no life or cards.</summary>
+    [Theory]
+    [InlineData(Hope)]
+    [InlineData(Flame)]
+    public void Protect_WithModalRemovalToStopWin_OmitsOtherModes(string name)
+    {
+        var game = AbstractGame(Interaction(name), PodProfile.ForBracket(3), seed: 2);
+        GoldfishPlayer player = game.Player!;
+        game.Life = 10;
+        int librarySize = player.Library.Length;
+
+        Assert.True(player.Protect(Answer.Counterspell, stopWin: true));
+
+        Assert.DoesNotContain(1, player.Hand);
+        Assert.Equal(10, game.Life);
+        Assert.Equal(librarySize, player.Library.Length);
     }
 
     /// <summary>Creates a legal permanent for the requested removal mode.</summary>

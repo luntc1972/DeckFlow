@@ -294,17 +294,25 @@ internal sealed class GoldfishPolicy
             ? LargestWalkingBallistaX(best, castReserve)
             : 1;
         Cost cost = _player.CostToPay(best, out int tax, out _, walkingBallistaX: ballistaX);
-        if (PlanOverload(best, spell, castReserve) is { } alternate)
+        bool chosenSweep = TableChosenSweep.IsVariable(spell);
+        if (!chosenSweep)
         {
-            (target, cost, tax) = alternate;
-        }
-        else if (!Driver.ChooseInteraction(spell, ref target))
-        {
-            return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
+            if (PlanOverload(best, spell, castReserve) is { } alternate)
+            {
+                (target, cost, tax) = alternate;
+            }
+            else if (!Driver.ChooseInteraction(spell, ref target))
+            {
+                return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
+            }
         }
 
-        if (!_player.Mana.Pay(cost, tax, effectLife: LifeLoss(_player, best),
-            reserve: castReserve, convoke: spell.HasConvoke))
+        int lifeLoss = LifeLoss(_player, best);
+        bool paid = chosenSweep
+            ? _player.Mana.PaySweep(best, out target, cost, tax, spend: true, reserve: castReserve,
+                effectLife: lifeLoss, convoke: spell.HasConvoke)
+            : _player.Mana.Pay(cost, tax, effectLife: lifeLoss, reserve: castReserve, convoke: spell.HasConvoke);
+        if (!paid)
         {
             return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
         }
@@ -329,7 +337,8 @@ internal sealed class GoldfishPolicy
         {
             GoldfishCard card = _player.Card(id);
             TableRemoval.Target target = default;
-            if (!CanConsider(id, card) || !Driver.ChooseInteraction(card, ref target))
+            // This activation spends a card on its own, before a variable sweep's X can be validated.
+            if (TableChosenSweep.IsVariable(card) || !CanConsider(id, card) || !Driver.ChooseInteraction(card, ref target))
             {
                 continue;
             }
@@ -496,7 +505,8 @@ internal sealed class GoldfishPolicy
             return;
         }
 
-        int score = overload.HasValue ? 800 : Score(id, card);
+        bool chosenSweep = TableChosenSweep.IsVariable(card);
+        int score = overload.HasValue || (chosenSweep && Driver is TableGame.Seat) ? 800 : Score(id, card);
         if (score <= 0)
         {
             return;
@@ -509,7 +519,7 @@ internal sealed class GoldfishPolicy
         }
 
         Span<int> manaLeft = stackalloc int[1];
-        if (!TrySpellPayment(id, card, cost, tax, reserve, useRituals, out var plan, options is null ? default : manaLeft))
+        if (!TrySpellPayment(id, card, cost, tax, reserve, useRituals, chosenSweep, out var plan, options is null ? default : manaLeft))
         {
             return;
         }
@@ -527,12 +537,22 @@ internal sealed class GoldfishPolicy
 
     /// <summary>Tests direct payment or finds a ritual plan while preserving the chosen reserve.</summary>
     private bool TrySpellPayment(int id, GoldfishCard card, Cost cost, int tax, Cost? reserve, bool useRituals,
-        out List<int>? rituals, Span<int> manaLeft = default)
+        bool chosenSweep, out List<int>? rituals, Span<int> manaLeft = default)
     {
         int lifeLoss = LifeLoss(_player, id);
-        rituals = useRituals ? _player.Mana.PlanRituals(cost, tax, reserve, excluded: id, effectLife: lifeLoss, manaLeft: manaLeft) : null;
-        return useRituals ? rituals is not null : _player.Mana.Pay(cost, tax, spend: false, reserve: reserve, effectLife: lifeLoss,
-            convoke: card.HasConvoke, manaLeft: manaLeft);
+        rituals = null;
+        if (useRituals)
+        {
+            rituals = _player.Mana.PlanRituals(cost, tax, reserve, excluded: id, effectLife: lifeLoss,
+                manaLeft: manaLeft, chosenSweep: chosenSweep);
+            return rituals is not null;
+        }
+
+        return chosenSweep
+            ? _player.Mana.PaySweep(id, out _, cost, tax, spend: false, reserve: reserve,
+                effectLife: lifeLoss, convoke: card.HasConvoke, manaLeft: manaLeft)
+            : _player.Mana.Pay(cost, tax, spend: false, reserve: reserve, effectLife: lifeLoss,
+                convoke: card.HasConvoke, manaLeft: manaLeft);
     }
 
     /// <summary>Finds a legal overload target and tests the alternative casting cost.</summary>

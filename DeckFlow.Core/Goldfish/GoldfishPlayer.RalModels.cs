@@ -36,7 +36,7 @@ internal sealed partial class GoldfishPlayer
         Whale => "Time counters and second-spell proliferation.",
         "Experimental Augury" => "Choose from the top three before proliferating.",
         "Expressive Iteration" => "Select a card for hand, exile one for this turn and bottom the rest.",
-        "Flame of Anor" => "Draw mode when resolving.",
+        "Flame of Anor" => "Removes a target or draws two cards.",
         "Galvanic Iteration" => "Copy the next instant or sorcery this turn.",
         "Harmonic Prodigy" => "Additional magecraft triggers from Shamans and other Wizards.",
         "Ichormoon Gauntlet" => "Add loyalty or a power counter on noncreature casts.",
@@ -91,7 +91,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Handles cast events only. Copies cannot count as new casts or consume other delayed copies.</summary>
-    private void CastRal(int id)
+    private void CastRal(int id, bool removalMode)
     {
         GoldfishCard card = Card(id);
         if (_ralDrawEmblems > 0)
@@ -167,7 +167,7 @@ internal sealed partial class GoldfishPlayer
         for (int i = 0; i < copies && !Driver.Finished; i++)
         {
             RalMagecraft();
-            GoldfishEffects.Apply(this, card, Trigger.Resolution, null);
+            ApplyResolutionEffects(card, null, free: false, removalMode: removalMode);
             ResolveRal(id, null);
         }
     }
