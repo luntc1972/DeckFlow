@@ -260,7 +260,7 @@ internal sealed partial class GoldfishPlayer
                 }
                 Draw(replaced + 1);
                 break;
-            case "Will of the Jeskai" when Hand.Count < 5 && _remaining >= 5:
+            case "Will of the Jeskai" when CanExchangeJeskaiHand(Hand.Count):
                 DiscardCards(Hand.Count);
                 Draw(5);
                 break;
@@ -269,6 +269,9 @@ internal sealed partial class GoldfishPlayer
                 break;
         }
     }
+
+    /// <summary>Checks whether Will of the Jeskai can exchange the hand for more cards.</summary>
+    internal bool CanExchangeJeskaiHand(int cardsToDiscard) => cardsToDiscard < 5 && _remaining >= 5;
 
     /// <summary>Resolves damage to other creatures and each opponent based on the chosen creature's current power.</summary>
     private void ResolveIgnition(Permanent caster)

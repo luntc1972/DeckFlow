@@ -277,7 +277,8 @@ internal static class GoldfishEffects
                 break;
             case EffectKind.Draw:
             case EffectKind.SacrificeFoodForDraw:
-                if (!effect.OptionalDraw || player.CanDrawOptionally(amount))
+                if ((effect.MinimumLifeGained == 0 || player.LifeGainedThisTurn >= effect.MinimumLifeGained)
+                    && (!effect.OptionalDraw || player.CanDrawOptionally(amount)))
                 {
                     player.Draw(amount, lifeLoss: effect.DrawLifeLoss);
                 }

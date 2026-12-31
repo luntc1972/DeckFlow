@@ -1121,12 +1121,14 @@ internal sealed partial class GoldfishPlayer
             return creatures.Length;
         }
 
+        // A death can remove other creatures or return a new battlefield object.
+        var snapshot = Board.Where(permanent => permanent.Creature).ToArray();
         int destroyed = 0;
-        for (int i = Board.Count - 1; i >= 0; i--)
+        for (int i = snapshot.Length - 1; i >= 0; i--)
         {
-            if (Board[i].Creature)
+            if (!snapshot[i].Removed)
             {
-                Remove(Board[i]);
+                Remove(snapshot[i]);
                 destroyed++;
             }
         }

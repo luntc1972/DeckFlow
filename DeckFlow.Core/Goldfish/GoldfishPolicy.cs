@@ -983,9 +983,19 @@ internal sealed class GoldfishPolicy
         return Driver.WouldAttackForLethal(permanent, power);
     }
 
+    /// <summary>Checks whether Will of the Jeskai can exchange the hand, or returns null for another spell.</summary>
+    internal bool? CanExchangeWithJeskaiWill(int id, GoldfishCard card) => card.Name == "Will of the Jeskai"
+        ? _player.CanExchangeJeskaiHand(_player.Hand.Count - (_player.Hand.Contains(id) ? 1 : 0))
+        : null;
+
     /// <summary>Ranks a spell by its current role, interaction value, or combo priority.</summary>
     internal int Score(int id, GoldfishCard card)
     {
+        if (CanExchangeWithJeskaiWill(id, card) is bool exchange)
+        {
+            return exchange ? 500 : 0;
+        }
+
         if (Driver.InteractionScore(card) is int interactionScore)
         {
             return interactionScore;

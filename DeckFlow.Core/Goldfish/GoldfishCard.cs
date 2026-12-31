@@ -812,6 +812,9 @@ public sealed record GoldfishCard
         /// <summary>Mandatory life loss after drawing the cards.</summary>
         public int DrawLifeLoss { get; init; }
 
+        /// <summary>Minimum life gained this turn to draw the cards.</summary>
+        internal int MinimumLifeGained { get; init; }
+
         /// <summary>Mana cost of an activated effect.</summary>
         public Cost? ActivationCost { get; init; }
 

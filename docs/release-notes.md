@@ -15,6 +15,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - Saved readings for lines already played by the simulator no longer apply, so results for those decks can change. Lines the simulator plays only at four-deck tables still accept readings in one-deck runs and swap tests.
 - Swap tests now use `commander-goldfish-3+rules.<hash>`. Compare results only within the same simulator version.
 - Goldfish no longer hangs when a Talisman would have to pay for a ritual at 1 life or less. A one-deck turn also goes on after a payment uses up the creature or life the spell needed.
+- Goldfish plays four cards correctly: Seachrome Coast enters untapped early, Will of the Jeskai is held until its hand exchange can happen, Haliya, Guided by Light draws only after 3 life gained that turn, and a board sweep with U.S.S. Enterprise-E no longer crashes.
 
 ### 2026.12.12 — Goldfish simulator and deckbuilding agent (2026-12-27)
 

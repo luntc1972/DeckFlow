@@ -87,7 +87,8 @@ internal sealed class GoldfishGame : IGoldfishDriver
         Life += amount;
         if (amount > 0)
         {
-            _player!.QueueTrigger(Trigger.LifeGained, amount: (int)amount);
+            _player!.RecordModelLifeGain((int)amount);
+            _player.QueueTrigger(Trigger.LifeGained, amount: (int)amount);
         }
 
         if (checkForLoss)
