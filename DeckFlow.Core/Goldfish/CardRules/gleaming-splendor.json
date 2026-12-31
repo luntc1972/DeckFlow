@@ -1,0 +1,17 @@
+{
+  "card": "Gleaming Splendor",
+  "note": "Creates one Treasure when an opponent draws their second card each turn.",
+  "rules": [
+    {
+      "line": "Whenever an opponent draws their second card each turn, you create a Treasure token.",
+      "when": "opponentDrawsSecondCard",
+      "do": [
+        {
+          "action": "createToken",
+          "token": "treasure",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

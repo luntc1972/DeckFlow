@@ -177,11 +177,13 @@ internal sealed partial class GoldfishPlayer
                 Driver.ChangeLife(-1, checkForLoss: true);
             }
             Remove(land);
+            var search = CaptureLibrarySearch();
             int id = _library[i];
             SetAside(i);
             Shuffle();
             bool tapped = basic && (land.Card.Name != "Fabled Passage" || Board.Count(p => p.Land) < 3);
             EnterLand(id, forceTapped: tapped);
+            search?.Resolve();
             return;
         }
     }
@@ -210,6 +212,7 @@ internal sealed partial class GoldfishPlayer
             }
             else if (Driver.OwnTurns - land.EnteredOnOwnerTurn >= 2)
             {
+                var search = CaptureLibrarySearch();
                 int target = DoctorChoice(Library.ToArray(), card => card.Types.HasFlag(CardType.Artifact)
                     && card.CastingCost.Generic <= 1 && !card.CastingCost.HasX && card.CastingCost.Symbols.Count == 0);
                 if (target >= 0)
@@ -219,6 +222,7 @@ internal sealed partial class GoldfishPlayer
                 }
                 Shuffle();
                 Remove(land);
+                search?.Resolve();
             }
         }
     }
@@ -284,9 +288,11 @@ internal sealed partial class GoldfishPlayer
                     if (target >= 0 && PayLandAbility(land, 4))
                     {
                         Remove(land);
+                        var search = CaptureLibrarySearch();
                         SetAside(Library.IndexOf(target));
                         Hand.Add(target);
                         Shuffle();
+                        search?.Resolve();
                     }
                     break;
                 case "Treasure Vault" when AfterCombat && Board.Count(p => p.Land) >= 6:
@@ -397,9 +403,11 @@ internal sealed partial class GoldfishPlayer
         int replacement = owner.DoctorChoice(owner.Library.ToArray(), c => c.IsLand && c.LandTypes != ManaColor.None);
         if (replacement >= 0)
         {
+            var search = owner.CaptureLibrarySearch();
             owner.SetAside(owner.Library.IndexOf(replacement));
             owner.EnterLand(replacement);
             owner.Shuffle();
+            search?.Resolve();
         }
     }
 }

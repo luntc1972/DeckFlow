@@ -12,6 +12,25 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     private readonly Queue<Entry> _pending = new();
     private Queue<Entry>? _deferredCasts;
     private int _castDepth;
+    private int _ruleDepth;
+
+    /// <summary>Keep queued triggers from interrupting the actions of a single ability.</summary>
+    internal RuleScope DeferUntilRuleCompletes()
+    {
+        _ruleDepth++;
+        return new RuleScope(this);
+    }
+
+    internal readonly struct RuleScope(GoldfishTriggerQueue? queue) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (queue is not null && --queue._ruleDepth == 0)
+            {
+                queue.Resolve();
+            }
+        }
+    }
 
     /// <summary>Opens a scope that defers opposing reactions through the current cast sequence.</summary>
     internal CastScope DeferCastTriggers()
@@ -153,7 +172,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     /// <summary>Drains queued effects without recursively starting another resolution pass.</summary>
     internal void Resolve()
     {
-        if (_path >= 0)
+        if (_path >= 0 || _ruleDepth > 0)
         {
             return;
         }

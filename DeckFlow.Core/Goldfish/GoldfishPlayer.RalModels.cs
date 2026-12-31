@@ -204,7 +204,7 @@ internal sealed partial class GoldfishPlayer
                 {
                     if (rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery && source.Charge >= rule.MinimumCharge)
                     {
-                        ResolveSpellAction(source, rule.Actions[0], times);
+                        ResolveRuleAction(source, rule.Actions[0], times);
                     }
                 }
             }
@@ -641,9 +641,11 @@ internal sealed partial class GoldfishPlayer
                 if (Card(id).ManaValue <= 1 && (Card(id).Types & CardType.Artifact) != 0)
                 {
                     source.LoyaltyCounters -= 3;
+                    var search = CaptureLibrarySearch();
                     Hand.Add(id);
                     SetAside(i);
                     Shuffle();
+                    search?.Resolve();
                     return;
                 }
             }

@@ -59,6 +59,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Finds a matching card and shuffles the remainder, even on a failed search.</summary>
     private void SearchWithCrew(Func<GoldfishCard, bool> matches, bool putLand = false)
     {
+        var search = CaptureLibrarySearch();
         int selected = -1;
         for (int i = _remaining - 1; i >= 0; i--)
         {
@@ -83,6 +84,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         Shuffle();
+        search?.Resolve();
     }
 
     /// <summary>Handles printed enter abilities once the permanent has entered.</summary>

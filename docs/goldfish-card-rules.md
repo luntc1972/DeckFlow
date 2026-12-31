@@ -132,6 +132,27 @@ Storm-Kiln Artist’s second ability in the catalog is a separate `continuous` p
 
 In table games, `opponentCastsSpell` listens for `any` spell, a `noncreature` spell or the `firstNoncreatureEachTurn` for each opponent. Each rule takes one action. Payment offers resolve before fixed reactions within each scope. [Kambal](../DeckFlow.Core/Goldfish/CardRules/kambal-consul-of-allocation.json) drains the caster. [The Queen of Dale](../DeckFlow.Core/Goldfish/CardRules/the-queen-of-dale.json) recruits by drawing and discarding, then making a 1/1 white Human Soldier if the discard was a nonland. If the caster loses before an offer, they cannot pay. An eligible surviving listener still gets its unpaid draw or other reaction while the game continues.
 
+## Opponent searches and draws
+
+These table-only events watch each opponent separately. Omit `controller` and `scope`. Each qualifying permanent on the battlefield gets one reaction. The simulator reserves all listeners before resolving any of them in seat order.
+
+[Archivist of Oghma](../DeckFlow.Core/Goldfish/CardRules/archivist-of-oghma.json) responds to an opponent searching their own library in any phase. A failed find counts. Finding multiple cards in one search still counts once. Looking at the top cards, declining a search and shuffling without a search do not count.
+
+```json
+{
+  "line": "Whenever an opponent searches their library, you gain 1 life and draw a card.",
+  "when": "opponentSearchesLibrary",
+  "do": [
+    { "action": "gainLife", "count": 1, "choice": "required" },
+    { "action": "draw", "count": 1, "choice": "required" }
+  ]
+}
+```
+
+[Gleaming Splendor](../DeckFlow.Core/Goldfish/CardRules/gleaming-splendor.json) makes a Treasure on each opponent’s second draw of the turn, even when several cards are drawn together. Opening hands are excluded. Its activated ability remains unmodeled.
+
+List actions in printed order. Queued life-gain triggers wait for the rule to finish. A draw must come last because some native draw reactions resolve immediately. Leave lines with actions after a draw unmodeled.
+
 ## Opponent payments
 
 Use `opponentCastsSpell` to let an opposing caster pay generic mana to prevent a single draw. This event runs only in table games. Solo rivals have no modeled mana pool. The simulator reports matched rules of this kind as `table only`.
@@ -165,6 +186,7 @@ Each rule contains a printed `line`, a `when` event and an ordered `do` array. T
 | `castSpell` | `addPowerCounters` | Put `spell` on the rule. Supply `count` from 1 to 100 and `target: "strongestOwnCreature"` on the action. |
 | `enters` | `draw` or `gainLife` | Supply `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |
 | `otherCreatureEnters` | `draw` or `gainLife` | Set `controller` on the rule. Supply exactly one action with `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |
+| `opponentSearchesLibrary` or `opponentDrawsSecondCard` | `gainLife`, `createToken` or `draw` | Each action needs `count` from 1 to 100. For tokens set `token` to `treasure` or `food`. Otherwise set `choice` to `required`, `accept` or `decline`. Draw must be last. |
 | `opponentCastsSpell` | `drawUnlessPaid` | Set `scope` to `any`, `noncreature` or `firstNoncreatureEachTurn`. Supply one action with `cost` of 1 through 100 or `"sourcePower"` and `choice` of `required`, `accept` or `decline`. |
 | `castOrCopyInstantOrSorcery` or `opponentCastsSpell` | `draw` or `gainLife` | One action. Supply `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |
 | `castOrCopyInstantOrSorcery` or `opponentCastsSpell` | `createToken` | One action. Set `token` to `treasure` or `food` and `count` from 1 to 100. |

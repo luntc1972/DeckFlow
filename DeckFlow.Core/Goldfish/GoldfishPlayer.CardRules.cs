@@ -84,7 +84,7 @@ internal sealed partial class GoldfishPlayer
         _remaining += count;
     }
 
-    private void ResolveSpellAction(Permanent source, GoldfishRuleAction action, int times, GoldfishPlayer? caster = null)
+    private void ResolveRuleAction(Permanent source, GoldfishRuleAction action, int times, GoldfishPlayer? caster = null)
     {
         if (action.Choice == "decline")
         {
@@ -111,7 +111,7 @@ internal sealed partial class GoldfishPlayer
                 Recruit();
                 break;
             default:
-                throw new InvalidOperationException($"Unsupported spell action '{action.Action}'.");
+                throw new InvalidOperationException($"Unsupported rule action '{action.Action}'.");
         }
     }
 
@@ -189,7 +189,7 @@ internal sealed partial class GoldfishPlayer
                         }
                         break;
                     default:
-                        ResolveSpellAction(source, action, 1);
+                        ResolveRuleAction(source, action, 1);
                         break;
                 }
             }

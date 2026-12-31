@@ -197,7 +197,8 @@ public sealed class GoldfishCardRules
 
         var migrated = definition.Rules.Where(rule => rule.Actions[0].Token.HasValue
             || rule.Actions.Any(action => action.Action is GoldfishOperation.AddPowerPerArtifact or GoldfishOperation.AddSourceCounters)
-            || rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery
+            || rule.When is GoldfishRuleEvent.CastOrCopyInstantOrSorcery
+                or GoldfishRuleEvent.OpponentSearchesLibrary or GoldfishRuleEvent.OpponentDrawsSecondCard
             || (rule.When == GoldfishRuleEvent.OpponentCastsSpell && rule.Actions[0].Action != GoldfishOperation.DrawUnlessPaid))
             .Select(rule => GoldfishStation.TryTier(rule.Line, out int tier, out _)
                 ? rule with { MinimumCharge = tier } : rule)
@@ -339,7 +340,8 @@ public sealed class GoldfishCardRules
             foreach (var rule in d.Rules)
             {
                 var bound = card.Rules.FirstOrDefault(r => r.Line == rule.Line);
-                string modes = rule.When == GoldfishRuleEvent.OpponentCastsSpell
+                string modes = rule.When is GoldfishRuleEvent.OpponentCastsSpell
+                    or GoldfishRuleEvent.OpponentSearchesLibrary or GoldfishRuleEvent.OpponentDrawsSecondCard
                     || (rule.When == GoldfishRuleEvent.CastSpell && rule.Controller == "opponent") ? "table only" : "solo and table";
                 string status = bound is null ? "unsupported, skipped"
                     : $"matched {RuleName(bound.When)}, minimum charge {bound.MinimumCharge}, {modes}";

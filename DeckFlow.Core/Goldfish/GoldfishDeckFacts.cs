@@ -17,6 +17,8 @@ internal sealed class GoldfishDeckFacts
         HasMagecraftRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery));
         HasCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastSpell && rule.Controller != "opponent"));
         HasRivalCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastSpell && rule.Controller != "you"));
+        HasRivalSearchRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OpponentSearchesLibrary));
+        HasRivalSecondDrawRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OpponentDrawsSecondCard));
         HasOpponentCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OpponentCastsSpell));
         HasContinuousRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.Continuous
             && rule.Actions.Any(action => action.Action == GoldfishOperation.GrantIndestructible)));
@@ -125,6 +127,8 @@ internal sealed class GoldfishDeckFacts
     internal bool HasMagecraftRules { get; }
     internal bool HasCastRules { get; }
     internal bool HasRivalCastRules { get; }
+    internal bool HasRivalSearchRules { get; }
+    internal bool HasRivalSecondDrawRules { get; }
     internal bool HasOpponentCastRules { get; }
     internal bool HasContinuousRules { get; }
     internal bool HasSpockModels { get; }

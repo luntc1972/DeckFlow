@@ -48,6 +48,7 @@ internal sealed partial class GoldfishPlayer
             return;
         }
 
+        var search = CaptureLibrarySearch();
         // A discard listener may have drawn the chosen card or moved it to another slot.
         int slot = Library.IndexOf(target);
         if (slot >= 0)
@@ -57,5 +58,6 @@ internal sealed partial class GoldfishPlayer
         }
 
         Shuffle();
+        search?.Resolve();
     }
 }

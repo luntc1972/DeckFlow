@@ -20,7 +20,6 @@ internal sealed partial class GoldfishPlayer
     {
         "Teferi's Protection" => "Phases the board and locks life totals until untap when attacked.",
         "Animate Dead" => "Reanimates an eligible creature from the pilot's graveyard.",
-        "Archivist of Oghma" => "Draws and gains one when a rival searches.",
         "Beseech the Mirror" => "Finds a card for hand without bargaining.",
         "Black Market Connections" => "Uses the Treasure and draw modes while life permits.",
         "Blind Obedience" => "Taps rival creatures and artifacts and offers extort.",
@@ -30,7 +29,6 @@ internal sealed partial class GoldfishPlayer
         "Diabolic Intent" => "Sacrifices a creature as an additional cost.",
         "Doctor Doom, Unrivaled" => "Taps for cards and checks the remaining library.",
         "Enduring Tenacity" => "Drains a target for actual life gained and returns as an enchantment.",
-        "Gleaming Splendor" => "Makes a Treasure on a rival's second draw.",
         "Grand Abolisher" => "Prevents rival spell casts on its controller's turn.",
         "Haliya, Guided by Light" => "Checks total life gained for the end step draw.",
         "K'rrik, Son of Yawgmoth" => "Can pay life for black mana symbols on spells.",
@@ -135,13 +133,9 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Reacts to the exact number of cards drawn and to the second-card threshold.</summary>
-    private void OpponentDrawCounsel(TableGame.Seat rival, int count, bool second)
+    /// <summary>Reacts to each card drawn by an opponent.</summary>
+    private void OpponentDrawCounsel(TableGame.Seat rival, int count)
     {
-        if (second && ControlsCounsel("Gleaming Splendor"))
-        {
-            MakeTokens(GoldfishTokenType.Treasure, 1);
-        }
         if (ControlsCounsel("Sheoldred, the Apocalypse"))
         {
             for (int i = 0; i < count && !Driver.Finished && rival.Loss is null; i++)
@@ -268,11 +262,16 @@ internal sealed partial class GoldfishPlayer
             case "Animate Dead":
                 ReanimateCounsel(spell.Name == "Reanimate");
                 break;
-            case "Beseech the Mirror" when spell.Search is null && _remaining > 0:
-                int pick = Enumerable.Range(0, _remaining).MaxBy(i => Policy.IsPiece(_library[i]) ? 1000 : Policy.Score(_library[i], Card(_library[i])));
-                Hand.Add(_library[pick]);
-                SetAside(pick);
+            case "Beseech the Mirror" when spell.Search is null:
+                var search = CaptureLibrarySearch();
+                if (_remaining > 0)
+                {
+                    int pick = Enumerable.Range(0, _remaining).MaxBy(i => Policy.IsPiece(_library[i]) ? 1000 : Policy.Score(_library[i], Card(_library[i])));
+                    Hand.Add(_library[pick]);
+                    SetAside(pick);
+                }
                 Shuffle();
+                search?.Resolve();
                 break;
             case "Chain of Smog":
                 if (_tracksDescend && !HasDescendEight && Hand.Count >= 2)

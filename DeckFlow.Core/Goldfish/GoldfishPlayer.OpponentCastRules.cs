@@ -78,7 +78,7 @@ internal sealed partial class GoldfishPlayer
                 {
                     return;
                 }
-                ResolveSpellAction(source, action, 1, caster);
+                ResolveRuleAction(source, action, 1, caster);
             }
         }
     }

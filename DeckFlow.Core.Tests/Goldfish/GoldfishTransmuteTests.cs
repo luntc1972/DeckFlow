@@ -103,13 +103,13 @@ public sealed class GoldfishTransmuteTests
         var listener = Creature("Listener", 1, new Effect(EffectKind.Draw, Trigger.OwnCardDiscarded, 1))
             with
         { EffectLineIndexes = [0] };
-        var game = OpenTable([Drift, listener], Spell("First", first), Spell("Second", second));
+        var game = OpenTableWithRival([Drift, listener], [Creature("Archivist of Oghma", 2)], Spell("First", first), Spell("Second", second));
         var player = game.Seats[2].Player;
         game.Seats[2].MainPhase = true;
         var rival = game.Seats[0].Player;
         rival.Open();
-        var archivist = Creature("Archivist of Oghma", 2);
-        rival.Board.Add(new GoldfishPlayer.Permanent(archivist, 1, 0, false, false, 1));
+        Assert.True(rival.Hand.Remove(1));
+        rival.Resolve(1);
         int before = rival.Hand.Count;
         player.Hand.Remove(2);
         player.Board.Add(new GoldfishPlayer.Permanent(player.Card(2), 2, 0, false, false, 1));
@@ -211,9 +211,16 @@ public sealed class GoldfishTransmuteTests
     private static GoldfishPlayer Open(GoldfishCard[] sources, params GoldfishCard[] library) =>
         OpenTable(sources, library).Seats[2].Player;
 
-    private static TableGame OpenTable(GoldfishCard[] sources, params GoldfishCard[] library)
+    private static TableGame OpenTable(GoldfishCard[] sources, params GoldfishCard[] library) =>
+        OpenTableWithRival(sources, [], library);
+
+    private static TableGame OpenTableWithRival(GoldfishCard[] sources, GoldfishCard[] rival, params GoldfishCard[] library)
     {
         var decks = Create();
+        if (rival.Length > 0)
+        {
+            decks[0] = Deck([Blank], rival);
+        }
         // The default padding has mana value zero and would compete with Tolaria West's target.
         var padding = Enumerable.Repeat(Spell("Padding", 15), 60 - 7 - library.Length);
         decks[2] = Deck([Blank], [.. sources, .. Enumerable.Repeat(Blank, 7 - sources.Length), .. library, .. padding]);

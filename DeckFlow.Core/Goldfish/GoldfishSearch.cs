@@ -23,19 +23,19 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
                 return;
             }
 
+            var search = _player.CaptureLibrarySearch();
             int index = tutor.BasicLand || tutor.CardName is not null ? BasicOrNamed(tutor) : BestTutorTarget(tutor, resolve: true);
+            int id = index >= 0 ? _player.Library[index] : -1;
             if (index >= 0)
             {
-                int id = _player.Library[index];
                 _player.SetAside(index);
-                _player.Shuffle();
+            }
+            _player.Shuffle();
+            if (index >= 0)
+            {
                 PutTutorTarget(id, tutor);
             }
-            else
-            {
-                _player.Shuffle();
-            }
-
+            search?.Resolve();
             return;
         }
 
@@ -50,6 +50,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
             return;
         }
 
+        var landSearch = _player.CaptureLibrarySearch();
         Span<int> chosen = stackalloc int[_player.Library.Length];
         ManaColor colors = _policy.LandColors();
         int found = 0;
@@ -80,6 +81,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
                 _player.Hand.Add(id);
             }
         }
+        landSearch?.Resolve();
     }
 
     /// <summary>Checks whether a land qualifies by basic type or a named subtype.</summary>
@@ -171,10 +173,12 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
     /// <summary>Puts the selected Spacecraft into play with its charge counters.</summary>
     internal void PutChargedSpacecraft(int index, int charge)
     {
+        var search = _player.CaptureLibrarySearch();
         int id = _player.Library[index];
         _player.SetAside(index);
         _player.Resolve(id, charge: charge);
         _player.Shuffle();
+        search?.Resolve();
     }
 
     /// <summary>Finds an eligible artifact for the upgrade effect.</summary>
@@ -188,6 +192,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
     /// <summary>Moves the chosen artifact upgrade to its destination.</summary>
     internal void PutArtifactUpgrade(int id)
     {
+        var search = _player.CaptureLibrarySearch();
         // Death triggers may move the chosen card or shift its library position.
         int index = _player.Library.IndexOf(id);
         if (index >= 0)
@@ -200,6 +205,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         {
             _player.Resolve(id, free: true);
         }
+        search?.Resolve();
     }
 
     /// <summary>Ranks eligible library cards for the current tutor.</summary>

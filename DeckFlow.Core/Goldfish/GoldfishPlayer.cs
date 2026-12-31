@@ -1245,17 +1245,6 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Shuffles the remaining library with this pilot's deck random stream.</summary>
     internal void Shuffle()
     {
-        if (Driver is TableGame.Seat seat && seat.MainPhase)
-        {
-            foreach (var rival in LiveRivals())
-            {
-                if (rival.Player.ControlsCounsel("Archivist of Oghma"))
-                {
-                    rival.Player.GainLife(1);
-                    rival.Player.Draw(1);
-                }
-            }
-        }
         if (_script?.KeepDeckOrder != true)
         {
             _shuffle.Shuffle(_library.AsSpan(0, _remaining));

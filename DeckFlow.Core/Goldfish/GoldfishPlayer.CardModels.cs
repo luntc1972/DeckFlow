@@ -13,7 +13,7 @@ internal sealed partial class GoldfishPlayer
     private int _modelLifeGained;
     private int _lastLifeGainTurn = -1;
     private bool _dispatchingDraw;
-    private Queue<(int Count, bool Second)>? _nestedDraws;
+    private Queue<(int Count, OpponentReactions? Reactions)>? _nestedDraws;
 
     /// <summary>Describes specialized behavior separately from text recognized by the line parser.</summary>
     internal static string? ModelFor(string name) => SpockModel(name) ?? DoctorModel(name) ?? RalModel(name)
@@ -96,9 +96,11 @@ internal sealed partial class GoldfishPlayer
         }
         bool second = _modelDraws < 2 && _modelDraws + count >= 2;
         _modelDraws += count;
+        // Reserve the entire table's reactions before a listener can cause more draws.
+        var reactions = second ? CaptureRivalReactions(GoldfishRuleEvent.OpponentDrawsSecondCard) : null;
         if (_dispatchingDraw)
         {
-            (_nestedDraws ??= new()).Enqueue((count, second));
+            (_nestedDraws ??= new()).Enqueue((count, reactions));
             return;
         }
 
@@ -115,9 +117,14 @@ internal sealed partial class GoldfishPlayer
                 {
                     foreach (var rival in self.Game.Seats)
                     {
-                        if (rival != self && rival.Loss is null && rival.Player._models.HasCounselModels)
+                        if (rival == self || rival.Loss is not null)
                         {
-                            rival.Player.OpponentDrawCounsel(self, count, second);
+                            continue;
+                        }
+                        reactions?.Resolve(rival.Player);
+                        if (rival.Player._models.HasCounselModels)
+                        {
+                            rival.Player.OpponentDrawCounsel(self, count);
                         }
                     }
                 }
@@ -125,7 +132,7 @@ internal sealed partial class GoldfishPlayer
                 {
                     break;
                 }
-                (count, second) = next;
+                (count, reactions) = next;
             } while (!Driver.Finished);
         }
         finally

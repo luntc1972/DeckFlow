@@ -8,6 +8,8 @@ internal enum GoldfishRuleEvent
     Continuous,
     OtherCreatureEnters,
     OpponentCastsSpell,
+    OpponentSearchesLibrary,
+    OpponentDrawsSecondCard,
 }
 
 internal sealed record GoldfishCardRule(string Line, GoldfishRuleEvent When, GoldfishCardFilter? Spell, IReadOnlyList<GoldfishRuleAction> Actions)

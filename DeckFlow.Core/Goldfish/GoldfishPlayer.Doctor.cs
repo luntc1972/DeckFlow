@@ -123,6 +123,7 @@ internal sealed partial class GoldfishPlayer
         }
         else
         {
+            var search = CaptureLibrarySearch();
             if (target >= 0)
             {
                 SetAside(Library.IndexOf(target));
@@ -132,6 +133,7 @@ internal sealed partial class GoldfishPlayer
             {
                 Resolve(target);
             }
+            search?.Resolve();
         }
 
         if (finale && x >= 10)

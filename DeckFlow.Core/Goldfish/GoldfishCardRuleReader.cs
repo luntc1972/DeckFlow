@@ -82,6 +82,13 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
             Error($"{at}.do", "expected exactly one action");
         }
 
+        // Native draw reactions such as Sheoldred still resolve synchronously.
+        if (when is GoldfishRuleEvent.OpponentSearchesLibrary or GoldfishRuleEvent.OpponentDrawsSecondCard
+            && actions.Length > 1 && Array.Exists(actions[..^1], action => action.Action == GoldfishOperation.Draw))
+        {
+            Error($"{at}.do", "draw must be the last action in an opponent search or second-draw rule");
+        }
+
         return new(line, when, spell, Array.AsReadOnly(actions))
         {
             Controller = when switch
@@ -104,7 +111,8 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
             GoldfishRuleEvent.CastSpell => [GoldfishOperation.AddPowerCounters, GoldfishOperation.AddSourceCounters, GoldfishOperation.Draw],
             GoldfishRuleEvent.Continuous => [GoldfishOperation.GrantIndestructible, GoldfishOperation.AddPowerPerArtifact],
             GoldfishRuleEvent.OtherCreatureEnters => [GoldfishOperation.GainLife, GoldfishOperation.Draw],
-            GoldfishRuleEvent.CastOrCopyInstantOrSorcery => [GoldfishOperation.Draw, GoldfishOperation.GainLife,
+            GoldfishRuleEvent.CastOrCopyInstantOrSorcery or GoldfishRuleEvent.OpponentSearchesLibrary
+                or GoldfishRuleEvent.OpponentDrawsSecondCard => [GoldfishOperation.Draw, GoldfishOperation.GainLife,
                 GoldfishOperation.CreateToken],
             GoldfishRuleEvent.OpponentCastsSpell => [GoldfishOperation.DrawUnlessPaid, GoldfishOperation.DrainCaster,
                 GoldfishOperation.Recruit, GoldfishOperation.Draw, GoldfishOperation.GainLife, GoldfishOperation.CreateToken],

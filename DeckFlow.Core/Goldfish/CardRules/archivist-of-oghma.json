@@ -1,0 +1,22 @@
+{
+  "card": "Archivist of Oghma",
+  "note": "Gains one life and draws one card when an opponent searches their library.",
+  "rules": [
+    {
+      "line": "Whenever an opponent searches their library, you gain 1 life and draw a card.",
+      "when": "opponentSearchesLibrary",
+      "do": [
+        {
+          "action": "gainLife",
+          "count": 1,
+          "choice": "required"
+        },
+        {
+          "action": "draw",
+          "count": 1,
+          "choice": "required"
+        }
+      ]
+    }
+  ]
+}
