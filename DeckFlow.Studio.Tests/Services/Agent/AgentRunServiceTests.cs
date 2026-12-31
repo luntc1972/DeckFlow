@@ -95,6 +95,90 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
         Assert.Empty(listing.Value);
     }
 
+    /// <summary>Refuses run initialization by a non-owner caller without creating a temporary folder or invoking the CLI.</summary>
+    [Fact]
+    public async Task InitializeAsync_NonOwnerCaller_ReturnsMalformedInputAndStartsNoProcess()
+    {
+        var runner = RegisterRunner();
+        var context = CreateContext() with { Caller = AgentWorkbenchCaller.Model };
+        runner.Enqueue(CliResult(AgentCliCompletion.AlreadyRunning));
+
+        var result = await InitializeWithoutTempFolderAsync(InitializeRequest(), context);
+
+        Assert.Empty(runner.Invocations);
+        Assert.Equal(AgentRunInitializationKind.NotCreated, result.Kind);
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
+        Assert.Equal("Run initialization requires the owner caller.", result.Message);
+    }
+
+    /// <summary>Refuses run initialization with an empty operation ID without creating a temporary folder or invoking the CLI.</summary>
+    [Fact]
+    public async Task InitializeAsync_EmptyOperationId_ReturnsMalformedInputAndStartsNoProcess()
+    {
+        var runner = RegisterRunner();
+        var context = CreateContext() with { OperationId = Guid.Empty };
+
+        var result = await InitializeWithoutTempFolderAsync(InitializeRequest(), context);
+
+        Assert.Equal(AgentRunInitializationKind.NotCreated, result.Kind);
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
+        Assert.Equal("Operation ID must be nonempty.", result.Message);
+        Assert.Empty(runner.Invocations);
+    }
+
+    /// <summary>Reports a malformed initialization request before checking whether the caller is the owner.</summary>
+    [Fact]
+    public async Task InitializeAsync_NonOwnerCallerWithMalformedRequest_ReportsTheRequestProblem()
+    {
+        var runner = RegisterRunner();
+        var context = CreateContext() with { Caller = AgentWorkbenchCaller.Model };
+
+        var result = await RunService.InitializeAsync(InitializeRequest(Guid.Empty), context);
+
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
+        Assert.Equal("Run ID must be nonempty.", result.Message);
+        Assert.Empty(runner.Invocations);
+    }
+
+    /// <summary>Refuses a malformed initialization request before creating a temporary folder.</summary>
+    [Fact]
+    public async Task InitializeAsync_MalformedRequest_CreatesNoTempFolder()
+    {
+        var runner = RegisterRunner();
+
+        var result = await InitializeWithoutTempFolderAsync(InitializeRequest(Guid.Empty), CreateContext());
+
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
+        Assert.Equal("Run ID must be nonempty.", result.Message);
+        Assert.Empty(runner.Invocations);
+    }
+
+    /// <summary>Reports a malformed initialization request before validating the operation ID.</summary>
+    [Fact]
+    public async Task InitializeAsync_EmptyOperationIdWithMalformedRequest_ReportsTheRequestProblem()
+    {
+        RegisterRunner();
+        var context = CreateContext() with { OperationId = Guid.Empty };
+
+        var result = await RunService.InitializeAsync(InitializeRequest(Guid.Empty), context);
+
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
+        Assert.Equal("Run ID must be nonempty.", result.Message);
+    }
+
+    /// <summary>Reports an empty operation ID before checking whether the caller is the owner.</summary>
+    [Fact]
+    public async Task InitializeAsync_NonOwnerCallerWithEmptyOperationId_ReportsTheOperationIdProblem()
+    {
+        RegisterRunner();
+        var context = CreateContext() with { OperationId = Guid.Empty, Caller = AgentWorkbenchCaller.Model };
+
+        var result = await RunService.InitializeAsync(InitializeRequest(), context);
+
+        Assert.Equal(AgentWorkbenchOutcome.MalformedInput, result.Outcome);
+        Assert.Equal("Operation ID must be nonempty.", result.Message);
+    }
+
     /// <summary>Checks both the matching and empty results of a state filter.</summary>
     [Fact]
     public async Task ListRunsAsync_FilterByState_ExcludesOtherStates()
@@ -692,6 +776,24 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
     }
 
     private IAgentRunService RunService => Services.GetRequiredService<IAgentRunService>();
+
+    private async Task<AgentRunInitializationResult> InitializeWithoutTempFolderAsync(
+        AgentInitializeRunRequest request, AgentWorkbenchOperationContext context)
+    {
+        var folderCreations = 0;
+        AgentCliTempFolder CreateTempFolder()
+        {
+            folderCreations++;
+            return new AgentCliTempFolder(
+                Services.GetRequiredService<TimeProvider>(), Services.GetRequiredService<ILogger<AgentRunService>>());
+        }
+
+        var service = ActivatorUtilities.CreateInstance<AgentRunService>(Services, (Func<AgentCliTempFolder>)CreateTempFolder);
+        var result = await service.InitializeAsync(request, context);
+
+        Assert.Equal(0, folderCreations);
+        return result;
+    }
 
     private Guid CreateRun(AgentMode mode) => WriteRun(_root, Services, mode).RunId;
 

@@ -109,6 +109,17 @@ internal sealed class AgentRunService(
                 return RecordFailure(AgentWorkbenchOutcome.MalformedInput, problem);
             }
 
+            if (context.Validate() is { } contextProblem)
+            {
+                return RecordFailure(AgentWorkbenchOutcome.MalformedInput, contextProblem);
+            }
+
+            // Why: ADR 0012 requires the adapter boundary to validate the caller.
+            if (context.Caller != AgentWorkbenchCaller.Owner)
+            {
+                return RecordFailure(AgentWorkbenchOutcome.MalformedInput, "Run initialization requires the owner caller.");
+            }
+
             cancellationToken.ThrowIfCancellationRequested();
             using var folder = CreateTempFolder();
             var spec = AgentWorkbenchSpecJson.SerializeSpec(request.Spec with { RunId = null });
