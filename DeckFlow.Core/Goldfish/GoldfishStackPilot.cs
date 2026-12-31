@@ -11,7 +11,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     internal readonly record struct Item(int CardId, int TargetId = 0, GoldfishPlayer.Permanent? Source = null,
         Effect? Effect = null, GoldfishRuleAction? Action = null, int? Caster = null, int Amount = 0,
         GoldfishCardRule? Rule = null, StationActivation? Station = null, GoldfishCard? CopyOf = null,
-        TargetedSpell? Targeted = null, bool Free = false);
+        TargetedSpell? Targeted = null, bool Free = false, ModelSpell? Model = null,
+        GoldfishPlayer.Permanent? Subject = null, bool Combo = false);
+
+    internal sealed record ModelSpell(GoldfishCard Spell, TableRemoval.Target Target, int Counters, bool Wins);
 
     private TableGame _game = null!;
     private GoldfishStack<Item> _stack = null!;
@@ -28,6 +31,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
 
     /// <summary>Ranks a controller’s simultaneous triggers from bottom to top. Ties keep capture order.</summary>
     internal Func<StackFrame<Item>, int>? TriggerRank { get; init; }
+    /// <summary>Exercises profiled decks through the existing card models and shared stack.</summary>
+    internal bool UseCardModels { get; init; }
     internal bool RecordTrace { get; init; }
     internal Action<int>? BeforePriority { get; init; }
     internal int ActionLimit { get; init; } = GoldfishStack<Item>.DefaultActionLimit;
@@ -59,6 +64,16 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             throw new ArgumentException("The response script contains an invalid seat, turn or root.", nameof(answers));
         }
+        if (!UseCardModels)
+        {
+            ValidateScriptedDecks(decks);
+        }
+        _game = game;
+        _stack = new GoldfishStack<Item>(this, game.Order, triggerLimit: TriggerLimit, actionLimit: ActionLimit);
+    }
+
+    private static void ValidateScriptedDecks(IReadOnlyList<GoldfishDeck> decks)
+    {
         foreach (var deck in decks)
         {
             if (deck.Combos.Count != 0)
@@ -80,8 +95,6 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
                 }
             }
         }
-        _game = game;
-        _stack = new GoldfishStack<Item>(this, game.Order, triggerLimit: TriggerLimit, actionLimit: ActionLimit);
     }
 
     // Restrict the pilot before a turn starts. Unsupported abilities must never run on a second scheduler.
@@ -151,6 +164,13 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         && effect.Kind is EffectKind.LifeGain or EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss
         && (effect.Kind != EffectKind.TargetOpponentLifeLoss || effect.Trigger == Trigger.OpponentCastsSpell)
         && effect == new Effect(effect.Kind, effect.Trigger, effect.Amount) { DrainLifeGain = effect.DrainLifeGain };
+
+    // A paid counter with only a targeting clause needs no rider or alternate-cost handler.
+    private bool CanCounter(GoldfishCard card) => IsCounter(card)
+        || UseCardModels && card.Types.HasFlag(CardType.Instant) && TableCounterspell.IsSupported(card)
+            && card.OracleText.StartsWith("Counter target ", StringComparison.OrdinalIgnoreCase)
+            && !card.OracleText.Contains(" unless ", StringComparison.OrdinalIgnoreCase)
+            && card.OracleText.AsSpan().TrimEnd('.').IndexOfAny('.', '\n') < 0;
 
     private static bool IsCounter(GoldfishCard card) =>
         card is
@@ -228,7 +248,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         if (targetId != 0)
         {
-            if (IsCounter(seat.Player.Card(cardId)))
+            if (CanCounter(seat.Player.Card(cardId)))
             {
                 seat.CounterspellsUsed++;
             }
@@ -293,8 +313,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         var caster = _game.Seats[target.Controller];
         bool protectsCore = target.Payload.Targeted is { } removal && removal.Chosen.Any(aim =>
             aim.Controller == seat && aim.Permanent is { } permanent && TableGame.IsCorePermanent(seat, permanent));
+        protectsCore |= target.Payload.Model?.Target is { Controller: { } owner, Permanent: { } piece }
+            && owner == seat && TableGame.IsCorePermanent(seat, piece);
         if (TableCounterspell.CannotBeCountered(spell) || caster.Player.SpockUncounterable()
-            || !protectsCore && (!TableGame.IsCounterThreat(spell) || _game.OpponentWithHighestThreat(seat) != caster))
+            || target.Payload.Model?.Wins != true && !protectsCore && (!TableGame.IsCounterThreat(spell) || _game.OpponentWithHighestThreat(seat) != caster))
         {
             return false;
         }
@@ -303,7 +325,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         foreach (int id in player.HandWithFreeAnswersFirst())
         {
             var card = player.Card(id);
-            if (!IsCounter(card) || !player.MayCast(id) || !CanAnswerSpell(card, target))
+            if (!CanCounter(card) || !player.MayCast(id) || !CanAnswerSpell(card, target))
             {
                 continue;
             }
@@ -355,7 +377,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     }
 
     private GoldfishCard Spell(StackFrame<Item> frame) =>
-        frame.Payload.CopyOf ?? _game.Seats[frame.Controller].Player.Card(frame.Payload.CardId);
+        frame.Payload.CopyOf ?? frame.Payload.Model?.Spell ?? _game.Seats[frame.Controller].Player.Card(frame.Payload.CardId);
 
     internal void CaptureEffect(GoldfishPlayer owner, GoldfishPlayer.Permanent source, int index,
         GoldfishPlayer.Permanent? subject, int amount, int? caster)
@@ -365,11 +387,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             CaptureAbility(owner, source, source.Card.Rules[~index]);
             return;
         }
-        if (subject is not null || !SupportedTrigger(source.Card.Effects[index]) && !SupportsSheoldred(source.Card))
+        if (!UseCardModels && (subject is not null || !SupportedTrigger(source.Card.Effects[index]) && !SupportsSheoldred(source.Card)))
         {
             throw new NotSupportedException("Unexpected trigger in the stack pilot.");
         }
-        Capture(owner, new Item(source.Id, Source: source, Effect: source.Card.Effects[index], Caster: caster, Amount: amount));
+        Capture(owner, new Item(source.Id, Source: source, Effect: source.Card.Effects[index], Caster: caster, Amount: amount, Subject: subject));
     }
 
     internal void CaptureRule(GoldfishPlayer owner, GoldfishPlayer.Permanent source, GoldfishRuleAction action, GoldfishPlayer caster) =>
@@ -392,6 +414,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     {
         var player = _game.Seats[frame.Controller].Player;
         var item = frame.Payload;
+        if (item.Combo)
+        {
+            return StackOutcome.Resolved;
+        }
         if (item.Targeted is not null)
         {
             return ResolveTargeted(frame);
@@ -406,7 +432,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         else if (item.Effect is { } effect)
         {
-            GoldfishEffects.ApplyEffect(player, effect, item.Source, item.Amount, item.Caster);
+            GoldfishEffects.ApplyEffect(player, effect, item.Source, item.Amount, item.Caster, item.Subject);
         }
         else if (item.Action is { } action)
         {
@@ -438,7 +464,12 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         else
         {
-            player.Resolve(item.CardId, free: item.Free);
+            item.Model?.Target.Resolve();
+            player.Resolve(item.CardId, free: item.Free, powerCounters: item.Model?.Counters ?? 0);
+            if (!player.Card(item.CardId).IsPermanent)
+            {
+                return StackOutcome.Resolved;
+            }
             EntryCount++;
             if (RecordTrace)
             {
@@ -484,6 +515,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         EndOfCombat,
         PostcombatMain,
         EndStep,
+        Cleanup,
     }
 
     private TurnStep _lastStep;
@@ -493,6 +525,16 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     /// <summary>Returns control to the active policy when a response resolves on an empty main-phase stack.</summary>
     internal bool PassMainPhase(bool afterCombat)
     {
+        // Settle the active player's own effects first. Only an actual response to passing
+        // should reopen the main policy and let it select another activation.
+        if (UseCardModels)
+        {
+            FinishModelAction();
+            if (_game.Finished || _game.Seats[_active].Loss is not null)
+            {
+                return false;
+            }
+        }
         AdvanceTurnAction(static () => { }, afterCombat ? TurnStep.PostcombatMain : TurnStep.PrecombatMain);
         return Exit == StackExit.Decision;
     }
@@ -565,7 +607,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
 
     internal void RequireActiveAction()
     {
-        if (!_advancing)
+        if (!_advancing && !(UseCardModels && _game.Seats[_active].MainPhase))
         {
             throw new NotSupportedException("The stack pilot supports events only during a stack or turn action.");
         }

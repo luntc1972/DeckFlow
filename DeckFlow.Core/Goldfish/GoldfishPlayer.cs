@@ -805,7 +805,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         GoldfishCard spell = Card(id);
-        if (Driver is TableGame.Seat { Game.StackPilot: { } pilot } seat)
+        if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: false } pilot } seat)
         {
             if (!free || fromTop || historicPermission is not null || paidSweep || target != default)
             {
@@ -818,6 +818,13 @@ internal sealed partial class GoldfishPlayer
         if (!Driver.ChooseInteraction(spell, ref target, paidSweep))
         {
             return false;
+        }
+
+        if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } models } caster)
+        {
+            int powerCounters = !free && TableGame.IsWalkingBallista(spell) ? walkingBallistaX : 0;
+            return models.CastModel(caster, id, stackSpell, free, target, powerCounters,
+                fromTop || historicPermission is not null, historicPermission);
         }
 
         using var castScope = Driver.DeferCastTriggers();
@@ -1286,7 +1293,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Removes the top card and records use of its historic play permission.</summary>
-    private void TakeTopForPlay(Permanent? historicPermission)
+    internal void TakeTopForPlay(Permanent? historicPermission)
     {
         RemoveTop();
         if (historicPermission is not null)

@@ -83,6 +83,7 @@ internal sealed class GoldfishStack<T> where T : struct
         _triggerLimit = triggerLimit;
     }
 
+    internal bool HasPending => _pending.Count != 0;
     internal int Depth => _stack.Count;
     internal int TopId => Depth == 0 ? 0 : _stack[^1].Id;
     internal string? StopReason { get; private set; }

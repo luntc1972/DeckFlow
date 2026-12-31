@@ -147,9 +147,11 @@ internal sealed partial class TableGame
     private bool ResolveComboPieces(Seat caster, ReadOnlySpan<int> pending, List<Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
     {
         GoldfishPlayer player = caster.Player;
-        using var castScope = player.Driver.DeferCastTriggers();
+        var pilot = StackPilot;
+        using var castScope = pilot is null ? player.Driver.DeferCastTriggers() : default;
         var pieces = boardPieces ?? new List<Permanent>();
-        if (pending.IsEmpty && AnswerComboWithRemoval(caster, pieces))
+        if (pending.IsEmpty && (pilot is null ? AnswerComboWithRemoval(caster, pieces)
+            : !ComboIntact(caster, pieces, tapPieces) || !pilot.ComboWindow(caster, pieces)))
         {
             return false;
         }
@@ -166,8 +168,35 @@ internal sealed partial class TableGame
                 return false;
             }
 
-            player.TakeFromOrigin(id, remaining, tapPieces);
             bool last = i == pending.Length - 1;
+            if (pilot is not null)
+            {
+                if (!pilot.CastModel(caster, id, player.Mana.ApplyPaidSpellProtection(spell),
+                    remaining: remaining, unavailable: tapPieces.ToArray(), wins: last))
+                {
+                    if (pilot.RootOutcome == StackOutcome.Countered)
+                    {
+                        caster.CombosStopped++;
+                    }
+                    return false;
+                }
+                if (pieces.Any(piece => piece.Removed))
+                {
+                    caster.CombosStopped++;
+                    return false;
+                }
+                if (spell.IsPermanent)
+                {
+                    if (player.Board.Find(permanent => permanent.Id == id) is not { } entered)
+                    {
+                        return false;
+                    }
+                    pieces.Add(entered);
+                }
+                continue;
+            }
+
+            player.TakeFromOrigin(id, remaining, tapPieces);
             if (AnswerSpell(caster, player.Mana.ApplyPaidSpellProtection(spell), wins: last))
             {
                 FinishAnsweredSpell(player, id);
@@ -197,6 +226,10 @@ internal sealed partial class TableGame
             }
         }
 
+        if (pilot is not null && pending.IsEmpty && pieces.Any(piece => piece.Removed))
+        {
+            caster.CombosStopped++;
+        }
         return ComboIntact(caster, pieces, tapPieces);
     }
 

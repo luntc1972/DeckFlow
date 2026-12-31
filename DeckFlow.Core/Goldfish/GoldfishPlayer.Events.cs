@@ -428,6 +428,9 @@ internal sealed partial class GoldfishPlayer
     private Permanent? PickCounterTarget(Permanent source, bool another)
     {
         Permanent? target = null;
+        Permanent? recurring = null;
+        bool tokenTrigger = another && Driver is TableGame.Seat { Game.StackPilot.UseCardModels: true }
+            && source.Card.Effects.Any(effect => effect is { Kind: EffectKind.OtherCreatureCounter, Trigger: Trigger.AnyTokenMade });
         foreach (Permanent candidate in _investigationSnapshot?.CounterTargets ?? Board)
         {
             if ((another && candidate == source) || !candidate.Creature || candidate.Removed
@@ -436,6 +439,12 @@ internal sealed partial class GoldfishPlayer
                 continue;
             }
 
+            // A counter that creates another Clue repeats the token trigger. Prefer a legal exit.
+            if (tokenTrigger && candidate.Card.Effects.Any(effect => effect.Kind == EffectKind.InvestigateFromCounters))
+            {
+                recurring ??= candidate;
+                continue;
+            }
             if (!another && candidate.Card.Effects.Any(effect => effect.Kind == EffectKind.InvestigateFromCounters))
             {
                 return candidate;
@@ -452,7 +461,7 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        return target;
+        return target ?? recurring;
     }
 
     /// <summary>Publishes a creature entry and resolves the queued listeners.</summary>

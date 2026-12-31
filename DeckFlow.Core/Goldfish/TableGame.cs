@@ -235,7 +235,7 @@ internal sealed partial class TableGame
         bool IGoldfishDriver.SupportsInteraction(GoldfishCard card) => card.TableInteraction.IsSupported;
         /// <summary>Checks whether the card is playable for this seat in the current state.</summary>
         bool IGoldfishDriver.CanPlay(GoldfishCard card) =>
-            (_game.StackPilot is null || card.IsPermanent)
+            (_game.StackPilot is not { UseCardModels: false } || card.IsPermanent)
             && !TableCounterspell.IsCounter(card) && (!GoldfishPolicy.IsHeldAnswer(card) || card.TableInteraction.IsSupported);
 
         /// <summary>Determines whether the pilot should consider reserving mana for this card.</summary>
@@ -457,7 +457,14 @@ internal sealed partial class TableGame
 
                 if (active.Loss is null)
                 {
-                    active.Player.DiscardToHandSize();
+                    if (StackPilot is { UseCardModels: true } models)
+                    {
+                        models.Cleanup(active);
+                    }
+                    else
+                    {
+                        active.Player.DiscardToHandSize();
+                    }
                 }
 
                 _queue.Resolve();

@@ -160,6 +160,8 @@ Feast of Sanity and Confessor trigger for each actual discarded card. In table p
 
 The Goldfisher counts life spent on colored Talisman mana when planning rituals. In a one-deck game, a refused payment that leaves the game unchanged ends that casting attempt so the turn can continue.
 
+The [shared stack experiment](docs/goldfish-stack-evaluation.md#s4-profiled-deck-experiment) can run profiled decks internally. The public Goldfisher still uses the existing scheduler.
+
 The simulator checks Haliya’s life-gain condition, handles Will of the Jeskai’s hand exchange once, and checks other lands for fast lands. Evolving Wilds and Terramorphic Expanse can fetch a tapped basic. Creature sweeps skip creatures already removed during the sweep.
 
 The Goldfisher recognizes Transmute on all 14 cards in the tested card set from the printed ability alone. It spends spare main-phase mana to discard the source, find a card with the same mana value and shuffle. See [supported costs and selection order](docs/goldfish-card-rules.md#transmute).

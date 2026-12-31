@@ -285,4 +285,28 @@ The shared mana planner accounts for colored Talisman payments across a ritual s
 
 The Release Goldfish filter passed 1,952 tests and the changed-lines format check passed. The default engine completed the frozen T14 comparison. Of 5,000 game records, 974 changed, including 545 changes to the winning seat or absence of a winner. Of 2,400 checks, 162 changed. The earlier run with just the refused-payment and pilot changes matched T14. Isolate and explain the changes from the subsequent card corrections before setting a new baseline.
 
-The internal pilot rejected the frozen table at Commander Spock. Its current eligibility check admitted 4 of 100 slots for Spock, 1 for Sarah Jane Smith and The Fourth Doctor, 8 for Ral and 5 for Niv-Mizzet. All commanders failed the check. These numbers measure which profiles the pilot will schedule. Many rejected profiles already have default-engine behavior. The next integration target is one complete four-deck game with no fallback, followed by the paired S5 comparisons. No pilot win rates were measured.
+The strict scripted pilot rejected the frozen table at Commander Spock. Its current eligibility check admitted 4 of 100 slots for Spock, 1 for Sarah Jane Smith and The Fourth Doctor, 8 for Ral and 5 for Niv-Mizzet. All commanders failed the check. These numbers measure which profiles the pilot will schedule. Many rejected profiles already have default-engine behavior. The next integration target is one complete four-deck game with no fallback, followed by the paired S5 comparisons. No pilot win rates were measured.
+
+## S4 profiled deck experiment
+
+An internal table can opt in with `new GoldfishStackPilot { UseCardModels = true }`. This mode uses the existing card profiles, policies and cost planner. The stricter scripted fixture mode and the public default remain available unchanged. The experiment admits profiles without certifying that every printed ability or timing choice is supported.
+
+Paid spells retain their chosen target, protection and X on the stack. A cast during resolution commits without advancing the priority loop recursively. Each scheduled combo spell gives opponents a response window and preserves the mana and tap reservations of the remaining pieces. Board-only combo shortcuts offer one activation window and recheck the pieces. Cleanup repeats if discarding causes triggers. The token counter policy prefers a legal target that avoids creating another Clue when a counter would repeat the same trigger.
+
+### Frozen comparison
+
+The four unmodified decks ran with seed 12271 using the same inputs as the default control. The control matched its previous 5,000 GAME and 2,400 CHECK records. The opt-in run finished 4,968 games without legacy dispatch. All 32 incomplete games exhausted the 1,000-trigger allowance. These games are excluded from **both** columns.
+
+| Outcome | Default | Profiled pilot |
+| --- | ---: | ---: |
+| Commander Spock | 1,960 | 2,194 |
+| Fourth Doctor and Sarah Jane Smith | 439 | 396 |
+| Ral | 889 | 693 |
+| Niv-Mizzet | 1,652 | 1,589 |
+| No recorded winner | 28 | 96 |
+
+Of these paired games, 2,767 game records changed and 1,441 had a different winning seat or winner status. Of the 96 pilot games without a winner, 51 reached round 20. These differences remain unadjudicated. The pilot classified 47 wins as combos, but no completed game set the catalog attempt marker. The deterministic two-piece tests cover first and last piece counters, payment and successful completion. The board-only test covers removal in response. Those tests do not establish catalog coverage for these four decks.
+
+### Remaining work
+
+Investigate the first divergence in matched seeds and catalog eligibility before using these results for deck comparisons. Inspect token chains at game indices 488 and 849. Preserve the budget and report incomplete runs. The pilot still approximates activation timing and board-only combos, retains synchronous named effects, and lacks several automatic responses including counterspells with conditional payments. The Doctor flash policy is still restricted. S5 adoption remains blocked. The Release Goldfish filter passed 1,960 tests and the changed-lines format gate passed.

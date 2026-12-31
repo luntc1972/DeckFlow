@@ -24,7 +24,7 @@ internal sealed partial class GoldfishStackPilot
         }
 
         // Copying arbitrary instructions needs their own target and resolution contracts.
-        return IsCounter(answer)
+        return CanCounter(answer)
             ? TableCounterspell.Matches(answer, Spell(target))
             : SupportsCopySpell(answer) && target.Payload.TargetId != 0 && IsCounter(Spell(target));
     }

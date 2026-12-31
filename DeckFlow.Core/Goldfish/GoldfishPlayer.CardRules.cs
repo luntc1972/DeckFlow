@@ -140,6 +140,12 @@ internal sealed partial class GoldfishPlayer
                     && (rule.Controller == "any" || rule.Controller == (opponent ? "opponent" : "you"))
                     && rule.Spell!.Matches(spell))
                 {
+                    if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } stack })
+                    {
+                        stack.CaptureAbility(this, source, rule);
+                        continue;
+                    }
+
                     // Standalone loyalty triggers share battlefield order with native counter effects.
                     // Keep multi-action rules intact so an independent draw can survive source removal.
                     if (!opponent && _models.HasRalModels && rule.Actions is [{ Counter: GoldfishSourceCounter.Loyalty } action])
@@ -172,31 +178,36 @@ internal sealed partial class GoldfishPlayer
                 continue;
             }
 
-            foreach (var action in rule.Actions)
-            {
-                if (Driver.Finished)
-                {
-                    return;
-                }
+            ResolveCastRule(source, rule);
+        }
+    }
 
-                switch (action.Action)
-                {
-                    case GoldfishOperation.AddSourceCounters:
-                        if (!source.Removed)
-                        {
-                            AddSourceCounters(source, action);
-                        }
-                        break;
-                    case GoldfishOperation.AddPowerCounters:
-                        if (Board.Where(p => p.Creature && !p.Removed).MaxBy(p => p.Power) is { } target)
-                        {
-                            GoldfishEffects.AddPowerCounters(this, target, action.Count);
-                        }
-                        break;
-                    default:
-                        ResolveRuleAction(source, action, 1);
-                        break;
-                }
+    internal void ResolveCastRule(Permanent source, GoldfishCardRule rule)
+    {
+        foreach (var action in rule.Actions)
+        {
+            if (Driver.Finished)
+            {
+                return;
+            }
+
+            switch (action.Action)
+            {
+                case GoldfishOperation.AddSourceCounters:
+                    if (!source.Removed)
+                    {
+                        AddSourceCounters(source, action);
+                    }
+                    break;
+                case GoldfishOperation.AddPowerCounters:
+                    if (Board.Where(p => p.Creature && !p.Removed).MaxBy(p => p.Power) is { } target)
+                    {
+                        GoldfishEffects.AddPowerCounters(this, target, action.Count);
+                    }
+                    break;
+                default:
+                    ResolveRuleAction(source, action, 1);
+                    break;
             }
         }
     }

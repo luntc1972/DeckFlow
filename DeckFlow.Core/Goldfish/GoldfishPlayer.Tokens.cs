@@ -344,6 +344,10 @@ internal sealed partial class GoldfishPlayer
             {
                 // Sacrifice triggers from the cost resolve before the token ability.
                 ResolveTriggers();
+                if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } stack })
+                {
+                    stack.FinishModelAction();
+                }
             }
 
             if (Driver.Finished)

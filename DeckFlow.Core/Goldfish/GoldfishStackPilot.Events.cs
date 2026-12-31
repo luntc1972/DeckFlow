@@ -98,6 +98,11 @@ internal sealed partial class GoldfishStackPilot
     // One printed ability occupies one frame. Any resulting draw, life or search triggers wait for its completion.
     private static void ResolveAbility(GoldfishPlayer owner, GoldfishPlayer.Permanent source, GoldfishCardRule rule)
     {
+        if (rule.When == GoldfishRuleEvent.CastSpell)
+        {
+            owner.ResolveCastRule(source, rule);
+            return;
+        }
         foreach (var action in rule.Actions)
         {
             if (action.Choice == "decline")

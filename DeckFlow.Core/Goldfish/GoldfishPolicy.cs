@@ -199,6 +199,14 @@ internal sealed class GoldfishPolicy
     /// <summary>Chooses and attempts the next spell, ritual, or discard-mana action.</summary>
     internal GoldfishCastResult CastNext(bool exileOnly = false, bool convokeOnly = false)
     {
+        if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } modelStack })
+        {
+            modelStack.FinishModelAction();
+            if (Driver.Finished)
+            {
+                return GoldfishCastResult.None;
+            }
+        }
         bool requiresProgress = Driver.RequiresCastProgress;
         int cardsTaken = _player.CardsTakenFromOrigin;
         int discardManaActivations = _player.DiscardManaActivations;
@@ -303,7 +311,7 @@ internal sealed class GoldfishPolicy
             return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
         }
 
-        if (Driver is TableGame.Seat { Game.StackPilot: { } pilot } seat)
+        if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: false } pilot } seat)
         {
             if (!spell.IsPermanent || historicPermission is not null || target != default || spell.HasConvoke)
             {
