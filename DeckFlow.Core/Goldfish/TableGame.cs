@@ -29,6 +29,7 @@ internal sealed partial class TableGame
         internal GoldfishPlayer Player { get; }
         internal double Life { get; set; } = PodRules.StartingLife;
         internal int Poison { get; set; }
+        internal int? LethalPoisonSource { get; set; }
         internal TableLoss? Loss { get; set; }
         internal bool MainPhase { get; set; }
         internal int SweepersCast { get; set; }
@@ -871,7 +872,15 @@ internal sealed partial class TableGame
             seat.Poison += amount;
             if (seat.Poison >= PodRules.LethalPoison)
             {
-                Eliminate(seat, TableLossCause.Poison, source.Position);
+                if (StackPilot is null)
+                {
+                    Eliminate(seat, TableLossCause.Poison, source.Position);
+                }
+                else
+                {
+                    // Finish resolving the current object before checking all players for losses.
+                    seat.LethalPoisonSource ??= source.Position;
+                }
             }
         }
     }
@@ -902,6 +911,11 @@ internal sealed partial class TableGame
             {
                 var cause = causes[seat.Position];
                 Eliminate(seat, cause.Cause, cause.Source, cause.ByCombo);
+                changed = true;
+            }
+            else if (seat.Loss is null && seat.Poison >= PodRules.LethalPoison)
+            {
+                Eliminate(seat, TableLossCause.Poison, seat.LethalPoisonSource);
                 changed = true;
             }
             else if (seat.Loss is null && (emptyDraws & (1 << seat.Position)) != 0)

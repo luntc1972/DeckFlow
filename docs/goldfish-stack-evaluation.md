@@ -358,3 +358,29 @@ The profiled pilot completed all 5,000 games twice with byte-identical result lo
 The winner or winner status differed in 1,414 games. A total of 2,720 records differed when also comparing the cause, round and turn. Of the 97 pilot games with no winner, 48 reached round 20. Each engine recorded 50 Combo victories. Every one was a Doctor Doom victory. Neither engine committed to a catalog line in this sample. Completed simulations alone do not establish improved accuracy.
 
 Relative to the previous default engine, five GAME records changed at indices 62, 1434, 1500, 2193 and 3581. Only 3581 changed winners. Three of 2,400 CHECK records changed, all table states with the same winner, cause and round. The solo checks matched. The Release Goldfish filter passed 1,988 tests and the changed-lines format check passed. Review the changed decisions, the excessive no-winner count and catalog eligibility before adoption. S5 remains open.
+
+## S4 poison outcomes
+
+The profiled pilot now checks for ten poison counters alongside lethal life loss and empty draws after resolution. It credits the source that crossed ten. If the last opponents reach ten while the caster also loses, all losses settle before the winner check. The default scheduler and the existing combat checks are unchanged.
+
+### Matched games at seed 12271
+
+Two profiled runs produced identical logs. All 5,000 games finished without fallback or budget stops. The default log matched the previous checkpoint byte for byte. Exactly 97 pilot records changed. All 97 now credit Ral with a poison win. Previously, 43 ended with a sole survivor at the round limit and 54 ended with everyone eliminated. No previously recorded winner changed.
+
+| Outcome | Default | Profiled pilot |
+| --- | ---: | ---: |
+| Commander Spock | 1,961 | 2,185 |
+| Fourth Doctor and Sarah Jane Smith | 462 | 433 |
+| Ral | 891 | 785 |
+| Niv-Mizzet | 1,658 | 1,597 |
+| No recorded winner | 28 | 0 |
+
+The engines disagreed on the winner or winner status in 1,334 games and on at least one of winner, cause, round or turn in 2,665. The 28 default games without a winner ended with all seats eliminated. Each engine still reported 50 Combo wins, all Doctor Doom alternate wins.
+
+### Catalog eligibility
+
+A temporary diagnostic build observed the main-phase combo checks. Its 5,000 GAME records per engine matched the corresponding uninstrumented results. Of 13 catalog lines, three use native resolution and bypass the catalog commitment counter. For the other ten, the lookup found all named cards in the command zone, hand or battlefield in 342 pilot games and 340 default games. All named permanents were on the battlefield together during a check in 245 pilot games and 248 default games. Neither engine committed to one of these lines.
+
+The first failed check for each assembled line was recorded per evaluation. A game can reach several checks, so counts overlap. The pilot rejected a mill line over a battlefield effect in 165 games and rejected Walking Ballista over a battlefield or hand effect in 106. The Bill counter and effect checks blocked lines in 99 games. Across these evaluations, Exotic Orchard was a first blocking card in 20 games. The checks stop on the first match, so later blockers remain unknown. Test mana-only abilities in isolation and alongside genuine responses before changing the finish checks.
+
+The Release Goldfish filter passed 1,992 tests. The changed-lines format gate passed. Independent static review passed the opt-in poison fix. Keep S5 on hold pending the remaining winner differences, combo coverage and rollout checks.
