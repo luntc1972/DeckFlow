@@ -563,7 +563,7 @@ internal sealed partial class GoldfishPlayer
             ? Policy.CastNext()
             : GoldfishCastResult.None;
         return result == GoldfishCastResult.Progress || (result == GoldfishCastResult.None
-            && HasConvoke && Policy.CastNext(convokeOnly: true) == GoldfishCastResult.Progress);
+            && !Driver.Finished && HasConvoke && Policy.CastNext(convokeOnly: true) == GoldfishCastResult.Progress);
     }
 
     /// <summary>Clears turn-scoped permissions and effects and removes permanents scheduled to leave.</summary>

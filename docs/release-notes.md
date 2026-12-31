@@ -14,6 +14,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - Exact readings can model losing life, making Food, Clue, or Blood tokens, making spells cheaper, scrying, surveilling, searching the library, sacrificing the card itself as a cost, and boosts and tokens that specify a creature type.
 - Saved readings for lines already played by the simulator no longer apply, so results for those decks can change. Lines the simulator plays only at four-deck tables still accept readings in one-deck runs and swap tests.
 - Swap tests now use `commander-goldfish-3+rules.<hash>`. Compare results only within the same simulator version.
+- Goldfish no longer hangs when a Talisman would have to pay for a ritual at 1 life or less. A one-deck turn also goes on after a payment uses up the creature or life the spell needed.
 
 ### 2026.12.12 — Goldfish simulator and deckbuilding agent (2026-12-27)
 
