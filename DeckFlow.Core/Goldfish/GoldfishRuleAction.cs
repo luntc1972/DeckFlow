@@ -7,6 +7,7 @@ internal enum GoldfishOperation
     SearchLibrary,
     LookAtTop,
     AddPowerCounters,
+    AddSourceCounters,
     GainLife,
     Draw,
     DrawUnlessPaid,
@@ -16,9 +17,17 @@ internal enum GoldfishOperation
     AddPowerPerArtifact,
 }
 
+internal enum GoldfishSourceCounter
+{
+    Power,
+    Charge,
+    Loyalty,
+}
+
 internal sealed record GoldfishRuleAction(GoldfishOperation Action, GoldfishCardFilter? Find = null, string? To = null,
     GoldfishCardFilter? Recipient = null, int Count = 0)
 {
+    internal GoldfishSourceCounter? Counter { get; init; }
     internal GoldfishCard.Effect? Effect { get; init; }
     internal string? Choice { get; init; }
     internal GoldfishTokenType? Resource { get; init; }

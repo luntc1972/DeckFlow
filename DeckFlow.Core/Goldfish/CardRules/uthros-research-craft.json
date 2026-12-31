@@ -1,7 +1,28 @@
 {
   "card": "Uthros Research Craft",
-  "note": "Gains power for each artifact when its Station threshold is met.",
+  "note": "At three charge, artifact casts draw a card and add charge. At the creature tier, each artifact adds one power.",
   "rules": [
+    {
+      "line": "3+ | Whenever you cast an artifact spell, draw a card. Put a charge counter on this Spacecraft.",
+      "when": "castSpell",
+      "spell": {
+        "types": [
+          "artifact"
+        ]
+      },
+      "do": [
+        {
+          "action": "draw",
+          "count": 1,
+          "choice": "required"
+        },
+        {
+          "action": "addSourceCounters",
+          "counter": "charge",
+          "count": 1
+        }
+      ]
+    },
     {
       "line": "This Spacecraft gets +1/+0 for each artifact you control.",
       "when": "continuous",

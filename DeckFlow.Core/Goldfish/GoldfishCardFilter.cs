@@ -5,6 +5,8 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed record GoldfishCardFilter(CardType Types, bool Basic, bool Legendary, string[] Subtypes,
     bool? Tapped, bool ExcludeSource, GoldfishCardFilter[] Alternatives)
 {
+    internal bool? Noncreature { get; init; }
+
     // Only known land subtypes prove a search can safely put its result onto the battlefield.
     private static readonly string[] LandSubtypes = ["plains", "island", "swamp", "mountain", "forest", "planet"];
 
@@ -21,7 +23,7 @@ internal sealed record GoldfishCardFilter(CardType Types, bool Basic, bool Legen
     private bool Matches(GoldfishCard card, bool creature, bool? tapped, bool source)
     {
         CardType types = creature ? card.Types | CardType.Creature : card.Types & ~CardType.Creature;
-        if ((types & Types) != Types || (Basic && !card.IsBasicLand) || (Legendary && !card.IsLegendary)
+        if (Noncreature == creature || (types & Types) != Types || (Basic && !card.IsBasicLand) || (Legendary && !card.IsLegendary)
             || (Tapped.HasValue && Tapped != tapped) || (ExcludeSource && source))
         {
             return false;

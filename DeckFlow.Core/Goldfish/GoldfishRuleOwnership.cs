@@ -9,7 +9,8 @@ internal static class GoldfishRuleOwnership
     {
         ["Urza, Lord High Artificer"] = ["Tap an untapped artifact you control:", "{5}:"],
         ["Captain Sisay"] = ["{T}:"],
-        ["Uthros Research Craft"] = ["3+ | Whenever you cast", "Whenever you cast"],
+        ["Lieutenant Commander Data"] = ["{1}, Remove three counters"],
+        ["Ral, Crackling Wit"] = ["+1:", "-3:", "-10:", "−3:", "−10:"],
     };
 
     internal static bool HasExclusiveModel(GoldfishCard card) =>

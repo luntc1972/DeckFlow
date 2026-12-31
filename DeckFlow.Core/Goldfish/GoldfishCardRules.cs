@@ -184,7 +184,6 @@ public sealed class GoldfishCardRules
         };
     }
 
-    // Hand-built simulation fixtures and older sparse profiles can have a name but no Oracle lines.
     // Preserve the former name-based abilities of hand-built fixtures without Oracle text.
     // Printed cards and local definitions always require the exact ability line.
     internal GoldfishCard BindSparseRules(GoldfishCard card)
@@ -197,9 +196,11 @@ public sealed class GoldfishCardRules
         }
 
         var migrated = definition.Rules.Where(rule => rule.Actions[0].Token.HasValue
-            || rule.Actions.Any(action => action.Action == GoldfishOperation.AddPowerPerArtifact)
+            || rule.Actions.Any(action => action.Action is GoldfishOperation.AddPowerPerArtifact or GoldfishOperation.AddSourceCounters)
             || rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery
             || (rule.When == GoldfishRuleEvent.OpponentCastsSpell && rule.Actions[0].Action != GoldfishOperation.DrawUnlessPaid))
+            .Select(rule => GoldfishStation.TryTier(rule.Line, out int tier, out _)
+                ? rule with { MinimumCharge = tier } : rule)
             .ToArray();
         return migrated.Length == 0 ? card : card with { Rules = Array.AsReadOnly(migrated) };
     }
@@ -245,6 +246,21 @@ public sealed class GoldfishCardRules
             {
                 throw new InvalidDataException($"{definition.Path} rules[{i}].do[0].cost — {card.Name}: sourcePower requires a creature.");
             }
+            for (int j = 0; j < rule.Actions.Count; j++)
+            {
+                var counter = rule.Actions[j].Counter;
+                bool supported = counter switch
+                {
+                    GoldfishSourceCounter.Power => card.IsCreature,
+                    GoldfishSourceCounter.Charge => card.Types.HasFlag(GoldfishCard.CardType.Artifact),
+                    GoldfishSourceCounter.Loyalty => card.IsPlaneswalker,
+                    _ => true,
+                };
+                if (!supported)
+                {
+                    throw new InvalidDataException($"{definition.Path} rules[{i}].do[{j}].counter — {card.Name} cannot receive {counter} counters in this model.");
+                }
+            }
             if (TemplateKind(card.Name, rule.Line) is { } expected && rule.Actions[0].Token != expected)
             {
                 throw Invalid("action does not match the printed scaling token");
@@ -257,8 +273,11 @@ public sealed class GoldfishCardRules
             {
                 throw Invalid("existing native ability owns this line");
             }
-            if (line.Status != GoldfishLineStatus.Unread
-                || (baseline is not null && baseline[index].Status != GoldfishLineStatus.Unread)
+            // A recognized Station tier is metadata, not an owner of the trigger body.
+            bool Unclaimed(GoldfishOracleLine candidate) => candidate.Status == GoldfishLineStatus.Unread
+                || (rule.When == GoldfishRuleEvent.CastSpell && candidate.OnlyTierRead);
+            if (!Unclaimed(line)
+                || (baseline is not null && !Unclaimed(baseline[index]))
                 || card.EffectLineIndexes.Contains(index) || card.Search is not null
                 || card.LandsToBattlefield != 0 || card.LandsToHand != 0 || card.SearchesXLands
                 || card.SearchedLandTypes != default)
@@ -320,7 +339,8 @@ public sealed class GoldfishCardRules
             foreach (var rule in d.Rules)
             {
                 var bound = card.Rules.FirstOrDefault(r => r.Line == rule.Line);
-                string modes = rule.When == GoldfishRuleEvent.OpponentCastsSpell ? "table only" : "solo and table";
+                string modes = rule.When == GoldfishRuleEvent.OpponentCastsSpell
+                    || (rule.When == GoldfishRuleEvent.CastSpell && rule.Controller == "opponent") ? "table only" : "solo and table";
                 string status = bound is null ? "unsupported, skipped"
                     : $"matched {RuleName(bound.When)}, minimum charge {bound.MinimumCharge}, {modes}";
                 result.Add($"{owner} {status}, Oracle {card.ComputeOracleHash()} — {rule.Line}");

@@ -1,0 +1,21 @@
+{
+  "card": "Lieutenant Commander Data",
+  "note": "Gains a +1/+1 counter for each noncreature spell cast by any player.",
+  "rules": [
+    {
+      "line": "Whenever a player casts a noncreature spell, put a +1/+1 counter on Lieutenant Commander Data.",
+      "when": "castSpell",
+      "controller": "any",
+      "spell": {
+        "noncreature": true
+      },
+      "do": [
+        {
+          "action": "addSourceCounters",
+          "counter": "power",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

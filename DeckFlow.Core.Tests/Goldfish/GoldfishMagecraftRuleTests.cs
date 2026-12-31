@@ -130,7 +130,7 @@ public sealed class GoldfishMagecraftRuleTests
         const string text = "Station\n3+ | Whenever you cast an artifact spell, draw a card. Put a charge counter on this Spacecraft."
             + "\n12+ | Flying\nThis Spacecraft gets +1/+0 for each artifact you control.";
         var craft = Read("Uthros Research Craft", "", text, type: "Artifact — Spacecraft");
-        Assert.Equal(12, Assert.Single(craft.Rules).MinimumCharge);
+        Assert.Equal(12, Assert.Single(craft.Rules, rule => rule.When == GoldfishRuleEvent.Continuous).MinimumCharge);
         var (owner, _) = Open([craft]);
         Deploy(owner, 1);
         var ship = Assert.Single(owner.Board);

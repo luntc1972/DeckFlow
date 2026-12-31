@@ -61,7 +61,7 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
         var when = TypedChoice(element, "when", at, Enum.GetValues<GoldfishRuleEvent>());
         Fields(element, at, when switch
         {
-            GoldfishRuleEvent.CastSpell => ["line", "when", "spell", "do"],
+            GoldfishRuleEvent.CastSpell => ["line", "when", "controller", "spell", "do"],
             GoldfishRuleEvent.OtherCreatureEnters => ["line", "when", "controller", "do"],
             GoldfishRuleEvent.OpponentCastsSpell => ["line", "when", "scope", "do"],
             _ => ["line", "when", "do"],
@@ -75,7 +75,7 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
             Error($"{at}.line", "expected printed ability text");
         }
 
-        var spell = when == GoldfishRuleEvent.CastSpell ? Filter(Get(element, "spell"), $"{at}.spell", false) : null;
+        var spell = when == GoldfishRuleEvent.CastSpell ? Filter(Get(element, "spell"), $"{at}.spell", false, spell: true) : null;
         if (actions.Length > 1 && (createsToken || when is GoldfishRuleEvent.OtherCreatureEnters
             or GoldfishRuleEvent.CastOrCopyInstantOrSorcery or GoldfishRuleEvent.OpponentCastsSpell))
         {
@@ -84,7 +84,13 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
 
         return new(line, when, spell, Array.AsReadOnly(actions))
         {
-            Controller = when == GoldfishRuleEvent.OtherCreatureEnters ? Text(element, "controller", at, "any", "opponent", "you") : null,
+            Controller = when switch
+            {
+                GoldfishRuleEvent.CastSpell when !Has(element, "controller") => "you",
+                GoldfishRuleEvent.CastSpell or GoldfishRuleEvent.OtherCreatureEnters =>
+                    Text(element, "controller", at, "any", "opponent", "you"),
+                _ => null,
+            },
             Scope = when == GoldfishRuleEvent.OpponentCastsSpell ? Text(element, "scope", at, "any", "noncreature", "firstNoncreatureEachTurn") : null,
         };
     }
@@ -95,7 +101,7 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
         {
             GoldfishRuleEvent.Enters => [GoldfishOperation.SearchLibrary, GoldfishOperation.LookAtTop,
                 GoldfishOperation.CreateToken, GoldfishOperation.GainLife, GoldfishOperation.Draw],
-            GoldfishRuleEvent.CastSpell => [GoldfishOperation.AddPowerCounters],
+            GoldfishRuleEvent.CastSpell => [GoldfishOperation.AddPowerCounters, GoldfishOperation.AddSourceCounters, GoldfishOperation.Draw],
             GoldfishRuleEvent.Continuous => [GoldfishOperation.GrantIndestructible, GoldfishOperation.AddPowerPerArtifact],
             GoldfishRuleEvent.OtherCreatureEnters => [GoldfishOperation.GainLife, GoldfishOperation.Draw],
             GoldfishRuleEvent.CastOrCopyInstantOrSorcery => [GoldfishOperation.Draw, GoldfishOperation.GainLife,
@@ -146,6 +152,12 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
                 Text(item, "rest", at, "bottomRandom");
                 Count(item, "take", at, 1);
                 return new(name, Filter(Get(item, "find"), $"{at}.find", false), Count: Count(item, "count", at, 100));
+            case GoldfishOperation.AddSourceCounters:
+                Fields(item, at, "action", "counter", "count");
+                return new(name, Count: Count(item, "count", at, 100))
+                {
+                    Counter = TypedChoice(item, "counter", at, Enum.GetValues<GoldfishSourceCounter>()),
+                };
             case GoldfishOperation.AddPowerCounters:
                 Fields(item, at, "action", "count", "target");
                 Text(item, "target", at, "strongestOwnCreature");
@@ -157,6 +169,7 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
                 var trigger = when switch
                 {
                     GoldfishRuleEvent.OtherCreatureEnters => Trigger.OtherCreatureEnters,
+                    GoldfishRuleEvent.CastSpell => Trigger.SpellCast,
                     GoldfishRuleEvent.CastOrCopyInstantOrSorcery => Trigger.InstantOrSorceryCast,
                     GoldfishRuleEvent.OpponentCastsSpell => Trigger.OpponentCastsSpell,
                     _ => Trigger.Resolution,
@@ -186,10 +199,12 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
         }
     }
 
-    private GoldfishCardFilter Filter(JsonElement element, string at, bool permanent)
+    private GoldfishCardFilter Filter(JsonElement element, string at, bool permanent, bool spell = false,
+        bool? parentNoncreature = null)
     {
         Fields(element, at, permanent
             ? ["types", "supertypes", "subtypes", "anyOf", "tapped", "excludeSource"]
+            : spell ? ["types", "supertypes", "subtypes", "anyOf", "noncreature"]
             : ["types", "supertypes", "subtypes", "anyOf"]);
         CardType types = default;
         foreach (string type in Names("types", "artifact", "land", "creature", "spacecraft"))
@@ -206,10 +221,21 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
 
         string[] supertypes = Names("supertypes", "basic", "legendary");
         string[] subtypes = Has(element, "subtypes") ? Items(element, "subtypes", at, Subtype) : [];
+        bool? noncreature = spell ? Flag(element, "noncreature", at) : null;
+        bool? constraint = types.HasFlag(CardType.Creature) ? false : parentNoncreature;
+        if ((noncreature.HasValue && constraint.HasValue && noncreature != constraint)
+            || (parentNoncreature == true && types.HasFlag(CardType.Creature)))
+        {
+            Error($"{at}.noncreature", "a creature filter cannot also require a noncreature");
+        }
+
         GoldfishCardFilter[] alternatives = Has(element, "anyOf")
-            ? Items(element, "anyOf", at, (child, where) => Filter(child, where, permanent)) : [];
+            ? Items(element, "anyOf", at, (child, where) => Filter(child, where, permanent, spell, noncreature ?? constraint)) : [];
         return new(types, supertypes.Contains("basic"), supertypes.Contains("legendary"), subtypes,
-            Flag(element, "tapped", at), Flag(element, "excludeSource", at) ?? false, alternatives);
+            Flag(element, "tapped", at), Flag(element, "excludeSource", at) ?? false, alternatives)
+        {
+            Noncreature = noncreature,
+        };
 
         string[] Names(string key, params string[] allowed) => Has(element, key)
             ? Items(element, key, at, (value, where) => Choice(value, where, allowed)) : [];

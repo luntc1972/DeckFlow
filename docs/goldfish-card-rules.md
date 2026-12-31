@@ -41,7 +41,7 @@ The pilot chooses to search. Both types must match the same card. An artifact th
 ## Which lines qualify?
 
 - Use an exact card name and copy the front-face Oracle line. For scaling tokens on entry, copy the entire printed line including quoted abilities and reminder text. For other actions, the profiler strips reminder text when matching. Escape any double quotes inside a JSON string as `\"`. Match one wholly unread line. The profiler supplies the current Station threshold even when the number is on a preceding line.
-- A rule cannot replace a generic effect, a native ability, a special search or a land-ramp action. Urza, Lord High Artificer and Captain Sisay reserve their activated abilities and allow rules on separate unread lines. Uthros Research Craft keeps its native artifact-cast ability. Its power bonus comes from JSON. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
+- A rule cannot replace a generic effect, a native ability, a special search or a land-ramp action. Urza, Lord High Artificer and Captain Sisay reserve their activated abilities and allow rules on separate unread lines. Lieutenant Commander Data and Ral, Crackling Wit also keep their activated abilities. Their cast triggers come from JSON. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
 - Set a short `note` describing the supported behavior. A covered line does not mean all of the card’s abilities work. Genesis Device’s activated sacrifice ability remains outside these rules.
 - The optional folder accepts top-level JSON files, one file per card, up to 64 KiB per file. A replacement of a bundled card must cover its bundled lines. To turn the card’s rules off entirely use `{"card":"The Seriema","enabled":false}`. Removing that file restores the embedded selection on the next invocation.
 - `--no-ai-cards` controls saved readings separately. `--ai-cards` imports and saves readings. `--card-rules` selects local files for the current command.
@@ -96,6 +96,26 @@ For a new card, copy the complete Oracle line, escaping quotation marks as `\"`.
 
 The catalog owns only Urza’s Construct trigger. His artifact mana and five-mana ability remain in the simulator. Disabling his rule turns off the token trigger alone. [Thousand Moons Smithy](../DeckFlow.Core/Goldfish/CardRules/thousand-moons-smithy.json) uses the full double-faced name. The rule covers the front-face Gnome Soldier trigger only. It does not implement transformation or the back-face ability.
 
+## Source counters
+
+Use `castSpell` for spells that were cast, including spells later countered. Ordinary spell copies do not trigger this event. The optional `controller` selects the caster relative to the listener. Choose `you` (the default), `opponent` (table games only) or `any`. The required `spell` filter can select noncreature spells with `"noncreature": true`. An artifact creature passes an artifact filter and fails the noncreature filter.
+
+[Lieutenant Commander Data](../DeckFlow.Core/Goldfish/CardRules/lieutenant-commander-data.json) counts noncreature spells from every player. Each matching source gets its own counters.
+
+```json
+{
+  "line": "Whenever a player casts a noncreature spell, put a +1/+1 counter on Lieutenant Commander Data.",
+  "when": "castSpell",
+  "controller": "any",
+  "spell": { "noncreature": true },
+  "do": [{ "action": "addSourceCounters", "counter": "power", "count": 1 }]
+}
+```
+
+[Ral, Crackling Wit](../DeckFlow.Core/Goldfish/CardRules/ral-crackling-wit.json) uses `loyalty` and listens to its controller. [Uthros Research Craft](../DeckFlow.Core/Goldfish/CardRules/uthros-research-craft.json) uses the artifact filter and two ordered actions. At three or more charge, draw first and then add one charge. Include the printed `3+ |` prefix when it appears on the same line. A recognized tier alone leaves its ability available for a cast rule. Recognized effects in the ability body still prevent a second owner. Override both Uthros lines together, including the continuous power bonus.
+
+For timing, source eligibility and the ordering of simultaneous triggers, see [the design decision](decisions/0014-goldfish-source-counters.md).
+
 ## Spell triggers
 
 Use `castOrCopyInstantOrSorcery` for your own instants and sorceries. Each modeled copy triggers the rule independently, even though it does not increase the turn’s cast count. Veyran and Harmonic Prodigy can multiply qualifying triggers. [Archmage Emeritus](../DeckFlow.Core/Goldfish/CardRules/archmage-emeritus.json) draws a card. [Storm-Kiln Artist](../DeckFlow.Core/Goldfish/CardRules/storm-kiln-artist.json) uses the following rule to create a Treasure.
@@ -140,6 +160,8 @@ Each rule contains a printed `line`, a `when` event and an ordered `do` array. T
 | `enters` | `createToken` | One action. Set `token` to `construct` or `gnomeSoldier`. |
 | `enters` | `searchLibrary` | `find` filter and `to` of `hand` or `battlefieldTapped`. The battlefield destination requires a land filter. |
 | `enters` | `lookAtTop` | `count` from 1 to 100, `find`, `pick: "first"`, `take: 1`, `rest: "bottomRandom"`. |
+| `castSpell` | `addSourceCounters` | Require `spell`. Choose `counter` of `power` (+1/+1 on a creature), `charge` (artifact) or `loyalty` (planeswalker), with `count` from 1 to 100. |
+| `castSpell` | `draw` | Require `spell`. Supply `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |
 | `castSpell` | `addPowerCounters` | Put `spell` on the rule. Supply `count` from 1 to 100 and `target: "strongestOwnCreature"` on the action. |
 | `enters` | `draw` or `gainLife` | Supply `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |
 | `otherCreatureEnters` | `draw` or `gainLife` | Set `controller` on the rule. Supply exactly one action with `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |

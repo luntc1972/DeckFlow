@@ -5,7 +5,6 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Models the crew, equipment and Spacecraft actions not shared with generic Station rules.</summary>
 internal sealed partial class GoldfishPlayer
 {
-    private const string ResearchCraft = "Uthros Research Craft";
     private const string Stargazer = "U.S.S. Stargazer, Here and There";
     private const string EnterpriseC = "U.S.S. Enterprise-C, Time-Tossed";
     private const string CommanderData = "Lieutenant Commander Data";
@@ -43,7 +42,7 @@ internal sealed partial class GoldfishPlayer
         Resupply => "Can pay the graveyard cost and return a creature to reuse the tutor.",
         "Jefferies Tube" => "Can spend three mana and tap to make an attacker unblockable.",
         "K'Vort-Class Raider" => "Protects itself and creatures on its controller's turn.",
-        CommanderData => "Counts noncreature spells, then spends power counters to draw.",
+        CommanderData => "Spends power counters to draw.",
         Greaves or Boots => "Equips a creature for haste and protection from opposing removal.",
         "Mind Stone" => "Can trade itself and one mana for a card.",
         "The Eternity Elevator" => "Uses its charge total as mana output at twenty charge.",
@@ -53,7 +52,6 @@ internal sealed partial class GoldfishPlayer
         "U.S.S. Enterprise-E, Sovereign" => "Destroys tapped creatures without indestructible on entry.",
         "U.S.S. Prometheus, Prototype" => "At eight charge, repeats player damage to the other table opponents.",
         Stargazer => "Creates a flying 4/3 attacking token for this combat.",
-        ResearchCraft => "Draws and adds charge on artifact casts at three charge.",
         "Zefram Cochrane, Warp Pioneer" => "Casts an affordable artifact from the library once per turn.",
         _ => null,
     };
@@ -229,36 +227,6 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Returns additional mana beyond the Elevator's base three.</summary>
     internal int SpockMana(Permanent permanent) =>
         permanent.Card.Name == "The Eternity Elevator" && permanent.Charge >= 20 ? permanent.Charge - 3 : 0;
-
-    /// <summary>Data counts opposing noncreature spells even when they are countered later.</summary>
-    internal void OpposingCastSpock(GoldfishCard card)
-    {
-        if (card.IsCreature || !Board.Exists(static p => p.Card.Name == CommanderData))
-        {
-            return;
-        }
-
-        foreach (var data in Board.FindAll(static p => p.Card.Name == CommanderData))
-        {
-            GoldfishEffects.AddPowerCounters(this, data, 1);
-        }
-    }
-
-    /// <summary>Research Craft triggers after Data and any matching cast rules.</summary>
-    private void CastResearchCraft(GoldfishCard card)
-    {
-        if ((card.Types & CardType.Artifact) != 0 && Board.Exists(static p => p.Card.Name == ResearchCraft && p.Charge >= 3))
-        {
-            foreach (var craft in Board.FindAll(static p => p.Card.Name == ResearchCraft && p.Charge >= 3))
-            {
-                Draw(1);
-                if (!craft.Removed)
-                {
-                    AddCharge(craft, 1);
-                }
-            }
-        }
-    }
 
     /// <summary>Chooses legal actions in a main phase with payment and tap checks.</summary>
     internal void ActivateSpock()

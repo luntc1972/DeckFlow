@@ -5,6 +5,7 @@ namespace DeckFlow.Core.Goldfish;
 /// <param name="Status">The reading status.</param>
 public sealed record GoldfishOracleLine(string Text, GoldfishLineStatus Status)
 {
+    internal bool OnlyTierRead { get; init; }
     internal int MinimumCharge { get; init; }
 
     /// <summary>The reason supplied for an approximate reading.</summary>

@@ -15,7 +15,8 @@ internal sealed class GoldfishDeckFacts
         HasCreatureEntryRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OtherCreatureEnters));
         HasEntryReplacements = Cards.Any(c => c.TapsOpposingCreatures || c.Name == "Blind Obedience");
         HasMagecraftRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery));
-        HasCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastSpell));
+        HasCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastSpell && rule.Controller != "opponent"));
+        HasRivalCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastSpell && rule.Controller != "you"));
         HasOpponentCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OpponentCastsSpell));
         HasContinuousRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.Continuous
             && rule.Actions.Any(action => action.Action == GoldfishOperation.GrantIndestructible)));
@@ -123,6 +124,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasEntryReplacements { get; }
     internal bool HasMagecraftRules { get; }
     internal bool HasCastRules { get; }
+    internal bool HasRivalCastRules { get; }
     internal bool HasOpponentCastRules { get; }
     internal bool HasContinuousRules { get; }
     internal bool HasSpockModels { get; }

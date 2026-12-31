@@ -44,7 +44,7 @@ internal sealed partial class GoldfishPlayer
         "Luxior, Giada's Gift" => "Equip an available planeswalker and animate it using loyalty.",
         "Proft's Eidetic Memory" => "No cleanup limit and beginning-of-combat counters.",
         "Radstorm" => "Storm copies for previous own casts this turn.",
-        CracklingWit => "Noncreature loyalty, Otter, draw and storm emblem.",
+        CracklingWit => "Otter, draw and storm emblem.",
         StormConduit => "Targeted damage on casts and copies, scry or copy the next spell.",
         "Sapphire Medallion" => "Reduce blue spell generic costs.",
         "Silundi Vision // Silundi Isle" => "Find a spell in the top six.",
@@ -91,7 +91,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Handles cast events only. Copies cannot count as new casts or consume other delayed copies.</summary>
-    private void CastRal(int id)
+    private void CastRal(int id, List<PendingLoyalty>? loyalty)
     {
         GoldfishCard card = Card(id);
         if (_ralDrawEmblems > 0)
@@ -120,6 +120,17 @@ internal sealed partial class GoldfishPlayer
                 continue;
             }
 
+            if (loyalty is not null)
+            {
+                foreach (var pending in loyalty)
+                {
+                    if (pending.Source == source)
+                    {
+                        AddSourceCounters(source, pending.Action);
+                    }
+                }
+            }
+
             switch (source.Card.Name)
             {
                 case Whale when SpellsCastThisTurn == 2:
@@ -131,9 +142,6 @@ internal sealed partial class GoldfishPlayer
                 case Stella when spell && SpellsCastThisTurn >= 3 && Ready(source) && !source.Tapped:
                     Tap(source);
                     copies++;
-                    break;
-                case CracklingWit when !card.IsCreature:
-                    source.LoyaltyCounters++;
                     break;
                 case "Ichormoon Gauntlet" when !card.IsCreature:
                     if (Board.Find(p => p.LoyaltyCounters > 0) is { } walker)

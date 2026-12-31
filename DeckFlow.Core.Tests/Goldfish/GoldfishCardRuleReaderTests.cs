@@ -35,6 +35,15 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
         }
         """;
 
+    private const string CastCounter = """
+        {
+          "card":"Scout", "note":"Count spells.",
+          "rules":[{"line":"Whenever you cast a noncreature spell, consult the stars.",
+            "when":"castSpell","spell":{"noncreature":true},
+            "do":[{"action":"addSourceCounters","counter":"power","count":1}]}]
+        }
+        """;
+
     private const string Payment = """
         {
           "card":"Scout", "note":"Draw unless paid.",
@@ -87,6 +96,38 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
     private static GoldfishDeck Deck(GoldfishCardRules snapshot, DeckCardEntry entry) =>
         GoldfishCardProfiler.Profile([Entry(name: "Captain") with { IsCommander = true },
             entry, Entry(name: "Filler") with { Quantity = 59 }], cardRules: snapshot);
+
+    [Fact]
+    public void Read_CastCounter_DefaultsToOwnNoncreatureSpells()
+    {
+        var rule = ParseSingleRule(CastCounter);
+        Assert.Equal("you", rule.Controller);
+        Assert.True(rule.Spell!.Matches(new GoldfishCard { Name = "Spell" }));
+        Assert.False(rule.Spell.Matches(new GoldfishCard { Name = "Creature", IsCreature = true }));
+    }
+
+    [Theory]
+    [InlineData("power", "shield", ".counter")]
+    [InlineData("\"count\":1", "\"count\":0", ".count")]
+    [InlineData("\"count\":1", "\"count\":101", ".count")]
+    [InlineData("\"spell\":", "\"controller\":\"team\",\"spell\":", ".controller")]
+    [InlineData("\"noncreature\":true", "\"noncreature\":\"true\"", ".noncreature")]
+    [InlineData("\"noncreature\":true", "\"noncreature\":true,\"types\":[\"creature\"]", ".noncreature")]
+    [InlineData("\"noncreature\":true", "\"noncreature\":true,\"anyOf\":[{\"types\":[\"creature\"]}]", ".noncreature")]
+    public void Load_BadSourceCounterRule_ReportsField(string before, string after, string field)
+    {
+        Assert.Contains(field, Assert.Throws<InvalidDataException>(() => Read(CastCounter.Replace(before, after))).Message);
+    }
+
+    [Theory]
+    [InlineData("charge")]
+    [InlineData("loyalty")]
+    public void Bind_WrongCounterForCreature_RejectsRule(string counter)
+    {
+        var rules = Read(CastCounter.Replace("power", counter));
+        Assert.Contains(".counter", Assert.Throws<InvalidDataException>(() => Deck(rules,
+            Entry("Whenever you cast a noncreature spell, consult the stars.", "Creature"))).Message);
+    }
 
     [Fact]
     public void Load_UnsupportedAction_ReportsActionWithoutUnrelatedTokenErrors()
@@ -274,7 +315,7 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
     [InlineData("\"count\":1", "\"count\":1,\"target\":\"you\"", ".target")]
     [InlineData("gainLife", "lookAtTop", ".action")]
     [InlineData("otherCreatureEnters", "enters", ".controller")]
-    [InlineData("otherCreatureEnters", "castSpell", ".controller")]
+    [InlineData("otherCreatureEnters", "castSpell", ".spell")]
     [InlineData("\"do\":[", "\"do\":[{\"action\":\"gainLife\",\"count\":1,\"choice\":\"accept\"},", ".do")]
     public void Load_InvalidListener_RejectsFile(string before, string after, string field)
     {

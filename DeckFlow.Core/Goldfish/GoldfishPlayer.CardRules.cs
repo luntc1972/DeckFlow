@@ -115,40 +115,102 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    private void TriggerCastRules(GoldfishCard spell)
+    private readonly record struct PendingLoyalty(Permanent Source, GoldfishRuleAction Action);
+
+    private List<PendingLoyalty>? TriggerCastRules(GoldfishCard spell, bool opponent)
     {
-        // Collect triggers before adding counters, which can in turn change the board.
-        List<GoldfishCardRule>? triggers = null;
+        List<PendingLoyalty>? loyalty = null;
+        // Capture sources and charge eligibility before effects can change the board.
+        List<(Permanent Source, GoldfishCardRule Rule)>? triggers = null;
         foreach (var source in Board)
         {
-            if (source.Removed || source.Card.Rules.Count == 0)
+            if (source.Removed || source.Land || source.Card.Rules.Count == 0)
             {
                 continue;
             }
 
             foreach (var rule in source.Card.Rules)
             {
-                if (rule.When == GoldfishRuleEvent.CastSpell && source.Charge >= rule.MinimumCharge && rule.Spell!.Matches(spell))
+                if (rule.When == GoldfishRuleEvent.CastSpell && source.Charge >= rule.MinimumCharge
+                    && (rule.Controller == "any" || rule.Controller == (opponent ? "opponent" : "you"))
+                    && rule.Spell!.Matches(spell))
                 {
-                    (triggers ??= []).Add(rule);
+                    // Standalone loyalty triggers share battlefield order with native counter effects.
+                    // Keep multi-action rules intact so an independent draw can survive source removal.
+                    if (!opponent && _models.HasRalModels && rule.Actions is [{ Counter: GoldfishSourceCounter.Loyalty } action])
+                    {
+                        (loyalty ??= []).Add(new(source, action));
+                    }
+                    else
+                    {
+                        (triggers ??= []).Add((source, rule));
+                    }
                 }
             }
         }
 
-        if (triggers is null)
+        if (triggers is not null)
         {
-            return;
+            // Grow sources before choosing the strongest creature.
+            ResolveCastTriggers(triggers, growSources: true);
+            ResolveCastTriggers(triggers, growSources: false);
         }
+        return loyalty;
+    }
 
-        foreach (var rule in triggers)
+    private void ResolveCastTriggers(List<(Permanent Source, GoldfishCardRule Rule)> triggers, bool growSources)
+    {
+        foreach (var (source, rule) in triggers)
         {
+            if (rule.GrowsSource != growSources)
+            {
+                continue;
+            }
+
             foreach (var action in rule.Actions)
             {
-                if (action.Action == GoldfishOperation.AddPowerCounters && Board.Where(p => p.Creature).MaxBy(p => p.Power) is { } target)
+                if (Driver.Finished)
                 {
-                    GoldfishEffects.AddPowerCounters(this, target, action.Count);
+                    return;
+                }
+
+                switch (action.Action)
+                {
+                    case GoldfishOperation.AddSourceCounters:
+                        if (!source.Removed)
+                        {
+                            AddSourceCounters(source, action);
+                        }
+                        break;
+                    case GoldfishOperation.AddPowerCounters:
+                        if (Board.Where(p => p.Creature && !p.Removed).MaxBy(p => p.Power) is { } target)
+                        {
+                            GoldfishEffects.AddPowerCounters(this, target, action.Count);
+                        }
+                        break;
+                    default:
+                        ResolveSpellAction(source, action, 1);
+                        break;
                 }
             }
+        }
+    }
+
+    private void AddSourceCounters(Permanent source, GoldfishRuleAction action)
+    {
+        switch (action.Counter)
+        {
+            case GoldfishSourceCounter.Power:
+                GoldfishEffects.AddPowerCounters(this, source, action.Count);
+                break;
+            case GoldfishSourceCounter.Charge:
+                AddCharge(source, action.Count);
+                break;
+            case GoldfishSourceCounter.Loyalty:
+                source.LoyaltyCounters += action.Count;
+                break;
+            default:
+                throw new InvalidOperationException("Missing source counter type.");
         }
     }
 

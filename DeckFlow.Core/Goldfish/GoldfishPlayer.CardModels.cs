@@ -141,21 +141,10 @@ internal sealed partial class GoldfishPlayer
         {
             CastDoctor(id);
         }
-        if (_models.HasSpockModels)
-        {
-            OpposingCastSpock(Card(id));
-        }
-        if (_models.HasCastRules)
-        {
-            TriggerCastRules(Card(id));
-        }
-        if (_models.HasSpockModels)
-        {
-            CastResearchCraft(Card(id));
-        }
+        var loyalty = _models.HasCastRules ? TriggerCastRules(Card(id), opponent: false) : null;
         if (_models.HasRalModels)
         {
-            CastRal(id);
+            CastRal(id, loyalty);
         }
         else if (_models.HasMagecraftRules && Card(id).IsInstantOrSorcerySpell)
         {
@@ -182,9 +171,9 @@ internal sealed partial class GoldfishPlayer
             {
                 other.OpponentCastDoctor(Card(id));
             }
-            if (other._models.HasSpockModels)
+            if (other._models.HasRivalCastRules)
             {
-                other.OpposingCastSpock(Card(id));
+                other.TriggerCastRules(Card(id), opponent: true);
             }
             if (other._models.HasRalModels && SpellsCastThisTurn == 2)
             {

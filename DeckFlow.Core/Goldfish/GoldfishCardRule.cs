@@ -12,6 +12,9 @@ internal enum GoldfishRuleEvent
 
 internal sealed record GoldfishCardRule(string Line, GoldfishRuleEvent When, GoldfishCardFilter? Spell, IReadOnlyList<GoldfishRuleAction> Actions)
 {
+    // Classify the whole trigger once. Earlier actions such as drawing still resolve in order.
+    internal bool GrowsSource { get; } = Actions.Any(action => action.Counter == GoldfishSourceCounter.Power);
+
     internal string? Controller { get; init; }
     internal string? Scope { get; init; }
     internal int MinimumCharge { get; init; }

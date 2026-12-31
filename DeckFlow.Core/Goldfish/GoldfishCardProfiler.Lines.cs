@@ -60,8 +60,9 @@ public static partial class GoldfishCardProfiler
 
         bool spacecraft = !backFace && card.Station is not null;
         string text = line;
-        bool read = spacecraft && GoldfishStation.TryTier(line, out _, out text);
-        if (!read)
+        bool tier = spacecraft && GoldfishStation.TryTier(line, out _, out text);
+        bool read = false;
+        if (!tier)
         {
             text = line;
         }
@@ -154,7 +155,7 @@ public static partial class GoldfishCardProfiler
                     claimedEnd = end;
                 }
 
-                if (claimedEnd >= end || ((read || claimedEnd > start)
+                if (claimedEnd >= end || ((tier || read || claimedEnd > start)
                     && NeutralRider.IsMatch(line[claimedEnd..end].Trim(' ', ',', ';'))))
                 {
                     read = true;
@@ -167,9 +168,12 @@ public static partial class GoldfishCardProfiler
             }
         }
 
-        return new GoldfishOracleLine(line, read
+        return new GoldfishOracleLine(line, tier || read
             ? unread ? GoldfishLineStatus.PartlyRead : GoldfishLineStatus.Read
-            : GoldfishLineStatus.Unread);
+            : GoldfishLineStatus.Unread)
+        {
+            OnlyTierRead = tier && unread && !read,
+        };
     }
 
     /// <summary>Checks whether native card and interaction rules cover a complete sentence.</summary>

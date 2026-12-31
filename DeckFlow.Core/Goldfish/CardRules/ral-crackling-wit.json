@@ -1,0 +1,20 @@
+{
+  "card": "Ral, Crackling Wit",
+  "note": "Gains loyalty when its controller casts a noncreature spell.",
+  "rules": [
+    {
+      "line": "Whenever you cast a noncreature spell, put a loyalty counter on Ral.",
+      "when": "castSpell",
+      "spell": {
+        "noncreature": true
+      },
+      "do": [
+        {
+          "action": "addSourceCounters",
+          "counter": "loyalty",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}
