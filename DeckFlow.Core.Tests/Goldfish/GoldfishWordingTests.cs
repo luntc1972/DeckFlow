@@ -1003,9 +1003,9 @@ public sealed class GoldfishWordingTests
         Assert.Equal(expected, Read("Fixture", "Enchantment", text).ReadingStatus);
     }
 
-    /// <summary>Leaves Talisman damage and shock land life costs outside the read clauses.</summary>
+    /// <summary>Leaves Talisman damage unread and reads the shock land payment that the simulator plays.</summary>
     [Fact]
-    public void TalismanDamageAndShockLandPaymentsRemainUnread()
+    public void TalismanDamageStaysUnreadAndShockLandPaymentIsRead()
     {
         var talisman = GoldfishCardProfilerTests.Card("Talisman of Progress", "Artifact",
             "{T}: Add {C}.\n{T}: Add {W} or {U}. Talisman of Progress deals 1 damage to you.", "{2}", 2)
@@ -1018,7 +1018,7 @@ public sealed class GoldfishWordingTests
         var deck = GoldfishCardProfilerTests.Profile(talisman, shock);
 
         Assert.Contains(deck.Library[0].Lines, line => line.Status != GoldfishLineStatus.Read && line.Text.Contains("damage to you"));
-        Assert.Contains(deck.Library[1].Lines, line => line.Status != GoldfishLineStatus.Read && line.Text.Contains("pay 2 life"));
+        Assert.Contains(deck.Library[1].Lines, line => line.Status == GoldfishLineStatus.Read && line.Text.Contains("pay 2 life"));
         Assert.DoesNotContain(deck.Coverage.PartialCards, card => card.Name == shock.Name);
         Assert.DoesNotContain(deck.Coverage.NoneCards, card => card.Name == shock.Name);
     }

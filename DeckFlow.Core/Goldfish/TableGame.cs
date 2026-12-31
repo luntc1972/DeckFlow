@@ -109,7 +109,24 @@ internal sealed partial class TableGame
             }
         }
 
-        int IGoldfishDriver.LivingOpponents => _game.Seats.Count(seat => seat != this && seat.Loss is null);
+        /// <summary>Counts the other seats still in the game.</summary>
+        int IGoldfishDriver.LivingOpponents
+        {
+            get
+            {
+                int count = 0;
+                foreach (Seat seat in _game.Seats)
+                {
+                    if (seat != this && seat.Loss is null)
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+        }
+
         int IGoldfishDriver.Turn => _game.Turn;
         double IGoldfishDriver.Life => Life;
         bool IGoldfishDriver.Finished => Loss is not null || _game.Finished;

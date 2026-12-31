@@ -24,7 +24,6 @@ internal sealed partial class GoldfishPlayer
         ("Genesis Device", "{3}{G}{G}, {T}, Sacrifice Genesis Device: Sacrifice any number of lands you control, then search your library for up to that many land cards, put them onto the battlefield tapped, then shuffle. Activate only as a sorcery."),
         ("Gleaming Splendor", "{2}{W}: Two target players each draw a card."),
         ("K'rrik, Son of Yawgmoth", "Whenever you cast a black spell, put a +1/+1 counter on K'rrik."),
-        ("Minas Tirith", "{1}{W}, {T}: Draw a card. Activate only if you attacked with two or more creatures this turn."),
         ("Seven of Nine, Unassimilated", "{6}{U}: Seven of Nine's base power and toughness become 7/9. Activate only if you control seven or more differently named lands."),
         ("Spot, Felis catus", "{4}, Sacrifice a Food: Destroy target artifact."),
         ("Starscape Cleric", "This creature can't block."),
@@ -235,7 +234,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Processes one battlefield entry, including land plays.</summary>
     private void EnterCardModels(Permanent permanent)
     {
-        if (permanent.Land && _models.HasLandModels)
+        if (permanent.Land && (_models.HasLandModels || permanent.Card.LandEntry.Life > 0))
         {
             EnterLandModel(permanent);
         }

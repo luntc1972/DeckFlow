@@ -21,6 +21,9 @@ public sealed record GoldfishCard
     /// <summary>Whether the land face is treated as entering untapped.</summary>
     public bool EntersUntapped { get; init; }
 
+    /// <summary>The requirement read from the land face to enter untapped.</summary>
+    internal GoldfishLandEntry LandEntry { get; init; }
+
     /// <summary>Whether the land face is basic.</summary>
     public bool IsBasicLand { get; init; }
 

@@ -331,7 +331,6 @@ public sealed class GoldfishAnswerCardTests
     [InlineData("Genesis Device", "Artifact", "{3}{G}{G}, {T}, Sacrifice Genesis Device: Sacrifice any number of lands you control, then search your library for up to that many land cards, put them onto the battlefield tapped, then shuffle. Activate only as a sorcery.")]
     [InlineData("Gleaming Splendor", "Enchantment", "{2}{W}: Two target players each draw a card.")]
     [InlineData("K'rrik, Son of Yawgmoth", "Legendary Creature", "Whenever you cast a black spell, put a +1/+1 counter on K'rrik.")]
-    [InlineData("Minas Tirith", "Legendary Land", "{1}{W}, {T}: Draw a card. Activate only if you attacked with two or more creatures this turn.")]
     [InlineData("Seven of Nine, Unassimilated", "Legendary Creature", "{6}{U}: Seven of Nine's base power and toughness become 7/9. Activate only if you control seven or more differently named lands.")]
     [InlineData("Spot, Felis catus", "Legendary Creature", "Whenever Spot or another nontoken legendary permanent you control enters, create a Food token.\n{4}, Sacrifice a Food: Destroy target artifact.")]
     [InlineData("Starscape Cleric", "Creature", "This creature can't block.")]
@@ -347,11 +346,24 @@ public sealed class GoldfishAnswerCardTests
         Assert.Equal(expected, GoldfishReadingBrief.LinesToRead(card, table: true).Select(line => line.Text));
     }
 
+    /// <summary>Reports the land entry as read and keeps the activated ability open to readings.</summary>
+    [Fact]
+    public void MinasTirithEntryIsReadAndDrawRemainsOpen()
+    {
+        const string entry = "Minas Tirith enters tapped unless you control a legendary creature.";
+        const string draw = "{1}{W}, {T}: Draw a card. Activate only if you attacked with two or more creatures this turn.";
+        var card = ProfileCard("Minas Tirith", "Legendary Land", entry + "\n{T}: Add {W}.\n" + draw, "{0}", 0);
+
+        Assert.Null(card.SimulationNote);
+        Assert.Equal(GoldfishLineStatus.Read, Assert.Single(card.Lines, line => line.Text == entry).Status);
+        Assert.Equal(draw, Assert.Single(GoldfishReadingBrief.LinesToRead(card, table: true)).Text);
+    }
+
     /// <summary>Checks that the exceptions and the independent Oracle fixture cover the same number of lines.</summary>
     [Fact]
     public void OpenLineFixturesCoverEveryException()
     {
-        Assert.Equal(14, GoldfishPlayer.OpenLines.Count);
+        Assert.Equal(13, GoldfishPlayer.OpenLines.Count);
     }
 
     /// <summary>Checks that each table-only line still matches a noted card and needs a reading in solo runs.</summary>

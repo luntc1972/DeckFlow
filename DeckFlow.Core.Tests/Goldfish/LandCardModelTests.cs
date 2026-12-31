@@ -1,5 +1,6 @@
 using DeckFlow.Core.Goldfish;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
+using static DeckFlow.Core.Tests.Goldfish.GoldfishCardProfilerTests;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 using static DeckFlow.Core.Tests.Goldfish.TableTestDecks;
 
@@ -14,7 +15,13 @@ public sealed class LandCardModelTests
     [InlineData(2, 42)]
     public void EnterLand_FederationOutpost_ChecksPreviousLandCount(int others, int life)
     {
-        Play([Land with { Name = "Federation Outpost" }, Land, Land], player =>
+        GoldfishCard outpost = Profile(Card("Federation Outpost", "Land",
+            "This land enters tapped unless you control two or more other lands.\n"
+            + "When this land enters untapped, choose one —\n• You gain 2 life.\n• Surveil 1.\n{T}: Add {W}.") with
+        {
+            ProducedMana = ["W"],
+        }).Library[0];
+        Play([outpost, Land, Land], player =>
         {
             for (int i = 0; i < others; i++)
             {
@@ -44,7 +51,13 @@ public sealed class LandCardModelTests
     [Fact]
     public void Activate_ShireWithResources_TapsCreatureAndMakesFood()
     {
-        Play([Land with { Name = "The Shire" }, Creature("Helper", 1) with { IsLegendary = true }], player =>
+        GoldfishCard shire = Profile(Card("The Shire", "Legendary Land",
+            "The Shire enters tapped unless you control a legendary creature.\n{T}: Add {G}.\n"
+            + "{1}{G}, {T}, Tap an untapped creature you control: Create a Food token.") with
+        {
+            ProducedMana = ["G"],
+        }).Library[0];
+        Play([shire, Creature("Helper", 1) with { IsLegendary = true }], player =>
         {
             player.Resolve(2);
             player.EnterLand(1);

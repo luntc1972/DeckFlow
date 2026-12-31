@@ -667,13 +667,12 @@ public sealed class GoldfishGameTests
             SearchedLandTypes = ManaColor.Blue,
             SearchedLandsEnterTapped = true,
         };
-        GoldfishCard dual = Land with
+        GoldfishCard dual = GoldfishCardProfilerTests.Profile(GoldfishCardProfilerTests.Card(
+            "Hallowed Fountain", "Land — Plains Island",
+            "({T}: Add {W} or {U}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.") with
         {
-            Name = "Hallowed Fountain",
-            IsBasicLand = false,
-            LandTypes = ManaColor.White | ManaColor.Blue,
-            LandMana = new Mana(ManaColor.White | ManaColor.Blue, 1),
-        };
+            ProducedMana = ["W", "U"],
+        }).Library[0];
         GoldfishCard treasure = Spell("Treasure maker", 0) with
         {
             Effects = [new Effect(EffectKind.Treasure, Trigger.Resolution, 1)],

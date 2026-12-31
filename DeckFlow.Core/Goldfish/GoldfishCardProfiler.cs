@@ -104,6 +104,20 @@ public static partial class GoldfishCardProfiler
         }
         bool isLand = types.HasFlag(CardType.Land);
         bool hasLandFace = isLand || fact.HasLandFace;
+        GoldfishLandEntry landEntry = default;
+        string? landEntryLine = null;
+        if (hasLandFace && fact.LandFaceOracleText is { } landText)
+        {
+            string landName = fact.Name;
+            if (card.CardFaces is { Count: > 1 } faces)
+            {
+                bool frontIsLand = faces[0].TypeLine?.Contains("Land", StringComparison.OrdinalIgnoreCase) == true;
+                landName = faces[frontIsLand ? 0 : 1].Name ?? landName;
+            }
+
+            (landEntry, landEntryLine) = GoldfishLandEntry.Read(landText, landName);
+        }
+
         bool creature = types.HasFlag(CardType.Creature);
         bool spacecraft = types.HasFlag(CardType.Spacecraft);
         bool permanent = isLand || creature || spacecraft || types.HasFlag(CardType.Artifact)
@@ -120,6 +134,7 @@ public static partial class GoldfishCardProfiler
         bool counterspell = DeckStatClassifier.IsCounterspellCard(text);
         bool sweeper = DeckStatClassifier.IsBoardWipeCard(text);
         string[] frontLines = OracleLines(text);
+        int frontEntryIndex = isLand ? Array.IndexOf(frontLines, landEntryLine) : -1;
         bool powerFromLandNames = creature && (card.Power ?? card.CardFaces?.FirstOrDefault()?.Power) == "*"
             && frontLines.Any(line => GoldfishOracle.LandNamePower.IsMatch(line));
         var abilities = GoldfishOracle.Abilities(frontLines, fact.Name, spacecraft, permanent).ToArray();
@@ -234,6 +249,7 @@ public static partial class GoldfishCardProfiler
             IsLand = isLand,
             HasLandFace = hasLandFace,
             EntersUntapped = land?.EntersUntapped ?? false,
+            LandEntry = landEntry,
             IsBasicLand = isLand && HasWord(type, "Basic"),
             LandMana = land is null ? default : new Mana(Mask(land.Produces)
                 | (land.ProducesColorless ? ColorMask.Colorless : ColorMask.None), land.ManaAmount),
@@ -313,8 +329,15 @@ public static partial class GoldfishCardProfiler
             lines = lines.Concat(fact.FaceOracleTexts.Skip(1).SelectMany((face, index) =>
             {
                 bool landFace = index == 0 && !isLand && land is not null && fact.LandFaceOracleText is not null;
-                return OracleLines(QuotedOrReminder.Replace(face, ""))
-                    .Select(line => ReadLine(profile, fact.TypeLine, line, null, landFace, backFace: true) with { BackFace = true });
+                string[] faceLines = OracleLines(QuotedOrReminder.Replace(face, ""));
+                int entryIndex = index == 0 && !isLand ? Array.IndexOf(faceLines, landEntryLine) : -1;
+                return faceLines.Select((line, lineIndex) => (lineIndex == entryIndex
+                    ? new GoldfishOracleLine(line, GoldfishLineStatus.Read)
+                    : ReadLine(profile, fact.TypeLine, line, null, landFace, backFace: true))
+                    with
+                {
+                    BackFace = true,
+                });
             }));
         }
 
@@ -346,10 +369,14 @@ public static partial class GoldfishCardProfiler
 
         // Apply the front-face profile to the matching Oracle line and its recognized spans.
         GoldfishOracleLine ProfileFrontLine(GoldfishCard cardProfile, int index, bool newRemoval) =>
-            ReadLine(cardProfile, fact.TypeLine, frontLines[index], reads.GetValueOrDefault(index),
-                land is not null && isLand, newAnswers: (newCounterspell, newRemoval))
-                with
-            { MinimumCharge = minimumCharge };
+            (index == frontEntryIndex
+                ? new GoldfishOracleLine(frontLines[index], GoldfishLineStatus.Read)
+                : ReadLine(cardProfile, fact.TypeLine, frontLines[index], reads.GetValueOrDefault(index),
+                    land is not null && isLand, newAnswers: (newCounterspell, newRemoval)))
+            with
+            {
+                MinimumCharge = minimumCharge,
+            };
     }
 
     /// <summary>Finds the minimum charge at which the permanent has trample.</summary>

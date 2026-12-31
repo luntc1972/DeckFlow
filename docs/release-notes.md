@@ -16,6 +16,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - Swap tests now use `commander-goldfish-3+rules.<hash>`. Compare results only within the same simulator version.
 - Goldfish no longer hangs when a Talisman would have to pay for a ritual at 1 life or less. A one-deck turn also goes on after a payment uses up the creature or life the spell needed.
 - Goldfish plays four cards correctly: Seachrome Coast enters untapped early, Will of the Jeskai is held until its hand exchange can happen, Haliya, Guided by Light draws only after 3 life gained that turn, and a board sweep with U.S.S. Enterprise-E no longer crashes.
+- Goldfish reads from a land's own text whether it enters tapped, instead of from a list of names. This changes 83 more cards: 71 lands that always entered tapped, and 12 modal cards whose land face entered untapped without paying 3 life.
 
 ### 2026.12.12 — Goldfish simulator and deckbuilding agent (2026-12-27)
 
