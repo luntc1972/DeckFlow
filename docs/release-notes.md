@@ -8,6 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- Goldfish activates lands with the standard basic-land fetch ability and puts the fetched basic onto the battlefield tapped.
 - At a four-deck Goldfish table, cards that react to an opponent drawing or casting a noncreature spell still work if another player's card knocks that opponent out. If a player runs out of cards partway through a draw, the cards they did draw still count. When you play a modal card as a land, abilities on its other side that react to opponents’ draws or spells no longer work.
 - Goldfish skips paid proliferate when no counters can increase, triggers Archivist of Oghma after an opponent searches their library, and requires an active untapped-land effect to waive land-entry life payments.
 - Goldfish ships JSON card rules for 37 cards. To add a card, write one JSON file for it and try it with `--ai-cards <file>`. Then copy it to `DeckFlow.Core/Goldfish/CardRules/`, add the card's Scryfall data to `DeckFlow.Core.Tests/TestData/goldfish-card-rules-cards.json`, and rebuild. The tests check each shipped line and any known gaps on the card. The simulator version changes with the rule files.

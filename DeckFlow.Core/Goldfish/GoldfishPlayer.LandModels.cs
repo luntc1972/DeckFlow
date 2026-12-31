@@ -139,6 +139,9 @@ internal sealed partial class GoldfishPlayer
             case "Fabled Passage" or "Tranquil Landscape" or "Marsh Flats" or "Polluted Delta" or "Scalding Tarn" when !land.Tapped:
                 UseFetchLand(land);
                 break;
+            case var _ when !land.Tapped && IsBasicFetchLand(land.Card):
+                UseFetchLand(land);
+                break;
         }
     }
 
@@ -190,6 +193,11 @@ internal sealed partial class GoldfishPlayer
         return !Policy.IsPiece(id) && (spare || (surveil && DescendShortfall > 0 && (card.IsLand || card.IsPermanent)));
     }
 
+    /// <summary>Recognizes lands that sacrifice themselves to fetch any tapped basic.</summary>
+    internal static bool IsBasicFetchLand(GoldfishCard card) => card.IsLand
+        && card.OracleText.AsSpan().Trim().Equals("{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+            StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Activates a fetch only when a legal land remains, accounting for life, sacrifice and shuffle.</summary>
     private void UseFetchLand(Permanent land)
     {
@@ -201,7 +209,7 @@ internal sealed partial class GoldfishPlayer
             "Tranquil Landscape" => ManaColor.White | ManaColor.Green | ManaColor.Blue,
             _ => ManaColor.None,
         };
-        bool basic = land.Card.Name is "Fabled Passage" or "Tranquil Landscape";
+        bool basic = land.Card.Name is "Fabled Passage" or "Tranquil Landscape" || IsBasicFetchLand(land.Card);
         if (!basic && Driver.Life <= 1)
         {
             return;

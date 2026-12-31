@@ -14,6 +14,7 @@ internal sealed class GoldfishDeckFacts
         HasMagecraftEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.Magecraft));
         // Modeled lands enable graveyard recording for mill and permanent removal.
         HasLandModels = HasLandEntryEvents || Cards.Any(card => GoldfishPlayer.LandModel(card.Name) is not null
+            || GoldfishPlayer.IsBasicFetchLand(card)
             || (card.IsLand && card.LandEntry.Kind != GoldfishLandEntryKind.None)
             || card.Effects.Any(effect => effect.Kind == EffectKind.Surveil || effect.SacrificesSource));
         HasSpockModels = Cards.Any(c => GoldfishPlayer.SpockModel(c.Name) is not null);
