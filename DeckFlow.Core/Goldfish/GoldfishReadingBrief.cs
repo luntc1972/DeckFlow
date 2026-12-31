@@ -55,6 +55,7 @@ public static class GoldfishReadingBrief
         text.AppendLine("""
             Read the listed partly read and unread Oracle lines for this goldfish simulator.
             Reply with one JSON array using the schema below. Copy each card name and eligible line.
+            Quote "line" without reminder text.
             Lines the simulator already plays are omitted, and readings for them are refused.
             Each reading replaces all modeled effects from that line. Preserve any already recognized clause when it belongs in the replacement.
             The simulator applies Spacecraft charge requirements from the line and its tier automatically.
@@ -129,6 +130,7 @@ public static class GoldfishReadingBrief
             at turnStart with chance 0.5.
             """);
         text.Append("Triggers: ").AppendLine(string.Join(", ", GoldfishReadingReader.Triggers.Keys));
+        text.AppendLine("Use landEnters only for a land's own entry, tapped or untapped. Use magecraft when you cast or copy an instant or sorcery spell. Neither trigger accepts activation costs.");
         var refused = from kind in Enum.GetValues<GoldfishCard.EffectKind>()
                       from trigger in GoldfishReadingReader.Triggers
                       where GoldfishApproximationAccuracy.Classify(kind, trigger.Value) == GoldfishApproximationAccuracy.Status.Refused

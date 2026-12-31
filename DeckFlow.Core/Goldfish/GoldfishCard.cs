@@ -694,6 +694,12 @@ public sealed record GoldfishCard
 
         /// <summary>Fires when another nontoken creature enters under the controller's control.</summary>
         OtherNontokenCreatureEnters,
+
+        /// <summary>When this land enters the battlefield.</summary>
+        LandEnters,
+
+        /// <summary>When you cast or copy an instant or sorcery spell.</summary>
+        Magecraft,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>

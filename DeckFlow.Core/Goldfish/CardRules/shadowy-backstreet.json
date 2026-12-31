@@ -1,0 +1,10 @@
+[
+  {
+    "card": "Shadowy Backstreet",
+    "line": "When this land enters, surveil 1.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "surveil", "trigger": "landEnters", "amount": 1}
+    ]
+  }
+]

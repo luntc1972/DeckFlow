@@ -245,20 +245,28 @@ public sealed class GoldfishAnswerCardTests
         return applied;
     }
 
-    /// <summary>Verifies a native magecraft trigger cannot acquire another effect from a reading.</summary>
+    /// <summary>Checks the brief omits played magecraft and only shipped rules can be replaced.</summary>
     [Theory]
     [InlineData("Archmage Emeritus", "draw a card.", false)]
     [InlineData("Storm-Kiln Artist", "create a Treasure token.", false)]
     [InlineData("Archmage Emeritus", "draw a card.", true)]
+    [InlineData("Veyran, Voice of Duality", "Veyran gets +1/+1 until end of turn.", false)]
+    [InlineData("Veyran, Voice of Duality", "Veyran gets +1/+1 until end of turn.", true)]
     public void PlayedMagecraftLineIsOmittedAndRefused(string name, string clause, bool approximate)
     {
-        string line = "Magecraft — Whenever you cast or copy an instant or sorcery spell, " + clause;
-        string oracle = name == "Storm-Kiln Artist" ? "This creature gets +1/+0 for each artifact you control.\n" + line : line;
-        var card = ProfileCard(name, "Creature", oracle, "{0}", 0);
+        bool shipped = name is "Archmage Emeritus" or "Storm-Kiln Artist";
+        string line = shipped
+            ? Assert.Single(GoldfishShippedRules.ByCard[name]).Line
+            : "Magecraft — Whenever you cast or copy an instant or sorcery spell, " + clause;
+        var card = shipped
+            ? GoldfishShippedRuleTests.ShippedCard(name)
+            : ProfileCard(name, "Creature", line, "{0}", 0);
         var spell = ProfileCard("Cantrip", "Sorcery", "Draw a card.", "{0}", 0);
         var deck = Deck([Captain], [card, spell]);
         string brief = GoldfishReadingBrief.Build(deck, []);
-        Assert.DoesNotContain(line, brief);
+        // The brief prints the whole card as context, so check its list of open lines.
+        Assert.DoesNotContain("Unread: " + line, brief);
+        Assert.DoesNotContain("Partly read: " + line, brief);
         if (name == "Archmage Emeritus")
         {
             Assert.DoesNotContain(name, brief);
@@ -273,6 +281,18 @@ public sealed class GoldfishAnswerCardTests
         Assert.Empty(result.Errors);
 
         var applied = GoldfishReadingApplicator.Apply(deck, result);
+
+        if (shipped)
+        {
+            Assert.Null(card.SimulationNote);
+            Assert.Equal(Trigger.Magecraft, Assert.Single(card.Effects).Trigger);
+            Assert.Empty(applied.Warnings);
+            Assert.Single(applied.AcceptedReadings);
+            Assert.Single(applied.AppliedReadings);
+            var replacement = Assert.Single(applied.Deck.Library, candidate => candidate.Name == name);
+            Assert.Equal(Trigger.Resolution, Assert.Single(replacement.Effects).Trigger);
+            return;
+        }
 
         Assert.Empty(applied.AppliedReadings);
         Assert.Empty(applied.AcceptedReadings);
@@ -334,12 +354,13 @@ public sealed class GoldfishAnswerCardTests
     [InlineData("Seven of Nine, Unassimilated", "Legendary Creature", "{6}{U}: Seven of Nine's base power and toughness become 7/9. Activate only if you control seven or more differently named lands.")]
     [InlineData("Spot, Felis catus", "Legendary Creature", "Whenever Spot or another nontoken legendary permanent you control enters, create a Food token.\n{4}, Sacrifice a Food: Destroy target artifact.")]
     [InlineData("Starscape Cleric", "Creature", "This creature can't block.")]
-    [InlineData("Storm-Kiln Artist", "Creature", "This creature gets +1/+0 for each artifact you control.")]
     [InlineData("The Cabbage Merchant", "Legendary Creature", "Tap two untapped Foods you control: Add one mana of any color.")]
     [InlineData(Smithy, "Artifact", SmithyEntry)]
     public void OpenLinesStillMatchTheProfiler(string name, string type, string oracle)
     {
-        var card = name == Smithy ? ProfileSmithy() : ProfileCard(name, type, oracle, "{0}", 0);
+        var card = name == Smithy
+            ? ProfileSmithy()
+            : ProfileCard(name, type, oracle, "{0}", 0);
 
         Assert.NotNull(card.SimulationNote);
         var expected = GoldfishPlayer.OpenLines.Where(entry => entry.Card == name).Select(entry => entry.Line);
@@ -363,7 +384,7 @@ public sealed class GoldfishAnswerCardTests
     [Fact]
     public void OpenLineFixturesCoverEveryException()
     {
-        Assert.Equal(13, GoldfishPlayer.OpenLines.Count);
+        Assert.Equal(12, GoldfishPlayer.OpenLines.Count);
     }
 
     /// <summary>Checks that each table-only line still matches a noted card and needs a reading in solo runs.</summary>

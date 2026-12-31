@@ -10,13 +10,15 @@ internal sealed class GoldfishDeckFacts
     {
         Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).ToArray());
         HasManaModels = Cards.Any(c => GoldfishPlayer.ManaModel(c.Name) is not null);
-        // Modeled lands, including lands with profiled entry rules, enable graveyard recording for mill and permanent removal.
-        HasLandModels = Cards.Any(card => GoldfishPlayer.LandModel(card.Name) is not null
+        HasLandEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.LandEnters));
+        HasMagecraftEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.Magecraft));
+        // Modeled lands enable graveyard recording for mill and permanent removal.
+        HasLandModels = HasLandEntryEvents || Cards.Any(card => GoldfishPlayer.LandModel(card.Name) is not null
             || (card.IsLand && card.LandEntry.Kind != GoldfishLandEntryKind.None)
             || card.Effects.Any(effect => effect.Kind == EffectKind.Surveil || effect.SacrificesSource));
         HasSpockModels = Cards.Any(c => GoldfishPlayer.SpockModel(c.Name) is not null);
         HasDoctorModels = Cards.Any(c => GoldfishPlayer.DoctorModel(c.Name) is not null);
-        HasRalModels = Cards.Any(c => GoldfishPlayer.RalModel(c.Name) is not null);
+        HasRalModels = HasMagecraftEvents || Cards.Any(c => GoldfishPlayer.RalModel(c.Name) is not null);
         HasCounselModels = Cards.Any(c => GoldfishPlayer.CounselModel(c.Name) is not null);
         HasWalkingBallista = Cards.Any(TableGame.IsWalkingBallista);
         HasMarthaClueEvasion = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.MarthaClueEvasion));
@@ -105,6 +107,12 @@ internal sealed class GoldfishDeckFacts
     internal bool HasDiscardEvents { get; }
     internal bool HasManaModels { get; }
     internal bool HasLandModels { get; }
+
+    /// <summary>Whether a land in the deck has a source-specific entry effect.</summary>
+    internal bool HasLandEntryEvents { get; }
+
+    /// <summary>Whether a card in the deck listens for magecraft.</summary>
+    internal bool HasMagecraftEvents { get; }
     internal bool HasSpockModels { get; }
     internal bool HasDoctorModels { get; }
     internal bool HasRalModels { get; }

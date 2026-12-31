@@ -30,7 +30,6 @@ internal sealed partial class GoldfishPlayer
     internal static string? RalModel(string name) => name switch
     {
         "Ral, Monsoon Mage // Ral, Leyline Prodigy" => "Transformed loyalty discount and targeted damage with conditional draw.",
-        "Archmage Emeritus" => "Draw on instant and sorcery casts and copies.",
         Tezzeret => "Artifact loyalty, artifact search and untap.",
         "Chandra's Ignition" => "Strongest creature hits rivals and other creatures at the table.",
         ChandraChill => "Surveil into hand or cast-triggered draw emblem.",
@@ -51,7 +50,6 @@ internal sealed partial class GoldfishPlayer
         "Silundi Vision // Silundi Isle" => "Find a spell in the top six.",
         "Temur Battle Rage" => "Approximate double strike as extra attacking power with conditional trample.",
         Stella => "Playable exile on the second spell for this turn and tap for copies.",
-        "Storm-Kiln Artist" => "Treasure on instant and sorcery casts and copies.",
         "Stealth Mission" => "Two counters and unblockable this turn.",
         "Tablet of Discovery" => "Play the top card during the turn of entry via temporary exile.",
         Emperor => "Transform after three counters using printed mana value and drain on attack.",
@@ -179,38 +177,46 @@ internal sealed partial class GoldfishPlayer
     {
         int bonus = Board.Count(p => p.Card.Name == Veyran);
         int prodigies = Board.Count(p => p.Card.Name == "Harmonic Prodigy");
-        foreach (var source in Board.ToArray())
+        Permanent[] sources = Board.ToArray();
+        foreach (Permanent source in sources)
         {
-            if (Driver.Finished || source.Land || source.Removed)
+            if (Driver.Finished || source.Removed)
             {
                 continue;
             }
 
-            int times = 1 + bonus;
-            if (source.Card.CreatureSubtypes.Any(t => t is "Wizard" or "Shaman"))
+            int times = MagecraftRepetitions(source, bonus, prodigies);
+            if (!source.Land)
             {
-                times += prodigies;
+                ApplyNativeMagecraft(source, times);
             }
 
-            switch (source.Card.Name)
+            if (_models.HasMagecraftEvents)
             {
-                case "Archmage Emeritus":
-                    Draw(times);
-                    break;
-                case "Storm-Kiln Artist":
-                    MakeTokens(GoldfishTokenType.Treasure, times);
-                    break;
-                case Veyran:
-                    source.TemporaryPower += times;
-                    source.TemporaryToughness += times;
-                    break;
-                case StormConduit:
-                    for (int i = 0; i < times && !Driver.Finished; i++)
-                    {
-                        Driver.DrainOpponents(true, 1, null);
-                    }
-                    break;
+                GoldfishEffects.ApplyMagecraft(this, source, times);
             }
+        }
+    }
+
+    /// <summary>Counts the base trigger and the applicable Veyran and Prodigy additions.</summary>
+    private static int MagecraftRepetitions(Permanent source, int veyrans, int prodigies) =>
+        1 + veyrans + (source.Card.CreatureSubtypes.Any(t => t is "Wizard" or "Shaman") ? prodigies : 0);
+
+    /// <summary>Applies magecraft effects still handled by the Ral models.</summary>
+    private void ApplyNativeMagecraft(Permanent source, int times)
+    {
+        switch (source.Card.Name)
+        {
+            case Veyran:
+                source.TemporaryPower += times;
+                source.TemporaryToughness += times;
+                break;
+            case StormConduit:
+                for (int i = 0; i < times && !Driver.Finished; i++)
+                {
+                    Driver.DrainOpponents(true, 1, null);
+                }
+                break;
         }
     }
 

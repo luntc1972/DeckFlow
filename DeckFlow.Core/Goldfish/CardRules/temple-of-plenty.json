@@ -1,0 +1,10 @@
+[
+  {
+    "card": "Temple of Plenty",
+    "line": "When this land enters, scry 1.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "scry", "trigger": "landEnters", "amount": 1}
+    ]
+  }
+]

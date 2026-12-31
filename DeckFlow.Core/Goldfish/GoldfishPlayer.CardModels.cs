@@ -27,7 +27,6 @@ internal sealed partial class GoldfishPlayer
         ("Seven of Nine, Unassimilated", "{6}{U}: Seven of Nine's base power and toughness become 7/9. Activate only if you control seven or more differently named lands."),
         ("Spot, Felis catus", "{4}, Sacrifice a Food: Destroy target artifact."),
         ("Starscape Cleric", "This creature can't block."),
-        ("Storm-Kiln Artist", "This creature gets +1/+0 for each artifact you control."),
         ("The Cabbage Merchant", "Tap two untapped Foods you control: Add one mana of any color."),
         ("Thousand Moons Smithy // Barracks of the Thousand", "At the beginning of your first main phase, you may tap five untapped artifacts and/or creatures you control. If you do, transform Thousand Moons Smithy."),
         ("Thousand Moons Smithy // Barracks of the Thousand", "{T}: Add {W}."),
@@ -237,6 +236,10 @@ internal sealed partial class GoldfishPlayer
         if (permanent.Land && (_models.HasLandModels || permanent.Card.LandEntry.Life > 0))
         {
             EnterLandModel(permanent);
+            if (_models.HasLandEntryEvents)
+            {
+                GoldfishEffects.Apply(this, permanent.Card, Trigger.LandEnters, permanent);
+            }
         }
         if (_models.HasDoctorModels)
         {

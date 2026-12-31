@@ -1,0 +1,10 @@
+[
+  {
+    "card": "Archmage Emeritus",
+    "line": "Magecraft — Whenever you cast or copy an instant or sorcery spell, draw a card.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "draw", "trigger": "magecraft", "amount": 1}
+    ]
+  }
+]

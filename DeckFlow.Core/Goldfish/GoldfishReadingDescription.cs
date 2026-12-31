@@ -172,6 +172,8 @@ public static class GoldfishReadingDescription
         Trigger.InstantOrSorceryCast => "when you cast an instant or sorcery spell",
         Trigger.NoncreatureCast => "when you cast a noncreature spell",
         Trigger.Landfall => "when a land enters under your control",
+        Trigger.LandEnters => "when this land enters the battlefield",
+        Trigger.Magecraft => "when you cast or copy an instant or sorcery spell",
         Trigger.Continuous => "while this permanent is on the battlefield",
         Trigger.CombatDamage => "when this creature deals combat damage to a player",
         Trigger.EntersOrAttacks => "when this creature enters or attacks",

@@ -114,7 +114,7 @@ public sealed class GoldfishShippedRuleTests
     {
         RejectFile("{", "invalid JSON");
         RejectFile(Reading(CardName, Unknown, $"[{Activate},{Activate}]"), "at most one activated effect");
-        RejectFile(Reading("Temple of Mystery", Unknown, Draw), GoldfishPlayer.ModelFor("Temple of Mystery")!);
+        RejectFile(Reading("Mystic Sanctuary", Unknown, Draw), GoldfishPlayer.ModelFor("Mystic Sanctuary")!);
     }
 
     /// <summary>Refuses activation restrictions that the simulator cannot enforce for shipped rules.</summary>
@@ -233,6 +233,8 @@ public sealed class GoldfishShippedRuleTests
     [InlineData("entersOrAttacks", false, true)]
     [InlineData("entersAndUpkeep", false, true)]
     [InlineData("landfall", true, true)]
+    [InlineData("landEnters", true, true)]
+    [InlineData("magecraft", true, true)]
     [InlineData("activation", true, true)]
     public void LandReadingsRespectTheirSupportedTriggers(string trigger, bool shippedAllowed, bool userAllowed)
     {
@@ -321,7 +323,7 @@ public sealed class GoldfishShippedRuleTests
     [Fact]
     public void PlayedLinesRefuseEffectsAndPreserveEffectlessOutcomes()
     {
-        const string name = "Temple of Mystery";
+        const string name = "Mystic Sanctuary";
         GoldfishDeck deck = ProfileRules(Card(name, "Land", Unknown));
         string note = Assert.IsType<string>(Find(deck, name).SimulationNote);
         string effects = Draw.Replace("resolution", "landfall", StringComparison.Ordinal);
@@ -344,7 +346,7 @@ public sealed class GoldfishShippedRuleTests
     [Fact]
     public void ShippedApplicatorRefusesCardWithSimulationNote()
     {
-        const string name = "Temple of Mystery";
+        const string name = "Mystic Sanctuary";
         GoldfishDeck deck = ProfileRules(Card(name, "Land", Unknown));
         string note = Assert.IsType<string>(Find(deck, name).SimulationNote);
         string effects = Draw.Replace("resolution", "landfall", StringComparison.Ordinal);
@@ -443,7 +445,13 @@ public sealed class GoldfishShippedRuleTests
                 && GoldfishReadingReader.NormalizeLine(line.Text) == normalized), $"{context}: No matching line read by a shipped rule.");
 
             string[] unread = profile.Lines.Where(line => line.NeedsReading).Select(line => line.Text).ToArray();
-            Assert.True(unread.Length == 0, $"{context}: Card still needs readings for {string.Join("; ", unread)}.");
+            string[] expectedGaps = reading.Card switch
+            {
+                "Storm-Kiln Artist" => ["This creature gets +1/+0 for each artifact you control."],
+                "The Grey Havens" => ["{T}: Add one mana of any color among legendary creature cards in your graveyard."],
+                _ => [],
+            };
+            Assert.True(unread.SequenceEqual(expectedGaps), $"{context}: Unexpected coverage gaps: {string.Join("; ", unread)}.");
 
             var application = GoldfishReadingApplicator.ApplyShipped(ProfileRules(card!), GoldfishShippedRules.ByCard);
             Assert.True(application.Warnings.Count == 0, $"{context}: {string.Join(" ", application.Warnings)}");
@@ -548,6 +556,10 @@ public sealed class GoldfishShippedRuleTests
             ?? throw new InvalidDataException($"{path}: Expected an array of cards.");
         return cards.ToDictionary(card => card.Name, StringComparer.Ordinal);
     }
+
+    /// <summary>Profiles a shipped card from its stored Oracle text and embedded rule.</summary>
+    internal static GoldfishCard ShippedCard(string name) =>
+        Assert.Single(GoldfishCardProfiler.Profile(FixtureEntries(StoredCards.Value[name])).Library, card => card.Name == name);
 
     /// <summary>Profiles a fixture without the embedded rules so tests can apply readings separately.</summary>
     private static GoldfishDeck ProfileRules(ScryfallCardData card, string rules = "[]") =>

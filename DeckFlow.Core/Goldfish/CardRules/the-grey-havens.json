@@ -1,0 +1,10 @@
+[
+  {
+    "card": "The Grey Havens",
+    "line": "When The Grey Havens enters, scry 1.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "scry", "trigger": "landEnters", "amount": 1}
+    ]
+  }
+]

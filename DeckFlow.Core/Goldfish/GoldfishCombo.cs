@@ -88,7 +88,7 @@ public sealed record GoldfishCombo
             Trigger.OtherCreatureDies when otherCreature => GoldfishComboResult.CreatureDies,
             Trigger.CreatureEnters => GoldfishComboResult.CreatureEnters,
             Trigger.OtherCreatureEnters when otherCreature => GoldfishComboResult.CreatureEnters,
-            Trigger.SpellCast or Trigger.InstantOrSorceryCast => GoldfishComboResult.SpellCast,
+            Trigger.SpellCast or Trigger.InstantOrSorceryCast or Trigger.Magecraft => GoldfishComboResult.SpellCast,
             Trigger.CardDrawn => GoldfishComboResult.CardDraw | GoldfishComboResult.CardDrawn,
             Trigger.LifeGained => GoldfishComboResult.LifeGained,
             _ => GoldfishComboResult.None,

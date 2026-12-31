@@ -11,20 +11,59 @@ public sealed class RalCardModelTests
     private static readonly GoldfishCard Instant = Spell("Test instant", 0) with { Types = CardType.Instant };
 
     /// <summary>The copy triggers magecraft but does not add to the cast count.</summary>
-    [Fact]
-    public void Cast_GalvanicIterationAndMagecraft_TriggersCopiesWithoutExtraCasts()
+    [Theory]
+    [InlineData(false, false, 3)]
+    [InlineData(true, false, 6)]
+    [InlineData(false, true, 6)]
+    [InlineData(true, true, 9)]
+    public void Cast_GalvanicIterationAndMagecraft_TriggersCopiesWithoutExtraCasts(bool veyran, bool prodigy, int triggers)
     {
-        Play([Creature("Archmage Emeritus", 2), Creature("Storm-Kiln Artist", 2),
-            Instant with { Name = "Galvanic Iteration" }, Instant], player =>
+        var batchListener = Creature("Fixture batch listener", 1, new Effect(EffectKind.LifeGain, Trigger.TokenBatchEntered, 1));
+        Play([GoldfishShippedRuleTests.ShippedCard("Archmage Emeritus"), GoldfishShippedRuleTests.ShippedCard("Storm-Kiln Artist"),
+            Instant with { Name = "Galvanic Iteration" }, Instant,
+            Creature("Veyran, Voice of Duality", 2), Creature("Harmonic Prodigy", 1), batchListener], player =>
         {
             PutIntoPlay(player, 1);
             PutIntoPlay(player, 2);
+            if (veyran)
+            {
+                PutIntoPlay(player, 5);
+            }
+
+            if (prodigy)
+            {
+                PutIntoPlay(player, 6);
+            }
+
+            PutIntoPlay(player, 7);
             int initialHand = player.Hand.Count;
+            double initialLife = player.Driver.Life;
             Assert.True(player.Cast(3));
             Assert.True(player.Cast(4));
             Assert.Equal(2, player.SpellsCastThisTurn);
-            Assert.Equal(3, player.TokenCount(GoldfishTokenType.Treasure));
-            Assert.Equal(initialHand + 1, player.Hand.Count);
+            Assert.Equal(triggers, player.TokenCount(GoldfishTokenType.Treasure));
+            Assert.Equal(initialHand + triggers - 2, player.Hand.Count);
+            Assert.Equal(initialLife + 3, player.Driver.Life);
+        });
+    }
+
+    /// <summary>The pilot casts each shipped magecraft creature when its mana is available.</summary>
+    [Theory]
+    [InlineData("Archmage Emeritus", ManaColor.Blue)]
+    [InlineData("Storm-Kiln Artist", ManaColor.Red)]
+    public void PilotCastsShippedMagecraftCreature(string name, ManaColor color)
+    {
+        GoldfishCard creature = GoldfishShippedRuleTests.ShippedCard(name);
+        GoldfishCard land = Land with { LandMana = new Mana(color, 1) };
+        Play([creature, land, land, land, land], player =>
+        {
+            for (int id = 2; id <= 5; id++)
+            {
+                player.EnterLand(id);
+            }
+
+            Assert.Equal(GoldfishCastResult.Progress, player.Policy.CastNext());
+            Assert.Contains(player.Board, source => source.Id == 1);
         });
     }
 

@@ -38,7 +38,7 @@ public sealed class LandCardModelTests
     [Fact]
     public void EnterLand_ShadowyBackstreet_BuriesSpareLand()
     {
-        Play([Land with { Name = "Shadowy Backstreet" }, Land, Land, Land, Land, Land, Land, Land], player =>
+        Play([GoldfishShippedRuleTests.ShippedCard("Shadowy Backstreet"), Land, Land, Land, Land, Land, Land, Land], player =>
         {
             int remaining = player.Library.Length;
             player.EnterLand(1);

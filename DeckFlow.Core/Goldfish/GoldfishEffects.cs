@@ -99,6 +99,33 @@ internal static class GoldfishEffects
         }
     }
 
+    /// <summary>Applies a source's magecraft effects with the cast or copy's trigger multiplier.</summary>
+    internal static void ApplyMagecraft(GoldfishPlayer player, GoldfishPlayer.Permanent source, int repetitions)
+    {
+        foreach (Effect effect in source.Card.Effects)
+        {
+            if (effect.Trigger != Trigger.Magecraft || !source.IsActive(effect) || player.Driver.Finished)
+            {
+                continue;
+            }
+
+            // Keep doubled fixed draws and Treasures in the same batch as the original card models.
+            if (repetitions > 1 && effect.Approximation is null && effect.Kind is EffectKind.Draw or EffectKind.Treasure)
+            {
+                ApplyEffect(player, effect with
+                {
+                    Amount = effect.Amount * repetitions,
+                }, source);
+                continue;
+            }
+
+            for (int i = 0; i < repetitions && !player.Driver.Finished; i++)
+            {
+                ApplyEffect(player, effect, source);
+            }
+        }
+    }
+
     /// <summary>Resolves one modeled effect using the source and details of the triggering event.</summary>
     internal static void ApplyEffect(GoldfishPlayer player, Effect effect, GoldfishPlayer.Permanent? source, int eventAmount = 0,
         int? casterPosition = null, GoldfishPlayer.Permanent? eventTarget = null, bool deferPoisonOutcome = false)

@@ -1073,9 +1073,14 @@ internal sealed class GoldfishPolicy
             };
         }
 
-        bool modelled = card.SimulationNote is not null
-            || (card.IsLand && card.LandEntry.Kind != GoldfishLandEntryKind.None);
-        return Math.Min(349, modelled ? Math.Max(1, score) : score);
+        if (score < 1 && (card.SimulationNote is not null
+            || (card.IsLand && card.LandEntry.Kind != GoldfishLandEntryKind.None)
+            || card.Effects.Any(effect => effect.Trigger is Trigger.LandEnters or Trigger.Magecraft)))
+        {
+            return 1;
+        }
+
+        return Math.Min(349, score);
     }
 
     /// <summary>Returns the mana cost to hold when the table policy wants to retain an answer.</summary>

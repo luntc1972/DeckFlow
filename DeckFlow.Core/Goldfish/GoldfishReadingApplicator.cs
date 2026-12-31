@@ -129,6 +129,12 @@ public static class GoldfishReadingApplicator
                     continue;
                 }
 
+                if (!profile.IsLand && reading.Effects.Any(effect => effect.Trigger == GoldfishCard.Trigger.LandEnters))
+                {
+                    warnings.Add($"{profile.Name}: \"{reading.Line}\" uses landEnters, which requires a land card.");
+                    continue;
+                }
+
                 if (profile.IsLand && reading.Effects.Any(effect => effect.Trigger == GoldfishCard.Trigger.Resolution
                     || (shipped && effect.Trigger is GoldfishCard.Trigger.EntersOrAttacks or GoldfishCard.Trigger.EntersAndUpkeep)))
                 {

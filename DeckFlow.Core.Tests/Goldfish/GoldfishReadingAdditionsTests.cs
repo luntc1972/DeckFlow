@@ -236,16 +236,16 @@ public sealed class GoldfishReadingAdditionsTests
     [InlineData("surveil", 1, true)]
     [InlineData("surveil", 2, false)]
     [InlineData("scry", 2, false)]
-    public void LibraryOrderingHandlesOneCardRemaining(string kind, int amount, bool nativeLand)
+    public void LibraryOrderingHandlesOneCardRemaining(string kind, int amount, bool shippedLand)
     {
-        var source = nativeLand
-            ? Land with { Name = "Shadowy Backstreet" }
+        var source = shippedLand
+            ? GoldfishShippedRuleTests.ShippedCard("Shadowy Backstreet")
             : ReadCard($$"""{"kind":"{{kind}}","trigger":"resolution","amount":{{amount}}}""");
         GoldfishPlayer player = Open(Deck([Blank], [source, Blank with { Name = "Unwanted" }]));
         int unwanted = Id(player, "Unwanted");
         ArrangeLibrary(player, unwanted);
 
-        Action<int> play = nativeLand ? id => player.EnterLand(id) : id => player.Resolve(id);
+        Action<int> play = shippedLand ? id => player.EnterLand(id) : id => player.Resolve(id);
         play(Id(player, source.Name));
 
         if (kind == "surveil")
@@ -259,6 +259,118 @@ public sealed class GoldfishReadingAdditionsTests
             Assert.Empty(player.Graveyard);
         }
     }
+
+    /// <summary>Each shipped land orders exactly one card on its own entry.</summary>
+    [Theory]
+    [InlineData("The Grey Havens", false, false)]
+    [InlineData("Temple of Enlightenment", true, false)]
+    [InlineData("Temple of Mystery", true, false)]
+    [InlineData("Temple of Plenty", true, false)]
+    [InlineData("Shadowy Backstreet", true, true)]
+    [InlineData("Thundering Falls", true, true)]
+    public void ShippedLandOrdersOneOnEntry(string name, bool tapped, bool surveil)
+    {
+        GoldfishCard source = GoldfishShippedRuleTests.ShippedCard(name);
+        GoldfishDeck deck = Deck([Blank], [source, Blank with { Name = "First" }, Blank with { Name = "Second" }, Land]);
+        Assert.Null(source.SimulationNote);
+        Assert.True(new GoldfishDeckFacts(deck).HasLandModels);
+        Assert.Equal(1, GoldfishPolicy.Threat(source));
+        GoldfishPlayer player = Open(deck);
+        int first = Id(player, "First");
+        int second = Id(player, "Second");
+        ArrangeLibrary(player, first, second, Id(player, Land.Name));
+
+        player.EnterLand(Id(player, name));
+        player.EnterLand(Id(player, Land.Name));
+
+        Assert.Equal(tapped, OnBoard(player, name).Tapped);
+        Assert.Equal(second, player.TopCard);
+        if (surveil)
+        {
+            Assert.Equal(first, Assert.Single(player.Graveyard));
+            Assert.Equal(2, player.Library.Length);
+        }
+        else
+        {
+            Assert.Empty(player.Graveyard);
+            Assert.Equal(first, player.Library[0]);
+            Assert.Equal(3, player.Library.Length);
+        }
+    }
+
+    /// <summary>A new land listens only to its own entry regardless of whether it is tapped.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void JsonLandEntryPlaysForANameWithNoModel(bool tapped)
+    {
+        var land = ReadCard("""{"kind":"lifeGain","trigger":"landEnters","amount":2}""", "Fixture Grove", "Land");
+        Assert.Null(land.SimulationNote);
+        GoldfishPlayer player = Open(Deck([Blank], [land, Land]));
+        double life = player.Driver.Life;
+
+        player.EnterLand(Id(player, land.Name), forceTapped: tapped);
+        player.EnterLand(Id(player, Land.Name));
+
+        Assert.Equal(life + 2, player.Driver.Life);
+    }
+
+    /// <summary>A new spell listener works with only a JSON rule and ignores nonspells and other spell types.</summary>
+    [Fact]
+    public void JsonMagecraftPlaysForANameWithNoModel()
+    {
+        var listener = ReadCard("""{"kind":"lifeGain","trigger":"magecraft","amount":2}""", "Fixture Scribe");
+        var spell = Spell("Fixture Sorcery", 0) with { Types = CardType.Sorcery };
+        GoldfishDeck deck = Deck([Blank], [listener, spell, Spell("Other spell", 0)]);
+        Assert.Null(listener.SimulationNote);
+        Assert.True(new GoldfishDeckFacts(deck).HasRalModels);
+        Assert.Equal(2, GoldfishPolicy.Threat(listener));
+        GoldfishPlayer player = Open(deck);
+        double life = player.Driver.Life;
+
+        player.Resolve(Id(player, listener.Name));
+        Assert.True(player.Cast(Id(player, "Other spell")));
+        Assert.Equal(life, player.Driver.Life);
+        Assert.True(player.Cast(Id(player, spell.Name)));
+        Assert.Equal(life + 2, player.Driver.Life);
+    }
+
+    /// <summary>A magecraft effect with no inherent threat still gives its card a threat of one.</summary>
+    [Fact]
+    public void JsonMagecraftHasMinimumThreat()
+    {
+        var listener = ReadCard("""{"kind":"scry","trigger":"magecraft","amount":1}""", "Fixture Scryer");
+        var nonlistener = ReadCard("""{"kind":"scry","trigger":"resolution","amount":1}""", listener.Name);
+
+        Assert.Null(listener.SimulationNote);
+        Assert.Equal(0, GoldfishPolicy.Threat(nonlistener));
+        Assert.Equal(1, GoldfishPolicy.Threat(listener));
+    }
+
+    /// <summary>A card needs a land type to listen for its own land entry.</summary>
+    [Fact]
+    public void LandEntersIsRefusedForNonland()
+    {
+        var deck = Profile(Card(Fixture, "Artifact", UnknownLine));
+        var readings = GoldfishReadingReader.Read(Json("""{"kind":"draw","trigger":"landEnters","amount":1}"""));
+        Assert.Empty(readings.Errors);
+
+        var application = GoldfishReadingApplicator.Apply(deck, readings);
+
+        Assert.Empty(application.AppliedReadings);
+        Assert.Contains("landEnters, which requires a land card", Assert.Single(application.Warnings));
+    }
+
+    /// <summary>Event triggers cannot have activation costs.</summary>
+    [Theory]
+    [InlineData("landEnters", "\"manaCost\":1")]
+    [InlineData("landEnters", "\"taps\":true")]
+    [InlineData("landEnters", "\"sacrificesSource\":true")]
+    [InlineData("magecraft", "\"manaCost\":1")]
+    [InlineData("magecraft", "\"taps\":true")]
+    [InlineData("magecraft", "\"sacrificesSource\":true")]
+    public void NewEventTriggerRefusesAnActivationCost(string trigger, string cost) =>
+        Refused($$"""{"kind":"draw","trigger":"{{trigger}}","amount":1,{{cost}}}""", "do not accept activation costs");
 
     /// <summary>Preserves the order of both the milled cards and the cards that stay on top.</summary>
     [Fact]

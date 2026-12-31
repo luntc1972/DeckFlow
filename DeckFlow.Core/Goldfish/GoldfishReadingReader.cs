@@ -357,6 +357,12 @@ public static class GoldfishReadingReader
             _ => throw Invalid(path + ".spells", "expected all, creature, noncreature, artifact, instant, sorcery or instantOrSorcery"),
         } : default;
 
+        if (trigger is Trigger.LandEnters or Trigger.Magecraft
+            && (fields.ContainsKey("manaCost") || fields.ContainsKey("taps") || fields.ContainsKey("sacrificesSource")))
+        {
+            throw Invalid(path, "landEnters and magecraft do not accept activation costs");
+        }
+
         Cost? cost = null;
         bool taps = false;
         bool sacrificesSource = false;

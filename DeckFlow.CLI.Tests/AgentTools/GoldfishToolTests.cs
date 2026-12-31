@@ -763,7 +763,7 @@ public sealed class GoldfishToolTests
     [InlineData(TableDecks)]
     public async Task ImportedReadingForAPlayedLineIsRefusedOnce(string tableDecks)
     {
-        const string name = "Temple of Mystery";
+        const string name = "Mystic Sanctuary";
         const string line = "You get a poison counter.";
         using var fixture = new Fixture
         {
@@ -777,7 +777,7 @@ public sealed class GoldfishToolTests
         await File.WriteAllTextAsync(path, reading);
         Assert.Equal(0, await fixture.InvokeAsync($"{tableDecks} --ai-cards \"{path}\""));
         using var json = fixture.ReadResult();
-        Assert.Contains($"{name}: reading for \"{line}\" was refused because the simulator already plays it: \"Scries one on entry.\"", Warning(json));
+        Assert.Contains($"{name}: reading for \"{line}\" was refused because the simulator already plays it: \"Recovers an instant or sorcery on untapped entry.\"", Warning(json));
         Assert.False(json.RootElement.GetProperty("data").TryGetProperty("appliedReadings", out _));
         Assert.False(File.Exists(fixture.SavedPath));
     }
@@ -907,13 +907,13 @@ public sealed class GoldfishToolTests
     [Fact]
     public async Task BriefSkipsRuleLookupForKeywordsOnPlayedLines()
     {
-        var deck = ProfileSingleCard(Card("Temple of Mystery", "Land", "Mark the signal for flying."));
+        var deck = ProfileSingleCard(Card("Mystic Sanctuary", "Land", "Mark the signal for flying."));
         using var fixture = new Fixture();
 
         string brief = await GoldfishBrief.BuildAsync(deck, fixture, NullLogger.Instance, CancellationToken.None);
 
         Assert.Empty(fixture.LookupRequests);
-        Assert.DoesNotContain("Temple of Mystery", brief);
+        Assert.DoesNotContain("Mystic Sanctuary", brief);
     }
 
     /// <summary>Verifies that cancellation during preparation reaches the caller.</summary>
