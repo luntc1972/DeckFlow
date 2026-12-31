@@ -64,8 +64,16 @@ Each applied batch increases the draft count and meets hard constraints. The
 final preview and finish both require a legal 100-card deck that meets the
 sealed packages and goal targets and has a `Favorable` assessment for every
 strategic goal.
+
 Preview checks sealed packages that require Spellbook evidence and stores usable
 evidence for apply.
+
+For supervised card rulings, add `--deck-name <name>` to
+`tool draft-run-spec` and set `DECKFLOW_RULINGS_DIR` before launching the
+session. Use lowercase letters and digits joined by single hyphens for the
+name, up to 64 characters. Use the full local path of an existing folder
+outside any Git checkout. Unnamed runs can only send every-deck suggestions.
+
 `agent init` returns `UnsupportedGoal` for Build RoleCount, Castability, or
 Bracket goals with an `Increase` or `Decrease` direction and neither a floor
 nor a ceiling.
@@ -101,16 +109,16 @@ Commander tiers under the December 14, 2026 ruleset are 1 Exhibition, 2 Battlecr
 
 Use `tool primer --bracket 5 --cedh-intent` with your deck input for a competitive primer. `tool bracket` runs the same assessment as the web checker, including the optional `--declared-extra-turn-plan`. If unavailable combo lookup could raise the floor, `data.isProvisional` is `true` and the output warns that the floor may be higher. Bracket, Cut Lab, and Manabase output show the ruleset date. Analysis, Comparison, and Primer packets identify the ruleset by ID.
 
-For supervised runs, an unset bracket means tier 3 for analysis, comparison, and bracket observations. The Game Changer cap is one owner-set number independent of per-tier Game Changer limits. Tier 5 does not imply cEDH intent, which comes only from play experience. EDHREC candidate pages still use the pre-December bracket names.
+For supervised runs, an unset bracket means tier 3 for analysis, comparison, and bracket observations. Swap tests use bracket 4 when the run has no bracket. The Game Changer cap is one owner-set number independent of per-tier Game Changer limits. Tier 5 does not imply cEDH intent, which comes only from play experience. EDHREC candidate pages still use the pre-December bracket names.
 
 Re-initialise any run with a missing or different `commanderRulesetId`. Until then, `analysis`, `compare`, `cutlab`, `manabase`, `bracket`, and `candidates` with a sealed bracket refuse to run, even with cached evidence. See the [Commander ruleset for supervised runs](docs/agent-deckbuilding.md#commander-ruleset).
 
-The tool commands share these options. `draft-run-spec` does not accept `--knowledge-source` or require category knowledge.
+The tool commands share these options. `draft-run-spec`, `ruling-save`, `ruling-list`, and `ruling-remove` do not accept `--knowledge-source` or require category knowledge.
 
 | Option | Meaning |
 | --- | --- |
 | `--knowledge-source prod\|local` | **Required where accepted.** Read category knowledge from the live API (`prod`) or local `category-knowledge.db` (`local`). |
-| `--data-dir <path>` | Existing local data directory; overrides `MTG_DATA_DIR`. Required through this option or the environment in **both** knowledge modes. Local mode also requires `category-knowledge.db` in this directory, except for `bracket`, `compare`, `diff`, `goldfish` and `draft-run-spec`. |
+| `--data-dir <path>` | Existing local data directory; overrides `MTG_DATA_DIR`. Required through this option or the environment in **both** knowledge modes. Local mode also requires `category-knowledge.db` in this directory, except for `bracket`, `compare`, `diff`, `goldfish`, `draft-run-spec`, `ruling-save`, `ruling-list`, and `ruling-remove`. |
 | `--content-root <path>` | Root containing shipped content and baselines; defaults to the CLI application's base directory (`AppContext.BaseDirectory`). |
 | `--pretty` | Indent the JSON envelope; otherwise output is compact. |
 
@@ -120,7 +128,7 @@ are optional. Deck inputs (`--deck`, `--deck-a`, `--deck-b`, `--reference-deck`,
 
 | Command | Required options | Optional options |
 | --- | --- | --- |
-| `draft-run-spec` | `--deck <url\|file\|->`, `--output <path>` | `--include-spec` (adds the run spec to the JSON reply). Writes a new run spec before `agent init`. See [draft a run spec](docs/agent-deckbuilding.md#draft-a-run-spec). |
+| `draft-run-spec` | `--deck <url\|file\|->`, `--output <path>` | `--include-spec` (adds the run spec to the JSON reply), `--deck-name <name>` (enables deck-scoped agent rulings). Writes a new run spec before `agent init`. See [draft a run spec](docs/agent-deckbuilding.md#draft-a-run-spec). |
 | `commander-categories` | `--commander <name>` | None. Returns category knowledge for a commander. |
 | `category-suggest` | `--card <name>` | `--mode cached\|reference\|tagger\|all` (default `all`); `--reference-deck <input>` (required with `--mode reference`; reference mode only). Suggests categories for a card. The `tagger` mode reads the bundled oracle-tag index. |
 | `primer` | `--deck <input>`, `--bracket <bracket>` | `--ai-platform chatgpt\|claude` (default `claude`), `--format <format>` (default `Commander`), `--deck-name <name>`, `--cedh-intent` (tier 5 only), `--sections <id[,id...]>` (default: the bracket's preset). IDs unavailable for the bracket are rejected. Builds a primer prompt packet. |
@@ -130,7 +138,10 @@ are optional. Deck inputs (`--deck`, `--deck-a`, `--deck-b`, `--reference-deck`,
 | `goldfish` | `--deck <input>` (one or four) | `--bracket <3-5>` (repeatable, defaults to all three), `--games <100-20000>` (default 2000 per bracket or table), `--seed <integer>` (default 1), `--commander <name>`, `--pod <type,type,type>` (one deck; choose from `aggro`, `midrange`, `combo`, `control`), `--rival-delay <0-8>` (omit to compare delays 0, 2 and 4), `--ai-brief`, `--ai-cards <file>` or `--no-ai-cards` (use only one), `--learn` (one deck), `--threats` (four decks). Simulates one Commander deck against three opponents and returns a Markdown report in `packet`. Models supported life and death triggers, mana-paid activations, and discover. `--ai-brief` prints a prompt for the card lines the simulator cannot read; `--ai-cards` checks, plays and saves the reply. |
 | `manabase` | `--deck <input>` | `--mode casual\|focused\|cedh` (default `casual`), `--bracket <2-5>` (otherwise auto-classified when enabled), `--commander <name>` (when selection is required), `--deck-name <name>`. Analyzes the manabase. |
 | `diff` | `--moxfield <input>`, `--archidekt <input>` | `--direction MoxfieldToArchidekt\|ArchidektToMoxfield\|MoxfieldToMoxfield\|ArchidektToArchidekt` (default `MoxfieldToArchidekt`), `--mode Loose\|Strict` (default `Loose`), `--category-sync-mode TargetCategories\|SourceTags\|Combined` (default `TargetCategories`). Produces deck-sync differences and import text. |
-| `cutlab` | `--deck <input>` | `--primary-plan <text>`, `--secondary-plan <text>`, `--bracket <1-5>`, `--play-experience <text>`, `--commander <name>` (when selection is required), `--include-sideboard`, `--include-maybeboard`. Recommends cuts; board flags include those cards in the cut pool. |
+| `cutlab` | `--deck <input>` | `--primary-plan <text>`, `--secondary-plan <text>`, `--bracket <1-5>`, `--play-experience <text>`, `--commander <name>` (when selection is required), `--include-sideboard`, `--include-maybeboard`, `--deck-name <name>` (applies saved deck rulings), `--rulings-dir <path>` (requires `--deck-name`). Recommends cuts; board flags include those cards in the cut pool. |
+| `ruling-save` | `--card <name>`, `--scope deck\|all`, `--reason <text>`, and at least one `--add <role>` or `--remove <role>` | Repeat `--add` or `--remove` for more roles. `--deck-name <deck-name>` (required for `deck`, saves a deck copy for `all`), `--rulings-dir <path>`. Saves a deck ruling or queues a ruling for every deck. |
+| `ruling-list` | None | `--deck-name <name>` (includes that deck's rulings), `--rulings-dir <path>`. Lists waiting rulings and decks with saved rulings. |
+| `ruling-remove` | `--card <name>`, `--scope deck\|all` | `--deck-name <name>` (required for `deck`, disallowed for `all`), `--rulings-dir <path>`. Removes the named deck ruling or the waiting ruling and its deck copies. |
 | `discover` | `--role <key>` and either `--commander <name>` (repeatable, max 2) or `--deck <input>` | `--min-mana-value <number>`, `--max-mana-value <number>`, `--type <type>`, `--oracle-text <phrase>`, `--exclude <name>` (repeatable), `--play-experience casual\|focused\|cedh`, `--limit <1-50>` (default `10`). Finds ranked Commander-legal cards within the deck color identity, with role and category evidence. |
 
 To build the oracle-tag index from Scryfall bulk data, run `dotnet run --project DeckFlow.CLI -- scryfall-oracle-tags`. It accepts `--output <directory>`, `--cache-dir <directory>`, `--refresh` and `--offline`.
@@ -169,6 +180,7 @@ The `manabase` response includes `data.effectiveMode` (`casual`, `focused`, or `
 Environment variables:
 
 - `MTG_DATA_DIR`: fallback existing data directory when `--data-dir` is omitted.
+- `DECKFLOW_RULINGS_DIR`: fallback when `--rulings-dir` is omitted. An existing rulings folder is required for the ruling commands and `tool cutlab --deck-name`. Give its full local path. Relative paths, paths with a `..` part, and network paths are refused. Keep it outside every Git checkout and separate from the data folder.
 - `DECKFLOW_AGENT_API_URL`: prod API base URL; defaults to `https://www.deckflow.gg`
   when unset or blank. Must be an absolute HTTPS URL that does not redirect (plain HTTP only for a loopback address); surrounding whitespace is trimmed.
 - `DECKFLOW_AGENT_API_KEY_FILE`: path to a private UTF-8 file of at most 4096 bytes

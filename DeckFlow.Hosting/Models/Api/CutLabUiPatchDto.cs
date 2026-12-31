@@ -176,7 +176,7 @@ public sealed record CutLabResolvedFloorDto
             string commanderDisplay = supportsCommanderFloor
                 ? floor.CommanderValue?.ToString(CultureInfo.InvariantCulture)
                     // Why: per D-08 the shipped snapshot cannot distinguish "commander absent from the corpus"
-                    // from "commander present, role did not clear the bar", so the UI must not claim to.
+                    // from "commander present, no minimum shipped for this role", so the UI must not claim to.
                     ?? "—"
                 // Why: D-12 requires `n/a` for structurally out-of-scope roles because a bare dash would
                 // imply the tool looked and found nothing, when lands was deliberately pulled at the

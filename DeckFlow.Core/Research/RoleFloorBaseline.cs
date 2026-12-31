@@ -1,4 +1,6 @@
+using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
+using DeckFlow.Core.CutLab;
 
 namespace DeckFlow.Core.Research;
 
@@ -7,18 +9,29 @@ namespace DeckFlow.Core.Research;
 /// </summary>
 public static class RoleFloorBaseline
 {
-    /// <summary>The role keys that may ship in the commander-aware floor snapshot.</summary>
     // Why: this list is hardcoded deliberately because RESEARCH-FINDINGS.json still includes lands
     // in rolesInScopeForPhase3, and 02-08-SUMMARY.md is the authority that overrides it.
-    public static readonly string[] AdoptedRoleKeys =
+    private static readonly (string RoleKey, int Minimum)[] AdoptedRoleMinimums =
     [
-        "ramp",
-        "draw",
-        "interaction-targeted",
-        "engines",
-        "payoffs",
-        "wincons",
+        (CutLabRoleKeys.Ramp, 8),
+        (CutLabRoleKeys.Draw, 10),
+        (CutLabRoleKeys.InteractionTargeted, 9),
+        (CutLabRoleKeys.Engines, 5),
+        (CutLabRoleKeys.Payoffs, 3),
+        (CutLabRoleKeys.Wincons, 2),
     ];
+
+    /// <summary>The role keys that may ship in the commander-aware floor snapshot.</summary>
+    public static readonly string[] AdoptedRoleKeys =
+        AdoptedRoleMinimums.Select(pair => pair.RoleKey).ToArray();
+
+    /// <summary>The lowest built-in Cut Lab minimum for each adopted role across Brackets 1-4 (ramp at commander mana value 2 or less). cEDH built-in minimums for engines and payoffs are lower, and the threshold stays the same.</summary>
+    public static IReadOnlyDictionary<string, int> LowestBuiltInMinimums { get; } =
+        new ReadOnlyDictionary<string, int>(AdoptedRoleMinimums.ToDictionary(
+            pair => pair.RoleKey, pair => pair.Minimum, StringComparer.Ordinal));
+
+    /// <summary>The increase over <see cref="LowestBuiltInMinimums"/> at which floor(P25) ships without clearing the research bar.</summary>
+    public const int BuiltInMinimumMargin = 2;
 
     /// <summary>
     /// Builds the shipped snapshot from a deserialized research findings document.
@@ -53,15 +66,18 @@ public static class RoleFloorBaseline
                     continue;
                 }
 
-                if (!role.ClearsBar)
-                {
-                    continue;
-                }
-
                 // Why: Math.Round is deliberately not used here because .NET defaults to banker's
                 // rounding, while truncation never asserts more than the measured quartile proves.
                 int floor = (int)Math.Floor(role.P25);
                 if (floor <= 0)
+                {
+                    continue;
+                }
+
+                // Why: Cut Lab shows the higher of the built-in and commander minimums. If floor(P25)
+                // is two or more above the lowest built-in minimum, three quarters of the commander's
+                // decks reach that floor, so it ships even without clearing the research bar.
+                if (!role.ClearsBar && floor < LowestBuiltInMinimums[roleKey] + BuiltInMinimumMargin)
                 {
                     continue;
                 }
@@ -132,7 +148,7 @@ public sealed record RoleFloorFindingsRole
     [JsonPropertyName("p25")]
     public double P25 { get; init; }
 
-    /// <summary>Whether the commander-role pair cleared the Phase 2 adoption bar.</summary>
+    /// <summary>Whether the commander-role pair cleared the research bar, one of the two ways <see cref="RoleFloorBaseline.Build"/> ships a floor.</summary>
     [JsonPropertyName("clearsBar")]
     public bool ClearsBar { get; init; }
 }

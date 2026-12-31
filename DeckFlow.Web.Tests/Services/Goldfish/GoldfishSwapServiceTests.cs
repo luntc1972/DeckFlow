@@ -85,6 +85,22 @@ public sealed class GoldfishSwapServiceTests
         Assert.Empty(variant.SkippedCombos);
     }
 
+    [Fact]
+    public async Task RepeatedFaceCollectionNameCountsComboWithSingleFaceName()
+    {
+        var fixture = new Fixture
+        {
+            TwoFacedDeckName = "Anointed Procession",
+            Combos = WinsWith("Anointed Procession", "Anchor"),
+        };
+
+        var result = await fixture.PrepareAsync("Pièce", "Candidate");
+
+        Assert.Contains(Assert.Single(fixture.ComboRequests), entry => entry.Name == "Anointed Procession // Anointed Procession");
+        Assert.Single(result.Current.Deck.Combos);
+        Assert.Empty(result.Current.SkippedCombos);
+    }
+
     /// <summary>Checks that an incoming piece can complete a combo.</summary>
     [Fact]
     public async Task AddingAPieceCompletesACombo()
@@ -127,12 +143,33 @@ public sealed class GoldfishSwapServiceTests
         Assert.Equal(Enumerable.Repeat("Island", IslandCount).Concat(["Candidate", "Other"]),
             result.Variants[0].Deck.Library.Select(card => card.Name));
         var cardNames = Assert.Single(fixture.CollectionRequests);
-        var comboNames = Assert.Single(fixture.ComboRequests);
+        var comboNames = Assert.Single(fixture.ComboRequests).Select(entry => entry.Name).ToArray();
         Assert.Empty(fixture.FallbackRequests);
         Assert.All(new[] { "Commander", "Island", "Pièce", "Anchor", "Candidate", "Other", "Front" },
             name => Assert.Contains(name, cardNames));
         Assert.All(new[] { "Commander", "Island", "Pièce", "Anchor", "Candidate", "Other", "Front // Back" },
             name => Assert.Contains(name, comboNames));
+    }
+
+    [Fact]
+    public async Task ComboLookupReceivesOfficialNamesForResolvedDeckCards()
+    {
+        var fixture = new Fixture
+        {
+            TwoFacedDeckName = "Front",
+            DeckFallbackName = "Balin's Tomb",
+            FallbackCard = Fixture.Card("Ancient Tomb"),
+            IncludeUnknown = true,
+        };
+
+        await fixture.PrepareAsync("Pièce", "Candidate");
+
+        Assert.Contains("Balin's Tomb", fixture.FallbackRequests);
+        Assert.Contains("Unknown", fixture.FallbackRequests);
+        var entries = Assert.Single(fixture.ComboRequests);
+        Assert.Equal("Commander", Assert.Single(entries, entry => entry.Board == "commander").Name);
+        Assert.Equal(new[] { "Anchor", "Ancient Tomb", "Candidate", "Commander", "Front // Back", "Island", "Pièce" },
+            entries.Select(entry => entry.Name).OrderBy(name => name, StringComparer.Ordinal));
     }
 
     /// <summary>Checks that repeated incoming names share one fallback when absent from the collection response.</summary>
@@ -205,7 +242,7 @@ public sealed class GoldfishSwapServiceTests
     [Fact]
     public async Task KeepResolvesByFrontFace()
     {
-        var fixture = new Fixture { IncludeTwoFacedCard = true };
+        var fixture = new Fixture { TwoFacedDeckName = "Front // Back" };
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             fixture.PrepareAsync([[new("Front // Back", "Candidate")]], ["fRoNt"]));
@@ -273,6 +310,102 @@ public sealed class GoldfishSwapServiceTests
     private static CommanderSpellbookResult WinsWith(string first, string second) =>
         new([new SpellbookCombo([first, second], ["Win the game"], "")], []);
 
+    /// <summary>Classifies collection cards by Commander legality under their official names.</summary>
+    [Theory]
+    [InlineData("banned")]
+    [InlineData("not_legal")]
+    [InlineData("legal")]
+    [InlineData(null)]
+    public async Task PrepareAsync_CollectionIncoming_ListsOfficialNameByLegality(string? status)
+    {
+        var fixture = new Fixture { CandidateCommanderStatus = status };
+
+        var result = await fixture.PrepareAsync("Pièce", "candidate");
+
+        Assert.Equal<string>(status is "banned" or "not_legal" ? ["Candidate"] : [], result.IllegalIncoming);
+        Assert.Equal<string>(status is null ? ["Candidate"] : [], result.UnknownLegalityIncoming);
+    }
+
+    /// <summary>Classifies fallback cards by Commander legality and reports each official name once.</summary>
+    [Theory]
+    [InlineData("banned")]
+    [InlineData("not_legal")]
+    [InlineData("legal")]
+    [InlineData(null)]
+    public async Task PrepareAsync_FallbackIncoming_ListsOfficialNameByLegality(string? status)
+    {
+        var fixture = new Fixture
+        {
+            FallbackCard = Fixture.Card("Candidate") with
+            {
+                Legalities = status is null ? null : new Dictionary<string, string> { ["commander"] = status },
+            },
+        };
+
+        var result = await fixture.PrepareAsync([[new("Pièce", "candidate")], [new("Island", "Candidate")]]);
+
+        Assert.Equal<string>(status is "banned" or "not_legal" ? ["Candidate"] : [], result.IllegalIncoming);
+        Assert.Equal<string>(status is null ? ["Candidate"] : [], result.UnknownLegalityIncoming);
+        Assert.Single(fixture.FallbackRequests);
+    }
+
+    [Theory]
+    [InlineData("banned")]
+    [InlineData("legal")]
+    public async Task PrepareAsync_BannedIncomingFromDeckFallback_ListsOfficialName(string status)
+    {
+        var fixture = new Fixture
+        {
+            FallbackCard = Fixture.Card("Pièce") with
+            {
+                Legalities = new Dictionary<string, string> { ["commander"] = status },
+            },
+        };
+
+        var result = await fixture.PrepareAsync("Pièce", "pièce");
+
+        Assert.Equal<string>(status == "banned" ? ["Pièce"] : [], result.IllegalIncoming);
+        Assert.Equal("Pièce", Assert.Single(fixture.FallbackRequests));
+    }
+
+    [Fact]
+    public async Task PrepareAsync_BannedIncoming_ListsDistinctNamesInFirstSeenOrder()
+    {
+        var fixture = new Fixture
+        {
+            CandidateCommanderStatus = "banned",
+            FallbackCard = Fixture.Card("Other") with
+            {
+                Legalities = new Dictionary<string, string> { ["commander"] = "banned" },
+            },
+        };
+
+        var result = await fixture.PrepareAsync([
+            [new("Pièce", "Other")],
+            [new("Pièce", "Candidate")],
+            [new("Island", "other")],
+            [new("Island", "candidate")],
+        ]);
+
+        Assert.Equal<string>(["Other", "Candidate"], result.IllegalIncoming);
+    }
+
+    /// <summary>Separates cards with no legality data and preserves unknown names in first-use order.</summary>
+    [Fact]
+    public async Task PrepareAsync_IncomingWithoutLegalityData_HonorsBanRuleset()
+    {
+        var fixture = new Fixture { FallbackCard = Fixture.Card("Mana Crypt") };
+
+        var result = await fixture.PrepareAsync([
+            [new("Pièce", "Other"), new("Island", "Mana Crypt")],
+            [new("Pièce", "candidate")],
+            [new("Island", "other")],
+        ]);
+
+        Assert.Equal<string>(["Mana Crypt"], result.IllegalIncoming);
+        Assert.Equal<string>(["Other", "Candidate"], result.UnknownLegalityIncoming);
+    }
+
     private sealed class Fixture : IDeckEntryLoader, IScryfallCardResolver, ICompleteComboLookup
     {
         private static readonly ScryfallCard[] Cards =
@@ -284,17 +417,20 @@ public sealed class GoldfishSwapServiceTests
             Card("Candidate"),
             Card("Other"),
             Card("Front // Back"),
+            Card("Anointed Procession // Anointed Procession"),
             Card("Mountain", "Basic Land — Mountain", ["R"]),
         ];
 
         public CommanderSpellbookResult? Combos { get; init; } = new([], []);
         public int BasicCopies { get; init; } = IslandCount;
         public bool IncludeUnknown { get; init; }
-        public bool IncludeTwoFacedCard { get; init; }
+        public string? TwoFacedDeckName { get; init; }
+        public string? DeckFallbackName { get; init; }
         public ScryfallCard? FallbackCard { get; init; }
+        public string? CandidateCommanderStatus { get; init; }
         public List<string> FallbackRequests { get; } = [];
         public List<string[]> CollectionRequests { get; } = [];
-        public List<string[]> ComboRequests { get; } = [];
+        public List<IReadOnlyList<DeckEntry>> ComboRequests { get; } = [];
 
         public Task<PreparedSwapTest> PrepareAsync(string outgoing, string incoming) =>
             PrepareAsync([[new(outgoing, incoming)]]);
@@ -318,9 +454,14 @@ public sealed class GoldfishSwapServiceTests
                 entries.Add(Entry("Unknown"));
             }
 
-            if (IncludeTwoFacedCard)
+            if (TwoFacedDeckName is { } twoFacedDeckName)
             {
-                entries.Add(Entry("Front // Back"));
+                entries.Add(Entry(twoFacedDeckName));
+            }
+
+            if (DeckFallbackName is { } deckFallbackName)
+            {
+                entries.Add(Entry(deckFallbackName));
             }
 
             return Task.FromResult(new DeckSourceLoadResult(entries, null));
@@ -336,7 +477,11 @@ public sealed class GoldfishSwapServiceTests
             CollectionRequests.Add(names);
 
             var cards = Cards.Where(card => card.Name != FallbackCard?.Name &&
-                names.Contains(card.Name.Split(" // ")[0], StringComparer.OrdinalIgnoreCase)).ToList();
+                names.Contains(card.Name.Split(" // ")[0], StringComparer.OrdinalIgnoreCase))
+                .Select(card => card.Name == "Candidate" && CandidateCommanderStatus is { } status
+                    ? card with { Legalities = new Dictionary<string, string> { ["commander"] = status } }
+                    : card)
+                .ToList();
             return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
             {
                 StatusCode = HttpStatusCode.OK,
@@ -347,14 +492,14 @@ public sealed class GoldfishSwapServiceTests
         public Task<CommanderSpellbookResult?> FindAllCombosAsync(
             IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken = default)
         {
-            ComboRequests.Add(entries.Select(entry => entry.Name).ToArray());
+            ComboRequests.Add(entries);
             return Task.FromResult(Combos);
         }
 
         public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
         {
             FallbackRequests.Add(cardName);
-            return Task.FromResult(string.Equals(cardName, FallbackCard?.Name, StringComparison.OrdinalIgnoreCase)
+            return Task.FromResult(string.Equals(cardName, DeckFallbackName ?? FallbackCard?.Name, StringComparison.OrdinalIgnoreCase)
                 ? FallbackCard
                 : null);
         }

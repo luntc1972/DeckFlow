@@ -193,6 +193,7 @@ public static class AgentDisplayText
         AgentObservationTool.Diff => "Diff",
         AgentObservationTool.CategorySuggest => "Category suggestions",
         AgentObservationTool.Goldfish => "Goldfish",
+        AgentObservationTool.SwapTest => "Swap test",
         _ => "Unknown"
     };
 
@@ -212,6 +213,7 @@ public static class AgentDisplayText
         AgentWorkbenchOperation.CompareAnalyze => "Compare Analyze versions",
         AgentWorkbenchOperation.CompareRevisions => "Compare revisions",
         AgentWorkbenchOperation.Finish => "Finish",
+        AgentWorkbenchOperation.Ruling => "Card rulings",
         _ => "Unknown"
     };
 }

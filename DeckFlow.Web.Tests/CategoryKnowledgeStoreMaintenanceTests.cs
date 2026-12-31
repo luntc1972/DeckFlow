@@ -19,6 +19,9 @@ namespace DeckFlow.Web.Tests;
 [Collection("CategoryKnowledgeStoreTests")]
 public sealed class CategoryKnowledgeStoreMaintenanceTests
 {
+    // Why: This limit only stops a hung run, so it must far exceed what a slow machine needs.
+    private static readonly TimeSpan HangGuard = TimeSpan.FromMinutes(2);
+
     [Fact]
     public async Task Drain_WithMaxDecksPerRun_StopsAtCap_NoOvershoot()
     {
@@ -296,17 +299,25 @@ public sealed class CategoryKnowledgeStoreMaintenanceTests
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var progress = new PausingProgress(firstReport, resume);
 
-        var drain = Task.Run(() => store.RunMaintenanceAsync(HarvestMaintenanceOperation.Drain, progress));
-        await firstReport.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var postHarvestTask = store.RunPostHarvestRetentionAsync();
-        Assert.False(postHarvestTask.IsCompleted);
-        resume.TrySetResult();
-        var postHarvest = await postHarvestTask.WaitAsync(TimeSpan.FromSeconds(10));
-        var outcome = await drain.WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            var drain = Task.Run(() => store.RunMaintenanceAsync(HarvestMaintenanceOperation.Drain, progress));
+            await WaitForProgressAsync(firstReport.Task, drain);
+            var postHarvestTask = store.RunPostHarvestRetentionAsync();
+            Assert.False(postHarvestTask.IsCompleted);
+            resume.TrySetResult();
+            var postHarvest = await postHarvestTask.WaitAsync(HangGuard);
+            var outcome = await drain.WaitAsync(HangGuard);
 
-        Assert.Equal(2, postHarvest!.DecksRemoved);
-        Assert.Equal(3, outcome.DecksAffected);
-        Assert.Equal(DeckPruningStopReason.Completed, outcome.StopReason);
+            Assert.Equal(2, postHarvest!.DecksRemoved);
+            Assert.Equal(3, outcome.DecksAffected);
+            Assert.Equal(DeckPruningStopReason.Completed, outcome.StopReason);
+        }
+        finally
+        {
+            // Why: The progress pause has no time limit, so a failed step must still release it.
+            resume.TrySetResult();
+        }
     }
 
     [Fact]
@@ -325,20 +336,29 @@ public sealed class CategoryKnowledgeStoreMaintenanceTests
         var resumeSecond = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var progress = new TwicePausingProgress(firstReport, secondReport, resumeFirst, resumeSecond);
 
-        var refetch = Task.Run(() => store.RunMaintenanceAsync(HarvestMaintenanceOperation.Refetch, progress));
-        await firstReport.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var postHarvestTask = store.RunPostHarvestRetentionAsync();
-        Assert.False(postHarvestTask.IsCompleted);
-        resumeFirst.TrySetResult();
-        await secondReport.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await postHarvestTask.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.False(refetch.IsCompleted);
-        resumeSecond.TrySetResult();
-        var outcome = await refetch.WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            var refetch = Task.Run(() => store.RunMaintenanceAsync(HarvestMaintenanceOperation.Refetch, progress));
+            await WaitForProgressAsync(firstReport.Task, refetch);
+            var postHarvestTask = store.RunPostHarvestRetentionAsync();
+            Assert.False(postHarvestTask.IsCompleted);
+            resumeFirst.TrySetResult();
+            await WaitForProgressAsync(secondReport.Task, refetch);
+            await postHarvestTask.WaitAsync(HangGuard);
+            Assert.False(refetch.IsCompleted);
+            resumeSecond.TrySetResult();
+            var outcome = await refetch.WaitAsync(HangGuard);
 
-        Assert.Equal(5, outcome.DecksAffected);
-        Assert.Equal(2, outcome.Batches);
-        Assert.Equal(DeckPruningStopReason.Completed, outcome.StopReason);
+            Assert.Equal(5, outcome.DecksAffected);
+            Assert.Equal(2, outcome.Batches);
+            Assert.Equal(DeckPruningStopReason.Completed, outcome.StopReason);
+        }
+        finally
+        {
+            // Why: The progress pause has no time limit, so a failed step must still release it.
+            resumeFirst.TrySetResult();
+            resumeSecond.TrySetResult();
+        }
     }
 
     [Fact]
@@ -570,12 +590,21 @@ public sealed class CategoryKnowledgeStoreMaintenanceTests
 
     private sealed record DeckState(int Processed, int Skipped, string? SkipReason, string? RefreshRequestedUtc);
 
+    private static async Task WaitForProgressAsync(Task report, Task maintenance)
+    {
+        if (await Task.WhenAny(report, maintenance).WaitAsync(HangGuard) == maintenance)
+        {
+            await maintenance;
+            throw new InvalidOperationException("The maintenance run finished before it reported progress.");
+        }
+    }
+
     private sealed class PausingProgress(TaskCompletionSource firstReport, TaskCompletionSource resume) : IProgress<DeckPruningProgress>
     {
         public void Report(DeckPruningProgress value)
         {
             if (!firstReport.TrySetResult()) return;
-            resume.Task.Wait(TimeSpan.FromSeconds(30));
+            resume.Task.Wait();
         }
     }
 
@@ -588,12 +617,12 @@ public sealed class CategoryKnowledgeStoreMaintenanceTests
             if (Interlocked.Increment(ref _reports) == 1)
             {
                 firstReport.TrySetResult();
-                resumeFirst.Task.Wait(TimeSpan.FromSeconds(30));
+                resumeFirst.Task.Wait();
             }
             else if (_reports == 2)
             {
                 secondReport.TrySetResult();
-                resumeSecond.Task.Wait(TimeSpan.FromSeconds(30));
+                resumeSecond.Task.Wait();
             }
         }
     }

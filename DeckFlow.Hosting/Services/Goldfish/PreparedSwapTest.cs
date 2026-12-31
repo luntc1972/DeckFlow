@@ -9,6 +9,12 @@ namespace DeckFlow.Web.Services.Goldfish;
 public sealed record PreparedSwapTest(PreparedVariant Current, IReadOnlyList<PreparedVariant> Variants,
     IReadOnlyList<string> Warnings)
 {
+    /// <summary>Distinct official names of incoming cards known to be illegal in Commander, in order of first use.</summary>
+    public IReadOnlyList<string> IllegalIncoming { get; init; } = [];
+
+    /// <summary>Distinct official names of incoming cards with unknown Commander legality, in order of first use.</summary>
+    public IReadOnlyList<string> UnknownLegalityIncoming { get; init; } = [];
+
     /// <summary>Applies readings and returns the updated decks and distinct application warnings.</summary>
     /// <param name="readings">Readings for the current deck followed by each variant in order.</param>
     /// <exception cref="ArgumentException">The number of readings does not match the number of decks.</exception>

@@ -70,6 +70,25 @@ public sealed class CardGroundingRulesTests
         Assert.False(CardGroundingRules.IsLegalForCommander("Mountain", legalities));
     }
 
+    /// <summary>Distinguishes known legality from unknown data and honors ban ruleset overrides.</summary>
+    [Theory]
+    [InlineData("Mountain", "legal", false, true)]
+    [InlineData("Mountain", "banned", false, false)]
+    [InlineData("Mountain", "not_legal", false, false)]
+    [InlineData("Mountain", "restricted", false, null)]
+    [InlineData("Mountain", null, true, null)]
+    [InlineData("Mountain", null, false, null)]
+    [InlineData("Mana Crypt", null, false, false)]
+    [InlineData("Griselbrand", "banned", false, true)]
+    public void GetCommanderLegality_ReturnsExpectedResult(string cardName, string? status, bool missingKey, bool? expected)
+    {
+        var legalities = status is not null ? new Dictionary<string, string> { ["commander"] = status }
+            : missingKey ? new Dictionary<string, string> { ["modern"] = "legal" }
+            : null;
+
+        Assert.Equal(expected, CardGroundingRules.GetCommanderLegality(cardName, legalities));
+    }
+
     [Fact]
     public void IsLegalForCommander_GriselbrandWithUpstreamBan_ReturnsTrue()
     {

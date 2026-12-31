@@ -185,7 +185,7 @@ public sealed class SwapTestToolTests
             ComboOracleText = "Mark the first signal.\nMark the second signal.",
             SwapRunner = new ScreenOnlyRunner()
         };
-        await SaveApproximateReadingAsync(fixture);
+        await SwapTestFixtureData.SaveApproximateReadingAsync(fixture, "Mark the first signal.");
         Assert.Equal(0, await InvokeAsync(fixture, "--swap \"Combo Piece > Combo Piece\""));
         using var result = fixture.ReadResult();
         var trust = Data(result).GetProperty("trustCheck");
@@ -208,7 +208,7 @@ public sealed class SwapTestToolTests
             ComboOracleText = "Mark the first signal.",
             SwapRunner = new ScreenOnlyRunner()
         };
-        await SaveApproximateReadingAsync(fixture);
+        await SwapTestFixtureData.SaveApproximateReadingAsync(fixture, "Mark the first signal.");
         byte[] before = await File.ReadAllBytesAsync(fixture.SavedPath);
         File.SetLastWriteTimeUtc(fixture.SavedPath, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         var timestamp = File.GetLastWriteTimeUtc(fixture.SavedPath);
@@ -228,7 +228,7 @@ public sealed class SwapTestToolTests
             ComboOracleText = "Mark the first signal.",
             SwapRunner = new ScreenOnlyRunner()
         };
-        await SaveApproximateReadingAsync(fixture);
+        await SwapTestFixtureData.SaveApproximateReadingAsync(fixture, "Mark the first signal.");
         Assert.Equal(0, await InvokeAsync(fixture, "--swap \"Combo Piece > Combo Piece\" --no-ai-cards"));
         using var result = fixture.ReadResult();
         var card = Assert.Single(Data(result).GetProperty("trustCheck").GetProperty("swappedCards").EnumerateArray());
@@ -400,12 +400,77 @@ public sealed class SwapTestToolTests
         return $"--swaps-file \"{path}\"";
     }
 
-    private static async Task SaveApproximateReadingAsync(Fixture fixture)
+    [Fact]
+    public async Task CommandLineOutput_UnchangedAfterExtraction()
     {
-        string path = Path.Combine(fixture.DataDirectory, "import.json");
-        await File.WriteAllTextAsync(path, $"[{GoldfishToolTests.ApproximateReading("Mark the first signal.")}]");
-        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
-        Assert.True(File.Exists(fixture.SavedPath));
+        using var fixture = new Fixture
+        {
+            IncludeComboPiece = true,
+            Candidate = SwapTestFixtureData.Candidate,
+            ComboOracleText = "Mark the first signal.\nMark the second signal.",
+        };
+        await SwapTestFixtureData.SaveApproximateReadingAsync(fixture, "Mark the first signal.");
+        string file = await WriteSwapsFileAsync(fixture, """
+            {
+              "swaps": ["Combo Piece > Candidate Rock", "Island > Island"],
+              "interaction": {"Cómbó Piece": {"jobs": ["removeone"], "hits": ["creature"]}},
+              "tutors": {"Combo Piece": ["Island"]}
+            }
+            """);
+        Assert.Equal(0, await InvokeAsync(fixture, file));
+        using var result = fixture.ReadResult();
+
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
+        {
+            WriteNormalized(writer, result.RootElement);
+        }
+
+        string actual = System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan).ReplaceLineEndings("\n") + "\n";
+        string expectedPath = Path.Combine(AppContext.BaseDirectory, "AgentTools", "Fixtures", "swap-test-baseline.json");
+        if (File.Exists(expectedPath)
+            && string.Equals((await File.ReadAllTextAsync(expectedPath)).ReplaceLineEndings("\n"), actual, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        string actualPath = Path.Combine(AppContext.BaseDirectory, "swap-test-baseline.actual.json");
+        await File.WriteAllTextAsync(actualPath, actual);
+        Assert.Fail($"Swap-test baseline is missing or different. Normalized actual output: {actualPath}");
+
+        void WriteNormalized(Utf8JsonWriter writer, JsonElement element)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    writer.WriteStartObject();
+                    foreach (var property in element.EnumerateObject())
+                    {
+                        writer.WritePropertyName(property.Name);
+                        WriteNormalized(writer, property.Value);
+                    }
+
+                    writer.WriteEndObject();
+                    break;
+                case JsonValueKind.Array:
+                    writer.WriteStartArray();
+                    foreach (var item in element.EnumerateArray())
+                    {
+                        WriteNormalized(writer, item);
+                    }
+
+                    writer.WriteEndArray();
+                    break;
+                case JsonValueKind.String:
+                    writer.WriteStringValue(element.GetString()!
+                        .Replace("\r\n", "\n", StringComparison.Ordinal)
+                        .Replace(fixture.DataDirectory, "<data-directory>", StringComparison.Ordinal));
+                    break;
+                default:
+                    element.WriteTo(writer);
+                    break;
+            }
+        }
     }
 
     private static JsonElement Data(JsonDocument result) => result.RootElement.GetProperty("data");

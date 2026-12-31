@@ -23,6 +23,8 @@ public sealed class AgentRunDraftState
         SourceVersion++;
         Import = null;
         ImportFailure = null;
+        CommanderColors = null;
+        AddedCards.Clear();
         ProtectedCards.Clear();
         ApprovedCards.Clear();
         ApproveAllLegal = false;
@@ -41,6 +43,8 @@ public sealed class AgentRunDraftState
     internal string Strategy { get; set; } = "";
     internal HashSet<Guid> ProtectedCards { get; } = [];
     internal HashSet<Guid> ApprovedCards { get; } = [];
+    internal List<AgentAddedCard> AddedCards { get; } = [];
+    internal IReadOnlyList<string>? CommanderColors { get; set; }
     internal AgentProvider Knowledge { get; set; } = AgentProvider.Local;
     internal HashSet<(AgentProvider Provider, AgentProviderData Data)> Permissions { get; } = [];
     internal string ObservationsText { get; set; } = "30";

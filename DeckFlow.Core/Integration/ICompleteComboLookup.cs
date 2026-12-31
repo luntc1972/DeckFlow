@@ -7,6 +7,7 @@ public interface ICompleteComboLookup
 {
     /// <summary>
     /// Returns the complete lookup, or null when it cannot be completed.
+    /// Entry names must be official Scryfall names. This lookup does not resolve them.
     /// Combos that need more than one copy of a card are not checked.
     /// </summary>
     Task<CommanderSpellbookResult?> FindAllCombosAsync(

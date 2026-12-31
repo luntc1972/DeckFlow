@@ -51,6 +51,10 @@ public sealed record AgentRunState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? BuildPreviewOrder { get; init; }
 
+    /// <summary>Gets the ordered ruling save records, when the run has recorded a save.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AgentRulingSaveRecord>? RulingSaves { get; init; }
+
     /// <summary>The schema version of the persisted state.</summary>
     [JsonRequired]
     public int SchemaVersion { get; init; } = 1;
@@ -89,7 +93,7 @@ public sealed record AgentRunState
         AcceptedRevisions = Reservations.Sum(reservation => reservation.Cost.AcceptedRevisions),
     };
 
-    /// <summary>Compares state, including goal data, preview entries, and analyze versions by content.</summary>
+    /// <summary>Compares state, including goal data, preview entries, ruling saves, and analyze versions by content.</summary>
     public bool Equals(AgentRunState? other) =>
         other is not null &&
         GoalDataEquals(GoalMeasurements, other.GoalMeasurements) &&
@@ -106,6 +110,9 @@ public sealed record AgentRunState
         RevisionPreviews.OrderBy(preview => preview.Key, StringComparer.Ordinal)
             .SequenceEqual(other.RevisionPreviews.OrderBy(preview => preview.Key, StringComparer.Ordinal)) &&
         (BuildPreviewOrder ?? []).SequenceEqual(other.BuildPreviewOrder ?? [], StringComparer.Ordinal) &&
+        (RulingSaves is null
+            ? other.RulingSaves is null
+            : other.RulingSaves is not null && RulingSaves.SequenceEqual(other.RulingSaves)) &&
         AnalyzeVersions.OrderBy(version => version.Key)
             .SequenceEqual(other.AnalyzeVersions.OrderBy(version => version.Key)) &&
         SchemaVersion == other.SchemaVersion &&
@@ -145,6 +152,11 @@ public sealed record AgentRunState
         foreach (var version in AnalyzeVersions.OrderBy(version => version.Key))
         {
             hash.Add(version);
+        }
+
+        foreach (var save in RulingSaves ?? [])
+        {
+            hash.Add(save);
         }
 
         hash.Add(SchemaVersion);

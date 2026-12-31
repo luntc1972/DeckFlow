@@ -120,8 +120,18 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService, ICom
         IReadOnlyDictionary<string, string> sentNames;
         try
         {
-            sentNames = await ResolveSentNamesAsync(main, cancellationToken, scanFailures, pendingCanonicalNames)
-                .ConfigureAwait(false);
+            if (complete)
+            {
+                // Why: Complete lookups already receive official Scryfall names.
+                cancellationToken.ThrowIfCancellationRequested();
+                sentNames = main.Distinct(StringComparer.Ordinal)
+                    .ToDictionary(name => name, DropRepeatedFaces, StringComparer.Ordinal);
+            }
+            else
+            {
+                sentNames = await ResolveSentNamesAsync(main, cancellationToken, scanFailures, pendingCanonicalNames)
+                    .ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (scanFailures is null && cancellationToken.IsCancellationRequested)
         {
@@ -491,6 +501,13 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService, ICom
         // Why: Spellbook uses the same combined face-name form as Scryfall.
         // Why: Core cannot reference the Web resolver; this mirrors ScryfallCardResolver.NormalizeForScryfall.
         return name.Trim().Replace(" / ", " // ");
+    }
+
+    private static string DropRepeatedFaces(string name)
+    {
+        // Why: Scryfall repeats faces on some printings, but Spellbook expects each face once.
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return string.Join(" // ", name.Split(" // ").Where(seen.Add));
     }
 
     /// <summary>Parses combos while preserving Spellbook's original card names.</summary>

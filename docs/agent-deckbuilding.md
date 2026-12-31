@@ -60,6 +60,9 @@ The message “The agent CLI and Studio do not match” appears when the CLI rep
 Studio never reads the API key file or the private directory. It starts the CLI with only `MTG_DATA_DIR`, `SystemRoot`, `TEMP`, `TMP`, and `windir` in its environment and passes no proxy variables.
 
 1. In Agent Workbench, choose **New run** and import your deck. Use **Continue** to set the mode and scope, goals and constraints, then budget, knowledge and permissions.
+   - In step 2, choose **Approved list** to find a card to add or paste a list. The editor looks up cards on Scryfall and checks Commander legality and the commanders' colors.
+   - If a pasted name cannot be added, the editor lists it with a reason.
+   - In step 3, use **Find a card to protect** to filter the imported deck, then select the card to protect.
 2. Choose **Initialize run** to create and open the run.
 3. In **Launch the agent**, choose **Copy command**. Paste the command into a WSL terminal from your DeckFlow checkout and run it. If the command contains the private folder placeholder, replace it with your quoted WSL path before running it, or configure the setting and restart Studio. See [Agent Workbench settings](../DeckFlow.Studio/STUDIO-SETUP.md#agent-workbench-settings).
 4. In Tune or Trim, wait for the agent to report its proposals in the terminal and end its turn. Review each preview in the Workbench. Choose **Accept** to apply a proposal or **Reject…** and enter a reason.
@@ -79,6 +82,8 @@ In the deck panel, group cards by **Type** or **Role**. **My categories** is ava
 the deck has owner categories. A card can appear in multiple role groups. When category
 data was unavailable at initialization, role assignments come from card text only. Older
 runs that predate stored card details show an ungrouped deck list.
+
+The Workbench page does not show swap tests yet.
 
 ### Native Linux run storage
 
@@ -126,6 +131,8 @@ dotnet run --project DeckFlow.CLI -- tool draft-run-spec --deck "$DECK_URL" --ou
 
 `--deck` accepts a deck URL, a decklist file, or `-` for a decklist on standard input. `--output` must name a new file in an existing directory. An existing file, an existing directory at that path, or a missing parent directory is rejected before loading the deck or sending requests. The command never overwrites a file. If the serialized draft exceeds the 256 KiB limit for `agent init`, the command fails without writing the output file.
 
+To let a supervised agent save rulings for this deck, add `--deck-name <name>` to `tool draft-run-spec`. Use lowercase letters and digits joined by single hyphens, up to 64 characters. Set `DECKFLOW_RULINGS_DIR` in the launcher's environment to the full local path of an existing folder outside any Git checkout. In the session, `agent ruling <runId>` can list the named deck's rulings, save a ruling for a card in the current decklist, or send an every-deck suggestion for your review. An unnamed run can only send every-deck suggestions. Without the folder, the run continues without rulings. A ruling saved for the run's deck shows in the next Cut Lab observation. Saved deck rulings also apply to role-count goals in named runs. Catalog card roles, `discover` and `swap-test` do not use saved rulings.
+
 Add `--include-spec` to also return the full run spec as `data.spec` in the JSON reply on stdout.
 
 Drafts supply the site seed defaults for every `analysis.*` flag in `toolSettings.featureFlags`, with three agent overrides. `analysis.multi-axis-score` is on so analysis observations include scores. `analysis.manabase.plan-presence` is off because it adds a role lookup that spends provider requests. Agent manabase runs use Casual mode, where the cEDH interaction lens is inactive. `analysis.manabase.cedh-interaction-lens` is off as a precaution. Edit the flag map in the draft JSON before running `agent init`. Init seals the supplied map as-is. Results can differ from runs drafted before these defaults were included.
@@ -140,7 +147,7 @@ A successful `tool draft-run-spec` includes `data.legalityWarnings`. Each warnin
 
 ### Commander ruleset
 
-Set `toolSettings.bracket` using the December Commander tiers 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Unlimited. An unset bracket means tier 3 for analysis, comparison, and bracket observations. The Game Changer cap is a single number set by the owner and applies independently of the per-tier Game Changer limits. Tier 5 does not imply cEDH intent. Only the play experience determines that intent. EDHREC candidate pages still use the pre-December bracket names.
+Set `toolSettings.bracket` using the December Commander tiers 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Unlimited. An unset bracket means tier 3 for analysis, comparison, and bracket observations. Swap tests use bracket 4 when the run has no bracket. The Game Changer cap is a single number set by the owner and applies independently of the per-tier Game Changer limits. Tier 5 does not imply cEDH intent. Only the play experience determines that intent. EDHREC candidate pages still use the pre-December bracket names.
 
 Initialization seals the current `toolSettings.commanderRulesetId` even when the run has no Game Changer cap. If the ID is missing or differs from the current ruleset, re-initialise the run. Until then, `analysis`, `compare`, `cutlab`, `manabase`, `bracket`, and `candidates` with a sealed bracket refuse to run, even when matching evidence is cached.
 
@@ -195,6 +202,7 @@ Run these commands from the repository root. Set shell variables to the IDs retu
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" cutlab
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" bracket
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" goldfish
+dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" swap-test --input swaps.json
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" commander-categories --revision "$REVISION_ID"
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" candidates
 dotnet run --project DeckFlow.CLI -- agent discover "$RUN_ID" "$REVISION_ID" --role ramp
@@ -218,7 +226,7 @@ Only the owner can import. Run this command from your own terminal when importin
 dotnet run --project DeckFlow.CLI -- agent import "$RUN_ID" --authorization "$AUTH_FILE" < "$DECK_FILE"
 ```
 
-Observe the current revision in tune, trim, and build. Analyze can observe the initial revision or any indexed version. Use `--role` only for discovery and `--against` only for the `compare` and `diff` observation tools. The standalone analyze `agent compare` reads stored evidence. It is separate from the charged `agent observe … compare` tool. Each ranking group reports a `basis` of `ModelJudgment` when a model strategic judgment contributes to its order and `Measured` otherwise. See the [command reference](../agent-skills/deckflow-agent/references/commands.md) for all tools and options.
+Observe the current revision in tune, trim, and build. Analyze can observe the initial revision or any indexed version. Use `--role` only for discovery and `--against` only for the `compare` and `diff` observation tools. The standalone analyze `agent compare` reads stored evidence. It is separate from the charged `agent observe … compare` tool. Each ranking group reports a `basis` of `ModelJudgment` when a model strategic judgment contributes to its order and `Measured` otherwise. See the [command reference](../agent-skills/deckflow-agent/references/commands.md) for more command options.
 
 Use `cutlab` for an oversized pool with more than 100 cards and 101 to 150 non-commander cards. An out-of-range pool returns `ObservationUnsupported` without charging the Observation budget when its size is certain before the call, while a deck whose commander Cut Lab cannot confirm may still be charged and return `ObservationFailed`. For role evidence on a 100-card deck, use `discover --role`.
 
@@ -234,6 +242,30 @@ Only the user may import. Run import outside the supervised session. Supply a JS
 
 `candidates` returns ranked sources in sealed board order with EDHREC last. Build returns EDHREC candidates only when they are in the approved pool. It excludes commanders and cards in the selected revision, and uses the normal observation evidence reuse rules. With a sealed bracket from 1 through 5, EDHREC tries the bracket page first and tries the unfiltered commander page if the bracket page fails or has no cards. With no bracket, it requests only the unfiltered commander page. If the unfiltered page fails, EDHREC reports the source as `Unavailable`. Use the [observation reference](../agent-skills/deckflow-agent/references/commands.md#observation-tools) to read the returned ranks, New Cards flag, `decks` and `potentialDecks` counts, and source status. EDHREC candidates carry `canonicalCardId` when resolved from the run catalog or an authorized Scryfall exact-name lookup, and `canonicalCardId` is `null` otherwise. When it is not `null`, use the ID directly in preview `adds`. Preview still validates legality, color identity, and pool membership. Resolving IDs missing from the run catalog requires Scryfall `CardId` and `CardName` permissions.
 
+### Test swaps
+
+Run `agent observe <runId> <revisionId> swap-test --input <file>` to compare the observed deck with versions that make the listed swaps. Set `DECKFLOW_AGENT_INPUT_DIR`, put the JSON file directly in that directory, and pass only its plain file name. Use a regular file. The file and input directory cannot be links. Only `swap-test` accepts `--input` on `observe`.
+
+```json
+{
+  "variants": [
+    { "swaps": [{ "out": "Mind Stone", "in": "Sword of the Animist" }] }
+  ]
+}
+```
+
+Supply 1 to 20 variants with one or more swaps each. The run supplies the observed deck version, the keep list, the bracket, seed 1, and any saved card readings. The keep list covers locked cards and required package cards in that version. The test uses bracket 4 when the run has no bracket.
+
+Swap tests require a Tune or Analyze run, bracket 3 to 5, and `CardName` permission for both Scryfall and Commander Spellbook. Tune runs with an original-only pool cannot test swaps. Missing, unreadable, or invalid input files and unsupported runs are refused before a charge.
+
+The test also refuses invalid swaps before a charge. Each removal must name a card in the deck that is neither a commander nor on the keep list. A card cannot replace itself. When stored types identify nonbasic cards, a variant cannot remove or add the same one twice or add one already in the deck. In an approved-list Tune run, each incoming card must be in the approved pool. Variants with the same swap pairs and counts are duplicates in any order.
+
+A test costs one observation and can make up to eight online requests. A failure during preparation or simulation still costs that observation. For example, an unresolved name, an incoming card with illegal or unknown Commander legality in Tune, or a request beyond the limit can cause the test to fail. An unchanged test returns its stored answer when one is available and still costs one observation.
+
+The test first runs a short comparison of each variant against the observed deck. Up to five variants go on to confirmation runs. If there are more than five, the test ranks them by the change in their chance of winning by the chosen turn. It moves all but the two highest-ranked variants that lose interaction to the back of the line.
+
+The other variants are reported as “Not confirmed.” “Not confirmed” does not mean the swap is bad. To get a confirmation run for a variant, test five or fewer variants or test it alone. “Can't tell” means the simulator cannot read a card or model a combo the answer depends on, and that is not a reason to cut the card.
+
 ## Privacy and provider access
 
 The run seals the allowed providers and data types. Local knowledge reads category data from disk. Local knowledge can still be used alongside authorized network calls.
@@ -246,8 +278,8 @@ When a preview adds a card later, the preview assigns its roles using that card 
 
 | Provider | What can leave the machine |
 | --- | --- |
-| Scryfall | Authorized discovery sends card queries. Card resolution and fact lookups can send card IDs or names. |
-| Commander Spellbook | Authorized combo observations and the `cutlab`, `manabase`, `bracket`, `analysis`, and `compare` deck tools can send deck card names. These observations also require Scryfall card-name permission. |
+| Scryfall | Authorized discovery sends card queries. Card resolution and fact lookups can send card IDs or names. Swap tests can look up cards by name. The Workbench add-card controls can send typed or pasted names. |
+| Commander Spellbook | Authorized combo observations and the `cutlab`, `manabase`, `bracket`, `analysis`, `compare`, and `swap-test` deck tools can send card names. These observations also require Scryfall card-name permission. |
 | DeckFlow production API | Production knowledge calls can send commander names or card names, depending on the tool, along with the API credential. |
 | EDHREC | Only `candidates` can send a commander name (in the page URL), and only when the run spec authorizes `Edhrec` for `CommanderName`. A bracketed request also includes the bracket slug. Sealed deck tools suppress EDHREC. |
 | EDHTop16, Scryfall Tagger | Sealed deck tools suppress these lookups locally and can report the resulting evidence gaps. |
@@ -286,7 +318,7 @@ After deadline expiry, a supervised Tune or Trim agent reports the reason and st
 
 ## Evidence and comparison
 
-Preview and user-authorized import attempt to measure sealed goals. DeckCount and RequiredPackage use built-in evaluation. In Tune, a proposal that adds the missing cards of a required package counts as progress by itself. The new deck must hold the package's exact cards and pass package verification, including any required Spellbook evidence. If the package has a RequiredPackage goal, that goal's sealed priority is weighed against regressions within tolerance. If it has none, any regression in another goal blocks the proposal unless another goal improves at a higher priority. A proposal that leaves any required package incomplete is refused, so complete all of them in the same proposal. RoleCount uses local category knowledge and Cut Lab's scorable roles, with the bundled Oracle-tag role index when the sealed flag enables it. `agent init` rejects RoleCount goals with `UnsupportedGoal` unless the knowledge source is `local`. Castability uses card facts and `CastabilitySimulator` to estimate mean on-curve cast percentage for scorable spells. Deck validation uses card facts to check Commander legality, including the Commander ban ruleset. Bracket goals are soft only and use the Count unit. They measure the deck’s Commander bracket floor tier (1–5). A provisional floor, unavailable combo data, or a missing or mismatched sealed Commander ruleset yields Unknown. Bracket measurement requires sealed `CardName` permission for both `Spellbook` and `Scryfall`. If either permission is missing, Bracket goals stay Unknown with an omission reason.
+Preview and user-authorized import attempt to measure sealed goals. DeckCount and RequiredPackage use built-in evaluation. In Tune, a proposal that adds the missing cards of a required package counts as progress by itself. The new deck must hold the package's exact cards and pass package verification, including any required Spellbook evidence. If the package has a RequiredPackage goal, that goal's sealed priority is weighed against regressions within tolerance. If it has none, any regression in another goal blocks the proposal unless another goal improves at a higher priority. A proposal that leaves any required package incomplete is refused, so complete all of them in the same proposal. RoleCount uses local category knowledge and Cut Lab's scorable roles, with the bundled Oracle-tag role index when the sealed flag enables it. In a run with a deck name, the count applies the deck's saved rulings. After a rulings change, repeating a preview measures again for one Observation only if its base is the run's current revision. In an analyze run, save rulings before creating versions because a refinement based on another stored version keeps its old count until its base is measured again, then shows `Unknown` due to incompatible source fingerprints and is not comparable even if you repeat its preview. `agent init` rejects RoleCount goals with `UnsupportedGoal` unless the knowledge source is `local`. Castability uses card facts and `CastabilitySimulator` to estimate mean on-curve cast percentage for scorable spells. Deck validation uses card facts to check Commander legality, including the Commander ban ruleset. Bracket goals are soft only and use the Count unit. They measure the deck’s Commander bracket floor tier (1–5). A provisional floor, unavailable combo data, or a missing or mismatched sealed Commander ruleset yields Unknown. Bracket measurement requires sealed `CardName` permission for both `Spellbook` and `Scryfall`. If either permission is missing, Bracket goals stay Unknown with an omission reason.
 
 - A production knowledge 404 means the API or key is unavailable for that request. Leave affected evidence Unknown.
 - A complete empty HTTP 200 response is known empty. For a truncated response, the visible results are partial and required-goal evidence stays Unknown unless a Spellbook proof supplies a package verdict.

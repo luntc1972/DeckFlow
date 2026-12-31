@@ -37,5 +37,8 @@ public enum AgentObservationTool
     CategorySuggest,
 
     /// <summary>The <c>goldfish</c> tool.</summary>
-    Goldfish
+    Goldfish,
+
+    /// <summary>The <c>swap-test</c> tool.</summary>
+    SwapTest
 }

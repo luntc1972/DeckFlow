@@ -1,5 +1,6 @@
 using DeckFlow.Core.CutLab;
 using DeckFlow.Core.Manabase;
+using DeckFlow.Core.Research;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Manabase;
@@ -10,6 +11,26 @@ namespace DeckFlow.Web.Tests;
 /// <summary>Coverage for Cut Lab role-floor default derivation, fallbacks, and user-override merge.</summary>
 public sealed class CutLabFloorDefaultsTests
 {
+    public static TheoryData<string> AdoptedRoleKeys => new(RoleFloorBaseline.AdoptedRoleKeys);
+
+    [Theory]
+    [MemberData(nameof(AdoptedRoleKeys))]
+    public void ResolveDefaults_BuiltInMinimumAcrossDeclaredBrackets_MatchesBaselineMinimum(string role)
+    {
+        var minimum = Enumerable.Range(1, 4).Min(bracket => CutLabFloorDefaults.ResolveDefaults(
+            declaredBracket: bracket,
+            playExperience: "Focused",
+            commanderManaValue: 2.0,
+            commanderNames: [],
+            baseline: null,
+            cedhBaseline: null,
+            roleFloorBaseline: null,
+            priorFloors: [],
+            planProfile: null).Single(floor => floor.Role == role).Floor);
+
+        Assert.Equal(RoleFloorBaseline.LowestBuiltInMinimums[role], minimum);
+    }
+
     [Theory]
     [InlineData(2.0, 8)]
     [InlineData(3.0, 10)]

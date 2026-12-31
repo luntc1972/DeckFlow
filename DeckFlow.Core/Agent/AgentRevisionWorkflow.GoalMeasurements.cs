@@ -66,10 +66,17 @@ public sealed partial class AgentRevisionWorkflow
         if (indexes.Length == 0
             || (state.RunSpec.Mode == AgentMode.Build
                 && !AgentRunStore.IsDeckComplete(candidate.Entries))
-            || (retry && !preview!.Evaluation.Goals.Any(goal => goal.Status == AgentGoalEvaluationStatus.Unknown
-                && indexes.Contains(goal.GoalIndex)))
             || !AgentDeckValidator.IsWithinSealedPool(state.RunSpec, candidate.Entries)
             || (retry && ChangeDeck(state.RunSpec, baseline.Entries, preview!.Changes).Issue is not null))
+        {
+            return AgentRunStoreResult<bool>.Success(false);
+        }
+
+        // Why: Unknown goals already require measurement, and a finalized run cannot reserve a refresh.
+        if (retry && !preview!.Evaluation.Goals.Any(goal => goal.Status == AgentGoalEvaluationStatus.Unknown
+                && indexes.Contains(goal.GoalIndex))
+            && (state.Finalization is not null
+                || !await producer.HasOutdatedEvidenceAsync(state, baseline, candidate, indexes, cancellationToken)))
         {
             return AgentRunStoreResult<bool>.Success(false);
         }

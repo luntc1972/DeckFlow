@@ -758,7 +758,7 @@ public sealed class AgentRunServiceTests : BunitContext, IDisposable
 
     private static void WriteUnsupportedState(string path)
     {
-        const string payload = """{"schemaVersion":2}""";
+        const string payload = """{"schemaVersion":3}""";
         var hash = AgentHash.Sha256(Encoding.UTF8.GetBytes(payload));
         File.WriteAllText(path, $$"""{"sha256":"{{hash}}","payload":{{payload}}}""");
     }

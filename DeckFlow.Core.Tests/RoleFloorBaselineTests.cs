@@ -45,7 +45,7 @@ public sealed class RoleFloorBaselineTests
     }
 
     [Fact]
-    public void Build_RoleThatDidNotClearBar_IsExcluded()
+    public void Build_RoleBelowBarAndBelowBuiltInMargin_IsExcluded()
     {
         RoleFloorFindingsDocument document = Document(
             ("Fire Lord Azula", 644, Roles(("ramp", "postgres", 9.0, false), ("draw", "postgres", 2.0, true))));
@@ -105,12 +105,72 @@ public sealed class RoleFloorBaselineTests
         Assert.Contains("Commander Kept", snapshot.Commanders.Keys);
     }
 
+    [Theory]
+    [InlineData("ramp", 10)]
+    [InlineData("draw", 12)]
+    [InlineData("interaction-targeted", 11)]
+    [InlineData("engines", 7)]
+    [InlineData("payoffs", 5)]
+    [InlineData("wincons", 4)]
+    public void Build_P25MeetsBuiltInMarginWithoutClearingBar_IsAdopted(string role, int threshold)
+    {
+        RoleFloorFindingsDocument document = Document(("Commander A", 50, Roles((role, "postgres", threshold, false))));
+
+        RoleFloorBaselineSnapshot snapshot = RoleFloorBaseline.Build(document, "2026-07-29");
+
+        Assert.Equal(threshold, snapshot.Commanders["Commander A"].Floors[role]);
+    }
+
+    [Theory]
+    [InlineData("ramp", 9.0)]
+    [InlineData("ramp", 9.99)]
+    [InlineData("draw", 11.0)]
+    [InlineData("draw", 11.99)]
+    [InlineData("interaction-targeted", 10.0)]
+    [InlineData("interaction-targeted", 10.99)]
+    [InlineData("engines", 6.0)]
+    [InlineData("engines", 6.99)]
+    [InlineData("payoffs", 4.0)]
+    [InlineData("payoffs", 4.99)]
+    [InlineData("wincons", 3.0)]
+    [InlineData("wincons", 3.99)]
+    public void Build_P25FallsBelowBuiltInMarginWithoutClearingBar_IsExcluded(string role, double p25)
+    {
+        RoleFloorFindingsDocument document = Document(("Commander A", 50, Roles((role, "postgres", p25, false))));
+
+        RoleFloorBaselineSnapshot snapshot = RoleFloorBaseline.Build(document, "2026-07-29");
+
+        Assert.Empty(snapshot.Commanders);
+    }
+
     [Fact]
-    public void Build_SetsAggregateCounters()
+    public void Build_ClearsBarBelowBuiltInMargin_IsAdopted()
+    {
+        RoleFloorFindingsDocument document = Document(("Commander A", 50, Roles(("payoffs", "postgres", 1.0, true))));
+
+        RoleFloorBaselineSnapshot snapshot = RoleFloorBaseline.Build(document, "2026-07-29");
+
+        Assert.Equal(1, snapshot.Commanders["Commander A"].Floors["payoffs"]);
+    }
+
+    [Theory]
+    [InlineData("edhrec")]
+    [InlineData("Postgres")]
+    public void Build_P25AboveBuiltInMarginFromNonPostgresSource_IsExcluded(string source)
+    {
+        RoleFloorFindingsDocument document = Document(("Commander A", 50, Roles(("ramp", source, 20.0, false))));
+
+        RoleFloorBaselineSnapshot snapshot = RoleFloorBaseline.Build(document, "2026-07-29");
+
+        Assert.Empty(snapshot.Commanders);
+    }
+
+    [Fact]
+    public void Build_PairsQualifyThroughBothPaths_CountsAllAdoptedPairs()
     {
         RoleFloorFindingsDocument document = Document(
             ("Commander A", 50, Roles(("ramp", "postgres", 3.0, true), ("draw", "postgres", 2.0, true))),
-            ("Commander B", 60, Roles(("engines", "postgres", 4.0, true))),
+            ("Commander B", 60, Roles(("engines", "postgres", 7.0, false))),
             ("Commander C", 70, Roles(("wincons", "postgres", 0.0, true))));
 
         RoleFloorBaselineSnapshot snapshot = RoleFloorBaseline.Build(document, "2026-07-29");

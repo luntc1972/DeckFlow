@@ -4,7 +4,7 @@ using DeckFlow.Core.Knowledge;
 namespace DeckFlow.Core.Agent;
 
 /// <summary>
-/// Creates a user-authorized v1 seal. Commander legality, evidence and session accounting are separate concerns.
+/// Creates a user-authorized run seal. Commander legality, evidence and session accounting are separate concerns.
 /// </summary>
 public static class AgentRunInitializer
 {
@@ -50,7 +50,8 @@ public static class AgentRunInitializer
         if (!Enum.IsDefined(request.Mode) || string.IsNullOrWhiteSpace(request.InitialDeckHash)
             || !string.Equals(request.Format, "commander", StringComparison.OrdinalIgnoreCase)
             || request.ToolSettings?.HasValidAnalyzeLineageDepth(request.Mode) != true
-            || (request.ParentRun is { } parent && (parent.SchemaVersion != 1 || parent.RunId == Guid.Empty)))
+            || (request.DeckName is { } deckName && !AgentDeckName.IsValid(deckName))
+            || (request.ParentRun is { } parent && (!parent.HasValidSchema() || parent.RunId == Guid.Empty)))
         {
             return Reject(AgentErrorCode.InvalidRunInput);
         }
@@ -217,6 +218,8 @@ public static class AgentRunInitializer
         {
             Spec = new AgentRunSpec
             {
+                SchemaVersion = request.DeckName is null ? 1 : 2,
+                DeckName = request.DeckName,
                 RunId = runId,
                 ParentRunId = request.ParentRun?.RunId,
                 Mode = request.Mode,

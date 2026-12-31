@@ -547,6 +547,72 @@ public sealed partial class AgentRunStore
                 };
         });
 
+    /// <summary>Records a ruling save around caller-supplied work while holding the run lock.</summary>
+    /// <typeparam name="T">The caller's result type.</typeparam>
+    /// <param name="runId">The id of the run to record the save on.</param>
+    /// <param name="prepare">Receives the committed state after recovery. Throw to stop before writing a new record.</param>
+    /// <param name="save">Receives the committed pending record and returns whether the ruling was saved with the caller's result.</param>
+    /// <returns>The caller's result or an error from the run store.</returns>
+    /// <remarks>Callback exceptions propagate to the caller. If the save callback throws, the record remains pending.</remarks>
+    public AgentRunStoreResult<T> SaveRuling<T>(
+        string runId,
+        Func<AgentRunState, AgentRulingSaveRequest> prepare,
+        Func<AgentRulingSaveRecord, (bool Saved, T Result)> save)
+    {
+        try
+        {
+            return WithLockedState(runId, create: false, (runDirectory, _, committed) =>
+            {
+                var state = committed!;
+                EnsureNotFinalized(state);
+                EnsureUserAuthorized(state);
+                state = CommitRulingSaveLeftovers(runDirectory, state);
+
+                var request = InvokeRulingCallback(prepare, state);
+
+                if (!Enum.IsDefined(request.Scope) || request.CardName is null || request.Reason is null
+                    || request.RolesAdded is null || request.RolesRemoved is null)
+                {
+                    throw new StoreException(AgentErrorCode.InvalidRunInput);
+                }
+
+                var record = new AgentRulingSaveRecord(Guid.NewGuid(), request.CardId, request.CardName, request.Scope,
+                    Array.AsReadOnly(request.RolesAdded.ToArray()), Array.AsReadOnly(request.RolesRemoved.ToArray()),
+                    request.Reason, _timeProvider.GetUtcNow(), AgentRulingSaveOutcome.Pending);
+                var previousRecords = state.RulingSaves ?? [];
+                // Why: A process may stop during the external write, so the attempt must be committed first.
+                state = CommitState(runDirectory, state with { RulingSaves = [.. previousRecords, record] }, blobs: null, replace: true).Value!;
+
+                var (saved, saveResult) = InvokeRulingCallback(save, record);
+                var outcome = saved ? AgentRulingSaveOutcome.Saved : AgentRulingSaveOutcome.Failed;
+                CommitState(runDirectory, state with { RulingSaves = [.. previousRecords, record with { Outcome = outcome }] },
+                    blobs: null, replace: true);
+                return AgentRunStoreResult<T>.Success(saveResult);
+            });
+        }
+        catch (RulingCallbackException exception)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(exception.InnerException!);
+            throw;
+        }
+    }
+
+    /// <summary>Marks pending ruling saves unconfirmed on an active, user-authorized run.</summary>
+    /// <param name="runId">The id of the run to recover.</param>
+    /// <returns>The resulting state, or the original state if the run was finalized or had no pending saves.</returns>
+    public AgentRunStoreResult<AgentRunState> MarkRulingSaveLeftovers(string runId) =>
+        WithLockedState(runId, create: false, (runDirectory, _, committed) =>
+        {
+            var state = committed!;
+            if (state.Finalization is not null)
+            {
+                return AgentRunStoreResult<AgentRunState>.Success(state);
+            }
+
+            EnsureUserAuthorized(state);
+            return AgentRunStoreResult<AgentRunState>.Success(CommitRulingSaveLeftovers(runDirectory, state));
+        });
+
     /// <summary>Reads and verifies an immutable JSON blob addressed by its lowercase SHA-256 hash.</summary>
     public AgentRunStoreResult<JsonElement> ReadBlob(string runId, string hash) =>
         WithRun(runId, (runDirectory, _) =>
@@ -604,6 +670,45 @@ public sealed partial class AgentRunStore
                 ? AgentRunStoreResult<AgentRunState>.Success(state)
                 : CommitState(runDirectory, next, blobs: null, replace: true);
         });
+
+    private AgentRunState CommitRulingSaveLeftovers(string runDirectory, AgentRunState state)
+    {
+        if (state.RulingSaves is not { } records || !records.Any(record => record.Outcome == AgentRulingSaveOutcome.Pending))
+        {
+            return state;
+        }
+
+        // Why: Only the saving process can confirm whether its external write succeeded.
+        var recovered = records.Select(record => record.Outcome == AgentRulingSaveOutcome.Pending
+            ? record with { Outcome = AgentRulingSaveOutcome.Unconfirmed }
+            : record).ToArray();
+        return CommitState(runDirectory, state with { RulingSaves = recovered }, blobs: null, replace: true).Value!;
+    }
+
+    private static void EnsureUserAuthorized(AgentRunState state)
+    {
+        if (state.RunSpec.Authorization.AuthorizedBy != AgentAuthority.User)
+        {
+            throw new StoreException(AgentErrorCode.UserAuthorizationRequired);
+        }
+    }
+
+    private static TResult InvokeRulingCallback<TInput, TResult>(Func<TInput, TResult> callback, TInput input)
+    {
+        try
+        {
+            return callback(input);
+        }
+        catch (Exception exception)
+        {
+            // Why: The run store classifies its own storage errors, while callback exceptions must reach the caller.
+            throw new RulingCallbackException(exception);
+        }
+    }
+
+    private sealed class RulingCallbackException(Exception innerException) : Exception(null, innerException)
+    {
+    }
 
     private AgentRunStoreResult<T> WithLockedState<T>(
         string runId,
@@ -855,7 +960,9 @@ public sealed partial class AgentRunStore
     internal static string? NormalizeRunRoot(string? root)
     {
         if (string.IsNullOrWhiteSpace(root)
-            || (root.Length >= 2 && IsSeparator(root[0]) && IsSeparator(root[1]))
+            // Why: On Windows, .NET treats a separator followed by ? as fully qualified, and \??\ is a device prefix
+            // that reaches drives and network shares. Rejected on every platform, like two leading separators.
+            || (root.Length >= 2 && IsSeparator(root[0]) && (IsSeparator(root[1]) || root[1] == '?'))
             || !Path.IsPathFullyQualified(root)
             || root.Split(['/', '\\']).Contains(".."))
         {
@@ -1060,8 +1167,8 @@ public sealed partial class AgentRunStore
     {
         if (state is not
             {
-                SchemaVersion: 1,
-                RunSpec: { SchemaVersion: 1, Authorization.Budget.Limits: not null } spec,
+                SchemaVersion: 1 or 2,
+                RunSpec: { Authorization.Budget.Limits: not null } spec,
                 BlobHashes: { } hashes,
                 CatalogExtensionHashes: { } extensions,
                 Reservations: not null,
@@ -1077,6 +1184,11 @@ public sealed partial class AgentRunStore
             return false;
         }
 
+        if (!spec.HasValidSchema() || !HasValidRulingSaves(state))
+        {
+            return false;
+        }
+
         var hashSet = new HashSet<string>(hashes, StringComparer.Ordinal);
         return extensions.All(hashSet.Contains)
             && state.CurrentRevisionId != Guid.Empty
@@ -1085,6 +1197,21 @@ public sealed partial class AgentRunStore
             && revisions.Values.All(hashSet.Contains)
             && observationCache.Values.All(hashSet.Contains)
             && IsValidAnalyzeLineage(state, creating);
+    }
+
+    private static bool HasValidRulingSaves(AgentRunState state)
+    {
+        if (state.RulingSaves is null)
+        {
+            return state.SchemaVersion == 1;
+        }
+
+        var ids = new HashSet<Guid>();
+        return state.SchemaVersion == 2 && state.RulingSaves.Count > 0
+            && state.RulingSaves.All(record => record is not null && record.SaveId != Guid.Empty
+                && ids.Add(record.SaveId) && Enum.IsDefined(record.Scope) && Enum.IsDefined(record.Outcome)
+                && record.CardName is not null && record.Reason is not null
+                && record.RolesAdded is not null && record.RolesRemoved is not null);
     }
 
     private AgentRunStoreResult<AgentRunState> CommitState(
@@ -1102,7 +1229,12 @@ public sealed partial class AgentRunStore
             }
         }
 
-        var committed = next with { BlobHashes = hashes.Order(StringComparer.Ordinal).ToArray(), UpdatedAt = _timeProvider.GetUtcNow() };
+        var committed = next with
+        {
+            SchemaVersion = next.RulingSaves is { Count: > 0 } ? 2 : 1,
+            BlobHashes = hashes.Order(StringComparer.Ordinal).ToArray(),
+            UpdatedAt = _timeProvider.GetUtcNow()
+        };
         VerifyReferences(runDirectory, committed.BlobHashes);
         var payload = Canonicalize(JsonSerializer.SerializeToElement(committed, JsonOptions));
         using var envelope = new MemoryStream();
@@ -1136,7 +1268,7 @@ public sealed partial class AgentRunStore
     private static bool HasUnsupportedSchema(JsonElement payload) =>
         payload.TryGetProperty("schemaVersion", out var version)
         && version.ValueKind == JsonValueKind.Number
-        && (!version.TryGetDecimal(out var number) || number != 1);
+        && (!version.TryGetDecimal(out var number) || number is not (1 or 2));
 
     private static void VerifyReferences(string runDirectory, IReadOnlyList<string> hashes,
         Func<string, byte[]>? readBytes = null)

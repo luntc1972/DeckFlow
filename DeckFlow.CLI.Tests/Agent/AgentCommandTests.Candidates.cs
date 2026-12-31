@@ -366,8 +366,10 @@ public sealed partial class AgentCommandTests
         using var run = CandidateRun(transport, bracket: 4, requestCap: 1);
         await run.InitAsync();
 
-        AssertError(await InvokeCandidatesAsync(run), "observe", nameof(AgentErrorCode.NestedRequestCap),
+        var response = await InvokeCandidatesAsync(run);
+        AssertError(response, "observe", nameof(AgentErrorCode.NestedRequestCap),
             AgentCommandExitCodes.Rejected);
+        Assert.Equal("Provider request cap exceeded.", Text(response.Json.GetProperty("error"), "message"));
         Assert.EndsWith("/optimized.json", Assert.Single(transport.Requests).AbsolutePath);
     }
 

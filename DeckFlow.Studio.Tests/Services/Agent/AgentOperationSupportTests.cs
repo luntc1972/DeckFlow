@@ -63,7 +63,8 @@ public sealed class AgentOperationSupportTests
             [AgentWorkbenchOperation.Import] = false,
             [AgentWorkbenchOperation.CompareAnalyze] = false,
             [AgentWorkbenchOperation.CompareRevisions] = false,
-            [AgentWorkbenchOperation.Finish] = false
+            [AgentWorkbenchOperation.Finish] = false,
+            [AgentWorkbenchOperation.Ruling] = false
         };
         Assert.Equal(Enum.GetValues<AgentWorkbenchOperation>(), expected.Keys.OrderBy(operation => operation).ToArray());
 

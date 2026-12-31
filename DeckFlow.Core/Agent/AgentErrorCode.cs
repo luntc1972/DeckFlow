@@ -165,5 +165,7 @@ public enum AgentErrorCode
     InvalidDeck = 52,
 
     /// <summary>The proposal already has a recorded decision.</summary>
-    ProposalAlreadyDecided = 53
+    ProposalAlreadyDecided = 53,
+    /// <summary>Card rulings are unavailable for this run.</summary>
+    RulingsUnavailable = 54
 }

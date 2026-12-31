@@ -310,7 +310,8 @@ public sealed partial class AgentObservationSession
         Func<AgentRunSpec, IReadOnlyList<(string PackageId, IReadOnlyList<string> EntryNames)>?>? getProofTargets = null,
         bool hasAmbiguousSpellbookIdentity = false,
         AgentRevisionPreview? preview = null,
-        Action? onReserved = null)
+        Action? onReserved = null,
+        bool showInputErrors = false)
         where TRaw : class where T : class
     {
         if (tool is not (CommanderCategories or Discover or Candidates or Spellbook or Goldfish) && !IsDeckTool(tool))
@@ -477,6 +478,7 @@ public sealed partial class AgentObservationSession
             _transportHandlerFactory,
             deckTool ? AgentCostTable.MaxDeckToolNestedRequests : _maxNestedRequests);
         AgentErrorCode? error = null;
+        string? inputDiagnostic = null;
         string? cacheKey = null;
         var affectsKnowledgeSource = false;
         try
@@ -578,7 +580,7 @@ public sealed partial class AgentObservationSession
                 else if (requestBudget.Exceeded)
                 {
                     error = AgentErrorCode.NestedRequestCap;
-                    evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, AgentObservationReasons.RequestCapExceeded);
+                    evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, RequestCapReason(tool));
                 }
                 else if (!result.Ok || result.Data is not TRaw payload)
                 {
@@ -604,6 +606,11 @@ public sealed partial class AgentObservationSession
                     if (affectsKnowledgeSource && invocationSource == AgentKnowledgeSource.Prod && _apiKeyError is not null)
                     {
                         diagnostic += $" {_apiKeyError}.";
+                    }
+
+                    if (showInputErrors && result.Error?.Code == "input" && message is not null)
+                    {
+                        inputDiagnostic = CleanWarning(message);
                     }
 
                     evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, diagnostic);
@@ -762,7 +769,7 @@ public sealed partial class AgentObservationSession
         {
             cacheKey = null;
             (error, var status, var reason) = ClassifyFailure(exception, deadline, cancellationToken,
-                requestBudget.Exceeded, requestBudget.BlockedRequest);
+                requestBudget.Exceeded, requestBudget.BlockedRequest, tool);
             evidence = Failed(evidence with { EvidenceId = reservation.ReservationId, ObservedAt = _clock.GetUtcNow() }, status, reason);
             if (projectInventory is not null)
             {
@@ -836,7 +843,7 @@ public sealed partial class AgentObservationSession
             error is null ? AgentReservationStatus.Succeeded : AgentReservationStatus.Failed, evidence, incident, cacheKey);
         return completed.Error is { } storageError
             ? Failure<T>(storageError)
-            : new AgentRunStoreResult<AgentEvidence<T>> { Value = evidence, Error = error, Diagnostic = error is null ? null : evidence.Diagnostic };
+            : new AgentRunStoreResult<AgentEvidence<T>> { Value = evidence, Error = error, Diagnostic = error is null ? null : inputDiagnostic ?? evidence.Diagnostic };
     }
 
     private async Task<AgentToolEnvelope> ExecuteAsync(
@@ -913,7 +920,7 @@ public sealed partial class AgentObservationSession
     }
 
     private (AgentErrorCode Error, AgentEvidenceStatus Status, string Reason) ClassifyFailure(
-        Exception exception, DateTimeOffset deadline, CancellationToken caller, bool requestCapExceeded, bool requestBlocked)
+        Exception exception, DateTimeOffset deadline, CancellationToken caller, bool requestCapExceeded, bool requestBlocked, string? tool = null)
     {
         if (_clock.GetUtcNow() >= deadline)
         {
@@ -932,13 +939,17 @@ public sealed partial class AgentObservationSession
 
         if (requestCapExceeded)
         {
-            return (AgentErrorCode.NestedRequestCap, AgentEvidenceStatus.Unavailable, AgentObservationReasons.RequestCapExceeded);
+            return (AgentErrorCode.NestedRequestCap, AgentEvidenceStatus.Unavailable, RequestCapReason(tool));
         }
 
         return exception is TimeoutException or TimeoutRejectedException or OperationCanceledException
             ? (AgentErrorCode.ObservationTimedOut, AgentEvidenceStatus.Unavailable, "Provider timed out.")
             : (AgentErrorCode.ObservationFailed, AgentEvidenceStatus.Unavailable, "Observation tool failed.");
     }
+
+    private static string RequestCapReason(string? tool) => tool == SwapTest
+        ? FormattableString.Invariant($"This test needed more than {AgentCostTable.MaxDeckToolNestedRequests} online requests. Use exact card names, or test fewer new cards.")
+        : AgentObservationReasons.RequestCapExceeded;
 
     private static AgentEvidence<T> Failed<T>(AgentEvidence<T> evidence, AgentEvidenceStatus status, string reason) =>
         evidence with
