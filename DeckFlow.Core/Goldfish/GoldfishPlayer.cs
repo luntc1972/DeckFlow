@@ -856,7 +856,6 @@ internal sealed partial class GoldfishPlayer
             _warpedExile?.Remove(id);
         }
 
-        CardType types = card.Types;
         bool instantOrSorcery = card.IsInstantOrSorcerySpell;
         if (instantOrSorcery && _inOwnTurn)
         {
@@ -875,9 +874,7 @@ internal sealed partial class GoldfishPlayer
         CastCardModels(id, removalMode);
         if (_triggers is not null)
         {
-            Trigger trigger = card.IsCreature ? Trigger.CreatureCast
-                : (types & CardType.Spacecraft) != 0 ? Trigger.CreatureOrSpacecraftCast
-                : instantOrSorcery ? Trigger.InstantOrSorceryCast : Trigger.NoncreatureCast;
+            Trigger trigger = QueuedCastTrigger(card);
             if (_hasLegendaryCastEvents && card.IsLegendary && !card.IsLand)
             {
                 QueueTrigger(trigger);
@@ -909,21 +906,27 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Chooses the single cast event emitted when using the trigger queue.</summary>
+    private static Trigger QueuedCastTrigger(GoldfishCard card) => card.IsCreature ? Trigger.CreatureCast
+        : (card.Types & CardType.Spacecraft) != 0 ? Trigger.CreatureOrSpacecraftCast
+        : card.IsInstantOrSorcerySpell ? Trigger.InstantOrSorceryCast : Trigger.NoncreatureCast;
+
     /// <summary>Evaluates an approximate effect from the current state and its random stream.</summary>
-    internal int ResolveAmount(GoldfishApproximation approximation, Permanent? source)
-    {
-        int input = approximation.Input switch
+    internal int ResolveAmount(GoldfishApproximation approximation, Permanent? source) =>
+        approximation.Resolve(ApproximationInput(approximation.Input, source), ApproximationRandom);
+
+    /// <summary>Looks up an approximation input, including casts already budgeted in a forecast.</summary>
+    private int ApproximationInput(GoldfishApproximationInput? input, Permanent? source, int additionalCasts = 0) =>
+        input switch
         {
             GoldfishApproximationInput.TurnsInPlay => source is null ? 0 : Driver.OwnTurns - source.EnteredOnOwnerTurn,
             GoldfishApproximationInput.Artifacts => Board.Count(permanent => permanent.Card.Types.HasFlag(CardType.Artifact)),
             GoldfishApproximationInput.Creatures => Board.Count(permanent => permanent.Creature),
             GoldfishApproximationInput.Lands => Board.Count(permanent => permanent.Land),
-            GoldfishApproximationInput.SpellsCastThisTurn => SpellsCastThisTurn,
+            GoldfishApproximationInput.SpellsCastThisTurn => SpellsCastThisTurn + additionalCasts,
             GoldfishApproximationInput.LivingOpponents => Driver.LivingOpponents,
             _ => 0,
         };
-        return approximation.Resolve(input, ApproximationRandom);
-    }
 
     /// <summary>Resolves a spell, including battlefield entry and the applicable native effects.</summary>
     internal void Resolve(int id, bool entersTapped = false, bool free = false, int charge = 0, int powerCounters = 0) =>

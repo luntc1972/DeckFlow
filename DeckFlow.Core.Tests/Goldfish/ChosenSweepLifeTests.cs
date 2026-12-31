@@ -399,21 +399,21 @@ public sealed class ChosenSweepLifeTests
         "{4}{B/P}{B/P}{B/P}", 7)).Library[0] with
     { Power = 2, Toughness = 2 };
 
-    private static GoldfishCard Swamp => Land with
+    internal static GoldfishCard Swamp => Land with
     {
         Name = "Swamp",
         LandMana = new(ManaColor.Black, 1),
         LandTypes = ManaColor.Black,
     };
 
-    private static GoldfishCard Ritual => Profile(Card("Dark Ritual", "Instant", "Add {B}{B}{B}.", "{B}", 1)).Library[0];
+    internal static GoldfishCard Ritual => Profile(Card("Dark Ritual", "Instant", "Add {B}{B}{B}.", "{B}", 1)).Library[0];
 
-    private static GoldfishCard LothoCard => Profile(Card(Lotho, "Legendary Creature",
+    internal static GoldfishCard LothoCard => Profile(Card(Lotho, "Legendary Creature",
         "Whenever a player casts their second spell each turn, you lose 1 life and create a Treasure token.",
         "{W}{B}", 2)).Library[0] with
     { Power = 2, Toughness = 1 };
 
-    private static void ResolveKambal(GoldfishPlayer rival)
+    internal static void ResolveKambal(GoldfishPlayer rival)
     {
         Assert.True(rival.Hand.Remove(1));
         rival.Resolve(1);
@@ -421,7 +421,7 @@ public sealed class ChosenSweepLifeTests
             effect => effect.Trigger == Trigger.OpponentNoncreatureCast);
     }
 
-    private static Action CaptureResources(TableGame.Seat caster)
+    internal static Action CaptureResources(TableGame.Seat caster)
     {
         GoldfishPlayer player = caster.Player;
         var hand = player.Hand.ToArray();

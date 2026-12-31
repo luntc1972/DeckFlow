@@ -132,10 +132,7 @@ internal sealed partial class GoldfishPlayer
     private void QueueListener(Permanent source, Trigger trigger, Permanent? subject, int amount = 0,
         GoldfishTokenType? tokenType = null, int? casterPosition = null, bool watchesEveryPlayerOnly = false)
     {
-        // A modal card played as a land still carries its nonland front face's effects.
-        if (source.Land && (!source.Card.IsLand
-            || trigger is not (Trigger.OpponentDraws or Trigger.OpponentSecondDraw
-                or Trigger.OpponentNoncreatureCast or Trigger.OpponentSearches)))
+        if (!CanQueueFrom(source, trigger))
         {
             return;
         }
@@ -143,24 +140,7 @@ internal sealed partial class GoldfishPlayer
         for (int index = 0; index < source.Card.Effects.Count; index++)
         {
             Effect effect = source.Card.Effects[index];
-            if ((effect.RequiresDescendEight && !HasDescendEight)
-                || (effect.Kind == EffectKind.Afterlife && source != subject)
-                || (effect.Trigger == Trigger.OtherNontokenCreatureEnters && source == subject))
-            {
-                continue;
-            }
-
-            bool matches = GoldfishEffects.Matches(effect.Trigger, trigger)
-                || (effect.Trigger, trigger) is
-                    (Trigger.TokenSacrificed, Trigger.ClueSacrificed)
-                    or (Trigger.CardDrawn, Trigger.SecondCardDrawn)
-                    or (Trigger.SpellCast, Trigger.CreatureCast or Trigger.CreatureOrSpacecraftCast or Trigger.InstantOrSorceryCast or Trigger.NoncreatureCast)
-                    or (Trigger.NoncreatureCast, Trigger.CreatureOrSpacecraftCast or Trigger.InstantOrSorceryCast)
-                    or (Trigger.CreatureOrSpacecraftCast, Trigger.CreatureCast)
-                || (source != subject && (effect.Trigger, trigger) is
-                    (Trigger.OtherCreatureDies, Trigger.CreatureDies) or (Trigger.OtherCreatureEnters, Trigger.CreatureEnters));
-            if (matches && (!watchesEveryPlayerOnly || effect.WatchesEveryPlayer)
-                && (effect.TokenType is null || effect.TokenType == tokenType) && source.IsActive(effect))
+            if (MatchesQueuedEffect(source, effect, trigger, subject, tokenType, watchesEveryPlayerOnly))
             {
                 if (effect.Trigger == Trigger.HistoricCastOnceEachTurn)
                 {
@@ -198,8 +178,131 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Checks whether this event can use the permanent's current face as a listener.</summary>
+    private static bool CanQueueFrom(Permanent source, Trigger trigger) =>
+        // A modal card played as a land still carries its nonland front face's effects.
+        !source.Land || (source.Card.IsLand && trigger is (Trigger.OpponentDraws or Trigger.OpponentSecondDraw
+            or Trigger.OpponentNoncreatureCast or Trigger.OpponentSearches));
+
+    /// <summary>Applies the trigger queue's matching and activation rules to a listener effect.</summary>
+    private bool MatchesQueuedEffect(Permanent source, Effect effect, Trigger trigger, Permanent? subject = null,
+        GoldfishTokenType? tokenType = null, bool watchesEveryPlayerOnly = false)
+    {
+        if ((effect.RequiresDescendEight && !HasDescendEight)
+            || (effect.Kind == EffectKind.Afterlife && source != subject)
+            || (effect.Trigger == Trigger.OtherNontokenCreatureEnters && source == subject))
+        {
+            return false;
+        }
+
+        bool matches = GoldfishEffects.Matches(effect.Trigger, trigger)
+            || (effect.Trigger, trigger) is
+                (Trigger.TokenSacrificed, Trigger.ClueSacrificed)
+                or (Trigger.CardDrawn, Trigger.SecondCardDrawn)
+                or (Trigger.SpellCast, Trigger.CreatureCast or Trigger.CreatureOrSpacecraftCast or Trigger.InstantOrSorceryCast or Trigger.NoncreatureCast)
+                or (Trigger.NoncreatureCast, Trigger.CreatureOrSpacecraftCast or Trigger.InstantOrSorceryCast)
+                or (Trigger.CreatureOrSpacecraftCast, Trigger.CreatureCast)
+            || (source != subject && (effect.Trigger, trigger) is
+                (Trigger.OtherCreatureDies, Trigger.CreatureDies) or (Trigger.OtherCreatureEnters, Trigger.CreatureEnters));
+        return matches && (!watchesEveryPlayerOnly || effect.WatchesEveryPlayer)
+            && (effect.TokenType is null || effect.TokenType == tokenType) && source.IsActive(effect);
+    }
+
     /// <summary>Drains the trigger queue when the driver has enabled queued resolution.</summary>
     internal void ResolveTriggers() => _triggers?.Resolve();
+
+    /// <summary>Forecasts the direct loss a discard or opposing cast event can deal to the acting player.</summary>
+    internal int QueuedLifeLoss(Trigger trigger, bool own, int additionalCasts = 0)
+    {
+        if (_triggers is null || Driver.Finished)
+        {
+            return 0;
+        }
+
+        int loss = 0;
+        foreach (Permanent source in _investigationSnapshot?.Listeners ?? Board)
+        {
+            if (source.Removed || !CanQueueFrom(source, trigger))
+            {
+                continue;
+            }
+
+            foreach (Effect effect in source.Card.Effects)
+            {
+                bool drainsPlayer = own ? effect.Kind == EffectKind.LifeLoss
+                    : effect.Kind is EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss;
+                if (drainsPlayer && MatchesQueuedEffect(source, effect, trigger))
+                {
+                    loss += MaximumTriggerLifeLoss(source, effect, additionalCasts);
+                }
+            }
+        }
+
+        return loss;
+    }
+
+    /// <summary>Forecasts direct losses from the caster's own cast listeners and magecraft.</summary>
+    internal int OwnCastLifeLoss(GoldfishCard spell, int additionalCasts)
+    {
+        if (Driver.Finished)
+        {
+            return 0;
+        }
+
+        bool magecraft = spell.IsInstantOrSorcerySpell && _models.HasMagecraftEvents;
+        int veyrans = magecraft ? Board.Count(static source => source.Card.Name == Veyran) : 0;
+        int prodigies = magecraft ? Board.Count(static source => source.Card.Name == "Harmonic Prodigy") : 0;
+        Trigger queuedTrigger = QueuedCastTrigger(spell);
+        int loss = 0;
+        foreach (Permanent source in Board)
+        {
+            if (source.Removed)
+            {
+                continue;
+            }
+
+            foreach (Effect effect in source.Card.Effects)
+            {
+                if (effect.Kind == EffectKind.LifeLoss && effect.Trigger == Trigger.Magecraft)
+                {
+                    if (magecraft && source.IsActive(effect))
+                    {
+                        loss += MagecraftRepetitions(source, veyrans, prodigies)
+                            * MaximumTriggerLifeLoss(source, effect, additionalCasts);
+                    }
+                }
+                else if (!source.Land && effect.Kind is (EffectKind.LifeLoss or EffectKind.RalCoinFlip)
+                    && MatchesOwnCast(source, effect, spell, queuedTrigger))
+                {
+                    loss += effect.Kind == EffectKind.RalCoinFlip ? (CanFlipRal ? 1 : 0)
+                        : MaximumTriggerLifeLoss(source, effect, additionalCasts);
+                }
+            }
+        }
+
+        return loss;
+    }
+
+    /// <summary>Matches the single queued cast event or the separate immediate cast events.</summary>
+    private bool MatchesOwnCast(Permanent source, Effect effect, GoldfishCard spell, Trigger queuedTrigger) =>
+        _triggers is not null ? MatchesQueuedEffect(source, effect, queuedTrigger)
+        : source.IsActive(effect) && (effect.Trigger == Trigger.SpellCast
+            || (effect.Trigger == Trigger.InstantOrSorceryCast && spell.IsInstantOrSorcerySpell)
+            || (effect.Trigger == Trigger.NoncreatureCast && !spell.IsCreature));
+
+    /// <summary>Computes the highest life loss this effect can resolve for an event with no damage or life amount.</summary>
+    private int MaximumTriggerLifeLoss(Permanent source, Effect effect, int additionalCasts)
+    {
+        if (effect.AmountFromLifeEvent || effect.AmountFromDamage || (effect.RequiresDescendEight && !HasDescendEight))
+        {
+            return 0;
+        }
+
+        return effect.Approximation is { } approximation
+            ? approximation.MaximumAmount(ApproximationInput(approximation.Input, source, additionalCasts))
+            : effect.AmountFromSourcePower ? Math.Clamp(GoldfishEffects.Power(this, source), 0, CounterLimit)
+            : effect.Amount;
+    }
 
     /// <summary>Queues and resolves an event that applies only to the specified source.</summary>
     private void FireSourceEvent(Permanent source, Trigger trigger)

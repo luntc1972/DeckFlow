@@ -81,6 +81,23 @@ internal sealed partial class GoldfishPlayer
         QueueTrigger(GoldfishCard.Trigger.DiscardBatch);
     }
 
+    /// <summary>Forecasts the direct loss from one discard batch and its individual cards.</summary>
+    internal int DiscardLifeLoss(int count, bool own, int additionalCasts = 0)
+    {
+        if (!_hasDiscardEvents || count <= 0)
+        {
+            return 0;
+        }
+
+        int perCard = QueuedLifeLoss(GoldfishCard.Trigger.AnyCardDiscarded, own, additionalCasts);
+        if (own)
+        {
+            perCard += QueuedLifeLoss(GoldfishCard.Trigger.OwnCardDiscarded, own, additionalCasts);
+        }
+
+        return count * perCard + QueuedLifeLoss(GoldfishCard.Trigger.DiscardBatch, own, additionalCasts);
+    }
+
     /// <summary>Asks the driver to discard from opposing hands and resolves the resulting listeners.</summary>
     internal void MakeOpponentsDiscard(int count)
     {

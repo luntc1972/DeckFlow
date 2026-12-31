@@ -65,7 +65,7 @@ internal static class TableChosenSweep
         int minimum = caster is null ? cap : 1;
         for (int amount = dreams ? Math.Min(cap, otherCards) : cap; amount >= minimum; amount--)
         {
-            if (amount >= life)
+            if (amount >= life || (dreams && amount + DiscardLifeLoss(player, caster, amount, earlierRituals + 1) >= life))
             {
                 continue;
             }
@@ -81,10 +81,12 @@ internal static class TableChosenSweep
         return default;
     }
 
-    /// <summary>Forecasts known cast-trigger losses for the sweep and any rituals cast before it.</summary>
+    /// <summary>Forecasts direct cast-trigger losses for a sweep or a ritual that will fund it.</summary>
+    /// <remarks>Trigger chains such as an Archmage Emeritus draw causing Sheoldred to drain the caster are excluded.</remarks>
     internal static int CastLifeLoss(GoldfishPlayer player, GoldfishCard spell, int earlierRituals)
     {
         int loss = player.SpellsCastThisTurn + earlierRituals == 1 && player.ControlsLotho() ? 1 : 0;
+        loss += player.OwnCastLifeLoss(spell, earlierRituals + 1);
         if (player.Driver is TableGame.Seat caster)
         {
             foreach (TableGame.Seat rival in caster.Game.Seats)
@@ -98,12 +100,12 @@ internal static class TableChosenSweep
                 // A queued opponent-cast drain can resolve even after the sweep removes its source.
                 if (listener.HasOpponentCastEvents)
                 {
-                    loss += OpponentCastLifeLoss(listener, Trigger.OpponentCastsSpell);
+                    loss += listener.QueuedLifeLoss(Trigger.OpponentCastsSpell, own: false);
                 }
 
                 if (!spell.IsCreature && listener.HasOpponentNoncreatureCastRules)
                 {
-                    loss += OpponentCastLifeLoss(listener, Trigger.OpponentNoncreatureCast);
+                    loss += listener.QueuedLifeLoss(Trigger.OpponentNoncreatureCast, own: false);
                 }
             }
         }
@@ -111,30 +113,18 @@ internal static class TableChosenSweep
         return loss;
     }
 
-    /// <summary>Totals modeled drain from a rival's listeners that will hit the casting player.</summary>
-    private static int OpponentCastLifeLoss(GoldfishPlayer rival, Trigger trigger)
+    /// <summary>Forecasts direct losses from paying the chosen discard cost.</summary>
+    private static int DiscardLifeLoss(GoldfishPlayer player, TableGame.Seat? caster, int amount, int additionalCasts)
     {
-        int loss = 0;
-        foreach (var source in rival.Board)
+        int loss = player.DiscardLifeLoss(amount, own: true, additionalCasts);
+        if (caster is not null)
         {
-            if (source.Removed || (source.Land && (!source.Card.IsLand || trigger != Trigger.OpponentNoncreatureCast)))
+            foreach (TableGame.Seat rival in caster.Game.Seats)
             {
-                continue;
-            }
-
-            foreach (Effect effect in source.Card.Effects)
-            {
-                if (effect.Kind is not (EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss)
-                    || !GoldfishEffects.Matches(effect.Trigger, trigger)
-                    || (effect.RequiresDescendEight && !rival.HasDescendEight)
-                    || effect.AmountFromLifeEvent || effect.AmountFromDamage)
+                if (rival != caster && rival.Loss is null)
                 {
-                    continue;
+                    loss += rival.Player.DiscardLifeLoss(amount, own: false);
                 }
-
-                loss += effect.Approximation is { } approximation ? rival.ResolveAmount(approximation, source)
-                    : effect.AmountFromSourcePower ? Math.Clamp(GoldfishEffects.Power(rival, source), 0, GoldfishPlayer.CounterLimit)
-                    : effect.Amount;
             }
         }
 

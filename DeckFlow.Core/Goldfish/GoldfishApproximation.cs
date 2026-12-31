@@ -13,10 +13,16 @@ internal sealed record GoldfishApproximation(
 
     internal int MaximumLifeLoss => Chance == 0 ? 0 : PerInput > 0 ? AmountCap : MaximumBase;
 
+    /// <summary>Returns the highest possible outcome at this input without sampling.</summary>
+    internal int MaximumAmount(int input) => Chance == 0 ? 0 : (int)decimal.Ceiling(CappedAmount(input));
+
+    /// <summary>Computes the unrounded amount before applying chance.</summary>
+    private decimal CappedAmount(int input) => Math.Min(AmountCap, Base + PerInput * input);
+
     /// <summary>Resolves the estimate using the current simulation context.</summary>
     internal int Resolve(int input, Random random)
     {
-        decimal amount = Math.Min(AmountCap, Base + PerInput * input);
+        decimal amount = CappedAmount(input);
         if (Chance == 0 || (Chance < 1 && random.NextDouble() >= (double)Chance))
         {
             return 0;

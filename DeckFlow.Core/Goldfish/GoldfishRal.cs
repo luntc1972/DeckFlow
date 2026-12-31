@@ -66,10 +66,13 @@ internal sealed partial class GoldfishPlayer
 {
     private int _ralInstantSorceryCasts;
 
+    /// <summary>Checks whether Ral's cast trigger flips a coin.</summary>
+    private bool CanFlipRal => _inOwnTurn;
+
     /// <summary>Resolves the coin flip and updates Ral's battlefield state on transformation.</summary>
     internal void ResolveRalFlip(Permanent source)
     {
-        if (!_inOwnTurn)
+        if (!CanFlipRal)
         {
             return;
         }
