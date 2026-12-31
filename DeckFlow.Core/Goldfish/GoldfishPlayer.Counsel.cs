@@ -14,15 +14,11 @@ internal sealed partial class GoldfishPlayer
     private Permanent? _mindStone;
     private Permanent? _soulStone;
 
-    /// <summary>Identifies the card model that listens for opponents searching their libraries.</summary>
-    internal const string ArchivistOfOghma = "Archivist of Oghma";
-
     /// <summary>Describes card-specific policies independently of generic parser coverage.</summary>
     internal static string? CounselModel(string name) => name switch
     {
         "Teferi's Protection" => "Phases the board and locks life totals until untap when attacked.",
         "Animate Dead" => "Reanimates an eligible creature from the pilot's graveyard.",
-        ArchivistOfOghma => "Draws and gains one when a rival searches.",
         "Authority of the Consuls" => "Taps entering enemy creatures and gains life.",
         "Beseech the Mirror" => "Finds a card for hand without bargaining.",
         "Black Market Connections" => "Uses the Treasure and draw modes while life permits.",

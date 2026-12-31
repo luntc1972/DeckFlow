@@ -466,7 +466,17 @@ internal sealed partial class GoldfishPlayer
             permanent.SetFace(null);
         }
 
-        Fire(Trigger.TurnStart);
+        if (Driver is TableGame.Seat seat && seat.Game.HasAnyPlayerUpkeepEvents && !Driver.Finished)
+        {
+            QueueTrigger(Trigger.TurnStart);
+            QueueRivalTriggers(seat, Trigger.TurnStart);
+            ResolveTriggers();
+        }
+        else
+        {
+            Fire(Trigger.TurnStart);
+        }
+
         StartCardModels();
     }
 
@@ -1316,20 +1326,11 @@ internal sealed partial class GoldfishPlayer
             return;
         }
 
-        foreach (var rival in LiveRivals())
+        foreach (TableGame.Seat rival in seat.Game.Seats)
         {
-            if (seat.Game.Finished)
+            if (rival != seat && rival.Player._models.HasOpponentSearchEvents)
             {
-                break;
-            }
-
-            if (rival.Player.ControlsCounsel(ArchivistOfOghma))
-            {
-                rival.Player.GainLife(1);
-                if (!rival.Player.Driver.Finished)
-                {
-                    rival.Player.Draw(1);
-                }
+                _triggers!.ResolveOpponentEvent(rival.Player, Trigger.OpponentSearches, seat.Position);
             }
         }
     }

@@ -496,6 +496,7 @@ public sealed class GoldfishShippedRuleTests
                 "Gleaming Splendor" => ["{2}{W}: Two target players each draw a card."],
                 "Storm-Kiln Artist" => ["This creature gets +1/+0 for each artifact you control."],
                 "The Grey Havens" => ["{T}: Add one mana of any color among legendary creature cards in your graveyard."],
+                "Wan Shi Tong, Librarian" => ["When Wan Shi Tong enters, put X +1/+1 counters on him. Then draw half X cards, rounded down."],
                 _ => [],
             };
             Assert.True(unread.SequenceEqual(expectedGaps), $"{context}: Unexpected coverage gaps: {string.Join("; ", unread)}.");

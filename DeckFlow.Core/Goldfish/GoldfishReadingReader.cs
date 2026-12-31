@@ -260,7 +260,9 @@ public static class GoldfishReadingReader
         }
 
         EffectKind kind = kindEntry.Kind;
-        if (kindEntry.ApproximateOnly && !approximate)
+        if (kindEntry.ApproximateOnly && !approximate
+            && trigger is not (Trigger.OpponentDraws or Trigger.OpponentSecondDraw or Trigger.OpponentNoncreatureCast
+                or Trigger.OpponentSearches))
         {
             throw Invalid(path + ".kind", $"{kindName} requires an approximate reading");
         }
@@ -359,6 +361,7 @@ public static class GoldfishReadingReader
 
         if (trigger is Trigger.LandEnters or Trigger.Magecraft
                 or Trigger.OpponentDraws or Trigger.OpponentSecondDraw or Trigger.OpponentNoncreatureCast
+                or Trigger.OpponentSearches
             && (fields.ContainsKey("manaCost") || fields.ContainsKey("taps") || fields.ContainsKey("sacrificesSource")))
         {
             throw Invalid(path, $"{triggerName} triggers do not accept activation costs");

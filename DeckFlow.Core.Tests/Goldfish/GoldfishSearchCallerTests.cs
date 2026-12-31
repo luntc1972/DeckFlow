@@ -253,13 +253,45 @@ public sealed class GoldfishSearchCallerTests
         Assert.Equal(before, ArchivistTotals(archivist));
     }
 
-    /// <summary>One Archivist can finish the table before the next Archivist gets its trigger.</summary>
+    /// <summary>The first Archivist draws before the drain ends the game and skips the second Archivist.</summary>
     [Fact]
     public void Shuffle_FirstArchivistFinishesGame_SkipsSecondArchivist()
     {
         GoldfishCard priest = Profile(Card("Marauding Blight-Priest", "Creature — Vampire Cleric",
             "Whenever you gain life, each opponent loses 1 life.", "{2}{B}", 3)).Library[0];
-        TableGame table = ArchivistTable([], observerCards: [priest]);
+        TableGame table = ArchivistTable([], [GoldfishShippedRuleTests.ShippedCard("Archivist of Oghma")], [priest]);
+        TableGame.Seat first = table.Seats[0];
+        TableGame.Seat searching = table.Seats[1];
+        TableGame.Seat second = table.Seats[2];
+        searching.Player.Open();
+        second.Player.Open();
+        GoldfishCard archivist = Assert.Single(first.Player.Board).Card;
+        Add(second.Player, archivist);
+        PutIntoPlay(first.Player, 5);
+        searching.Life = 1;
+        second.Life = 1;
+        table.Seats[3].Loss = new TableLoss(TableLossCause.EmptyLibrary, null, 1);
+        Assert.False(searching.Player.Driver.Finished);
+        var firstBefore = ArchivistTotals(first);
+        var secondBefore = ArchivistTotals(second);
+
+        searching.Player.Shuffle(searchedLibrary: true);
+
+        Assert.Equal((firstBefore.Life + 1, firstBefore.Hand + 1), ArchivistTotals(first));
+        Assert.Equal(TableLossCause.Drain, Assert.IsType<TableLoss>(searching.Loss).Cause);
+        Assert.Equal(TableLossCause.Drain, Assert.IsType<TableLoss>(second.Loss).Cause);
+        Assert.True(table.Finished);
+        Assert.Same(first, table.Winner);
+        Assert.Equal((secondBefore.Life - 1, secondBefore.Hand), ArchivistTotals(second));
+    }
+
+    /// <summary>An empty-library loss during the first Archivist's draw leaves the second Archivist free to trigger.</summary>
+    [Fact]
+    public void Shuffle_FirstArchivistRunsOutOfCards_StillTriggersSecond()
+    {
+        GoldfishCard priest = Profile(Card("Marauding Blight-Priest", "Creature — Vampire Cleric",
+            "Whenever you gain life, each opponent loses 1 life.", "{2}{B}", 3)).Library[0];
+        TableGame table = ArchivistTable([], [GoldfishShippedRuleTests.ShippedCard("Archivist of Oghma")], [priest]);
         TableGame.Seat first = table.Seats[0];
         TableGame.Seat searching = table.Seats[1];
         TableGame.Seat second = table.Seats[2];
@@ -275,22 +307,19 @@ public sealed class GoldfishSearchCallerTests
             first.Player.SetAside(first.Player.Library.Length - 1);
         }
         Assert.False(searching.Player.Driver.Finished);
-        var firstBefore = ArchivistTotals(first);
         var secondBefore = ArchivistTotals(second);
 
         searching.Player.Shuffle(searchedLibrary: true);
 
-        Assert.Equal((firstBefore.Life + 1, firstBefore.Hand), ArchivistTotals(first));
-        Assert.Equal(TableLossCause.Drain, Assert.IsType<TableLoss>(searching.Loss).Cause);
         Assert.Equal(TableLossCause.EmptyLibrary, Assert.IsType<TableLoss>(first.Loss).Cause);
-        Assert.True(table.Finished);
-        Assert.Same(second, table.Winner);
-        Assert.Equal((secondBefore.Life - 1, secondBefore.Hand), ArchivistTotals(second));
+        Assert.Null(searching.Loss);
+        Assert.False(table.Finished);
+        Assert.Equal((secondBefore.Life + 1, secondBefore.Hand + 1), ArchivistTotals(second));
     }
 
-    /// <summary>Skips the Archivist's draw when its life gain eliminates the last opponent.</summary>
+    /// <summary>The Archivist's ability resolves in full before the life-gain trigger drains the last opponent.</summary>
     [Fact]
-    public void Shuffle_ArchivistLifeGainWinsGame_SkipsItsDraw()
+    public void Shuffle_ArchivistLifeGainWinsGame_DrawsBeforeTheDrain()
     {
         GoldfishCard priest = Profile(Card("Marauding Blight-Priest", "Creature — Vampire Cleric",
             "Whenever you gain life, each opponent loses 1 life.", "{2}{B}", 3)).Library[0];
@@ -307,7 +336,7 @@ public sealed class GoldfishSearchCallerTests
 
         searching.Player.Shuffle(searchedLibrary: true);
 
-        Assert.Equal((before.Life + 1, before.Hand), ArchivistTotals(archivist));
+        Assert.Equal((before.Life + 1, before.Hand + 1), ArchivistTotals(archivist));
         Assert.Equal(TableLossCause.Drain, searching.Loss?.Cause);
         Assert.Same(archivist, table.Winner);
     }

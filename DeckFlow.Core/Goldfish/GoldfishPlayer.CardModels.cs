@@ -36,7 +36,6 @@ internal sealed partial class GoldfishPlayer
     internal static IReadOnlyList<(string Card, string Line)> TableOnlyLines { get; } =
     [
         ("Antagonist Incorporator", "Artifact creatures you control have"),
-        ("Archivist of Oghma", "Whenever an opponent searches their library, you gain 1 life and draw a card."),
         ("Authority of the Consuls", "Whenever a creature an opponent controls enters, you gain 1 life."),
         ("Esper Sentinel", "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power."),
         ("Rhystic Study", "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."),

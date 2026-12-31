@@ -50,13 +50,34 @@ public sealed class GoldfishReadingAdditionsTests
 
     /// <summary>Preserves the limits on reducers and source counters.</summary>
     [Fact]
-    public void ReducersRequireContinuousAndSourceCountersRequireApproximation()
+    public void ReducersRequireContinuousAndActivatedSourceCountersRequireApproximation()
     {
         Refused("""{"kind":"spellsCostLess","trigger":"resolution","amount":1,"spells":"all"}""", "requires continuous");
         const string selfCounters = """{"kind":"selfCounters","trigger":"activation","amount":1,"manaCost":1,"taps":false}""";
         Refused(selfCounters, "requires an approximate reading");
         Assert.NotNull(Assert.Single(Read(selfCounters, approximate: true).Effects).Approximation);
     }
+
+    /// <summary>Accepts exact source counters for each opponent trigger.</summary>
+    [Theory]
+    [InlineData("opponentDraws")]
+    [InlineData("opponentSecondDraw")]
+    [InlineData("opponentNoncreatureCast")]
+    [InlineData("opponentSearches")]
+    public void OpponentTriggersAllowExactSourceCounters(string trigger)
+    {
+        var effect = Assert.Single(Read($$"""{"kind":"selfCounters","trigger":"{{trigger}}","amount":1}""").Effects);
+
+        Assert.Equal(EffectKind.SourceCounter, effect.Kind);
+        Assert.Equal(GoldfishReadingReader.Triggers[trigger], effect.Trigger);
+        Assert.Equal(1, effect.Amount);
+        Assert.Null(effect.Approximation);
+    }
+
+    /// <summary>Requires an approximation for source counters at the start of a turn.</summary>
+    [Fact]
+    public void TurnStartSourceCountersRequireApproximation() =>
+        Refused("""{"kind":"selfCounters","trigger":"turnStart","amount":1}""", "selfCounters requires an approximate reading");
 
     /// <summary>Accepts scry and surveil on each supported exact trigger except continuous.</summary>
     [Theory]

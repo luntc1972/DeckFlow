@@ -398,7 +398,6 @@ public sealed class GoldfishAnswerCardTests
     /// <summary>Checks that each table-only line still matches a noted card and needs a reading in solo runs.</summary>
     [Theory]
     [InlineData("Antagonist Incorporator", "Artifact Creature — Borg", "Artifact creatures you control have \"Whenever this creature deals combat damage to a player, you may pay {1}. If you do, create a 1/1 colorless Borg artifact creature token.\"", "{2}", 2)]
-    [InlineData("Archivist of Oghma", "Creature", "Whenever an opponent searches their library, you gain 1 life and draw a card.")]
     [InlineData("Authority of the Consuls", "Enchantment", "Whenever a creature an opponent controls enters, you gain 1 life.")]
     [InlineData("Esper Sentinel", "Artifact Creature", "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power.")]
     [InlineData("Rhystic Study", "Enchantment", RhysticLine)]
@@ -426,6 +425,7 @@ public sealed class GoldfishAnswerCardTests
 
     /// <summary>Checks that shipped opponent rules read their exact Oracle lines.</summary>
     [Theory]
+    [InlineData("Archivist of Oghma", "Creature", "Whenever an opponent searches their library, you gain 1 life and draw a card.")]
     [InlineData("Gleaming Splendor", "Enchantment", "Whenever an opponent draws their second card each turn, you create a Treasure token.")]
     [InlineData("Kambal, Consul of Allocation", "Legendary Creature", "Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life.")]
     [InlineData("Sheoldred, the Apocalypse", "Legendary Creature", "Whenever an opponent draws a card, they lose 2 life.")]
@@ -444,7 +444,7 @@ public sealed class GoldfishAnswerCardTests
     [Fact]
     public void TableOnlyFixturesCoverEveryException()
     {
-        Assert.Equal(12, GoldfishPlayer.TableOnlyLines.Count);
+        Assert.Equal(11, GoldfishPlayer.TableOnlyLines.Count);
     }
 
     /// <summary>Allows approximations for inactive rival triggers, including the partly read draw tax.</summary>

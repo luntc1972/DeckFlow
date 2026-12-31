@@ -187,9 +187,9 @@ internal static class GoldfishOracle
 
     /// <summary>Finds the first supported search among the card's parsed abilities.</summary>
     internal static (Match Match, Trigger Timing, int Charge, int LineIndex) FindSearch(
-        IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters)> abilities)
+        IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters, bool WatchesEveryPlayer)> abilities)
     {
-        foreach (var (timing, text, charge, lineIndex, _) in abilities)
+        foreach (var (timing, text, charge, lineIndex, _, _) in abilities)
         {
             if (timing is Trigger.Resolution or Trigger.EntersOrAttacks)
             {
@@ -220,16 +220,24 @@ internal static class GoldfishOracle
         return match.Success ? Count(match.Groups["count"].Value) : 0;
     }
 
-    /// <summary>Translates parsed abilities into effects and records their source spans.</summary>
+    /// <summary>Translates ability text supplied without a table-wide trigger.</summary>
     internal static IReadOnlyList<Effect> Effects(
         IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters)> abilities,
+        string cardName, bool hasXCost, out IReadOnlyList<int> lineIndexes,
+        out Dictionary<int, List<(int Start, int End)>> reads) =>
+        Effects(abilities.Select(ability => (ability.Timing, ability.Text, ability.Charge, ability.LineIndex,
+            ability.SourceEnters, false)), cardName, hasXCost, out lineIndexes, out reads);
+
+    /// <summary>Translates parsed abilities into effects and records their source spans.</summary>
+    internal static IReadOnlyList<Effect> Effects(
+        IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters, bool WatchesEveryPlayer)> abilities,
         string cardName, bool hasXCost, out IReadOnlyList<int> lineIndexes,
         out Dictionary<int, List<(int Start, int End)>> reads)
     {
         var effects = new List<Effect>();
         var indexes = new List<int>();
         reads = new();
-        foreach (var (timing, text, charge, lineIndex, sourceEnters) in abilities)
+        foreach (var (timing, text, charge, lineIndex, sourceEnters, watchesEveryPlayer) in abilities)
         {
             if (HandExchangeDrawCount(text) > 0)
             {
@@ -552,9 +560,9 @@ internal static class GoldfishOracle
                 indexes.AddRange(Enumerable.Repeat(lineIndex, effects.Count - first));
             }
 
-            for (int i = first; charge > 0 && i < effects.Count; i++)
+            for (int i = first; (charge > 0 || watchesEveryPlayer) && i < effects.Count; i++)
             {
-                effects[i] = effects[i] with { MinimumCharge = charge };
+                effects[i] = effects[i] with { MinimumCharge = charge, WatchesEveryPlayer = watchesEveryPlayer };
             }
         }
 
@@ -563,7 +571,7 @@ internal static class GoldfishOracle
     }
 
     /// <summary>Separates the Oracle lines into abilities with modeled timing and charge requirements.</summary>
-    internal static IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters)> Abilities(
+    internal static IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters, bool WatchesEveryPlayer)> Abilities(
         IReadOnlyList<string> lines, string cardName, bool spacecraft, bool permanent)
     {
         int charge = 0;
@@ -575,20 +583,20 @@ internal static class GoldfishOracle
                 || LegendaryCreatureMana.IsMatch(ability) || ability.Equals(ArtifactBlueManaLine, StringComparison.OrdinalIgnoreCase)
                 || IsForeshadowActivation(cardName, ability) || (cardName == GhostCounsel && ability == GhostCounselDrain)))
             {
-                yield return (Trigger.Activation, ability, charge, lineIndex, false);
+                yield return (Trigger.Activation, ability, charge, lineIndex, false, false);
                 continue;
             }
 
             if (permanent && (HistoricFromTop.IsMatch(ability) || DiscardManaEffect(cardName, ability) is not null
                 || IsInstantOrSorceryDiscount(ability)))
             {
-                yield return (Trigger.Continuous, ability, charge, lineIndex, false);
+                yield return (Trigger.Continuous, ability, charge, lineIndex, false, false);
                 continue;
             }
 
             if (permanent && HistoricInvestigation.IsMatch(ability))
             {
-                yield return (Trigger.HistoricCastOnceEachTurn, ability, charge, lineIndex, false);
+                yield return (Trigger.HistoricCastOnceEachTurn, ability, charge, lineIndex, false, false);
                 continue;
             }
 
@@ -598,12 +606,14 @@ internal static class GoldfishOracle
                 continue;
             }
 
+            bool watchesEveryPlayer = false;
             Trigger? timing = trigger.Success
-                ? GetTrigger(trigger.Groups["prefix"].Value, trigger.Groups["condition"].Value, cardName)
+                ? GetTrigger(trigger.Groups["prefix"].Value, trigger.Groups["condition"].Value, cardName, out watchesEveryPlayer)
                 : Trigger.Resolution;
             if (timing is not null && !KickedRider.IsMatch(trigger.Success ? trigger.Groups["effect"].Value : ability))
             {
-                yield return (timing.Value, trigger.Success ? trigger.Groups["effect"].Value : ability, charge, lineIndex, trigger.Success && timing == Trigger.Resolution);
+                yield return (timing.Value, trigger.Success ? trigger.Groups["effect"].Value : ability, charge,
+                    lineIndex, trigger.Success && timing == Trigger.Resolution, watchesEveryPlayer);
             }
         }
     }
@@ -1068,14 +1078,18 @@ internal static class GoldfishOracle
     }
 
     /// <summary>Maps a recognized Oracle condition to the event on which it fires.</summary>
-    private static Trigger? GetTrigger(string prefix, string condition, string cardName)
+    private static Trigger? GetTrigger(string prefix, string condition, string cardName, out bool watchesEveryPlayer)
     {
         condition = condition.ToLowerInvariant();
+        watchesEveryPlayer = condition is "the beginning of each upkeep" or "the beginning of each player's upkeep"
+            or "a creature enters" or "a creature enters the battlefield"
+            or "another creature enters" or "another creature enters the battlefield";
         if (prefix.Equals("at ", StringComparison.OrdinalIgnoreCase))
         {
             return condition switch
             {
-                "the beginning of your upkeep" or "the beginning of each upkeep" => Trigger.TurnStart,
+                "the beginning of your upkeep" or "the beginning of each upkeep"
+                    or "the beginning of each player's upkeep" => Trigger.TurnStart,
                 "the beginning of combat on your turn" or "the beginning of each combat" => Trigger.CombatStart,
                 "the beginning of your end step" or "the beginning of each end step" => Trigger.EndStep,
                 _ => null,

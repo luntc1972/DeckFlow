@@ -1,0 +1,11 @@
+[
+  {
+    "card": "Archivist of Oghma",
+    "line": "Whenever an opponent searches their library, you gain 1 life and draw a card.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "lifeGain", "trigger": "opponentSearches", "amount": 1},
+      {"kind": "draw", "trigger": "opponentSearches", "amount": 1}
+    ]
+  }
+]

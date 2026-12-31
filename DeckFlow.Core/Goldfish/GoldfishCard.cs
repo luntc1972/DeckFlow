@@ -724,6 +724,9 @@ public sealed record GoldfishCard
 
         /// <summary>When an opponent casts a noncreature spell at a table.</summary>
         OpponentNoncreatureCast,
+
+        /// <summary>When an opponent searches their library at a table.</summary>
+        OpponentSearches,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>
@@ -835,6 +838,9 @@ public sealed record GoldfishCard
 
         /// <summary>Requires eight permanent cards in the graveyard at trigger and resolution.</summary>
         public bool RequiresDescendEight { get; init; }
+
+        /// <summary>Whether this upkeep or creature-entry effect also watches the controller's rivals.</summary>
+        internal bool WatchesEveryPlayer { get; init; }
 
         /// <summary>Life gained as part of a fixed drain, or zero for no fixed gain.</summary>
         public int DrainLifeGain { get; init; }

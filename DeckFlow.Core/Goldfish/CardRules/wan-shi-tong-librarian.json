@@ -1,0 +1,11 @@
+[
+  {
+    "card": "Wan Shi Tong, Librarian",
+    "line": "Whenever an opponent searches their library, put a +1/+1 counter on Wan Shi Tong and draw a card.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "selfCounters", "trigger": "opponentSearches", "amount": 1},
+      {"kind": "draw", "trigger": "opponentSearches", "amount": 1}
+    ]
+  }
+]

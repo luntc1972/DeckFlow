@@ -81,7 +81,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Queues eligible battlefield listeners for the given event and context.</summary>
     internal void QueueTrigger(Trigger trigger, Permanent? subject = null, int amount = 0, GoldfishTokenType? tokenType = null,
-        int? casterPosition = null, Permanent? skipSource = null)
+        int? casterPosition = null, Permanent? skipSource = null, bool watchesEveryPlayerOnly = false)
     {
         if (_triggers is null || Driver.Finished || !_triggers.BeginEvent())
         {
@@ -92,7 +92,21 @@ internal sealed partial class GoldfishPlayer
         {
             if (source != skipSource)
             {
-                QueueListener(source, trigger, subject, amount, tokenType, casterPosition);
+                QueueListener(source, trigger, subject, amount, tokenType, casterPosition, watchesEveryPlayerOnly);
+            }
+        }
+    }
+
+    /// <summary>Queues effects that watch an upkeep or creature entry on a rival's side of the table.</summary>
+    private static void QueueRivalTriggers(TableGame.Seat origin, Trigger trigger, Permanent? subject = null)
+    {
+        foreach (TableGame.Seat rival in origin.Game.Seats)
+        {
+            GoldfishDeckFacts facts = rival.Player._models;
+            if (rival != origin && (trigger == Trigger.TurnStart
+                ? facts.HasAnyPlayerUpkeepEvents : facts.HasAnyPlayerCreatureEntryEvents))
+            {
+                rival.Player.QueueTrigger(trigger, subject, watchesEveryPlayerOnly: true);
             }
         }
     }
@@ -116,11 +130,12 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Matches a single source's effects to the event and queues their resolution context.</summary>
     private void QueueListener(Permanent source, Trigger trigger, Permanent? subject, int amount = 0,
-        GoldfishTokenType? tokenType = null, int? casterPosition = null)
+        GoldfishTokenType? tokenType = null, int? casterPosition = null, bool watchesEveryPlayerOnly = false)
     {
         // A modal card played as a land still carries its nonland front face's effects.
         if (source.Land && (!source.Card.IsLand
-            || trigger is not (Trigger.OpponentDraws or Trigger.OpponentSecondDraw or Trigger.OpponentNoncreatureCast)))
+            || trigger is not (Trigger.OpponentDraws or Trigger.OpponentSecondDraw
+                or Trigger.OpponentNoncreatureCast or Trigger.OpponentSearches)))
         {
             return;
         }
@@ -144,7 +159,8 @@ internal sealed partial class GoldfishPlayer
                     or (Trigger.CreatureOrSpacecraftCast, Trigger.CreatureCast)
                 || (source != subject && (effect.Trigger, trigger) is
                     (Trigger.OtherCreatureDies, Trigger.CreatureDies) or (Trigger.OtherCreatureEnters, Trigger.CreatureEnters));
-            if (matches && (effect.TokenType is null || effect.TokenType == tokenType) && source.IsActive(effect))
+            if (matches && (!watchesEveryPlayerOnly || effect.WatchesEveryPlayer)
+                && (effect.TokenType is null || effect.TokenType == tokenType) && source.IsActive(effect))
             {
                 if (effect.Trigger == Trigger.HistoricCastOnceEachTurn)
                 {
@@ -533,6 +549,10 @@ internal sealed partial class GoldfishPlayer
     {
         QueueAltarEntries(permanent);
         QueueTrigger(Trigger.CreatureEnters, permanent);
+        if (Driver is TableGame.Seat seat && seat.Game.HasAnyPlayerCreatureEntryEvents && !Driver.Finished)
+        {
+            QueueRivalTriggers(seat, Trigger.CreatureEnters, permanent);
+        }
         if (permanent.Card.Name == DoctorUrza)
         {
             MakeDoctorConstruct(DoctorConstruct);

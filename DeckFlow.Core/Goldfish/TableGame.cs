@@ -353,6 +353,12 @@ internal sealed partial class TableGame
     /// <summary>Whether any seat has a card that listens for opponents searching their libraries.</summary>
     internal bool HasOpponentSearchEvents { get; }
 
+    /// <summary>Whether any seat watches upkeep on other seats' turns.</summary>
+    internal bool HasAnyPlayerUpkeepEvents { get; }
+
+    /// <summary>Whether any seat watches creatures entering under other seats' control.</summary>
+    internal bool HasAnyPlayerCreatureEntryEvents { get; }
+
     private readonly bool _hasCastingRestrictions;
     private readonly bool _enableRepeatableUntapFinish;
     private TableLoss? _lastLoss;
@@ -379,6 +385,8 @@ internal sealed partial class TableGame
         _hasOpponentCastEvents = Seats.Any(seat => seat.Player.HasOpponentCastEvents);
         _hasOpponentDrawEvents = Seats.Any(seat => seat.Player.HasOpponentDrawEvents);
         HasOpponentSearchEvents = decks.Any(deck => deck.Facts.HasOpponentSearchEvents);
+        HasAnyPlayerUpkeepEvents = decks.Any(deck => deck.Facts.HasAnyPlayerUpkeepEvents);
+        HasAnyPlayerCreatureEntryEvents = decks.Any(deck => deck.Facts.HasAnyPlayerCreatureEntryEvents);
         HasOpponentDrawRules = decks.Any(deck => deck.Facts.HasOpponentDrawRules || deck.Facts.HasOpponentSecondDrawRules);
         _hasCastingRestrictions = decks.Any(deck => deck.Facts.Cards.Any(card => card.CastingRestriction != GoldfishCastingRestrictions.Rule.None));
         Order = order ?? Enumerable.Range(0, TableSimulator.SeatCount).ToArray();

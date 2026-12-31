@@ -177,6 +177,7 @@ public static class GoldfishReadingDescription
         Trigger.OpponentDraws => "whenever an opponent draws a card at a table",
         Trigger.OpponentSecondDraw => "when an opponent draws their second card of the turn at a table",
         Trigger.OpponentNoncreatureCast => "when an opponent casts a noncreature spell at a table",
+        Trigger.OpponentSearches => "when an opponent searches their library at a table",
         Trigger.Continuous => "while this permanent is on the battlefield",
         Trigger.CombatDamage => "when this creature deals combat damage to a player",
         Trigger.EntersOrAttacks => "when this creature enters or attacks",

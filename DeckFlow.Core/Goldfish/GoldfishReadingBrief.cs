@@ -99,8 +99,9 @@ public static class GoldfishReadingBrief
             One reading per line. No extra or duplicate properties, nulls, or omitted required fields. Maximum JSON length is 200,000 characters.
 
             Approximate readings
-            Use the same fields as for exact readings. Scry, surveil, and search are unavailable. The only approximate-only
-            kind is selfCounters (+1/+1 counters on the source), with "amount".
+            Use the same fields as for exact readings. Scry, surveil, and search are unavailable.
+            Use selfCounters (+1/+1 counters on the source) with "amount". It requires an approximate reading except with
+            opponentDraws, opponentSecondDraw, opponentNoncreatureCast, and opponentSearches.
             Approximate "amount" or "count" can be decimal. "power" stays a whole number.
             The discount reduces generic mana after commander tax. A lasting pump or discount must be a fixed
             whole number. Omit input, perInput, chance, low, and high for either.
@@ -130,7 +131,7 @@ public static class GoldfishReadingBrief
             at turnStart with chance 0.5.
             """);
         text.Append("Triggers: ").AppendLine(string.Join(", ", GoldfishReadingReader.Triggers.Keys));
-        text.AppendLine("Use landEnters only for a land's own entry, tapped or untapped. Use magecraft when you cast or copy an instant or sorcery spell. Use opponentDraws for each card an opponent draws, opponentSecondDraw for their second draw that turn, and opponentNoncreatureCast when an opponent casts a noncreature spell. These three opponent triggers only matter in a table game and target the opponent who caused the event when an effect specifies one opponent. None of these five triggers accepts activation costs.");
+        text.AppendLine("Use landEnters only for a land's own entry, tapped or untapped. Use magecraft when you cast or copy an instant or sorcery spell. Use opponentDraws for each card an opponent draws, opponentSecondDraw for their second draw that turn, opponentNoncreatureCast when an opponent casts a noncreature spell, and opponentSearches when an opponent searches their library. These four opponent triggers only matter in a table game and target the opponent who caused the event when an effect specifies one opponent. None of these six triggers accepts activation costs.");
         var refused = from kind in Enum.GetValues<GoldfishCard.EffectKind>()
                       from trigger in GoldfishReadingReader.Triggers
                       where GoldfishApproximationAccuracy.Classify(kind, trigger.Value) == GoldfishApproximationAccuracy.Status.Refused
