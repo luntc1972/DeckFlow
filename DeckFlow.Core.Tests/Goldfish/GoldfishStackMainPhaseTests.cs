@@ -1,4 +1,5 @@
 using DeckFlow.Core.Goldfish;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
 using static DeckFlow.Core.Goldfish.GoldfishStackPilot;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishCardProfilerTests;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
@@ -76,6 +77,41 @@ public sealed class GoldfishStackMainPhaseTests
             },
         };
         game = new TableGame([caster, active, Deck([Blank], []), Deck([Blank], [])],
+            7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default);
+
+        Assert.True(observed);
+        Assert.Equal(0, pilot.LegacyDispatchAttempts);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Run_CardDrawnDuringCombat_ReconsidersLegalMainPhasePlays(bool drawLand, bool usedLand)
+    {
+        var source = Body("Scout", 1, 0) with { Effects = [new Effect(EffectKind.Draw, Trigger.CombatStart, 1)] };
+        var drawn = drawLand ? Island : Body("Reinforcements", 2, 1);
+        GoldfishCard[] opening = [source, !drawLand || usedLand ? Island : Blank, Blank, Blank, Blank, Blank, Blank, Blank, drawn, Blank];
+        TableGame game = null!;
+        GoldfishStackPilot pilot = null!;
+        bool observed = false;
+        pilot = new GoldfishStackPilot
+        {
+            UseCardModels = true,
+            BeforePriority = seat =>
+            {
+                if (game.Turn == 1 && seat == 0 && pilot.CurrentStep == TurnStep.EndStep)
+                {
+                    var player = game.Seats[0].Player;
+                    Assert.True(player.Hand.Contains(9) || player.Board.Any(p => p.Id == 9));
+                    Assert.Equal(!usedLand, player.Board.Any(p => p.Id == 9));
+                    Assert.Single(player.Board, p => p.Land);
+                    observed = true;
+                }
+            },
+        };
+        game = new TableGame([Deck([Blank], opening), Deck([Blank], []), Deck([Blank], []), Deck([Blank], [])],
             7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
         game.Run(default);
 

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
@@ -471,6 +472,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Runs draw, precombat and postcombat main phases, combat, and end-step effects.</summary>
     internal void PlayOwnTurn()
     {
+        bool handChangedInCombat = false;
         Driver.SetMainPhase(false);
         var stack = (Driver as TableGame.Seat)?.Game.StackPilot;
         if (stack is null)
@@ -539,7 +541,18 @@ internal sealed partial class GoldfishPlayer
             }
             else
             {
-                stack.AdvanceTurnAction(() => GoldfishCombat.Attack(this), GoldfishStackPilot.TurnStep.EndOfCombat);
+                if (stack.UseCardModels)
+                {
+                    // A draw followed by a discard can change the available spells without changing hand size.
+                    Span<int> before = Hand.Count <= 128 ? stackalloc int[Hand.Count] : new int[Hand.Count];
+                    CollectionsMarshal.AsSpan(Hand).CopyTo(before);
+                    stack.AdvanceTurnAction(() => GoldfishCombat.Attack(this), GoldfishStackPilot.TurnStep.EndOfCombat);
+                    handChangedInCombat = !before.SequenceEqual(CollectionsMarshal.AsSpan(Hand));
+                }
+                else
+                {
+                    stack.AdvanceTurnAction(() => GoldfishCombat.Attack(this), GoldfishStackPilot.TurnStep.EndOfCombat);
+                }
             }
             Driver.SetMainPhase(true);
         }
@@ -549,11 +562,19 @@ internal sealed partial class GoldfishPlayer
             bool stationed = GoldfishStation.Play(this, beforeCombat: false);
             AfterCombat = true;
             Policy.ActivateCreatureTaps();
-            while (!Driver.Finished && CastAfterCombat())
+            if (handChangedInCombat)
             {
+                // Combat can put a land or a spell in hand even when nobody responds or stations.
+                ReconsiderMainPhasePlays(ref landPlays);
+            }
+            else
+            {
+                while (!Driver.Finished && CastAfterCombat())
+                {
+                    PlayAdditionalLands(ref landPlays);
+                }
                 PlayAdditionalLands(ref landPlays);
             }
-            PlayAdditionalLands(ref landPlays);
             while (_playableExile is { Count: > 0 } && !Driver.Finished && Policy.CastNext(exileOnly: true) == GoldfishCastResult.Progress)
             {
                 PlayAdditionalLands(ref landPlays);
@@ -599,20 +620,25 @@ internal sealed partial class GoldfishPlayer
 
     // A response can draw a land, return a spell to hand or make new crew available.
     // Both main phases share the same land allowance, including every reopened decision.
+    private void ReconsiderMainPhasePlays(ref int landPlays)
+    {
+        do
+        {
+            if (!Driver.Finished && landPlays == 0 && Policy.PlayLand())
+            {
+                landPlays++;
+            }
+            PlayAdditionalLands(ref landPlays);
+        }
+        while (!Driver.Finished && Policy.CastNext() == GoldfishCastResult.Progress);
+    }
+
     private void FinishStackMainPhase(GoldfishStackPilot stack, ref int landPlays, bool stationed)
     {
         // A response to station can put a castable crew member back in hand. Reconsider it before passing.
         while (!Driver.Finished && (stationed || stack.PassMainPhase(AfterCombat)))
         {
-            do
-            {
-                if (landPlays == 0 && Policy.PlayLand())
-                {
-                    landPlays++;
-                }
-                PlayAdditionalLands(ref landPlays);
-            }
-            while (!Driver.Finished && Policy.CastNext() == GoldfishCastResult.Progress);
+            ReconsiderMainPhasePlays(ref landPlays);
 
             if (Driver.Finished)
             {

@@ -151,6 +151,60 @@ public sealed class TableArtifactEngineTests
         }
     }
 
+    private const string OrchardMana = "{T}: Add one mana of any color that a land an opponent controls could produce.";
+
+    /// <summary>Opponent lands can supply mana without interfering with the loop. Additional effects still matter.</summary>
+    [Theory]
+    [InlineData("This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {U}.", true, false, true)]
+    [InlineData("This land enters tapped unless you have two or more opponents.\nYou have hexproof.", false, true, false)]
+    [InlineData(OrchardMana, true, false, true)]
+    [InlineData(OrchardMana, false, true, true)]
+    [InlineData("This land enters tapped unless you have two or more opponents.\n{T}: Add {G} or {U}.", false, false, true)]
+    [InlineData("({T}: Add {G} or {U}.)\nThis land enters tapped.\nCycling {2} ({2}, Discard this card: Draw a card.)", true, true, true)]
+    [InlineData(OrchardMana + "\n{T}: Destroy target artifact.", true, true, false)]
+    [InlineData(OrchardMana + " You gain 1 life.", false, false, false)]
+    [InlineData(OrchardMana + "\nEach land is a Forest in addition to its other land types.", false, true, false)]
+    public void CheckBoardCombo_OpposingLand_RequiresSafeBattlefieldEffects(string text, bool mill, bool useStack, bool allowed)
+    {
+        var payoff = mill ? Altar : Ballista;
+        TableGame game = CreateGame(payoff, pilot: useStack ? new GoldfishStackPilot { UseCardModels = true } : null);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            Add(active.Player, Lonis, 1);
+            Add(active.Player, Extruder, 2);
+            var converter = Add(active.Player, payoff, 3);
+            if (!mill)
+            {
+                converter.PowerCounters = 1;
+                converter.Power = 1;
+            }
+
+            active.Player.SetTokenCount(GoldfishTokenType.Clue, 1);
+            Add(game.Seats[1].Player, Land with { Name = "Opponent land", IsBasicLand = false, OracleText = text }, 1);
+            var opponents = game.Seats.Where(seat => seat != active).ToArray();
+            foreach (var opponent in opponents)
+            {
+                opponent.Life = 4;
+            }
+
+            active.Player.Policy.CheckBoardCombo();
+            Assert.Equal(allowed ? 1 : (int?)null, active.FirstCatalogComboAttemptTurn);
+            Assert.All(opponents, opponent =>
+            {
+                Assert.Equal(allowed && !mill, opponent.Loss is not null);
+                if (mill)
+                {
+                    Assert.Equal(allowed, opponent.Player.Library.Length == 0);
+                }
+            });
+        });
+    }
+
     /// <summary>Affordable instant removal can interrupt the engine before it generates counters.</summary>
     [Fact]
     public void CheckBoardCombo_LonisExtruderBallista_RemovalStopsLoop()
@@ -210,7 +264,7 @@ public sealed class TableArtifactEngineTests
     /// <summary>Places a test permanent on the battlefield with its requested entry time.</summary>
     private static GoldfishPlayer.Permanent Add(GoldfishPlayer player, GoldfishCard card, int id, int? entered = null)
     {
-        var permanent = new GoldfishPlayer.Permanent(card, id, entered ?? player.Driver.Turn, false, false, 0);
+        var permanent = new GoldfishPlayer.Permanent(card, id, entered ?? player.Driver.Turn, card.IsLand, false, 0);
         player.Board.Add(permanent);
         return permanent;
     }

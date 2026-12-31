@@ -157,23 +157,34 @@ internal sealed partial class TableGame
             || UnresolvedFinishResponse.IsMatch(card.OracleText));
 
     /// <summary>Detects a battlefield effect that can invalidate the modeled finish.</summary>
-    private static bool HasUnresolvedFinishEffect(Permanent permanent, bool opposing) =>
-        !permanent.Removed && ((permanent.Card.Types & (CardType.Aura | CardType.Equipment)) != CardType.None
-            || UnresolvedFinishEffect.IsMatch(permanent.Card.OracleText)
-            || opposing && HasNonManaActivation(permanent.Card.OracleText));
-
-    /// <summary>Identifies activated abilities that can affect the proof beyond supplying mana.</summary>
-    private static bool HasNonManaActivation(string oracleText)
+    private static bool HasUnresolvedFinishEffect(Permanent permanent, bool opposing)
     {
-        if (!oracleText.Contains(':'))
+        if (permanent.Removed)
         {
             return false;
         }
 
-        foreach (string line in oracleText.Split('\n'))
+        GoldfishCard card = permanent.Card;
+        if ((card.Types & (CardType.Aura | CardType.Equipment)) != CardType.None)
         {
+            return true;
+        }
+
+        foreach (ReadOnlySpan<char> line in card.OracleText.AsSpan().EnumerateLines())
+        {
+            // Only skip a complete ability. Another line on the same land can still stop the finish.
+            if (card.IsLand && IsSafeLandAbilityOnBattlefield(line))
+            {
+                continue;
+            }
+
+            if (UnresolvedFinishEffect.IsMatch(line))
+            {
+                return true;
+            }
+
             int separator = line.IndexOf(':');
-            if (separator >= 0 && !ManaOnlyActivation.IsMatch(line[(separator + 1)..].Trim()))
+            if (opposing && separator >= 0 && !ManaOnlyActivation.IsMatch(line[(separator + 1)..].Trim()))
             {
                 return true;
             }
@@ -181,4 +192,11 @@ internal sealed partial class TableGame
 
         return false;
     }
+
+    // Entry effects have already happened. Cycling is available from hand only.
+    private static bool IsSafeLandAbilityOnBattlefield(ReadOnlySpan<char> line) =>
+        line is "{T}: Add one mana of any color that a land an opponent controls could produce."
+            or "This land enters tapped unless you have two or more opponents."
+            or "When this land enters, you gain 1 life."
+            or "Cycling {2} ({2}, Discard this card: Draw a card.)";
 }

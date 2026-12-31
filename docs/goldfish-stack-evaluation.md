@@ -384,3 +384,31 @@ A temporary diagnostic build observed the main-phase combo checks. Its 5,000 GAM
 The first failed check for each assembled line was recorded per evaluation. A game can reach several checks, so counts overlap. The pilot rejected a mill line over a battlefield effect in 165 games and rejected Walking Ballista over a battlefield or hand effect in 106. The Bill counter and effect checks blocked lines in 99 games. Across these evaluations, Exotic Orchard was a first blocking card in 20 games. The checks stop on the first match, so later blockers remain unknown. Test mana-only abilities in isolation and alongside genuine responses before changing the finish checks.
 
 The Release Goldfish filter passed 1,992 tests. The changed-lines format gate passed. Independent static review passed the opt-in poison fix. Keep S5 on hold pending the remaining winner differences, combo coverage and rollout checks.
+
+## S4 land abilities and postcombat plays
+
+### Finish checks shared by both engines
+
+The battlefield check now recognizes four complete land ability lines covering Exotic Orchard mana, the two-opponent entry condition, gaining one life on entry and the printed cycling reminder on the cycling duals. Additional abilities are still evaluated. The hand check still treats cycling as interaction. The shared change can allow finishes in other decks even though both 5,000-game logs at seed 12271 matched the preceding checkpoint exactly when testing this change alone.
+
+In that isolated run, 245 pilot games and 248 default games had a specialized line assembled during a main-phase check. A temporary diagnostic build enumerated the remaining flagged effects on the battlefield, in opposing hands and, for mill, in opposing libraries. In the 216 pilot and 217 default games reaching those rejection checks, the closest rejected evaluations still flagged at least two distinct cards. For example, pilot game 3999 flagged Shore Leave Planet and Martha Jones. Flags identify risks to check, not proof of an effective response. Both diagnostic logs matched the corresponding game records.
+
+### Profiled pilot decisions
+
+In game 0 the observed hands, board names, tapped status, power counters, library sizes, life and poison first diverged on turn 27. Both engines started the second main phase with Starship Enterprise in hand. Stationing gave the pilot another casting decision. It cast Enterprise and drew Sulu, Heroic Helmsman. The default policy kept Enterprise in hand. This explains the first observed difference without attributing the final winner to a single action.
+
+The pilot now revisits land and spell choices when the hand changes during combat, including same-size changes. The existing land allowance carries across both main phases. Outside that retry, the normal postcombat policy still checks legendary creature mana and convoke. New mana alone does not trigger a full retry. An experiment that reopened every postcombat hand hit the trigger limit in game 1844 after 453 triggers each from Rosie Cotton and Belladonna Took. The hand was unchanged through combat. The narrower policy retains the trigger limit.
+
+### Matched results after both changes
+
+| Winner | Default | Profiled pilot |
+| --- | ---: | ---: |
+| Commander Spock | 1,961 | 2,196 |
+| Fourth Doctor and Sarah Jane Smith | 462 | 431 |
+| Ral | 891 | 760 |
+| Niv-Mizzet | 1,658 | 1,613 |
+| No recorded winner | 28 | 0 |
+
+Both pilot runs matched byte for byte, with no budget stops or legacy dispatch. The default log matched the previous checkpoint. Of 382 changed pilot outcome records, 171 changed winner. Disagreements with the default rose from 1,334 to 1,400 winners or winner statuses and from 2,665 to 2,784 results including cause, round and turn. The pilot recorded 53 Doctor Doom wins and the default recorded 50. Neither committed to a catalog line.
+
+The Release Goldfish filter passed 2,004 tests and the changed-lines format check passed. Independent static review accepted the opt-in work. Hold S5 while investigating the changed winners and verifying second-main-phase decisions involving convoke and legendary creature mana against concrete game states.
