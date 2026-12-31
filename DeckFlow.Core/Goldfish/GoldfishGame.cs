@@ -127,17 +127,21 @@ internal sealed class GoldfishGame : IGoldfishDriver
     /// <summary>Prioritizes a useful nonpermanent sweeper when the pilot has few creatures.</summary>
     int? IGoldfishDriver.InteractionScore(GoldfishCard card) =>
         card.TableInteraction.Fallback == TableRemoval.Modal.DrawTwo && !HasActiveOpponents ? 500
-            : !card.IsPermanent && (card.IsSweeper || TableChosenSweep.IsCrux(card))
+            : IsNonpermanentSweep(card)
                 ? (_player!.CreatureCount <= 1 && CanSweep ? 800 : 0) : null;
 
     /// <summary>Applies a supported board wipe to the abstract opposing boards.</summary>
     void IGoldfishDriver.ResolveSweep(GoldfishCard card)
     {
-        if (!card.IsPermanent && (card.IsSweeper || TableChosenSweep.IsCrux(card)) && !Finished)
+        if (IsNonpermanentSweep(card) && !Finished)
         {
             Sweep();
         }
     }
+
+    /// <summary>Checks whether the abstract game can clear both boards with this spell.</summary>
+    private static bool IsNonpermanentSweep(GoldfishCard card) =>
+        !card.IsPermanent && (card.IsSweeper || TableChosenSweep.IsSpecial(card));
 
     /// <summary>Whether a living rival already has poison.</summary>
     bool IGoldfishDriver.HasPoisonedOpponent => Rivals.Any(rival => rival.Alive && rival.Poison > 0);

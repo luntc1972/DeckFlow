@@ -76,7 +76,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Chooses Revenge and substitutes life for payable black symbols.</summary>
-    private Cost CounselCost(GoldfishCard card, Cost cost)
+    private Cost CounselCost(GoldfishCard card, Cost cost, double? forecastLife)
     {
         if (card.Name == "Revival // Revenge")
         {
@@ -89,7 +89,7 @@ internal sealed partial class GoldfishPlayer
         if (cost.Symbols.Count > 0 && ControlsCounsel("K'rrik, Son of Yawgmoth"))
         {
             int black = cost.Symbols.Count(s => s.Colors == ManaColor.Black);
-            if (black > 0 && Driver.Life > cost.Life + 2 * black + 4)
+            if (black > 0 && (forecastLife ?? Driver.Life) > cost.Life + 2 * black + 4)
             {
                 cost = cost with { Life = cost.Life + 2 * black, Symbols = cost.Symbols.Where(s => s.Colors != ManaColor.Black).ToArray() };
             }
@@ -118,6 +118,9 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Whether the deck dispatches modeled triggers on opponents' noncreature casts.</summary>
+    internal bool HasOpponentNoncreatureCastRules => _models.HasOpponentNoncreatureCastRules;
+
     /// <summary>Dispatches table cast reactions in their card-model order.</summary>
     private void OpponentCastCounsel(TableGame.Seat caster, GoldfishCard card)
     {
@@ -134,7 +137,7 @@ internal sealed partial class GoldfishPlayer
         {
             return;
         }
-        if (_models.HasOpponentNoncreatureCastRules)
+        if (HasOpponentNoncreatureCastRules)
         {
             _triggers!.ResolveOpponentEvent(this, Trigger.OpponentNoncreatureCast, caster.Position);
         }
@@ -163,10 +166,13 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Checks whether the pilot has the second-spell life payment.</summary>
+    internal bool ControlsLotho() => ControlsCounsel("Lotho, Corrupt Shirriff");
+
     /// <summary>Resolves the second-spell trigger once for each player.</summary>
     private void TriggerLotho()
     {
-        if (ControlsCounsel("Lotho, Corrupt Shirriff"))
+        if (ControlsLotho())
         {
             Driver.DamageSelf(1);
             MakeTokens(GoldfishTokenType.Treasure, 1);

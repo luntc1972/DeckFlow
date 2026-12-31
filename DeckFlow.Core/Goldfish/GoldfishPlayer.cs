@@ -269,7 +269,8 @@ internal sealed partial class GoldfishPlayer
         && (!Driver.ChecksCastingRestrictions || Driver.MayCastSpell(Card(id), !fromTop && Hand.Contains(id)));
 
     /// <summary>Resolves alternative costs, Ballista's chosen X, commander tax, and eligible reductions.</summary>
-    internal Cost CostToPay(int id, out int tax, out bool discounted, int walkingBallistaX = 1, Cost? alternativeCost = null)
+    internal Cost CostToPay(int id, out int tax, out bool discounted, int walkingBallistaX = 1, Cost? alternativeCost = null,
+        double? forecastLife = null)
     {
         discounted = false;
         GoldfishCard card = Card(id);
@@ -278,7 +279,7 @@ internal sealed partial class GoldfishPlayer
         discounted |= flashback is not null;
         if (alternativeCost is null && _models.HasCounselModels)
         {
-            cost = CounselCost(card, cost);
+            cost = CounselCost(card, cost, forecastLife);
         }
         if (card.IsLegendary)
         {
@@ -742,13 +743,27 @@ internal sealed partial class GoldfishPlayer
 
         GoldfishCard spell = Card(id);
         GoldfishCard stackSpell = Mana.ApplyPaidSpellProtection(spell, free);
-        int otherCards = Hand.Count - (Hand.Contains(id) ? 1 : 0);
+        int amount = 0;
+        if (TableChosenSweep.IsVariable(spell))
+        {
+            if (free || target.Removal.Kind != TableRemoval.Kind.Sweep || target.Removal.ToughnessLimit is null
+                || target.Caster != (Driver as TableGame.Seat))
+            {
+                target = TableChosenSweep.ChooseVariable(this, id, Driver.Life);
+            }
 
-        if (Driver is TableGame.Seat seat && TableChosenSweep.IsSpecial(spell))
+            if (target.Removal.ToughnessLimit is not int selectedAmount)
+            {
+                return false;
+            }
+
+            amount = selectedAmount;
+        }
+        else if (Driver is TableGame.Seat seat && TableChosenSweep.IsCrux(spell))
         {
             if (target.Caster != seat || target.Removal.Kind != TableRemoval.Kind.Sweep)
             {
-                target = TableChosenSweep.Choose(seat, spell, otherCards);
+                target = TableChosenSweep.Choose(seat, spell);
             }
             if (target.Caster is null)
             {
@@ -758,17 +773,6 @@ internal sealed partial class GoldfishPlayer
         else if (!Driver.ChooseInteraction(spell, ref target, paidSweep))
         {
             return false;
-        }
-
-        int amount = 0;
-        if (TableChosenSweep.IsVariable(spell))
-        {
-            amount = target.Removal.ToughnessLimit ?? TableChosenSweep.Amount(spell, Driver.Life, otherCards);
-            if (!TableChosenSweep.CanUseAmount(amount, Driver.Life)
-                || (spell.Name == "Sickening Dreams" && amount > otherCards))
-            {
-                return false;
-            }
         }
 
         bool flashback = FlashbackCost(id, spell) is not null;
@@ -817,7 +821,14 @@ internal sealed partial class GoldfishPlayer
             Driver.DrainOpponents(false, amount, null);
             Driver.DamageSelf(amount);
         }
-        target.Resolve();
+        if (amount > 0 && Driver is not TableGame.Seat)
+        {
+            Driver.ResolveSweep(spell);
+        }
+        else
+        {
+            target.Resolve();
+        }
         ResolvePlacement(id, free: free, powerCounters: counters, removalMode: removalMode);
         if (flashback)
         {

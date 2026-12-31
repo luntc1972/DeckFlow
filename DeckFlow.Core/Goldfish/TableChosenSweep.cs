@@ -1,3 +1,5 @@
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+
 namespace DeckFlow.Core.Goldfish;
 
 /// <summary>Selects the modeled sweep amount or creature group for spells with a choice.</summary>
@@ -12,19 +14,8 @@ internal static class TableChosenSweep
     /// <summary>Checks whether the spell pays a chosen amount as an additional cost.</summary>
     internal static bool IsVariable(GoldfishCard card) => card.Name is "Toxic Deluge" or "Sickening Dreams";
 
-    /// <summary>Computes the amount using the same limits for selection and payment.</summary>
-    internal static int Amount(GoldfishCard card, double life, int otherCards) => card.Name switch
-    {
-        "Sickening Dreams" => Math.Min(otherCards, 3),
-        "Toxic Deluge" => (int)Math.Clamp(Math.Ceiling(life) - 1, 0, 4),
-        _ => 0,
-    };
-
-    /// <summary>Checks whether a positive amount can be paid and survived.</summary>
-    internal static bool CanUseAmount(int amount, double life) => amount > 0 && amount < life;
-
     /// <summary>Chooses a sweep using the same board test as fixed sweepers.</summary>
-    internal static TableRemoval.Target Choose(TableGame.Seat caster, GoldfishCard card, int? cardsOutsideSpell = null)
+    internal static TableRemoval.Target Choose(TableGame.Seat caster, GoldfishCard card)
     {
         if (IsCrux(card))
         {
@@ -40,36 +31,113 @@ internal static class TableChosenSweep
 
         GoldfishPlayer player = caster.Player;
         int otherCards = player.Hand.Count;
-        if (cardsOutsideSpell is int exactCount)
+        foreach (int id in player.Hand)
         {
-            otherCards = exactCount;
-        }
-        else
-        {
-            foreach (int id in player.Hand)
+            if (ReferenceEquals(player.Card(id), card))
             {
-                if (ReferenceEquals(player.Card(id), card))
+                otherCards--;
+                break;
+            }
+        }
+
+        return ChooseVariable(player, card, caster.Life, otherCards, 0);
+    }
+
+    /// <summary>Chooses X using the life and hand that will remain after the planned payment.</summary>
+    internal static TableRemoval.Target ChooseVariable(GoldfishPlayer player, int id, double life, int earlierRituals = 0) =>
+        ChooseVariable(player, player.Card(id), life,
+            player.Hand.Count - (player.Hand.Contains(id) ? 1 : 0) - earlierRituals, earlierRituals);
+
+    /// <summary>Finds the largest survivable sweep that is worthwhile at the current board.</summary>
+    private static TableRemoval.Target ChooseVariable(GoldfishPlayer player, GoldfishCard card, double life, int otherCards,
+        int earlierRituals)
+    {
+        TableGame.Seat? caster = player.Driver as TableGame.Seat;
+        if (caster is null && player.Driver.InteractionScore(card) is not > 0)
+        {
+            return default;
+        }
+
+        life -= CastLifeLoss(player, card, earlierRituals);
+        bool dreams = card.Name == "Sickening Dreams";
+        int cap = dreams ? 3 : 4;
+        // Abstract rivals have no creature sizes, so only a full sweep can clear their boards.
+        int minimum = caster is null ? cap : 1;
+        for (int amount = dreams ? Math.Min(cap, otherCards) : cap; amount >= minimum; amount--)
+        {
+            if (amount >= life)
+            {
+                continue;
+            }
+
+            var removal = new TableRemoval.Interaction(TableRemoval.Kind.Sweep, TableRemoval.Victims.Creature,
+                ToughnessLimit: amount, ReducesToughness: !dreams);
+            if (caster is null || caster.CanSweepWith(removal))
+            {
+                return new(null, null, removal, caster);
+            }
+        }
+
+        return default;
+    }
+
+    /// <summary>Forecasts known cast-trigger losses for the sweep and any rituals cast before it.</summary>
+    internal static int CastLifeLoss(GoldfishPlayer player, GoldfishCard spell, int earlierRituals)
+    {
+        int loss = player.SpellsCastThisTurn + earlierRituals == 1 && player.ControlsLotho() ? 1 : 0;
+        if (player.Driver is TableGame.Seat caster)
+        {
+            foreach (TableGame.Seat rival in caster.Game.Seats)
+            {
+                if (rival == caster || rival.Loss is not null)
                 {
-                    otherCards--;
-                    break;
+                    continue;
+                }
+
+                GoldfishPlayer listener = rival.Player;
+                // A queued opponent-cast drain can resolve even after the sweep removes its source.
+                if (listener.HasOpponentCastEvents)
+                {
+                    loss += OpponentCastLifeLoss(listener, Trigger.OpponentCastsSpell);
+                }
+
+                if (!spell.IsCreature && listener.HasOpponentNoncreatureCastRules)
+                {
+                    loss += OpponentCastLifeLoss(listener, Trigger.OpponentNoncreatureCast);
                 }
             }
         }
 
-        return ChooseVariable(caster, card, caster.Life, otherCards);
+        return loss;
     }
 
-    /// <summary>Chooses X using the life and hand that will remain after the planned payment.</summary>
-    internal static TableRemoval.Target ChooseVariable(GoldfishPlayer player, int id, double life, int spentCards = 0) =>
-        ChooseVariable(player.Driver as TableGame.Seat, player.Card(id), life,
-            player.Hand.Count - (player.Hand.Contains(id) ? 1 : 0) - spentCards);
-
-    /// <summary>Checks whether the same X is safe to pay and worth resolving at this table.</summary>
-    private static TableRemoval.Target ChooseVariable(TableGame.Seat? caster, GoldfishCard card, double life, int otherCards)
+    /// <summary>Totals modeled drain from a rival's listeners that will hit the casting player.</summary>
+    private static int OpponentCastLifeLoss(GoldfishPlayer rival, Trigger trigger)
     {
-        int amount = Amount(card, life, otherCards);
-        var removal = new TableRemoval.Interaction(TableRemoval.Kind.Sweep, TableRemoval.Victims.Creature,
-            ToughnessLimit: amount, ReducesToughness: card.Name == "Toxic Deluge");
-        return CanUseAmount(amount, life) && (caster is null || caster.CanSweepWith(removal)) ? new(null, null, removal, caster) : default;
+        int loss = 0;
+        foreach (var source in rival.Board)
+        {
+            if (source.Removed || (source.Land && (!source.Card.IsLand || trigger != Trigger.OpponentNoncreatureCast)))
+            {
+                continue;
+            }
+
+            foreach (Effect effect in source.Card.Effects)
+            {
+                if (effect.Kind is not (EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss)
+                    || !GoldfishEffects.Matches(effect.Trigger, trigger)
+                    || (effect.RequiresDescendEight && !rival.HasDescendEight)
+                    || effect.AmountFromLifeEvent || effect.AmountFromDamage)
+                {
+                    continue;
+                }
+
+                loss += effect.Approximation is { } approximation ? rival.ResolveAmount(approximation, source)
+                    : effect.AmountFromSourcePower ? Math.Clamp(GoldfishEffects.Power(rival, source), 0, GoldfishPlayer.CounterLimit)
+                    : effect.Amount;
+            }
+        }
+
+        return loss;
     }
 }

@@ -353,12 +353,18 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             }
 
             int lifeLoss = GoldfishPolicy.LifeLoss(player, id);
+            if (chosenSweep)
+            {
+                lifeLoss += TableChosenSweep.CastLifeLoss(player, card, plan.Count);
+            }
+
             if (life < lifeLoss)
             {
                 continue;
             }
 
-            Cost ritualCost = player.CostToPay(id, out int ritualTax);
+            Cost ritualCost = player.CostToPay(id, out int ritualTax, out _,
+                forecastLife: chosenSweep ? startingLife - (lifeBudget - life) : null);
             if (!CanPayRitualPlanCost(ritualCost, ritualTax, table ? reserve : null, life - lifeLoss,
                 table, floatingCount, out int pain))
             {
@@ -385,10 +391,19 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             Add(default);
             InsertForecastFloatingMana(floatingCount++, _sourceCount - 1, output);
             life -= ritualCost.Life + lifeLoss + pain;
+            double lifeAfterRituals = chosenSweep ? startingLife - (lifeBudget - life) : 0;
+            Cost followupCost = cost;
+            int followupTax = tax;
+            if (chosenSweep)
+            {
+                // K’rrik can stop substituting life for black mana after the rituals.
+                followupCost = player.CostToPay(excluded, out followupTax, out _, forecastLife: lifeAfterRituals);
+            }
+
             if (life >= effectLife
-                && CanPayRitualPlanCost(cost, tax, reserve, life - effectLife, table, floatingCount, out int paymentPain)
+                && CanPayRitualPlanCost(followupCost, followupTax, reserve, life - effectLife, table, floatingCount, out int paymentPain)
                 && (!chosenSweep || TableChosenSweep.ChooseVariable(player, excluded,
-                    startingLife - (lifeBudget - life) - paymentPain - cost.Life, plan.Count).Removal.ToughnessLimit is not null))
+                    lifeAfterRituals - paymentPain - followupCost.Life, plan.Count).Removal.ToughnessLimit is not null))
             {
                 MeasureManaLeft(manaLeft, _sourceCount);
                 return plan;

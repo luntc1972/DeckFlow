@@ -10,7 +10,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 - Goldfish activates lands with the standard basic-land fetch ability and puts the fetched basic onto the battlefield tapped.
 - Goldfish casts Snort, Raphael’s Technique, and Will of the Jeskai when the pilot can trade their hand for more cards.
-- At a Goldfish table, Toxic Deluge and Sickening Dreams check what their chosen amount will kill before casting. The pilot skips Sickening Dreams when its damage would knock them out.
+- At a Goldfish table, Toxic Deluge and Sickening Dreams use the largest amount that makes the sweep worthwhile and leaves the pilot alive after mana costs, known cast triggers, and the spell itself. In bracket games, the pilot only casts them at the full amount when a board wipe is worthwhile.
 - Goldfish chooses between Dragons and other creatures when casting Crux of Fate at a table. Bracket games recognize Crux of Fate as a sweeper.
 - At a Goldfish table, Light of Hope, Flame of Anor, and Izzet Charm use one removal mode when they have a target. Flame can draw cards, and Light can gain life when the pilot is low. Flame also draws cards in games without opponents.
 - At a four-deck Goldfish table, cards that react to an opponent drawing or casting a noncreature spell still work if another player's card knocks that opponent out. If a player runs out of cards partway through a draw, the cards they did draw still count. When you play a modal card as a land, abilities on its other side that react to opponents’ draws or spells no longer work.

@@ -274,9 +274,10 @@ internal sealed class GoldfishPolicy
                 return ProgressAfterPayment(available);
             }
 
-            if (!_player.Mana.Pay(_player.CostToPay(best, out int ritualTax),
-                ritualTax, spend: false, reserve: SpellReserve(best, reserve),
-                effectLife: LifeLoss(_player, best)))
+            if (!TableChosenSweep.IsVariable(_player.Card(best))
+                && !_player.Mana.Pay(_player.CostToPay(best, out int ritualTax),
+                    ritualTax, spend: false, reserve: SpellReserve(best, reserve),
+                    effectLife: LifeLoss(_player, best)))
             {
                 return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
             }
@@ -1031,11 +1032,9 @@ internal sealed class GoldfishPolicy
             return exchange ? 500 : 0;
         }
 
-        if (Driver is not TableGame.Seat && TableChosenSweep.IsVariable(card)
-            && !TableChosenSweep.CanUseAmount(
-                TableChosenSweep.Amount(card, Driver.Life, _player.Hand.Count - (_player.Hand.Contains(id) ? 1 : 0)), Driver.Life))
+        if (Driver is not TableGame.Seat && TableChosenSweep.IsVariable(card))
         {
-            return 0;
+            return TableChosenSweep.ChooseVariable(_player, id, Driver.Life).Removal.ToughnessLimit is null ? 0 : 800;
         }
 
         if (Driver.InteractionScore(card) is int interactionScore)

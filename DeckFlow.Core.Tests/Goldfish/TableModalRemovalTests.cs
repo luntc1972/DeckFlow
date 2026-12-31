@@ -153,6 +153,68 @@ public sealed class TableModalRemovalTests
         Assert.Equal(librarySize, player.Library.Length);
     }
 
+    /// <summary>Checks that Flame and its copy omit the draw mode when used for removal.</summary>
+    [Fact]
+    public void CastNext_WithCopiedFlameAsRemoval_OmitsDrawsForBothSpells()
+    {
+        RunTable(CopiedFlameOpening(), 3, (game, caster) =>
+        {
+            GoldfishPlayer player = caster.Player;
+            var magecraft = PrepareFlameCopy(player);
+            var victim = AddCreature(game.Seats[0], Body(5, 5));
+            int librarySize = player.Library.Length;
+            int magecraftPower = magecraft.TemporaryPower;
+
+            player.Policy.CastNext();
+
+            Assert.DoesNotContain(1, player.Hand);
+            Assert.True(victim.Removed);
+            Assert.Equal(magecraftPower + 4, magecraft.TemporaryPower);
+            Assert.Equal(librarySize, player.Library.Length);
+            Assert.Empty(player.Hand);
+        });
+    }
+
+    /// <summary>Checks that a copied Flame used to stop a win omits all draws.</summary>
+    [Fact]
+    public void Protect_WithCopiedFlameToStopWin_OmitsDrawsForBothSpells()
+    {
+        var game = new GoldfishGame(Deck([Blank], CopiedFlameOpening()), PodProfile.ForBracket(3), 2, 0, null,
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true });
+        GoldfishPlayer player = game.Player!;
+        player.Open();
+        PrepareMana(player, 3);
+        var magecraft = PrepareFlameCopy(player);
+        int librarySize = player.Library.Length;
+        int magecraftPower = magecraft.TemporaryPower;
+
+        Assert.True(player.Protect(Answer.Counterspell, stopWin: true));
+
+        Assert.DoesNotContain(1, player.Hand);
+        Assert.Equal(magecraftPower + 4, magecraft.TemporaryPower);
+        Assert.Equal(librarySize, player.Library.Length);
+        Assert.Empty(player.Hand);
+    }
+
+    private static GoldfishCard[] CopiedFlameOpening() =>
+    [
+        Interaction(Flame),
+        Land,
+        Land with { LandMana = new(ManaColor.Blue, 1) },
+        Land with { LandMana = new(ManaColor.Red, 1) },
+        Spell("Galvanic Iteration", 0) with { Types = CardType.Instant },
+        Body(2, 2) with { Name = "Veyran, Voice of Duality" },
+    ];
+
+    private static GoldfishPlayer.Permanent PrepareFlameCopy(GoldfishPlayer player)
+    {
+        player.Resolve(6);
+        player.Hand.Add(5);
+        Assert.True(player.Cast(5));
+        Assert.DoesNotContain(5, player.Hand);
+        return Assert.Single(player.Board, permanent => permanent.Id == 6);
+    }
+
     /// <summary>Creates a legal permanent for the requested removal mode.</summary>
     private static GoldfishCard Target(CardType type, int toughness) => type == CardType.Creature
         ? Body(4, toughness)

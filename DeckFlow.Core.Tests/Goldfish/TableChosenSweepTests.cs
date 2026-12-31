@@ -58,7 +58,6 @@ public sealed class TableChosenSweepTests
     [InlineData(Dreams, 40, 0, 4)]
     [InlineData(Deluge, 40, 3, 2)]
     [InlineData(Dreams, 40, 3, 2)]
-    [InlineData(Dreams, 3, 0, 2)]
     public void CastNext_WhenChosenSweepIsUnsafe_KeepsSpell(string name, int life, int ownPower, int victimToughness)
     {
         RunSpell(Sweep(name), 3, (game, caster) =>
@@ -185,19 +184,94 @@ public sealed class TableChosenSweepTests
         Assert.True(game.Rivals[0].Pressure < 100);
     }
 
+    /// <summary>Requires full X and the same pressure and creature conditions as a fixed sweep.</summary>
+    [Theory]
+    [InlineData(Deluge, true, 0, 5, 0, 4)]
+    [InlineData(Dreams, true, 0, 4, 3, 3)]
+    [InlineData(Deluge, false, 0, 5, 0, 0)]
+    [InlineData(Dreams, false, 0, 4, 3, 0)]
+    [InlineData(Deluge, true, 2, 5, 0, 0)]
+    [InlineData(Dreams, true, 2, 4, 3, 0)]
+    [InlineData(Deluge, true, 0, 4, 0, 0)]
+    [InlineData(Dreams, true, 0, 4, 2, 0)]
+    [InlineData(Dreams, true, 0, 3, 3, 0)]
+    public void CastNext_WithBracketChosenSweep_RequiresFullAmountAndClearsPressure(
+        string name, bool pressured, int creatures, int life, int otherCards, int expectedAmount)
+    {
+        GoldfishGame game = AbstractGame(Sweep(name), PodProfile.ForBracket(3));
+        GoldfishPlayer player = game.Player!;
+        var rival = game.Rivals[0];
+        game.Life = life;
+        if (pressured)
+        {
+            rival.Pressure = 100;
+            Assert.True(rival.Pressure > rival.Profile!.PressureGrace);
+        }
+        Assert.Equal(pressured, game.CanSweep);
+
+        player.Draw(otherCards);
+        for (int count = 0; count < creatures; count++)
+        {
+            player.Board.Add(new GoldfishPlayer.Permanent(Body(2, 2), -1, 0, false, false, 2));
+        }
+
+        int[] hand = player.Hand.ToArray();
+        int mana = player.Mana.Available;
+        int pressure = rival.Pressure;
+
+        player.Policy.CastNext();
+
+        if (expectedAmount == 0)
+        {
+            Assert.Equal(pressure, rival.Pressure);
+            Assert.Equal(hand, player.Hand.ToArray());
+            Assert.Equal(life, game.Life);
+            Assert.Equal(creatures, player.CreatureCount);
+            Assert.Empty(player.Graveyard);
+            Assert.All(player.Board, permanent => Assert.False(permanent.Tapped));
+            Assert.Equal(mana, player.Mana.Available);
+            return;
+        }
+
+        int discards = name == Dreams ? expectedAmount : 0;
+        Assert.DoesNotContain(1, player.Hand);
+        Assert.Equal(otherCards - discards, player.Hand.Count);
+        Assert.Equal(1 + discards, player.Graveyard.Count);
+        Assert.Equal(life - expectedAmount, game.Life);
+        Assert.Equal(0, rival.Pressure);
+        Assert.True(player.Mana.Available < mana);
+    }
+
     /// <summary>Runs one cast decision in the scripted caster's first main phase.</summary>
     internal static void RunSpell(GoldfishCard spell, int otherCards, Action<TableGame, TableGame.Seat> verify,
         GoldfishCard? rivalCard = null, GoldfishCard? manaArtifact = null)
     {
-        GoldfishDeck[] decks = Create();
         GoldfishCard colorless = Land with
         {
             LandMana = new Mana(ManaColor.Colorless, 1),
             LandTypes = ManaColor.Colorless,
         };
-        decks[2] = manaArtifact is null
-            ? Deck([Blank], [spell, .. ManaLands])
-            : Deck([Blank], [spell, .. Enumerable.Repeat(colorless, 5), manaArtifact]);
+        GoldfishCard[] opening = manaArtifact is null
+            ? [spell, .. ManaLands]
+            : [spell, .. Enumerable.Repeat(colorless, 5), manaArtifact];
+        RunTable(opening, manaArtifact is null ? 6 : 5, (game, seat) =>
+        {
+            if (manaArtifact is not null)
+            {
+                seat.Player.Resolve(7);
+            }
+
+            seat.Player.Draw(otherCards);
+            verify(game, seat);
+        }, rivalCard);
+    }
+
+    /// <summary>Prepares the scripted caster's opening hand and lands before the first cast decision.</summary>
+    internal static void RunTable(GoldfishCard[] opening, int landCount,
+        Action<TableGame, TableGame.Seat> verify, GoldfishCard? rivalCard = null)
+    {
+        GoldfishDeck[] decks = Create();
+        decks[2] = Deck([Blank], opening);
         if (rivalCard is not null)
         {
             decks[0] = Deck([Blank], [rivalCard]);
@@ -215,13 +289,7 @@ public sealed class TableChosenSweepTests
             }
 
             verified = true;
-            PrepareMana(seat.Player, manaArtifact is null ? 6 : 5);
-            if (manaArtifact is not null)
-            {
-                seat.Player.Resolve(7);
-            }
-
-            seat.Player.Draw(otherCards);
+            PrepareMana(seat.Player, landCount);
             verify(game, seat);
         });
         Assert.True(verified);
@@ -267,7 +335,7 @@ public sealed class TableChosenSweepTests
         };
 
     /// <summary>Profiles the printed sweeper.</summary>
-    private static GoldfishCard Sweep(string name) => name switch
+    internal static GoldfishCard Sweep(string name) => name switch
     {
         Deluge => Profile(Card(Deluge, "Sorcery",
             "As an additional cost to cast this spell, pay X life.\nAll creatures get -X/-X until end of turn.",
