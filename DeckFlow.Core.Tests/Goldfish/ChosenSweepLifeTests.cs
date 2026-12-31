@@ -286,6 +286,111 @@ public sealed class ChosenSweepLifeTests
         });
     }
 
+    /// <summary>Holds both spells when Kambal would drain the caster on the ritual and again on Deluge.</summary>
+    [Fact]
+    public void CastNext_WithKambalDrainingTheRitual_HoldsBothSpells()
+    {
+        RunTable([Sweep(Deluge), Swamp, Ritual], 1, (game, caster) =>
+        {
+            GoldfishPlayer player = caster.Player;
+            caster.Life = 5;
+            player.Hand.Add(3);
+            ResolveKambal(game.Seats[0].Player);
+            var victim = AddCreature(game.Seats[1], Body(5, 2));
+            Action assertUnspent = CaptureResources(caster);
+
+            player.Policy.CastNext();
+
+            assertUnspent();
+            Assert.Equal(0, player.SpellsCastThisTurn);
+            Assert.False(victim.Removed);
+            Assert.Single(game.Seats[0].Player.Board);
+            Assert.Null(caster.Loss);
+        }, ShippedCard(Kambal));
+    }
+
+    /// <summary>Uses black mana for Dreams when the ritual puts life below K'rrik's payment threshold.</summary>
+    [Fact]
+    public void CastNext_WhenRitualChangesDreamsPayment_CastsBothSpells()
+    {
+        RunTable([Sweep(Dreams), Ritual, KrrikCard], 0, (game, caster) =>
+        {
+            GoldfishPlayer player = caster.Player;
+            caster.Life = 7;
+            player.Hand.Add(2);
+            player.Resolve(3);
+            player.Draw(3);
+            var victim = AddCreature(game.Seats[0], Body(8, 3));
+
+            player.Policy.CastNext();
+
+            Assert.Empty(player.Hand);
+            Assert.Equal(2, player.SpellsCastThisTurn);
+            Assert.Equal(1, player.Mana.Available);
+            Assert.True(victim.Removed);
+            Assert.Equal(2, caster.Life);
+            Assert.Null(caster.Loss);
+        });
+    }
+
+    /// <summary>Uses black mana for the second ritual when the first drops life below K'rrik's threshold.</summary>
+    [Fact]
+    public void CastNext_WhenFirstRitualChangesSecondRitualPayment_CastsAllThreeSpells()
+    {
+        // Require both rituals by raising Deluge's price to five mana.
+        GoldfishCard deluge = Sweep(Deluge);
+        deluge = deluge with { CastingCost = deluge.CastingCost with { Generic = 4 } };
+        RunTable([deluge, Ritual, Ritual, KrrikCard], 0, (game, caster) =>
+        {
+            GoldfishPlayer player = caster.Player;
+            caster.Life = 7;
+            player.Hand.Add(2);
+            player.Hand.Add(3);
+            player.Resolve(4);
+            var victim = AddCreature(game.Seats[0], Body(8, 4));
+
+            player.Policy.CastNext();
+
+            Assert.Empty(player.Hand);
+            Assert.Equal(3, player.SpellsCastThisTurn);
+            Assert.Equal(0, player.Mana.Available);
+            Assert.True(victim.Removed);
+            Assert.Equal(1, caster.Life);
+            Assert.Null(caster.Loss);
+        });
+    }
+
+    /// <summary>Holds both spells when the source paying for Deluge makes the required X lethal.</summary>
+    [Fact]
+    public void CastNext_WithTalismanPainWhenPayingForDeluge_HoldsBothSpells()
+    {
+        // Only the Talisman can pay the extra white pip.
+        GoldfishCard deluge = Sweep(Deluge);
+        deluge = deluge with
+        {
+            CastingCost = deluge.CastingCost with
+            {
+                Symbols = [.. deluge.CastingCost.Symbols, new(ManaColor.White)],
+            },
+        };
+        RunTable([deluge, Swamp, Ritual, Talisman], 1, (game, caster) =>
+        {
+            GoldfishPlayer player = caster.Player;
+            caster.Life = 3;
+            player.Hand.Add(3);
+            player.Resolve(4);
+            var victim = AddCreature(game.Seats[0], Body(5, 2));
+            Action assertUnspent = CaptureResources(caster);
+
+            player.Policy.CastNext();
+
+            assertUnspent();
+            Assert.Equal(0, player.SpellsCastThisTurn);
+            Assert.False(victim.Removed);
+            Assert.Null(caster.Loss);
+        });
+    }
+
     private static GoldfishCard Talisman => Profile(Card("Talisman of Hierarchy", "Artifact",
         "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you.", "{2}", 2)).Library[0];
 
