@@ -1,4 +1,7 @@
+using System.Text.Json;
 using DeckFlow.Core.Goldfish;
+using DeckFlow.Core.Manabase;
+using ManaColor = DeckFlow.Core.Goldfish.GoldfishCard.ManaColor;
 using Xunit;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishCardProfilerTests;
@@ -10,6 +13,29 @@ namespace DeckFlow.Core.Tests.Goldfish;
 /// <summary>Exercises the profiling, reading, and payment rules for answer spells.</summary>
 public sealed class GoldfishAnswerCardTests
 {
+    /// <summary>Uses the same Oracle text for profiling and reading Rhystic Study.</summary>
+    private const string RhysticLine = "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.";
+    /// <summary>Uses the complete line because the native tax spans two sentences.</summary>
+    private const string TitheLine = "Whenever an opponent draws a card, that player may pay {2}. If the player doesn't, you create a Treasure token.";
+    /// <summary>Shares the table damage line between the profiler fixture and applicator test.</summary>
+    private const string PrometheusLine = "8+ | Multivector Assault Mode — Whenever U.S.S. Prometheus deals combat damage to an opponent, it deals that much damage to each other opponent.";
+    /// <summary>Includes Station and both charge tiers in the Prometheus profile.</summary>
+    private const string PrometheusOracle = "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 4+.)\n4+ | Flying\n" + PrometheusLine;
+    /// <summary>Names the front face for the transform profile.</summary>
+    private const string SmithyFront = "Thousand Moons Smithy";
+    /// <summary>Names the land face for the transform profile.</summary>
+    private const string SmithyBack = "Barracks of the Thousand";
+    /// <summary>Matches the combined name that the profiler and entry model use.</summary>
+    private const string Smithy = SmithyFront + " // " + SmithyBack;
+    /// <summary>Uses the quoted entry ability to exercise the native line guard.</summary>
+    private const string SmithyEntry = "When Thousand Moons Smithy enters, create a white Gnome Soldier artifact creature token with \"This token's power and toughness are each equal to the number of artifacts and/or creatures you control.\"";
+    /// <summary>Exercises the unused transform trigger on the front face.</summary>
+    private const string SmithyTransform = "At the beginning of your first main phase, you may tap five untapped artifacts and/or creatures you control. If you do, transform Thousand Moons Smithy.";
+    /// <summary>Matches the back-face token line after the profiler removes quotes.</summary>
+    private const string SmithyToken = "Whenever you cast an artifact or creature spell using mana produced by Barracks of the Thousand, create a white Gnome Soldier artifact creature token with";
+    /// <summary>Supplies the full token ability so the fixture exercises quote removal.</summary>
+    private const string SmithyTokenQuote = " \"This token's power and toughness are each equal to the number of artifacts and/or creatures you control.\"";
+
     private const string CommanderAlternativeCost = "If you control a commander, you may cast this spell without paying its mana cost.";
     private const string FierceGuardianship = CommanderAlternativeCost + "\nCounter target noncreature spell.";
     private const string SwanSong = "Counter target enchantment, instant, or sorcery spell. Its controller creates a 2/2 blue Bird creature token with flying.";
@@ -23,6 +49,10 @@ public sealed class GoldfishAnswerCardTests
     private const string FlameOfAnor = "Choose one. If you control a Wizard as you cast this spell, you may choose two instead.\n"
         + DrawMode + "\n• Destroy target artifact.\n• Flame of Anor deals 5 damage to target creature.";
     private const string ModalBounce = "Choose one —\n" + DrawMode + "\n• Return target creature to its owner's hand.";
+    private const string CityOfDeathChapterOne = "I — Create a Treasure token.";
+    private const string CityOfDeathLaterChapters = "II, III, IV, V, VI — Create a token that's a copy of target non-Saga token you control.";
+    private const string CityOfDeathOracle = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after VI.)\n"
+        + CityOfDeathChapterOne + "\n" + CityOfDeathLaterChapters;
     private const string DrawReading = """
         "outcome":"effects","effects":[{"kind":"draw","trigger":"resolution","amount":2}]
         """;
@@ -115,19 +145,16 @@ public sealed class GoldfishAnswerCardTests
     }
 
     /// <summary>Restores proactive casting when a saved reading supplies a draw mode.</summary>
-    [Theory]
-    [InlineData("Flame of Anor", FlameOfAnor)]
-    [InlineData("Modal bounce fixture", ModalBounce)]
-    public void SavedDrawReadingRestoresProactiveCasting(string name, string oracle)
+    [Fact]
+    public void SavedDrawReadingRestoresProactiveCasting()
     {
+        const string name = "Modal bounce fixture";
+        const string oracle = ModalBounce;
         var card = ProfileCard(name, "Instant", oracle, "{1}{U}{R}", 3);
         var baseline = ProfileCard(name, "Sorcery", oracle, "{1}{U}{R}", 3);
         Assert.True(card.IsTargetedRemoval);
         Assert.False(baseline.IsTargetedRemoval);
-        if (oracle == ModalBounce)
-        {
-            Assert.NotEqual(baseline.TableInteraction, card.TableInteraction);
-        }
+        Assert.NotEqual(baseline.TableInteraction, card.TableInteraction);
 
         var mountain = TableAnswerTestDecks.Island with { Name = "Mountain", LandMana = new Mana(ManaColor.Red, 1), LandTypes = ManaColor.Red };
         var deck = Deck([Captain], [card, TableAnswerTestDecks.Island, TableAnswerTestDecks.Island, mountain]);
@@ -214,8 +241,261 @@ public sealed class GoldfishAnswerCardTests
         var result = GoldfishReadingReader.Read($$"""[{"card":"{{name}}","line":"{{DrawMode}}",{{reading}}}]""");
         Assert.Empty(result.Errors);
         var applied = GoldfishReadingApplicator.Apply(deck, result);
-        Assert.DoesNotContain(applied.Warnings, warning => !warning.Contains("applied alongside the simulation note", StringComparison.Ordinal));
+        Assert.Empty(applied.Warnings);
         return applied;
+    }
+
+    /// <summary>Verifies a native magecraft trigger cannot acquire another effect from a reading.</summary>
+    [Theory]
+    [InlineData("Archmage Emeritus", "draw a card.", false)]
+    [InlineData("Storm-Kiln Artist", "create a Treasure token.", false)]
+    [InlineData("Archmage Emeritus", "draw a card.", true)]
+    public void PlayedMagecraftLineIsOmittedAndRefused(string name, string clause, bool approximate)
+    {
+        string line = "Magecraft — Whenever you cast or copy an instant or sorcery spell, " + clause;
+        string oracle = name == "Storm-Kiln Artist" ? "This creature gets +1/+0 for each artifact you control.\n" + line : line;
+        var card = ProfileCard(name, "Creature", oracle, "{0}", 0);
+        var spell = ProfileCard("Cantrip", "Sorcery", "Draw a card.", "{0}", 0);
+        var deck = Deck([Captain], [card, spell]);
+        string brief = GoldfishReadingBrief.Build(deck, []);
+        Assert.DoesNotContain(line, brief);
+        if (name == "Archmage Emeritus")
+        {
+            Assert.DoesNotContain(name, brief);
+        }
+
+        string outcome = approximate ? "approximate" : "effects";
+        string reason = approximate ? "\"reason\":\"Estimated value.\"," : "";
+        var result = GoldfishReadingReader.Read($$"""
+            [{"card":"{{name}}","line":"{{line}}","outcome":"{{outcome}}",{{reason}}
+              "effects":[{"kind":"draw","trigger":"resolution","amount":1}]}]
+            """);
+        Assert.Empty(result.Errors);
+
+        var applied = GoldfishReadingApplicator.Apply(deck, result);
+
+        Assert.Empty(applied.AppliedReadings);
+        Assert.Empty(applied.AcceptedReadings);
+        Assert.Equal($"{name}: reading for \"{line}\" was refused because the simulator already plays it: \"{card.SimulationNote}\"",
+            Assert.Single(applied.Warnings));
+        Assert.Same(deck, applied.Deck);
+
+        var options = new GoldfishOptions
+        {
+            Games = GoldfishOptions.MinimumGames,
+            Brackets = [3],
+            Seed = 1,
+        };
+        Assert.Equal(JsonSerializer.Serialize(GoldfishSimulator.Run(deck, options)),
+            JsonSerializer.Serialize(GoldfishSimulator.Run(applied.Deck, options)));
+    }
+
+    /// <summary>Runs an open activation from a card with a separate native trigger.</summary>
+    [Fact]
+    public void OpenLineAppearsWithTheNoteAndItsReadingDrawsACard()
+    {
+        const string name = "Gleaming Splendor";
+        const string line = "{2}{W}: Two target players each draw a card.";
+        const string played = "Whenever an opponent draws their second card each turn, you create a Treasure token.";
+        var card = ProfileCard(name, "Enchantment", played + "\n" + line, "{0}", 0);
+        var deck = Deck([Captain], [card]);
+        string brief = GoldfishReadingBrief.Build(deck, [], table: true);
+
+        Assert.Contains(name, brief);
+        Assert.Contains($"Already played by the simulator, except the lines below: {card.SimulationNote}", brief);
+        Assert.Contains("Unread: " + line, brief);
+        Assert.DoesNotContain(played, brief);
+        var result = GoldfishReadingReader.Read($$"""
+            [{"card":"{{name}}","line":"{{line}}","outcome":"approximate","reason":"Models the pilot's draw.",
+              "effects":[{"kind":"draw","trigger":"activation","manaCost":3,"taps":false,"amount":1}]}]
+            """);
+        Assert.Empty(result.Errors);
+
+        var applied = GoldfishReadingApplicator.Apply(deck, result);
+
+        Assert.Empty(applied.Warnings);
+        Assert.Single(applied.AppliedReadings);
+        var player = SoloGame(applied.Deck).Player!;
+        player.Open();
+        Assert.True(player.Cast(player.CommanderCount));
+        int hand = player.Hand.Count;
+        player.Mana.Float(new Mana(ManaColor.White, 3));
+        player.Policy.Activate();
+        Assert.Equal(hand + 1, player.Hand.Count);
+    }
+
+    /// <summary>Checks that each exception still names a noted card and a line needing a reading.</summary>
+    [Theory]
+    [InlineData("Animate Dead", "Enchantment — Aura", "Enchanted creature gets -1/-0.")]
+    [InlineData("City of Death", "Enchantment — Saga", CityOfDeathOracle)]
+    [InlineData("Genesis Device", "Artifact", "{3}{G}{G}, {T}, Sacrifice Genesis Device: Sacrifice any number of lands you control, then search your library for up to that many land cards, put them onto the battlefield tapped, then shuffle. Activate only as a sorcery.")]
+    [InlineData("Gleaming Splendor", "Enchantment", "{2}{W}: Two target players each draw a card.")]
+    [InlineData("K'rrik, Son of Yawgmoth", "Legendary Creature", "Whenever you cast a black spell, put a +1/+1 counter on K'rrik.")]
+    [InlineData("Minas Tirith", "Legendary Land", "{1}{W}, {T}: Draw a card. Activate only if you attacked with two or more creatures this turn.")]
+    [InlineData("Seven of Nine, Unassimilated", "Legendary Creature", "{6}{U}: Seven of Nine's base power and toughness become 7/9. Activate only if you control seven or more differently named lands.")]
+    [InlineData("Spot, Felis catus", "Legendary Creature", "Whenever Spot or another nontoken legendary permanent you control enters, create a Food token.\n{4}, Sacrifice a Food: Destroy target artifact.")]
+    [InlineData("Starscape Cleric", "Creature", "This creature can't block.")]
+    [InlineData("Storm-Kiln Artist", "Creature", "This creature gets +1/+0 for each artifact you control.")]
+    [InlineData("The Cabbage Merchant", "Legendary Creature", "Tap two untapped Foods you control: Add one mana of any color.")]
+    [InlineData(Smithy, "Artifact", SmithyEntry)]
+    public void OpenLinesStillMatchTheProfiler(string name, string type, string oracle)
+    {
+        var card = name == Smithy ? ProfileSmithy() : ProfileCard(name, type, oracle, "{0}", 0);
+
+        Assert.NotNull(card.SimulationNote);
+        var expected = GoldfishPlayer.OpenLines.Where(entry => entry.Card == name).Select(entry => entry.Line);
+        Assert.Equal(expected, GoldfishReadingBrief.LinesToRead(card, table: true).Select(line => line.Text));
+    }
+
+    /// <summary>Checks that the exceptions and the independent Oracle fixture cover the same number of lines.</summary>
+    [Fact]
+    public void OpenLineFixturesCoverEveryException()
+    {
+        Assert.Equal(14, GoldfishPlayer.OpenLines.Count);
+    }
+
+    /// <summary>Checks that each table-only line still matches a noted card and needs a reading in solo runs.</summary>
+    [Theory]
+    [InlineData("Antagonist Incorporator", "Artifact Creature — Borg", "Artifact creatures you control have \"Whenever this creature deals combat damage to a player, you may pay {1}. If you do, create a 1/1 colorless Borg artifact creature token.\"", "{2}", 2)]
+    [InlineData("Archivist of Oghma", "Creature", "Whenever an opponent searches their library, you gain 1 life and draw a card.")]
+    [InlineData("Authority of the Consuls", "Enchantment", "Whenever a creature an opponent controls enters, you gain 1 life.")]
+    [InlineData("Esper Sentinel", "Artifact Creature", "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power.")]
+    [InlineData("Gleaming Splendor", "Enchantment", "Whenever an opponent draws their second card each turn, you create a Treasure token.")]
+    [InlineData("Kambal, Consul of Allocation", "Legendary Creature", "Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life.")]
+    [InlineData("Rhystic Study", "Enchantment", RhysticLine)]
+    [InlineData("Sheoldred, the Apocalypse", "Legendary Creature", "Whenever an opponent draws a card, they lose 2 life.")]
+    [InlineData("Smothering Tithe", "Enchantment", TitheLine)]
+    [InlineData("The Cabbage Merchant", "Legendary Creature", "Whenever an opponent casts a noncreature spell, create a Food token.")]
+    [InlineData("The Queen of Dale", "Legendary Creature", "Whenever an opponent casts their first noncreature spell each turn, you recruit.")]
+    [InlineData("The Theorist, Jace Beleren", "Legendary Creature", "At the beginning of each opponent's draw step, you draw a card.")]
+    [InlineData("U.S.S. Prometheus, Prototype", "Legendary Artifact — Spacecraft", PrometheusOracle, "{5}", 5)]
+    [InlineData("Walking Ballista", "Artifact Creature — Construct", "This creature enters with X +1/+1 counters on it.\n{4}: Put a +1/+1 counter on this creature.\nRemove a +1/+1 counter from this creature: It deals 1 damage to any target.", "{X}{X}", 0)]
+    public void TableOnlyLinesStillMatchTheProfiler(string name, string type, string oracle, string cost = "{0}", int manaValue = 0)
+    {
+        var card = ProfileCard(name, type, oracle, cost, manaValue);
+
+        Assert.NotNull(card.SimulationNote);
+        var expected = GoldfishPlayer.TableOnlyLines.Where(entry => entry.Card == name).Select(entry => entry.Line);
+        var lines = GoldfishReadingBrief.LinesToRead(card).ToArray();
+        Assert.NotEmpty(lines);
+        Assert.Equal(expected.Order(StringComparer.Ordinal), lines.Select(line => line.Text).Order(StringComparer.Ordinal));
+        Assert.All(lines, line =>
+        {
+            Assert.False(GoldfishPlayer.PlaysLine(card, line, table: false));
+            Assert.True(GoldfishPlayer.PlaysLine(card, line, table: true));
+        });
+    }
+
+    /// <summary>Checks that the table-only fixtures cover every line in the list.</summary>
+    [Fact]
+    public void TableOnlyFixturesCoverEveryException()
+    {
+        Assert.Equal(15, GoldfishPlayer.TableOnlyLines.Count);
+    }
+
+    /// <summary>Allows approximations for inactive rival triggers, including the partly read draw tax.</summary>
+    [Theory]
+    [InlineData("Rhystic Study", RhysticLine, "draw")]
+    [InlineData("Smothering Tithe", TitheLine, "treasure")]
+    public void OpponentLineAppearsAndAcceptsReadingsOnlyInOneDeckRuns(string name, string line, string kind)
+    {
+        var card = ProfileCard(name, "Enchantment", line, "{0}", 0);
+        var deck = Deck([Captain], [card]);
+        Assert.Contains(line, GoldfishReadingBrief.Build(deck, []));
+        Assert.DoesNotContain(line, GoldfishReadingBrief.Build(deck, [], table: true));
+
+        var result = GoldfishReadingReader.Read($$"""
+            [{"card":"{{name}}","line":"{{line}}","outcome":"approximate","reason":"Approximates the payoff on a rival turn.",
+              "effects":[{"kind":"{{kind}}","trigger":"opponentCastsSpell","amount":1}]}]
+            """);
+        Assert.Empty(result.Errors);
+
+        var solo = GoldfishReadingApplicator.Apply(deck, result);
+        Assert.Empty(solo.Warnings);
+        Assert.Equal(line, Assert.Single(solo.AppliedReadings).Line);
+
+        var table = GoldfishReadingApplicator.Apply(deck, result, table: true);
+        Assert.Contains("was refused because the simulator already plays it", Assert.Single(table.Warnings));
+        Assert.Empty(table.AppliedReadings);
+    }
+
+    /// <summary>Accepts a combat-damage approximation for Prometheus in solo runs and protects the native table effect.</summary>
+    [Fact]
+    public void PrometheusCombatDamageReadingIsAcceptedOnlyInOneDeckRuns()
+    {
+        const string name = "U.S.S. Prometheus, Prototype";
+        var card = ProfileCard(name, "Legendary Artifact — Spacecraft", PrometheusOracle, "{5}", 5);
+        var deck = Deck([Captain], [card]);
+        var result = GoldfishReadingReader.Read($$"""
+            [{"card":"{{name}}","line":"{{PrometheusLine}}","outcome":"approximate","reason":"Approximates the damage to each other opponent.",
+              "effects":[{"kind":"drain","trigger":"combatDamage","amount":2,"opponents":"each"}]}]
+            """);
+        Assert.Empty(result.Errors);
+
+        var solo = GoldfishReadingApplicator.Apply(deck, result);
+        Assert.Empty(solo.Warnings);
+        Assert.Equal(PrometheusLine, Assert.Single(solo.AppliedReadings).Line);
+
+        var table = GoldfishReadingApplicator.Apply(deck, result, table: true);
+        Assert.Contains("was refused because the simulator already plays it", Assert.Single(table.Warnings));
+        Assert.Empty(table.AppliedReadings);
+    }
+
+    /// <summary>Protects a shared trigger because the pilot's own spell still triggers it.</summary>
+    [Fact]
+    public void PilotHalfOfSharedTriggerKeepsLineClosed()
+    {
+        const string text = "Whenever a player casts their second spell each turn, proliferate.";
+        var card = ProfileCard("Dreamtide Whale", "Creature", text, "{2}{U}", 3);
+
+        Assert.True(GoldfishPlayer.PlaysLine(card, Assert.Single(card.Lines), table: false));
+    }
+
+    /// <summary>Accepts a Smithy back-face token approximation while protecting its native entry token.</summary>
+    [Fact]
+    public void SmithyTokenReadingIsAppliedAndEntryReadingIsRefused()
+    {
+        var card = ProfileSmithy();
+        var deck = Deck([Captain], [card]);
+        string entry = Assert.Single(card.Lines, line => line.Text.StartsWith("When Thousand Moons Smithy enters", StringComparison.Ordinal)).Text;
+        var result = GoldfishReadingReader.Read($$"""
+            [{"card":"{{Smithy}}","line":"{{SmithyToken}}","outcome":"approximate","reason":"Uses a fixed-size token on each spell cast.",
+              "effects":[{"kind":"tokens","trigger":"spellCast","count":1,"power":2,"creatureType":"Gnome"}]},
+             {"card":"{{Smithy}}","line":"{{entry}}","outcome":"approximate","reason":"Uses a fixed-size entry token.",
+              "effects":[{"kind":"tokens","trigger":"resolution","count":1,"power":2,"creatureType":"Gnome"}]}]
+            """);
+        Assert.Empty(result.Errors);
+
+        var application = GoldfishReadingApplicator.Apply(deck, result);
+
+        Assert.Equal(SmithyToken, Assert.Single(application.AppliedReadings).Line);
+        Assert.Contains(application.Warnings, warning => warning.Contains($"reading for \"{entry}\" was refused because the simulator already plays it"));
+    }
+
+    /// <summary>Applies the first chapter's Treasure reading and refuses a reading for the modeled chapters.</summary>
+    [Fact]
+    public void CityOfDeathReadingCreatesOneTreasureAndRefusesLaterChapters()
+    {
+        const string name = "City of Death";
+        var card = ProfileCard(name, "Enchantment — Saga", CityOfDeathOracle, "{0}", 0);
+        var deck = Deck([Captain], [card]);
+        var result = GoldfishReadingReader.Read($$"""
+            [{"card":"{{name}}","line":"{{CityOfDeathChapterOne}}","outcome":"effects",
+              "effects":[{"kind":"treasure","trigger":"resolution","amount":1}]},
+             {"card":"{{name}}","line":"{{CityOfDeathLaterChapters}}","outcome":"effects",
+              "effects":[{"kind":"treasure","trigger":"resolution","amount":1}]}]
+            """);
+        Assert.Empty(result.Errors);
+
+        var applied = GoldfishReadingApplicator.Apply(deck, result);
+
+        Assert.Equal(CityOfDeathChapterOne, Assert.Single(applied.AppliedReadings).Line);
+        Assert.Equal($"{name}: reading for \"{CityOfDeathLaterChapters}\" was refused because the simulator already plays it: \"{card.SimulationNote}\"",
+            Assert.Single(applied.Warnings));
+        var player = SoloGame(applied.Deck).Player!;
+        player.Open();
+        Assert.True(player.Cast(player.CommanderCount));
+        Assert.Equal(1, player.ResourceTokenCount(GoldfishTokenType.Treasure));
     }
 
     /// <summary>Allows Fierce Guardianship to protect for free only with a live commander.</summary>
@@ -314,6 +594,29 @@ public sealed class GoldfishAnswerCardTests
     /// <summary>Profiles one test answer card from its Oracle and mana facts.</summary>
     private static GoldfishCard ProfileCard(string name, string type, string oracle, string cost, int value) =>
         Assert.Single(Profile(Card(name, type, oracle, cost, value)).Library, card => card.Name == name);
+
+    /// <summary>Profiles both faces so the tests exercise Oracle quote stripping and line boundaries.</summary>
+    private static GoldfishCard ProfileSmithy() =>
+        Assert.Single(Profile(Card(Smithy, "Artifact // Land", SmithyEntry, "{2}{W}{W}", 4) with
+        {
+            Layout = "transform",
+            CardFaces =
+            [
+                new ScryfallFaceData
+                {
+                    Name = SmithyFront,
+                    TypeLine = "Artifact",
+                    ManaCost = "{2}{W}{W}",
+                    OracleText = SmithyEntry + "\n" + SmithyTransform,
+                },
+                new ScryfallFaceData
+                {
+                    Name = SmithyBack,
+                    TypeLine = "Land",
+                    OracleText = "{T}: Add {W}.\n" + SmithyToken + SmithyTokenQuote,
+                },
+            ],
+        }).Library, card => card.Name == Smithy);
 
     /// <summary>Starts a solo game with the supplied deck and answer scenario.</summary>
     private static GoldfishGame SoloGame(GoldfishDeck deck, int seed = 1) =>

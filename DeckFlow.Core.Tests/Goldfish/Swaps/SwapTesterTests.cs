@@ -627,6 +627,23 @@ public sealed class SwapTesterTests
             GoldfishSimulator.Run(NoWinDeck(), new() { Games = 100, FirstGame = firstGame, Learn = learn }));
     }
 
+    /// <summary>Checks rule file ordering, line endings, names, and contents in the version fingerprint.</summary>
+    [Fact]
+    public void RuleFingerprintChangesOnlyWhenTheFilesChange()
+    {
+        (string File, string Text) first = ("A.json", "{\n  \"amount\": 1\n}\n");
+        (string File, string Text) second = ("b.json", "[]\n");
+        string original = GoldfishShippedRules.Fingerprint([first, second]);
+
+        Assert.Equal(original, GoldfishShippedRules.Fingerprint([second, first]));
+        Assert.Equal(original, GoldfishShippedRules.Fingerprint([
+            (first.File, first.Text.Replace("\n", "\r\n", StringComparison.Ordinal)), second]));
+        Assert.NotEqual(original, GoldfishShippedRules.Fingerprint([(first.File, first.Text.Replace('1', '2')), second]));
+        Assert.NotEqual(original, GoldfishShippedRules.Fingerprint([first, second, ("c.json", "[]")]));
+        Assert.NotEqual(original, GoldfishShippedRules.Fingerprint([first]));
+        Assert.NotEqual(original, GoldfishShippedRules.Fingerprint([("Aa.json", first.Text), second]));
+    }
+
     /// <summary>Checks the reproducible result pinned to this simulator version.</summary>
     [Fact]
     public void SimulatorVersion_PinnedResult()
@@ -638,7 +655,7 @@ public sealed class SwapTesterTests
         double currentWinPercent = 100 * measurement.SoloBefore.CumulativeWins[^1] / measurement.SoloBefore.Games;
         double variantWinPercent = 100 * measurement.SoloAfter.CumulativeWins[^1] / measurement.SoloAfter.Games;
 
-        Assert.Equal("commander-goldfish-3", SwapTester.SimulatorVersion);
+        Assert.Matches(@"\Acommander-goldfish-3\+rules\.[0-9a-f]{8}\z", SwapTester.SimulatorVersion);
         Assert.True(currentWinPercent is > 0 and < 100, $"Current win percentage: {currentWinPercent:R}");
         Assert.True(variantWinPercent is > 0 and < 100, $"Variant win percentage: {variantWinPercent:R}");
         Assert.NotEqual(currentWinPercent, variantWinPercent);

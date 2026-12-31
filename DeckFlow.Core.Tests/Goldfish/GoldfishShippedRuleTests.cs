@@ -317,21 +317,27 @@ public sealed class GoldfishShippedRuleTests
         Assert.Equal(EffectKind.Draw, Assert.Single(Find(application.Deck).Effects).Kind);
     }
 
-    /// <summary>Reports simulation notes alongside user readings that add effects.</summary>
+    /// <summary>Refuses effect readings on a played line and preserves effectless outcomes.</summary>
     [Fact]
-    public void UserEffectsOnNotedCardsWarnAndEffectlessReadingsDoNot()
+    public void PlayedLinesRefuseEffectsAndPreserveEffectlessOutcomes()
     {
         const string name = "Temple of Mystery";
         GoldfishDeck deck = ProfileRules(Card(name, "Land", Unknown));
         string note = Assert.IsType<string>(Find(deck, name).SimulationNote);
         string effects = Draw.Replace("resolution", "landfall", StringComparison.Ordinal);
         var applied = ApplyUser(deck, Reading(name, Unknown, effects));
-        Assert.Single(applied.AppliedReadings);
+        Assert.Empty(applied.AppliedReadings);
         Assert.Contains(note, Assert.Single(applied.Warnings));
 
         var effectless = ApplyUser(deck, Reading(name, Unknown, outcome: "no effect that matters"));
         Assert.Single(effectless.AppliedReadings);
         Assert.Empty(effectless.Warnings);
+
+        var cannotExpress = ApplyUser(deck, Reading(name, Unknown, outcome: "cannot be expressed"));
+        Assert.Single(cannotExpress.AcceptedReadings);
+        Assert.Empty(cannotExpress.AppliedReadings);
+        Assert.Empty(cannotExpress.Warnings);
+        Assert.Same(deck, cannotExpress.Deck);
     }
 
     /// <summary>Refuses a shipped rule on a noted card even when the rule bypasses shipped file validation.</summary>

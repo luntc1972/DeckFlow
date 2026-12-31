@@ -18,9 +18,9 @@ internal static class GoldfishBrief
     {
         var cards = decks.SelectMany(deck => deck.Commanders.Concat(deck.Library))
             .DistinctBy(card => card.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+        bool table = decks.Count > 1;
         var lines = cards
-            .SelectMany(card => card.Lines)
-            .Where(line => line.Status is GoldfishLineStatus.PartlyRead or GoldfishLineStatus.Unread)
+            .SelectMany(card => GoldfishReadingBrief.LinesToRead(card, table))
             .Select(line => line.Text)
             .ToArray();
         var rules = new List<GoldfishReadingRule>();
@@ -51,6 +51,6 @@ internal static class GoldfishBrief
             }
         }
 
-        return GoldfishReadingBrief.Build(cards, rules);
+        return GoldfishReadingBrief.Build(cards, rules, table);
     }
 }

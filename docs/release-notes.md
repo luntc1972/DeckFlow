@@ -8,11 +8,12 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
-- Goldfish ships JSON card rules for 26 cards. To add a card, write one JSON file for it and try it with `--ai-cards <file>`. Then copy it to `DeckFlow.Core/Goldfish/CardRules/`, add the card's Scryfall data to `DeckFlow.Core.Tests/TestData/goldfish-card-rules-cards.json`, raise `SwapTester.SimulatorVersion` and rebuild. The tests fail unless the simulator reads every line of the card.
+- Goldfish ships JSON card rules for 26 cards. To add a card, write one JSON file for it and try it with `--ai-cards <file>`. Then copy it to `DeckFlow.Core/Goldfish/CardRules/`, add the card's Scryfall data to `DeckFlow.Core.Tests/TestData/goldfish-card-rules-cards.json`, and rebuild. The tests fail unless the simulator reads every line of the card. The simulator version changes with the rule files.
   Use exact effects on front-face Oracle lines, with at most one activated effect per line. Skip lines with “Activate only” or “Activate this ability only,” Spacecraft charge lines such as `8+ | ...`, and cards with card-specific C# rules.
 - Use `--no-ai-cards` to ignore saved readings and keep shipped rules active. A user reading that applies to the same line replaces the shipped reading.
 - Exact readings can model losing life, making Food, Clue, or Blood tokens, making spells cheaper, scrying, surveilling, searching the library, sacrificing the card itself as a cost, and boosts and tokens that specify a creature type.
-- Swap tests now use `commander-goldfish-3`. Compare results only within the same simulator version.
+- Saved readings for lines already played by the simulator no longer apply, so results for those decks can change. Lines the simulator plays only at four-deck tables still accept readings in one-deck runs and swap tests.
+- Swap tests now use `commander-goldfish-3+rules.<hash>`. Compare results only within the same simulator version.
 
 ### 2026.12.12 — Goldfish simulator and deckbuilding agent (2026-12-27)
 

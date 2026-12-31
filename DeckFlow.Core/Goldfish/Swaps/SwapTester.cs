@@ -3,8 +3,11 @@ namespace DeckFlow.Core.Goldfish.Swaps;
 /// <summary>Screens and confirms deck variants on matching game numbers.</summary>
 public static class SwapTester
 {
-    /// <summary>Identifies the simulator results. Change this whenever the same input would give different numbers.</summary>
-    public const string SimulatorVersion = "commander-goldfish-3";
+    /// <summary>Increment when a C# change alters simulation results.</summary>
+    private const string SimulatorBaseVersion = "commander-goldfish-3";
+
+    /// <summary>Identifies the simulator and its shipped rules.</summary>
+    public static string SimulatorVersion { get; } = $"{SimulatorBaseVersion}+rules.{GoldfishShippedRules.RulesFingerprint}";
 
     private const int Batches = 20;
     private const int ScreenFirstGame = 1_000_000;

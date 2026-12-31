@@ -5,8 +5,8 @@ public static class GoldfishReadingApplicator
 {
     /// <summary>Returns a new deck when any readings take effect, preserving the original profile.</summary>
     /// <exception cref="ArgumentException">The reader reported validation errors.</exception>
-    public static GoldfishReadingApplication Apply(GoldfishDeck deck, GoldfishReadingResult result) =>
-        Apply(deck, result, shipped: false);
+    public static GoldfishReadingApplication Apply(GoldfishDeck deck, GoldfishReadingResult result, bool table = false) =>
+        Apply(deck, result, shipped: false, table);
 
     /// <summary>Applies only the shipped readings indexed for cards in this deck.</summary>
     internal static GoldfishReadingApplication ApplyShipped(GoldfishDeck deck, ILookup<string, GoldfishReading> rules)
@@ -20,11 +20,11 @@ public static class GoldfishReadingApplicator
             .Distinct(StringComparer.OrdinalIgnoreCase).SelectMany(name => rules[name]).ToArray();
         return readings.Length == 0
             ? new(deck, Array.Empty<GoldfishReading>(), Array.Empty<string>())
-            : Apply(deck, new GoldfishReadingResult(readings, Array.Empty<string>()), shipped: true);
+            : Apply(deck, new GoldfishReadingResult(readings, Array.Empty<string>()), shipped: true, table: false);
     }
 
     /// <summary>Matches readings with the eligibility and warnings for their source.</summary>
-    private static GoldfishReadingApplication Apply(GoldfishDeck deck, GoldfishReadingResult result, bool shipped)
+    private static GoldfishReadingApplication Apply(GoldfishDeck deck, GoldfishReadingResult result, bool shipped, bool table)
     {
         if (result.Errors.Count > 0)
         {
@@ -49,9 +49,18 @@ public static class GoldfishReadingApplicator
             }
 
             string line = GoldfishReadingReader.NormalizeLine(reading.Line);
+            bool hasEffects = reading.EffectCount > 0;
             bool matched = false;
             foreach (GoldfishCard profile in profiles[reading.Card])
             {
+                if (!shipped && hasEffects && profile.SimulationNote is { } note
+                    && profile.Lines.Any(candidate => GoldfishPlayer.PlaysLine(profile, candidate, table)
+                        && GoldfishReadingReader.NormalizeLine(candidate.Text) == line))
+                {
+                    warnings.Add($"{profile.Name}: reading for \"{reading.Line}\" was refused because the simulator already plays it: \"{note}\"");
+                    continue;
+                }
+
                 int[] indexes = Enumerable.Range(0, profile.Lines.Count)
                     .Where(index => Eligible(profile.Lines[index], shipped)
                         && GoldfishReadingReader.NormalizeLine(profile.Lines[index].Text) == line)
@@ -82,7 +91,6 @@ public static class GoldfishReadingApplicator
                 }
 
                 int index = indexes[0];
-                bool hasEffects = reading.EffectCount > 0;
                 if (reading.Effects.Any(effect => effect.SacrificesSource)
                     && (profile.IsCreature || profile.IsLand || profile.HasLandFace || profile.PermanentMana.Amount > 0
                         || profile.ConditionalMana != GoldfishCard.ManaCondition.None || profile.SacrificeMana.Amount > 0
@@ -114,7 +122,8 @@ public static class GoldfishReadingApplicator
                     }
                 }
 
-                if ((hasEffects && !profile.SearchFromReading && profile.SearchLineIndex == index) || HasProtectedEffect(profile, index))
+                if ((hasEffects && !profile.SearchFromReading && profile.SearchLineIndex == index)
+                    || HasProtectedEffect(profile, index, protectOpponentDrawTax: shipped))
                 {
                     warnings.Add($"{profile.Name}: \"{reading.Line}\" has a protected mana or search effect.");
                     continue;
@@ -139,18 +148,10 @@ public static class GoldfishReadingApplicator
                     warnings.Add($"{profile.Name}: reading for back-face line \"{reading.Line}\" was applied to the front face.");
                 }
 
-                if (profile.SimulationNote is { } note)
+                if (shipped && profile.SimulationNote is { } shippedNote)
                 {
-                    if (shipped)
-                    {
-                        warnings.Add($"{profile.Name}: shipped reading for \"{reading.Line}\" was refused because of the simulation note: {note}");
-                        continue;
-                    }
-
-                    if (hasEffects)
-                    {
-                        warnings.Add($"{profile.Name}: reading for \"{reading.Line}\" was applied alongside the simulation note: {note}");
-                    }
+                    warnings.Add($"{profile.Name}: shipped reading for \"{reading.Line}\" was refused because of the simulation note: {shippedNote}");
+                    continue;
                 }
 
                 if (!replacements.TryGetValue(profile, out var lines))
@@ -190,16 +191,17 @@ public static class GoldfishReadingApplicator
     private static bool Eligible(GoldfishOracleLine line, bool shipped) =>
         shipped ? !line.BackFace && line.NeedsReading : line.NeedsReading || line.FromCardRule;
 
-    /// <summary>Checks whether a supported native effect prevents replacing the line.</summary>
-    private static bool HasProtectedEffect(GoldfishCard card, int line)
+    /// <summary>Protects native effects, including the opponent draw tax for shipped readings.</summary>
+    private static bool HasProtectedEffect(GoldfishCard card, int line, bool protectOpponentDrawTax)
     {
         for (int index = 0; index < card.EffectLineIndexes.Count && index < card.Effects.Count; index++)
         {
-            if (card.EffectLineIndexes[index] == line && card.Effects[index].Kind is
+            var kind = card.Effects[index].Kind;
+            if (card.EffectLineIndexes[index] == line && (kind is
                 GoldfishCard.EffectKind.AdditionalLand or GoldfishCard.EffectKind.LandsFromHand or GoldfishCard.EffectKind.LandsFromTop
                 or GoldfishCard.EffectKind.UntappedLands or GoldfishCard.EffectKind.LegendaryCreatureMana or GoldfishCard.EffectKind.RevealLands
                 or GoldfishCard.EffectKind.ChargedSpacecraftSearch or GoldfishCard.EffectKind.ArtifactBlueMana
-                or GoldfishCard.EffectKind.OpponentDrawTax)
+                || (protectOpponentDrawTax && kind == GoldfishCard.EffectKind.OpponentDrawTax)))
             {
                 return true;
             }

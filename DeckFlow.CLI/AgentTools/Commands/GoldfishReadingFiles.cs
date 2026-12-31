@@ -66,7 +66,7 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
                 {
                     var seatCards = cards[seat];
                     var seatReadings = decks.Count == 1 ? result : result.ForCards(seatCards.Keys);
-                    var application = GoldfishReadingApplicator.Apply(decks[seat], seatReadings);
+                    var application = GoldfishReadingApplicator.Apply(decks[seat], seatReadings, table: decks.Count > 1);
                     importWarnings.AddRange(application.Warnings);
                     foreach (var reading in application.AcceptedReadings)
                     {
@@ -111,14 +111,8 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
             }
         }
 
-        foreach (var entry in saved.Where(entry => cards.Any(seat => seat.ContainsKey(entry.Reading.Card))
-            && !cards.Any(seat => MatchesCurrentText(entry, seat))))
-        {
-            warnings.Add($"{entry.Reading.Card}: saved AI card reading is stale because its Oracle text changed.");
-        }
-
         var merged = saved.ToDictionary(entry => entry.Key);
-        bool hasAcceptedImport = false;
+        var updatedCards = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in imported)
         {
             if (entry.Reading.Outcome == GoldfishReadingOutcome.Approximate &&
@@ -130,11 +124,30 @@ internal sealed class GoldfishReadingFiles(string dataDirectory)
             }
 
             merged[entry.Key] = entry;
-            hasAcceptedImport = true;
+            updatedCards.Add(entry.Reading.Card);
+        }
+
+        foreach (var entry in saved.Where(entry => cards.Any(seat => seat.ContainsKey(entry.Reading.Card))
+            && !cards.Any(seat => MatchesCurrentText(entry, seat))))
+        {
+            if (writable && updatedCards.Contains(entry.Reading.Card))
+            {
+                // A replacement with the same key may already have overwritten this stale entry.
+                if (merged[entry.Key] == entry)
+                {
+                    merged.Remove(entry.Key);
+                }
+
+                warnings.Add($"{entry.Reading.Card}: saved AI card reading is stale because its Oracle text changed. Removed the reading.");
+            }
+            else
+            {
+                warnings.Add($"{entry.Reading.Card}: saved AI card reading is stale because its Oracle text changed.");
+            }
         }
 
         string? newContents = null;
-        if (writable && hasAcceptedImport)
+        if (writable && updatedCards.Count > 0)
         {
             try
             {

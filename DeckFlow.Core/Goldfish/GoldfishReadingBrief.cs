@@ -45,16 +45,17 @@ public static class GoldfishReadingBrief
         """;
 
     /// <summary>Builds the brief from the cards and the available rule entries.</summary>
-    public static string Build(GoldfishDeck deck, IReadOnlyList<GoldfishReadingRule> rules) =>
-        Build(deck.Commanders.Concat(deck.Library), rules);
+    public static string Build(GoldfishDeck deck, IReadOnlyList<GoldfishReadingRule> rules, bool table = false) =>
+        Build(deck.Commanders.Concat(deck.Library), rules, table);
 
     /// <summary>Builds one brief from cards across one or more decks.</summary>
-    public static string Build(IEnumerable<GoldfishCard> cards, IReadOnlyList<GoldfishReadingRule> rules)
+    public static string Build(IEnumerable<GoldfishCard> cards, IReadOnlyList<GoldfishReadingRule> rules, bool table = false)
     {
         var text = new StringBuilder();
         text.AppendLine("""
             Read the listed partly read and unread Oracle lines for this goldfish simulator.
             Reply with one JSON array using the schema below. Copy each card name and eligible line.
+            Lines the simulator already plays are omitted, and readings for them are refused.
             Each reading replaces all modeled effects from that line. Preserve any already recognized clause when it belongs in the replacement.
             The simulator applies Spacecraft charge requirements from the line and its tier automatically.
             Use an exact reading first. Use "approximate" only when the line's main effect fits a kind below.
@@ -137,14 +138,23 @@ public static class GoldfishReadingBrief
         text.AppendLine("Cards");
         foreach (GoldfishCard card in cards.DistinctBy(card => card.Name, StringComparer.OrdinalIgnoreCase))
         {
-            if (card.ReadingStatus == GoldfishCardStatus.Full)
+            var lines = LinesToRead(card, table).ToArray();
+            if (lines.Length == 0 && (card.SimulationNote is not null || card.ReadingStatus == GoldfishCardStatus.Full))
             {
                 continue;
             }
 
             text.AppendLine(card.Name);
-            text.AppendLine(string.IsNullOrEmpty(card.OracleText) ? string.Join("\n", card.Lines.Select(line => line.Text)) : card.OracleText);
-            foreach (GoldfishOracleLine line in card.Lines.Where(line => line.NeedsReading))
+            if (card.SimulationNote is { } note)
+            {
+                text.Append("Already played by the simulator, except the lines below: ").AppendLine(note);
+            }
+            else
+            {
+                text.AppendLine(string.IsNullOrEmpty(card.OracleText) ? string.Join("\n", card.Lines.Select(line => line.Text)) : card.OracleText);
+            }
+
+            foreach (GoldfishOracleLine line in lines)
             {
                 text.Append(line.Status == GoldfishLineStatus.PartlyRead ? "Partly read: " : "Unread: ").AppendLine(line.Text);
             }
@@ -162,4 +172,8 @@ public static class GoldfishReadingBrief
 
         return text.ToString();
     }
+
+    /// <summary>Lists the partly read and unread lines that can still use a reading.</summary>
+    public static IEnumerable<GoldfishOracleLine> LinesToRead(GoldfishCard card, bool table = false) =>
+        card.Lines.Where(line => line.NeedsReading && !GoldfishPlayer.PlaysLine(card, line, table));
 }

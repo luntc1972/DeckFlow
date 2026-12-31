@@ -757,11 +757,11 @@ public sealed class GoldfishToolTests
         Assert.False(File.Exists(fixture.SavedPath));
     }
 
-    /// <summary>Reports an accepted import's simulation note warning once in either command mode.</summary>
+    /// <summary>Reports a refused import's simulation note warning once in either command mode.</summary>
     [Theory]
     [InlineData("")]
     [InlineData(TableDecks)]
-    public async Task ImportedReadingWithASimulationNoteWarnsOnce(string tableDecks)
+    public async Task ImportedReadingForAPlayedLineIsRefusedOnce(string tableDecks)
     {
         const string name = "Temple of Mystery";
         const string line = "You get a poison counter.";
@@ -777,8 +777,71 @@ public sealed class GoldfishToolTests
         await File.WriteAllTextAsync(path, reading);
         Assert.Equal(0, await fixture.InvokeAsync($"{tableDecks} --ai-cards \"{path}\""));
         using var json = fixture.ReadResult();
-        Assert.Contains("was applied alongside the simulation note: Scries one on entry.", Warning(json));
+        Assert.Contains($"{name}: reading for \"{line}\" was refused because the simulator already plays it: \"Scries one on entry.\"", Warning(json));
+        Assert.False(json.RootElement.GetProperty("data").TryGetProperty("appliedReadings", out _));
+        Assert.False(File.Exists(fixture.SavedPath));
+    }
+
+    /// <summary>Uses the run mode to list and import a reading for an opponent spell trigger.</summary>
+    [Theory]
+    [InlineData("", true)]
+    [InlineData(TableDecks, false)]
+    public async Task TableOnlyLineAppearsInBriefAndAcceptsImportOnlyForOneDeck(string tableDecks, bool acceptsReading)
+    {
+        const string name = "Rhystic Study";
+        const string line = "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.";
+        using var fixture = new Fixture
+        {
+            Payoff = new ScryfallCard(name, "{2}{U}", "Enchantment", line, null, null, [], [], null, null, null),
+        };
+        Assert.Equal(0, await fixture.InvokeAsync($"{tableDecks} --ai-brief"));
+        using var brief = fixture.ReadResult();
+        string packet = brief.RootElement.GetProperty("packet").GetString()!;
+        Assert.Equal(acceptsReading, packet.Contains(line, StringComparison.Ordinal));
+
+        string reading = $$"""
+            [{"card":"{{name}}","line":"{{line}}","outcome":"approximate","reason":"Approximates one draw per rival spell.",
+              "effects":[{"kind":"draw","trigger":"opponentCastsSpell","amount":1}]}]
+            """;
+        string path = Path.Combine(fixture.DataDirectory, "import.json");
+        await File.WriteAllTextAsync(path, reading);
+        Assert.Equal(0, await fixture.InvokeAsync($"{tableDecks} --ai-cards \"{path}\""));
+        using var json = fixture.ReadResult();
+        Assert.Equal(acceptsReading, json.RootElement.GetProperty("data").TryGetProperty("appliedReadings", out _));
+        Assert.Equal(acceptsReading, File.Exists(fixture.SavedPath));
+        if (!acceptsReading)
+        {
+            Assert.Contains($"{name}: reading for \"{line}\" was refused because the simulator already plays it", Warning(json));
+        }
+    }
+
+    /// <summary>Refuses a saved solo reading when the table already plays its Oracle line.</summary>
+    [Fact]
+    public async Task TableRefusesSavedReadingForAnAlreadyPlayedLine()
+    {
+        const string name = "Rhystic Study";
+        const string line = "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.";
+        using var fixture = new Fixture
+        {
+            Payoff = new ScryfallCard(name, "{2}{U}", "Enchantment", line, null, null, [], [], null, null, null),
+        };
+        string reading = $$"""
+            [{"card":"{{name}}","line":"{{line}}","outcome":"approximate","reason":"Approximates one draw per rival spell.",
+              "effects":[{"kind":"draw","trigger":"opponentCastsSpell","amount":1}]}]
+            """;
+        string path = Path.Combine(fixture.DataDirectory, "import.json");
+        await File.WriteAllTextAsync(path, reading);
+        Assert.Equal(0, await fixture.InvokeAsync($"--ai-cards \"{path}\""));
         Assert.True(File.Exists(fixture.SavedPath));
+
+        const string tableArguments = TableDecks + " --seed 83";
+        Assert.Equal(0, await fixture.InvokeAsync(tableArguments));
+        using var reused = fixture.ReadResult();
+        Assert.Contains($"{name}: reading for \"{line}\" was refused because the simulator already plays it", Warning(reused));
+
+        Assert.Equal(0, await fixture.InvokeAsync(tableArguments + " --no-ai-cards"));
+        using var ignored = fixture.ReadResult();
+        Assert.Equal(ignored.RootElement.GetProperty("data").GetRawText(), reused.RootElement.GetProperty("data").GetRawText());
     }
 
     /// <summary>Verifies that incompatible reading options are rejected together.</summary>
@@ -838,6 +901,19 @@ public sealed class GoldfishToolTests
         }
 
         Assert.Empty(Directory.EnumerateFileSystemEntries(fixture.DataDirectory));
+    }
+
+    /// <summary>Looks up rules for requested lines only.</summary>
+    [Fact]
+    public async Task BriefSkipsRuleLookupForKeywordsOnPlayedLines()
+    {
+        var deck = ProfileSingleCard(Card("Temple of Mystery", "Land", "Mark the signal for flying."));
+        using var fixture = new Fixture();
+
+        string brief = await GoldfishBrief.BuildAsync(deck, fixture, NullLogger.Instance, CancellationToken.None);
+
+        Assert.Empty(fixture.LookupRequests);
+        Assert.DoesNotContain("Temple of Mystery", brief);
     }
 
     /// <summary>Verifies that cancellation during preparation reaches the caller.</summary>
@@ -980,6 +1056,64 @@ public sealed class GoldfishToolTests
         Assert.Equal(0, await changed.InvokeAsync("--bracket 3"));
         using var reloaded = changed.ReadResult();
         Assert.Single(reloaded.RootElement.GetProperty("data").GetProperty("appliedReadings").EnumerateArray());
+    }
+
+    /// <summary>Replaces a stale saved search and preserves stale entries for other cards.</summary>
+    [Fact]
+    public async Task RewordedSearchReplacesOnlyTheUpdatedCardsStaleReading()
+    {
+        const string oldLine = "Choose a color.";
+        const string newLine = "Choose a number.";
+        const string otherName = "Other Tutor";
+        const string otherLine = "Mark the other signal.";
+        using var original = new Fixture
+        {
+            IncludeComboPiece = true,
+            ComboOracleText = oldLine,
+            Payoff = new ScryfallCard(otherName, "{0}", "Sorcery", otherLine, null, null, [], [], null, null, null),
+        };
+        string path = Path.Combine(original.DataDirectory, "import.json");
+        await File.WriteAllTextAsync(path, $"[{SearchReading("Combo Piece", oldLine)},{SearchReading(otherName, otherLine)}]");
+        Assert.Equal(0, await original.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+
+        using var changed = new Fixture
+        {
+            IncludeComboPiece = true,
+            ComboOracleText = newLine,
+            Payoff = new ScryfallCard(otherName, "{0}", "Sorcery", "Mark a different signal.", null, null, [], [], null, null, null),
+        };
+        File.Copy(original.SavedPath, changed.SavedPath);
+        string originalContents = await File.ReadAllTextAsync(original.SavedPath);
+
+        await File.WriteAllTextAsync(path, $"[{SearchReading("Combo Piece", oldLine)}]");
+        Assert.Equal(0, await changed.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+        Assert.Equal(originalContents, await File.ReadAllTextAsync(changed.SavedPath));
+
+        await File.WriteAllTextAsync(path, $"[{SearchReading("Combo Piece", newLine)}]");
+        Assert.Equal(0, await changed.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
+        using var imported = changed.ReadResult();
+        Assert.Contains(imported.RootElement.GetProperty("warnings").EnumerateArray(),
+            warning => warning.GetString()!.Contains("Combo Piece: saved AI card reading is stale", StringComparison.Ordinal));
+        string applied = Assert.Single(imported.RootElement.GetProperty("data").GetProperty("appliedReadings").EnumerateArray()).GetRawText();
+        Assert.Contains("Combo Piece: you search your library", applied);
+
+        using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(changed.SavedPath));
+        using var previous = JsonDocument.Parse(originalContents);
+        var entries = saved.RootElement.EnumerateArray().ToDictionary(entry =>
+            entry.GetProperty("reading").GetProperty("card").GetString()!);
+        Assert.Equal(2, entries.Count);
+        Assert.Equal(newLine, entries["Combo Piece"].GetProperty("reading").GetProperty("line").GetString());
+        Assert.Equal(previous.RootElement.EnumerateArray().Single(entry =>
+            entry.GetProperty("reading").GetProperty("card").GetString() == otherName).GetRawText(), entries[otherName].GetRawText());
+
+        Assert.Equal(0, await changed.InvokeAsync("--bracket 3"));
+        using var reloaded = changed.ReadResult();
+        Assert.Equal(applied, Assert.Single(reloaded.RootElement.GetProperty("data").GetProperty("appliedReadings").EnumerateArray()).GetRawText());
+
+        static string SearchReading(string card, string line) => $$"""
+            {"card":"{{card}}","line":"{{line}}","outcome":"effects",
+             "effects":[{"kind":"search","trigger":"resolution","types":["artifact"],"to":"hand"}]}
+            """;
     }
 
     /// <summary>Saved token kinds, typed events and opponent cast chance survive reloading.</summary>

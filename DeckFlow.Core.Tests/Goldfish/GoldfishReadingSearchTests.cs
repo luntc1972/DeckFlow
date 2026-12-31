@@ -316,6 +316,23 @@ public sealed class GoldfishReadingSearchTests
         Assert.DoesNotContain(Id(player, target.Name), player.Library.ToArray());
     }
 
+    /// <summary>Preserves a search from a reading when another line gets a new effect.</summary>
+    [Fact]
+    public void ReplacingADifferentLinePreservesAnExistingReadingSearch()
+    {
+        var original = ProfileRule(Entry(Draw, SecondLine), Line + "\n" + SecondLine);
+        var deck = GoldfishReadingApplicator.Apply(original, Read(Entry(Search))).Deck;
+
+        var replacement = GoldfishReadingApplicator.Apply(deck, Read(Entry(Loss, SecondLine)));
+
+        Assert.Single(replacement.AppliedReadings);
+        GoldfishCard card = FindTutor(replacement.Deck);
+        Assert.True(card.SearchFromReading);
+        Assert.Equal(FindTutor(deck).Search, card.Search);
+        Assert.Equal(0, card.SearchLineIndex);
+        Assert.Equal(EffectKind.LifeLoss, Assert.Single(card.Effects).Kind);
+    }
+
     /// <summary>Restores the Sorcery baseline when a search-only reading replaces the Instant's removal effect.</summary>
     [Fact]
     public void SearchOnlyReadingRestoresNewRemovalBaseline()
@@ -334,18 +351,27 @@ public sealed class GoldfishReadingSearchTests
         Assert.NotNull(updated.Search);
     }
 
-    /// <summary>Reports that a search-only user reading adds an effect alongside the simulation note.</summary>
-    [Fact]
-    public void SearchOnlyReadingReportsSimulationNote()
+    /// <summary>Refuses a search-only reading when a noted card has no listed exception.</summary>
+    [Theory]
+    [InlineData(GoldfishLineStatus.Unread)]
+    [InlineData(GoldfishLineStatus.Read)]
+    public void SearchOnlyReadingIsRefusedForAnUnlistedNotedCard(GoldfishLineStatus status)
     {
         const string note = "Native simulation note.";
-        GoldfishCard card = Fixture() with { SimulationNote = note };
+        GoldfishCard fixture = Fixture();
+        GoldfishCard card = fixture with
+        {
+            SimulationNote = note,
+            Lines = [fixture.Lines[0] with { Status = status }],
+        };
         GoldfishDeck deck = Deck([Blank], [card]);
 
         GoldfishReadingApplication application = GoldfishReadingApplicator.Apply(deck, Read(Entry(Search)));
 
-        Assert.Single(application.AppliedReadings);
-        Assert.Contains("was applied alongside the simulation note: " + note, Assert.Single(application.Warnings));
+        Assert.Empty(GoldfishReadingBrief.LinesToRead(card));
+        Assert.Empty(application.AppliedReadings);
+        Assert.Contains($"the simulator already plays it: \"{note}\"", Assert.Single(application.Warnings));
+        Assert.Same(deck, application.Deck);
     }
 
     /// <summary>Documents the search schema and describes an applied search.</summary>

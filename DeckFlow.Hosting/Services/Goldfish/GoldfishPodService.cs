@@ -70,7 +70,7 @@ public sealed class GoldfishPodService(
         for (int seat = 0; seat < prepared.Count; seat++)
         {
             var deck = prepared[seat].Deck;
-            var applied = readings is null ? null : GoldfishReadingApplicator.Apply(deck, readings[seat]);
+            var applied = readings is null ? null : GoldfishReadingApplicator.Apply(deck, readings[seat], table: true);
             decks[seat] = applied?.Deck ?? deck;
             if (applied is not null)
             {

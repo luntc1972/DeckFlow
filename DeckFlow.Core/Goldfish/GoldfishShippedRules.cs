@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace DeckFlow.Core.Goldfish;
 
 /// <summary>Loads card rules from the embedded reading files and indexes them by card name.</summary>
@@ -6,6 +8,27 @@ internal static class GoldfishShippedRules
     private const string ResourcePrefix = "DeckFlow.Core.Goldfish.CardRules.";
     private static readonly Lazy<(IReadOnlyList<(string File, GoldfishReading Reading)> Readings,
         ILookup<string, GoldfishReading> ByCard)> Embedded = new(() => Load(EmbeddedFiles()));
+
+    private static readonly Lazy<string> EmbeddedFingerprint = new(() => Fingerprint(EmbeddedFiles()));
+
+    /// <summary>Identifies the shipped rule files without parsing them.</summary>
+    internal static string RulesFingerprint => EmbeddedFingerprint.Value;
+
+    /// <summary>Hashes the filenames and LF-normalized contents in ordinal filename order.</summary>
+    internal static string Fingerprint(IEnumerable<(string File, string Text)> files)
+    {
+        using var data = new MemoryStream();
+        using var writer = new BinaryWriter(data);
+        foreach (var (file, text) in files.OrderBy(entry => entry.File, StringComparer.Ordinal))
+        {
+            // BinaryWriter prefixes each UTF-8 string with its byte count, keeping names and contents distinct.
+            writer.Write(file);
+            writer.Write(text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n'));
+        }
+
+        writer.Flush();
+        return Convert.ToHexString(SHA256.HashData(data.ToArray()))[..8].ToLowerInvariant();
+    }
 
     /// <summary>The embedded readings grouped by card for deck profiling.</summary>
     internal static ILookup<string, GoldfishReading> ByCard => Embedded.Value.ByCard;

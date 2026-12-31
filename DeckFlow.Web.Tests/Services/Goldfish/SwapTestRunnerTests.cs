@@ -429,7 +429,14 @@ public sealed class SwapTestRunnerTests
         var report = Assert.Single(Run(current, [variant], confirmationGamesPerBatch: EquivalenceGamesPerBatch).Variants);
 
         var odds = Assert.IsType<SwapComboOdds>(report.ComboOdds);
-        Assert.Equal(searchFromReading, odds.After.TutorsCounted.Contains(card.Name));
+        if (searchFromReading)
+        {
+            Assert.Equal(card.Name, Assert.Single(odds.After.TutorsCounted));
+        }
+        else
+        {
+            Assert.Empty(odds.After.TutorsCounted);
+        }
     }
 
     /// <summary>Checks that land search for ramp does not become combo-tutor evidence.</summary>

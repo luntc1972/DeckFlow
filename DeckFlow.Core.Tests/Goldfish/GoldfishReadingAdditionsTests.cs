@@ -589,7 +589,7 @@ public sealed class GoldfishReadingAdditionsTests
         GoldfishReadingApplication application = GoldfishReadingApplicator.Apply(
             deck, GoldfishReadingReader.Read(Json(SacrificeDraw, name)));
 
-        Assert.Contains("cannot use sacrificesSource", Assert.Single(application.Warnings));
+        Assert.Contains("the simulator already plays it", Assert.Single(application.Warnings));
         Assert.Empty(application.AppliedReadings);
         Assert.Same(deck, application.Deck);
     }

@@ -49,9 +49,9 @@ The public site no longer hosts the content knowledge base or creator admin page
   the report lists them and compares win rates for both runs using the same seed and opening shuffles.
 
   The simulator ships card rules as JSON. To add a card, write one JSON file for it and try it with `--ai-cards <file>`.
-  Then copy it to `DeckFlow.Core/Goldfish/CardRules/`, add the card's Scryfall data to `DeckFlow.Core.Tests/TestData/goldfish-card-rules-cards.json`, raise `SwapTester.SimulatorVersion` and rebuild. The tests fail unless the simulator reads every line of the card. Use exact effects on front-face Oracle lines, with at most one activated effect per line.
+  Then copy it to `DeckFlow.Core/Goldfish/CardRules/`, add the card's Scryfall data to `DeckFlow.Core.Tests/TestData/goldfish-card-rules-cards.json`, and rebuild. The tests fail unless the simulator reads every line of the card. The simulator version changes with the rule files. Use exact effects on front-face Oracle lines, with at most one activated effect per line.
   Skip lines with “Activate only” or “Activate this ability only,” Spacecraft charge lines such as `8+ | ...`, and cards with card-specific C# rules.
-  A user reading that applies to the same line replaces the shipped reading. Compare swap-test results only within the same simulator version. This release uses `commander-goldfish-3`.
+  A user reading that applies to the same line replaces the shipped reading. Saved readings for lines already played by the simulator no longer apply, so results for those decks can change. Compare swap-test results only within the same simulator version. This release uses `commander-goldfish-3+rules.<hash>`.
 
   ```json
   [
