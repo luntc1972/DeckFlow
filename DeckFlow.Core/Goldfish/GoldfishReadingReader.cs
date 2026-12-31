@@ -358,9 +358,10 @@ public static class GoldfishReadingReader
         } : default;
 
         if (trigger is Trigger.LandEnters or Trigger.Magecraft
+                or Trigger.OpponentDraws or Trigger.OpponentSecondDraw or Trigger.OpponentNoncreatureCast
             && (fields.ContainsKey("manaCost") || fields.ContainsKey("taps") || fields.ContainsKey("sacrificesSource")))
         {
-            throw Invalid(path, "landEnters and magecraft do not accept activation costs");
+            throw Invalid(path, $"{triggerName} triggers do not accept activation costs");
         }
 
         Cost? cost = null;

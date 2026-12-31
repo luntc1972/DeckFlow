@@ -700,6 +700,15 @@ public sealed record GoldfishCard
 
         /// <summary>When you cast or copy an instant or sorcery spell.</summary>
         Magecraft,
+
+        /// <summary>When an opponent draws a card at a table.</summary>
+        OpponentDraws,
+
+        /// <summary>When an opponent draws their second card of the turn at a table.</summary>
+        OpponentSecondDraw,
+
+        /// <summary>When an opponent casts a noncreature spell at a table.</summary>
+        OpponentNoncreatureCast,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>

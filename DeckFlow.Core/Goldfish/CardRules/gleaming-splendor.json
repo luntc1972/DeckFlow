@@ -1,0 +1,10 @@
+[
+  {
+    "card": "Gleaming Splendor",
+    "line": "Whenever an opponent draws their second card each turn, you create a Treasure token.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "treasure", "trigger": "opponentSecondDraw", "amount": 1}
+    ]
+  }
+]

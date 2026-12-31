@@ -1,0 +1,10 @@
+[
+  {
+    "card": "Sheoldred, the Apocalypse",
+    "line": "Whenever an opponent draws a card, they lose 2 life.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "drain", "trigger": "opponentDraws", "amount": 2, "opponents": "one"}
+    ]
+  }
+]

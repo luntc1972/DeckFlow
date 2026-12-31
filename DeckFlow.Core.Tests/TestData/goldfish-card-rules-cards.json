@@ -587,5 +587,43 @@
     ],
     "power": "2",
     "toughness": "2"
+  },
+  {
+    "name": "Gleaming Splendor",
+    "layout": "normal",
+    "mana_cost": "{1}{W}",
+    "cmc": 2,
+    "type_line": "Enchantment",
+    "oracle_text": "Whenever an opponent draws their second card each turn, you create a Treasure token.\n{2}{W}: Two target players each draw a card.",
+    "color_identity": [
+      "W"
+    ]
+  },
+  {
+    "name": "Kambal, Consul of Allocation",
+    "layout": "normal",
+    "mana_cost": "{1}{W}{B}",
+    "cmc": 3,
+    "type_line": "Legendary Creature — Human Advisor",
+    "oracle_text": "Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life.",
+    "power": "2",
+    "toughness": "3",
+    "color_identity": [
+      "B",
+      "W"
+    ]
+  },
+  {
+    "name": "Sheoldred, the Apocalypse",
+    "layout": "normal",
+    "mana_cost": "{2}{B}{B}",
+    "cmc": 4,
+    "type_line": "Legendary Creature — Phyrexian Praetor",
+    "oracle_text": "Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life.",
+    "power": "4",
+    "toughness": "5",
+    "color_identity": [
+      "B"
+    ]
   }
 ]

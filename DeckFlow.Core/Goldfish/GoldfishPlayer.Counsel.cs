@@ -32,11 +32,9 @@ internal sealed partial class GoldfishPlayer
         "Doctor Doom, Unrivaled" => "Taps for cards and checks the remaining library.",
         "Enduring Tenacity" => "Drains a target for actual life gained and returns as an enchantment.",
         "Esper Sentinel" => "Checks each rival's first noncreature spell and offers payment.",
-        "Gleaming Splendor" => "Makes a Treasure on a rival's second draw.",
         "Grand Abolisher" => "Prevents rival spell casts on its controller's turn.",
         "Haliya, Guided by Light" => "Checks total life gained for the end step draw.",
         "K'rrik, Son of Yawgmoth" => "Can pay life for black mana symbols on spells.",
-        "Kambal, Consul of Allocation" => "Drains the caster of a noncreature spell.",
         "Light of Hope" => "Uses the four-life mode.",
         "Lotho, Corrupt Shirriff" => "Pays life for Treasure on second spells.",
         "Lurrus of the Dream-Den" => "Casts a low-cost permanent from the graveyard once per turn.",
@@ -44,7 +42,6 @@ internal sealed partial class GoldfishPlayer
         "March of Wretched Sorrow" => "Pays X for creature damage and life gain.",
         "Reanimate" => "Returns a creature from the pilot's graveyard and loses life equal to mana value.",
         "Revival // Revenge" => "Uses the six-mana Revenge half and a single life-loss target.",
-        "Sheoldred, the Apocalypse" => "Each opponent loses two life per draw.",
         "Sickening Dreams" => "Discards spare cards for symmetric damage.",
         "Silence" => "Blocks opposing spell casts for the rest of the turn.",
         "Soul's Attendant" => "Gains life for other creatures entering.",
@@ -124,7 +121,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Uses the actual caster as the target of noncreature-spell triggers.</summary>
+    /// <summary>Dispatches table cast reactions in their card-model order.</summary>
     private void OpponentCastCounsel(TableGame.Seat caster, GoldfishCard card)
     {
         GoldfishPlayer rival = caster.Player;
@@ -140,10 +137,9 @@ internal sealed partial class GoldfishPlayer
         {
             return;
         }
-        if (ControlsCounsel("Kambal, Consul of Allocation"))
+        if (_models.HasOpponentNoncreatureCastRules && caster.Loss is null)
         {
-            Driver.DrainOpponents(true, 2, caster.Position);
-            GainLife(2);
+            _triggers!.ResolveOpponentEvent(this, Trigger.OpponentNoncreatureCast, caster.Position);
         }
         if (rival.NoncreatureSpellsCastThisTurn == 1)
         {
@@ -166,22 +162,6 @@ internal sealed partial class GoldfishPlayer
                         GoldfishEffects.CreateToken(this, 1, colors: ManaColor.White, subtypes: ["Human", "Soldier"]);
                     }
                 }
-            }
-        }
-    }
-
-    /// <summary>Reacts to the exact number of cards drawn and to the second-card threshold.</summary>
-    private void OpponentDrawCounsel(TableGame.Seat rival, int count, bool second)
-    {
-        if (second && ControlsCounsel("Gleaming Splendor"))
-        {
-            MakeTokens(GoldfishTokenType.Treasure, 1);
-        }
-        if (ControlsCounsel("Sheoldred, the Apocalypse"))
-        {
-            for (int i = 0; i < count && !Driver.Finished && rival.Loss is null; i++)
-            {
-                Driver.DrainOpponents(true, 2, rival.Position);
             }
         }
     }

@@ -13,7 +13,7 @@ internal sealed partial class GoldfishPlayer
     private int _modelLifeGained;
     private int _lastLifeGainTurn = -1;
     private bool _dispatchingDraw;
-    private Queue<(int Count, bool Second)>? _nestedDraws;
+    private Queue<(int Count, bool Second, bool OpponentsNotified)>? _nestedDraws;
 
     /// <summary>Exact lines that card-specific simulation leaves open to user readings.</summary>
     /// <remarks>Keep partially modeled lines and other modes of a modeled choice out of this list.</remarks>
@@ -22,7 +22,6 @@ internal sealed partial class GoldfishPlayer
         ("Animate Dead", "Enchanted creature gets -1/-0."),
         ("City of Death", "I — Create a Treasure token."),
         ("Genesis Device", "{3}{G}{G}, {T}, Sacrifice Genesis Device: Sacrifice any number of lands you control, then search your library for up to that many land cards, put them onto the battlefield tapped, then shuffle. Activate only as a sorcery."),
-        ("Gleaming Splendor", "{2}{W}: Two target players each draw a card."),
         ("K'rrik, Son of Yawgmoth", "Whenever you cast a black spell, put a +1/+1 counter on K'rrik."),
         ("Seven of Nine, Unassimilated", "{6}{U}: Seven of Nine's base power and toughness become 7/9. Activate only if you control seven or more differently named lands."),
         ("Spot, Felis catus", "{4}, Sacrifice a Food: Destroy target artifact."),
@@ -40,10 +39,7 @@ internal sealed partial class GoldfishPlayer
         ("Archivist of Oghma", "Whenever an opponent searches their library, you gain 1 life and draw a card."),
         ("Authority of the Consuls", "Whenever a creature an opponent controls enters, you gain 1 life."),
         ("Esper Sentinel", "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power."),
-        ("Gleaming Splendor", "Whenever an opponent draws their second card each turn, you create a Treasure token."),
-        ("Kambal, Consul of Allocation", "Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life."),
         ("Rhystic Study", "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."),
-        ("Sheoldred, the Apocalypse", "Whenever an opponent draws a card, they lose 2 life."),
         ("Smothering Tithe", "Whenever an opponent draws a card, that player may pay {2}. If the player doesn't, you create a Treasure token."),
         ("The Cabbage Merchant", "Whenever an opponent casts a noncreature spell, create a Food token."),
         ("The Queen of Dale", "Whenever an opponent casts their first noncreature spell each turn, you recruit."),
@@ -142,9 +138,16 @@ internal sealed partial class GoldfishPlayer
         }
         bool second = _modelDraws < 2 && _modelDraws + count >= 2;
         _modelDraws += count;
+        bool opponentsNotified = false;
         if (_dispatchingDraw)
         {
-            (_nestedDraws ??= new()).Enqueue((count, second));
+            opponentsNotified = _triggers?.IsResolvingOpponentEvent == true;
+            (_nestedDraws ??= new()).Enqueue((count, second, opponentsNotified));
+            if (opponentsNotified)
+            {
+                // A later dispatch would lose the trigger ancestry that stops reciprocal draws.
+                DispatchOpponentDrawRules(count, second);
+            }
             return;
         }
 
@@ -157,21 +160,15 @@ internal sealed partial class GoldfishPlayer
                 {
                     DrawRal(count);
                 }
-                if (Driver is TableGame.Seat self)
+                if (!opponentsNotified)
                 {
-                    foreach (var rival in self.Game.Seats)
-                    {
-                        if (rival != self && rival.Loss is null && rival.Player._models.HasCounselModels)
-                        {
-                            rival.Player.OpponentDrawCounsel(self, count, second);
-                        }
-                    }
+                    DispatchOpponentDrawRules(count, second);
                 }
                 if (_nestedDraws is null || !_nestedDraws.TryDequeue(out var next))
                 {
                     break;
                 }
-                (count, second) = next;
+                (count, second, opponentsNotified) = next;
             } while (!Driver.Finished);
         }
         finally

@@ -310,9 +310,9 @@ public sealed class GoldfishAnswerCardTests
             JsonSerializer.Serialize(GoldfishSimulator.Run(applied.Deck, options)));
     }
 
-    /// <summary>Runs an open activation from a card with a separate native trigger.</summary>
+    /// <summary>Runs a user reading for an activation beside the shipped opponent trigger.</summary>
     [Fact]
-    public void OpenLineAppearsWithTheNoteAndItsReadingDrawsACard()
+    public void OpenLineAppearsBesideTheShippedRuleAndItsReadingDrawsACard()
     {
         const string name = "Gleaming Splendor";
         const string line = "{2}{W}: Two target players each draw a card.";
@@ -322,9 +322,10 @@ public sealed class GoldfishAnswerCardTests
         string brief = GoldfishReadingBrief.Build(deck, [], table: true);
 
         Assert.Contains(name, brief);
-        Assert.Contains($"Already played by the simulator, except the lines below: {card.SimulationNote}", brief);
+        Assert.Null(card.SimulationNote);
+        Assert.True(Assert.Single(card.Lines, oracleLine => oracleLine.Text == played).FromCardRule);
         Assert.Contains("Unread: " + line, brief);
-        Assert.DoesNotContain(played, brief);
+        Assert.DoesNotContain("Unread: " + played, brief);
         var result = GoldfishReadingReader.Read($$"""
             [{"card":"{{name}}","line":"{{line}}","outcome":"approximate","reason":"Models the pilot's draw.",
               "effects":[{"kind":"draw","trigger":"activation","manaCost":3,"taps":false,"amount":1}]}]
@@ -344,7 +345,7 @@ public sealed class GoldfishAnswerCardTests
         Assert.Equal(hand + 1, player.Hand.Count);
     }
 
-    /// <summary>Checks that each exception still names a noted card and a line needing a reading.</summary>
+    /// <summary>Checks that an open line still needs a reading after profiling its card.</summary>
     [Theory]
     [InlineData("Animate Dead", "Enchantment — Aura", "Enchanted creature gets -1/-0.")]
     [InlineData("City of Death", "Enchantment — Saga", CityOfDeathOracle)]
@@ -361,6 +362,13 @@ public sealed class GoldfishAnswerCardTests
         var card = name == Smithy
             ? ProfileSmithy()
             : ProfileCard(name, type, oracle, "{0}", 0);
+
+        if (name == "Gleaming Splendor")
+        {
+            Assert.Null(card.SimulationNote);
+            Assert.Equal(oracle, Assert.Single(GoldfishReadingBrief.LinesToRead(card, table: true)).Text);
+            return;
+        }
 
         Assert.NotNull(card.SimulationNote);
         var expected = GoldfishPlayer.OpenLines.Where(entry => entry.Card == name).Select(entry => entry.Line);
@@ -384,7 +392,7 @@ public sealed class GoldfishAnswerCardTests
     [Fact]
     public void OpenLineFixturesCoverEveryException()
     {
-        Assert.Equal(12, GoldfishPlayer.OpenLines.Count);
+        Assert.Equal(11, GoldfishPlayer.OpenLines.Count);
     }
 
     /// <summary>Checks that each table-only line still matches a noted card and needs a reading in solo runs.</summary>
@@ -393,10 +401,7 @@ public sealed class GoldfishAnswerCardTests
     [InlineData("Archivist of Oghma", "Creature", "Whenever an opponent searches their library, you gain 1 life and draw a card.")]
     [InlineData("Authority of the Consuls", "Enchantment", "Whenever a creature an opponent controls enters, you gain 1 life.")]
     [InlineData("Esper Sentinel", "Artifact Creature", "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power.")]
-    [InlineData("Gleaming Splendor", "Enchantment", "Whenever an opponent draws their second card each turn, you create a Treasure token.")]
-    [InlineData("Kambal, Consul of Allocation", "Legendary Creature", "Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life.")]
     [InlineData("Rhystic Study", "Enchantment", RhysticLine)]
-    [InlineData("Sheoldred, the Apocalypse", "Legendary Creature", "Whenever an opponent draws a card, they lose 2 life.")]
     [InlineData("Smothering Tithe", "Enchantment", TitheLine)]
     [InlineData("The Cabbage Merchant", "Legendary Creature", "Whenever an opponent casts a noncreature spell, create a Food token.")]
     [InlineData("The Queen of Dale", "Legendary Creature", "Whenever an opponent casts their first noncreature spell each turn, you recruit.")]
@@ -419,11 +424,27 @@ public sealed class GoldfishAnswerCardTests
         });
     }
 
+    /// <summary>Checks that shipped opponent rules read their exact Oracle lines.</summary>
+    [Theory]
+    [InlineData("Gleaming Splendor", "Enchantment", "Whenever an opponent draws their second card each turn, you create a Treasure token.")]
+    [InlineData("Kambal, Consul of Allocation", "Legendary Creature", "Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life.")]
+    [InlineData("Sheoldred, the Apocalypse", "Legendary Creature", "Whenever an opponent draws a card, they lose 2 life.")]
+    public void ShippedOpponentLinesStillMatchTheProfiler(string name, string type, string oracle)
+    {
+        var card = ProfileCard(name, type, oracle, "{0}", 0);
+
+        Assert.Null(card.SimulationNote);
+        var line = Assert.Single(card.Lines);
+        Assert.True(line.FromCardRule);
+        Assert.Equal(GoldfishLineStatus.Read, line.Status);
+        Assert.Empty(GoldfishReadingBrief.LinesToRead(card, table: true));
+    }
+
     /// <summary>Checks that the table-only fixtures cover every line in the list.</summary>
     [Fact]
     public void TableOnlyFixturesCoverEveryException()
     {
-        Assert.Equal(15, GoldfishPlayer.TableOnlyLines.Count);
+        Assert.Equal(12, GoldfishPlayer.TableOnlyLines.Count);
     }
 
     /// <summary>Allows approximations for inactive rival triggers, including the partly read draw tax.</summary>

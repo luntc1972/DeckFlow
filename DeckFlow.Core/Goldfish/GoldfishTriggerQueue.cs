@@ -11,6 +11,8 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
 
     private readonly Queue<Entry> _pending = new();
     private Queue<Entry>? _deferredCasts;
+    private Queue<Entry>? _opponentEvent;
+    private bool _resolveAfterOpponentEvent;
     private int _castDepth;
 
     /// <summary>Opens a scope that defers opposing reactions through the current cast sequence.</summary>
@@ -48,6 +50,9 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
 
     internal bool HasRoom => _used < Limit;
     internal bool IsResolving => _path >= 0;
+
+    /// <summary>Whether a table rule is resolving within the current trigger path.</summary>
+    internal bool IsResolvingOpponentEvent { get; private set; }
 
     /// <summary>Resets the trigger budget at the beginning of a turn.</summary>
     internal void BeginTurn() => _used = 0;
@@ -113,7 +118,11 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             path = ancestor.Parent;
         }
 
-        if (casterPosition is not null && _castDepth > 0)
+        if (_opponentEvent is not null)
+        {
+            _opponentEvent.Enqueue(new Entry(controller, source, index, subject, amount, _path, casterPosition));
+        }
+        else if (casterPosition is not null && _castDepth > 0)
         {
             // Why: A cast can queue reactions before its payment, answers and combo step have settled.
             (_deferredCasts ??= new()).Enqueue(new Entry(controller, source, index, subject, amount, -1, casterPosition));
@@ -128,11 +137,43 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
         }
     }
 
+    /// <summary>Resolves this table event at its card-model position in the current trigger path.</summary>
+    internal void ResolveOpponentEvent(GoldfishPlayer controller, GoldfishCard.Trigger trigger, int opponentPosition)
+    {
+        // Other queued effects keep their position, including reactions deferred until a cast settles.
+        Queue<Entry> reactions = new();
+        _opponentEvent = reactions;
+        controller.QueueTrigger(trigger, casterPosition: opponentPosition);
+        _opponentEvent = null;
+
+        int previousPath = _path;
+        bool wasResolvingOpponentEvent = IsResolvingOpponentEvent;
+        IsResolvingOpponentEvent = true;
+        while (!controller.Driver.Finished && reactions.TryDequeue(out Entry entry))
+        {
+            ApplyEntry(entry);
+        }
+
+        _path = previousPath;
+        IsResolvingOpponentEvent = wasResolvingOpponentEvent;
+        if (!wasResolvingOpponentEvent && _resolveAfterOpponentEvent)
+        {
+            // Life gain and token creation can request the same queue drain as their native models.
+            _resolveAfterOpponentEvent = false;
+            Resolve();
+        }
+    }
+
     /// <summary>Drains queued effects without recursively starting another resolution pass.</summary>
     internal void Resolve()
     {
         if (_path >= 0)
         {
+            if (IsResolvingOpponentEvent)
+            {
+                _resolveAfterOpponentEvent = true;
+            }
+
             return;
         }
 
@@ -143,14 +184,20 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
                 continue;
             }
 
-            _path = _paths.Count;
-            _paths.Add(entry);
-            GoldfishEffects.ApplyEffect(entry.Controller, entry.Source.Card.Effects[entry.EffectIndex], entry.Source,
-                entry.Amount, entry.CasterPosition, entry.Subject);
+            ApplyEntry(entry);
         }
 
         _path = -1;
         _paths.Clear();
         afterDrain?.Invoke();
+    }
+
+    /// <summary>Resolves one effect with its ancestry available to events it creates.</summary>
+    private void ApplyEntry(Entry entry)
+    {
+        _path = _paths.Count;
+        _paths.Add(entry);
+        GoldfishEffects.ApplyEffect(entry.Controller, entry.Source.Card.Effects[entry.EffectIndex], entry.Source,
+            entry.Amount, entry.CasterPosition, entry.Subject);
     }
 }

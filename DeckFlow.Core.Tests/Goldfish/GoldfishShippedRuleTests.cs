@@ -14,13 +14,14 @@ namespace DeckFlow.Core.Tests.Goldfish;
 public sealed class GoldfishShippedRuleTests
 {
     private const string CardName = "Card Rule Fixture";
+    private const string Sheoldred = "Sheoldred, the Apocalypse";
     private const string Unknown = "Choose a color.";
     private const string Draw = """[{"kind":"draw","trigger":"resolution","amount":1}]""";
     private const string GainLife = """[{"kind":"lifeGain","trigger":"resolution","amount":2}]""";
     private const string Activate = """{"kind":"draw","trigger":"activation","amount":1,"manaCost":1,"taps":false}""";
 
-    // Map an allowed card literal to the reason its shipped rule can coexist with the C# behavior.
-    private static readonly Dictionary<string, string> AllowedLiterals = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly string CombosSource = Path.Combine("DeckFlow.Core", "Goldfish", "GoldfishCombos.cs");
+    private static readonly string TriggerQueueSource = Path.Combine("DeckFlow.Core", "Goldfish", "GoldfishTriggerQueue.cs");
     private static readonly Lazy<ILookup<string, string>> CardLiterals = new(ReadCardLiterals);
     private static readonly Lazy<Dictionary<string, ScryfallCardData>> StoredCards = new(ReadStoredCards);
 
@@ -386,6 +387,51 @@ public sealed class GoldfishShippedRuleTests
         Assert.Contains(source, error.Message);
     }
 
+    /// <summary>Rejects a Sheoldred literal at a different source path, even with the same file name.</summary>
+    [Fact]
+    public void LiteralScanRejectsSheoldredInAnotherSourceFile()
+    {
+        string otherSource = Path.Combine("DeckFlow.Core", "Goldfish", "Fixtures", "GoldfishCombos.cs");
+        var error = Assert.Throws<InvalidDataException>(() =>
+            CheckLiterals("fixture.json", Sheoldred, [otherSource, TriggerQueueSource, TriggerQueueSource]));
+        Assert.Contains("fixture.json", error.Message);
+        Assert.Contains(Sheoldred, error.Message);
+        Assert.Contains(otherSource, error.Message);
+    }
+
+    /// <summary>Rejects another card even when its source paths and counts match the Sheoldred exception.</summary>
+    [Fact]
+    public void LiteralScanRejectsAnotherCardInSheoldredSourceFiles()
+    {
+        var error = Assert.Throws<InvalidDataException>(() =>
+            CheckLiterals("fixture.json", CardName, [CombosSource, TriggerQueueSource, TriggerQueueSource]));
+        Assert.Contains("fixture.json", error.Message);
+        Assert.Contains(CardName, error.Message);
+        Assert.Contains(CombosSource, error.Message);
+        Assert.Contains(TriggerQueueSource, error.Message);
+    }
+
+    /// <summary>Requires the expected number of Sheoldred literals in each source file.</summary>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0, 2)]
+    [InlineData(2, 2)]
+    [InlineData(1, 1)]
+    [InlineData(1, 3)]
+    [InlineData(2, 1)]
+    public void LiteralScanRejectsChangedSheoldredLiteralCounts(int comboCount, int triggerCount)
+    {
+        string[] sources =
+        [
+            .. Enumerable.Repeat(CombosSource, comboCount),
+            .. Enumerable.Repeat(TriggerQueueSource, triggerCount)
+        ];
+        var error = Assert.Throws<InvalidDataException>(() => CheckLiterals("fixture.json", Sheoldred, sources));
+        Assert.Contains("fixture.json", error.Message);
+        Assert.Contains(Sheoldred, error.Message);
+        Assert.Contains($"1 literal in {CombosSource} and 2 in {TriggerQueueSource}", error.Message);
+    }
+
     /// <summary>Refuses different rules for the same card in separate files, even with different name casing.</summary>
     [Fact]
     public void ShippedRulesRefuseSameCardAcrossFiles()
@@ -447,6 +493,7 @@ public sealed class GoldfishShippedRuleTests
             string[] unread = profile.Lines.Where(line => line.NeedsReading).Select(line => line.Text).ToArray();
             string[] expectedGaps = reading.Card switch
             {
+                "Gleaming Splendor" => ["{2}{W}: Two target players each draw a card."],
                 "Storm-Kiln Artist" => ["This creature gets +1/+0 for each artifact you control."],
                 "The Grey Havens" => ["{T}: Add one mana of any color among legendary creature cards in your graveyard."],
                 _ => [],
@@ -659,15 +706,26 @@ public sealed class GoldfishShippedRuleTests
     }
 
     /// <summary>Reports source literals that require an explicit exception for a shipped card.</summary>
-    private static void CheckLiterals(string file, string card)
+    private static void CheckLiterals(string file, string card) =>
+        CheckLiterals(file, card, card.Split(" // ").Append(card).Distinct(StringComparer.OrdinalIgnoreCase)
+            .SelectMany(name => CardLiterals.Value[name]).ToArray());
+
+    private static void CheckLiterals(string file, string card, string[] sources)
     {
-        if (AllowedLiterals.TryGetValue(card, out string? reason) && !string.IsNullOrWhiteSpace(reason))
+        if (card.Equals(Sheoldred, StringComparison.OrdinalIgnoreCase))
         {
-            return;
+            // The Niv-Mizzet, Ghost Counsel combination uses Sheoldred's life gain when her controller draws.
+            if (sources.Length == 3 && sources.Count(source => source == CombosSource) == 1
+                && sources.Count(source => source == TriggerQueueSource) == 2)
+            {
+                return;
+            }
+
+            throw new InvalidDataException($"{file}: {card} requires 1 literal in {CombosSource} and 2 in {TriggerQueueSource}. "
+                + $"Found {string.Join(", ", sources.DefaultIfEmpty("(none)"))}.");
         }
 
-        string[] files = card.Split(" // ").Append(card)
-            .SelectMany(name => CardLiterals.Value[name]).Distinct().ToArray();
+        string[] files = sources.Distinct().ToArray();
         if (files.Length > 0)
         {
             throw new InvalidDataException($"{file}: {card} already appears as a string literal in {string.Join(", ", files)}.");
@@ -693,7 +751,8 @@ public sealed class GoldfishShippedRuleTests
             .SelectMany(file => Regex.Matches(File.ReadAllText(file), tokenPattern).Select(match =>
                 (Card: LiteralValue(match), File: Path.GetRelativePath(root, file))))
             .Where(entry => entry.Card.Length > 0)
-            .SelectMany(entry => entry.Card.Split(" // ").Append(entry.Card).Select(name => (Card: name, entry.File)))
+            .SelectMany(entry => entry.Card.Split(" // ").Append(entry.Card).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(name => (Card: name, entry.File)))
             .ToLookup(entry => entry.Card, entry => entry.File, StringComparer.OrdinalIgnoreCase);
     }
 

@@ -130,7 +130,7 @@ public static class GoldfishReadingBrief
             at turnStart with chance 0.5.
             """);
         text.Append("Triggers: ").AppendLine(string.Join(", ", GoldfishReadingReader.Triggers.Keys));
-        text.AppendLine("Use landEnters only for a land's own entry, tapped or untapped. Use magecraft when you cast or copy an instant or sorcery spell. Neither trigger accepts activation costs.");
+        text.AppendLine("Use landEnters only for a land's own entry, tapped or untapped. Use magecraft when you cast or copy an instant or sorcery spell. Use opponentDraws for each card an opponent draws, opponentSecondDraw for their second draw that turn, and opponentNoncreatureCast when an opponent casts a noncreature spell. These three opponent triggers only matter in a table game and target the opponent who caused the event when an effect specifies one opponent. None of these five triggers accepts activation costs.");
         var refused = from kind in Enum.GetValues<GoldfishCard.EffectKind>()
                       from trigger in GoldfishReadingReader.Triggers
                       where GoldfishApproximationAccuracy.Classify(kind, trigger.Value) == GoldfishApproximationAccuracy.Status.Refused

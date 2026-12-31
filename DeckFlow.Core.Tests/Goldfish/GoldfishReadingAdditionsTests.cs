@@ -369,6 +369,15 @@ public sealed class GoldfishReadingAdditionsTests
     [InlineData("magecraft", "\"manaCost\":1")]
     [InlineData("magecraft", "\"taps\":true")]
     [InlineData("magecraft", "\"sacrificesSource\":true")]
+    [InlineData("opponentDraws", "\"manaCost\":1")]
+    [InlineData("opponentDraws", "\"taps\":true")]
+    [InlineData("opponentDraws", "\"sacrificesSource\":true")]
+    [InlineData("opponentSecondDraw", "\"manaCost\":1")]
+    [InlineData("opponentSecondDraw", "\"taps\":true")]
+    [InlineData("opponentSecondDraw", "\"sacrificesSource\":true")]
+    [InlineData("opponentNoncreatureCast", "\"manaCost\":1")]
+    [InlineData("opponentNoncreatureCast", "\"taps\":true")]
+    [InlineData("opponentNoncreatureCast", "\"sacrificesSource\":true")]
     public void NewEventTriggerRefusesAnActivationCost(string trigger, string cost) =>
         Refused($$"""{"kind":"draw","trigger":"{{trigger}}","amount":1,{{cost}}}""", "do not accept activation costs");
 

@@ -44,6 +44,40 @@ internal sealed partial class GoldfishPlayer
         NonartifactSpellsCastThisTurn = 0;
     }
 
+    /// <summary>Visits the living opponents of the drawing seat in card-model order.</summary>
+    private void DispatchOpponentDrawRules(int count, bool second)
+    {
+        if (Driver is not TableGame.Seat self || !self.Game.HasOpponentDrawRules)
+        {
+            return;
+        }
+
+        foreach (var rival in self.Game.Seats)
+        {
+            if (rival != self && rival.Loss is null && self.Loss is null)
+            {
+                rival.Player.ResolveOpponentDrawRules(self, count, second);
+            }
+        }
+    }
+
+    /// <summary>Resolves second-draw rules before per-card rules, stopping if the drawing seat loses.</summary>
+    private void ResolveOpponentDrawRules(TableGame.Seat drawer, int count, bool second)
+    {
+        if (second && _models.HasOpponentSecondDrawRules)
+        {
+            _triggers!.ResolveOpponentEvent(this, Trigger.OpponentSecondDraw, drawer.Position);
+        }
+        if (_models.HasOpponentDrawRules)
+        {
+            var queue = _triggers!;
+            for (int i = 0; i < count && !Driver.Finished && drawer.Loss is null && queue.HasRoom; i++)
+            {
+                queue.ResolveOpponentEvent(this, Trigger.OpponentDraws, drawer.Position);
+            }
+        }
+    }
+
     /// <summary>Queues eligible battlefield listeners for the given event and context.</summary>
     internal void QueueTrigger(Trigger trigger, Permanent? subject = null, int amount = 0, GoldfishTokenType? tokenType = null,
         int? casterPosition = null, Permanent? skipSource = null)
@@ -83,7 +117,7 @@ internal sealed partial class GoldfishPlayer
     private void QueueListener(Permanent source, Trigger trigger, Permanent? subject, int amount = 0,
         GoldfishTokenType? tokenType = null, int? casterPosition = null)
     {
-        if (source.Land)
+        if (source.Land && trigger is not (Trigger.OpponentDraws or Trigger.OpponentSecondDraw or Trigger.OpponentNoncreatureCast))
         {
             return;
         }
@@ -566,7 +600,10 @@ internal sealed partial class GoldfishPlayer
         }
 
         GainLife(effect.GainLifeLost ? lost : effect.DrainLifeGain);
-        ResolveTriggers();
+        if (_triggers?.IsResolvingOpponentEvent != true)
+        {
+            ResolveTriggers();
+        }
     }
 
     /// <summary>Exiles cards until a legal card is found, then offers the supported free cast.</summary>

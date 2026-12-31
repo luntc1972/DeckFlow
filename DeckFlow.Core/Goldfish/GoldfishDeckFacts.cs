@@ -19,7 +19,11 @@ internal sealed class GoldfishDeckFacts
         HasSpockModels = Cards.Any(c => GoldfishPlayer.SpockModel(c.Name) is not null);
         HasDoctorModels = Cards.Any(c => GoldfishPlayer.DoctorModel(c.Name) is not null);
         HasRalModels = HasMagecraftEvents || Cards.Any(c => GoldfishPlayer.RalModel(c.Name) is not null);
-        HasCounselModels = Cards.Any(c => GoldfishPlayer.CounselModel(c.Name) is not null);
+        HasOpponentDrawRules = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentDraws));
+        HasOpponentSecondDrawRules = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentSecondDraw));
+        HasOpponentNoncreatureCastRules = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentNoncreatureCast));
+        HasCounselModels = HasOpponentDrawRules || HasOpponentSecondDrawRules || HasOpponentNoncreatureCastRules
+            || Cards.Any(c => GoldfishPlayer.CounselModel(c.Name) is not null);
         HasWalkingBallista = Cards.Any(TableGame.IsWalkingBallista);
         HasMarthaClueEvasion = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.MarthaClueEvasion));
         HasCommanderEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CommanderEntersOrAttacks));
@@ -117,6 +121,15 @@ internal sealed class GoldfishDeckFacts
     internal bool HasDoctorModels { get; }
     internal bool HasRalModels { get; }
     internal bool HasCounselModels { get; }
+
+    /// <summary>Whether the deck reacts to each card an opponent draws at a table.</summary>
+    internal bool HasOpponentDrawRules { get; }
+
+    /// <summary>Whether the deck reacts to an opponent's second draw at a table.</summary>
+    internal bool HasOpponentSecondDrawRules { get; }
+
+    /// <summary>Whether the deck reacts to noncreature spells opponents cast at a table.</summary>
+    internal bool HasOpponentNoncreatureCastRules { get; }
     internal bool TracksDescend { get; }
     internal bool HasSkirgeMana { get; }
     internal bool HasBogWitchMana { get; }

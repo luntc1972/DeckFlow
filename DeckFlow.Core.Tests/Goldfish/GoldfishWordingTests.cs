@@ -27,9 +27,11 @@ public sealed class GoldfishWordingTests
     public void ReadsSupportedOracleAndReportsUnsupportedClauses()
     {
         Assert.All(new[] { Whisper, Cutthroat, Warden, Exploration }, card => Assert.Equal(GoldfishCardStatus.Full, card.ReadingStatus));
-        Assert.Equal(GoldfishCardStatus.Partial, Sheoldred.ReadingStatus);
+        Assert.Equal(GoldfishCardStatus.Full, Sheoldred.ReadingStatus);
         Assert.Equal("Whenever an opponent draws a card, they lose 2 life.",
-            Assert.Single(Sheoldred.Lines, line => line.Status != GoldfishLineStatus.Read).Text);
+            Assert.Single(Sheoldred.Lines, line => line.FromCardRule).Text);
+        Assert.Contains(Sheoldred.Effects, effect => effect.Trigger == Trigger.CardDrawn
+            && effect.Kind == EffectKind.LifeGain && !effect.FromReading);
         Assert.Equal(GoldfishLineStatus.Read, Thrasios.Lines[0].Status);
     }
 

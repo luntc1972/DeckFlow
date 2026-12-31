@@ -1075,7 +1075,8 @@ internal sealed class GoldfishPolicy
 
         if (score < 1 && (card.SimulationNote is not null
             || (card.IsLand && card.LandEntry.Kind != GoldfishLandEntryKind.None)
-            || card.Effects.Any(effect => effect.Trigger is Trigger.LandEnters or Trigger.Magecraft)))
+            || card.Effects.Any(effect => effect.Trigger is Trigger.LandEnters or Trigger.Magecraft
+                or Trigger.OpponentDraws or Trigger.OpponentSecondDraw or Trigger.OpponentNoncreatureCast)))
         {
             return 1;
         }

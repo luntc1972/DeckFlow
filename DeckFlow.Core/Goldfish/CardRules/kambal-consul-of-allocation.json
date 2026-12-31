@@ -1,0 +1,11 @@
+[
+  {
+    "card": "Kambal, Consul of Allocation",
+    "line": "Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "drain", "trigger": "opponentNoncreatureCast", "amount": 2, "opponents": "one"},
+      {"kind": "lifeGain", "trigger": "opponentNoncreatureCast", "amount": 2}
+    ]
+  }
+]
