@@ -5,6 +5,9 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Tracks floating mana and evaluates payments from the pilot's current sources.</summary>
 internal sealed partial class GoldfishMana(GoldfishPlayer player)
 {
+    /// <summary>Caps alternate ritual attempts because every pilot decision can run this search.</summary>
+    private const int RitualSearchStepLimit = 512;
+
     private const ManaColor GenericConvoke = (ManaColor)64;
     private static readonly Mana UrzaMana = new(ManaColor.Blue, 1) { UrzaTap = true };
     internal const ManaColor AnyColor = ManaColor.White | ManaColor.Blue | ManaColor.Black | ManaColor.Red | ManaColor.Green;
@@ -20,6 +23,21 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
     private bool _usesConditionalMana;
     private bool _hasLegendaryColorChoice;
     private bool _paidWithLegendaryMana;
+
+    /// <summary>Preserves the initial forecast sources for the alternate search.</summary>
+    private RitualScratch? _ritualStart;
+
+    /// <summary>Preserves the failed hand-order forecast if the alternate search exhausts its options.</summary>
+    private RitualScratch? _ritualFailure;
+
+    /// <summary>Reuses a payment snapshot at each depth of the alternate search.</summary>
+    private readonly List<RitualScratch> _ritualBranches = [];
+
+    /// <summary>Holds eligible rituals in hand order for the alternate search.</summary>
+    private readonly List<RitualCandidate> _ritualCandidates = [];
+
+    /// <summary>Tracks the previous copy of each ritual while collecting candidates.</summary>
+    private readonly Dictionary<string, int> _lastRitualCopies = new(StringComparer.Ordinal);
 
     private GoldfishPlayer.Permanent? _drumCreature;
     internal int PaidColorCount { get; private set; }
@@ -334,84 +352,259 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         Refresh(unavailable);
         double startingLife = player.Driver.Life;
         int lifeBudget = (int)Math.Ceiling(startingLife) - 1;
-        int life = lifeBudget;
         int floatingCount = _floating.Count;
-        if (life < effectLife || CanPayRitualPlanCost(cost, tax, reserve, life - effectLife, table, floatingCount, out _))
+        if (lifeBudget < effectLife
+            || CanPayRitualPlanCost(cost, tax, reserve, lifeBudget - effectLife, table, floatingCount, out _))
         {
             return null;
         }
 
-        // Spend only scratch mana until a hand-order sequence pays for the follow-up.
-        int earlierDraws = 0;
+        var target = new RitualTarget(cost, tax, reserve, table, startingLife, lifeBudget, excluded, effectLife,
+            chosenSweep, followupTarget);
+        var progress = new RitualProgress(lifeBudget, floatingCount, 0, 0);
+        var start = (_ritualStart ??= new RitualScratch()).Save(this);
         List<int> plan = [];
+        if (!TryRitualsInHandOrder(target, pending, progress, plan))
+        {
+            var failed = (_ritualFailure ??= new RitualScratch()).Save(this);
+            start.Restore(this);
+            plan.Clear();
+            if (!TryAlternateRituals(target, pending, progress, plan, start))
+            {
+                failed.Restore(this);
+                return null;
+            }
+        }
+
+        MeasureManaLeft(manaLeft, _sourceCount);
+        return plan;
+    }
+
+    /// <summary>Preserves the previous planner's first successful sequence and payment.</summary>
+    private bool TryRitualsInHandOrder(RitualTarget target, ReadOnlySpan<int> pending, RitualProgress progress, List<int> plan)
+    {
         foreach (int id in player.Hand)
         {
-            GoldfishCard card = player.Card(id);
-            Mana output = player.RitualForecast(card);
-            if (output.Amount <= 0 || id == excluded || pending.Contains(id) || !player.CanCastManaModel(id))
-            {
-                continue;
-            }
-
-            var ritual = GoldfishCastForecast.Measure(player, card, earlierCasts: plan.Count, earlierDraws: earlierDraws, id: id);
-            int lifeLoss = ritual.Loss;
-            if (life < lifeLoss)
-            {
-                continue;
-            }
-
-            Cost ritualCost = player.CostToPay(id, out int ritualTax, out _,
-                forecastLife: chosenSweep ? startingLife - (lifeBudget - life) : null);
-            if (!CanPayRitualPlanCost(ritualCost, ritualTax, table ? reserve : null, life - lifeLoss,
-                table, floatingCount, out int pain))
+            Mana output = player.RitualForecast(player.Card(id));
+            if (!IsEligibleRitual(id, output, target.Excluded, pending)
+                || !TryApplyRitual(id, output, target, progress, out progress))
             {
                 continue;
             }
 
             plan.Add(id);
-            earlierDraws += ritual.Draws;
-            for (int i = 0; i < _sourceCount; i++)
+            if (CanPayAfterRituals(target, pending, progress))
             {
-                _sources[i] = _sources[i] with { Amount = _sources[i].Amount - _spent[i] };
-            }
-
-            // Match real payment order: floating mana, Treasure, then untapped permanents.
-            for (int i = floatingCount + 1; i < _sourceCount; i++)
-            {
-                if (_spent[i] == 0)
-                {
-                    continue;
-                }
-
-                InsertForecastFloatingMana(floatingCount++, i, _sources[i]);
-            }
-
-            Add(default);
-            InsertForecastFloatingMana(floatingCount++, _sourceCount - 1, output);
-            life -= ritualCost.Life + lifeLoss + pain;
-            double lifeAfterRituals = chosenSweep ? startingLife - (lifeBudget - life) : 0;
-            Cost followupCost = cost;
-            int followupTax = tax;
-            if (chosenSweep)
-            {
-                // K’rrik can stop substituting life for black mana after the rituals.
-                followupCost = player.CostToPay(excluded, out followupTax, out _, forecastLife: lifeAfterRituals);
-            }
-
-            int followupLoss = excluded >= 0
-                ? GoldfishCastForecast.LifeLoss(player, excluded, followupTarget, plan.Count, earlierDraws)
-                : pending.IsEmpty ? effectLife : GoldfishCombos.ForecastPieceLoss(player, pending, plan.Count, earlierDraws);
-            if (life >= followupLoss
-                && CanPayRitualPlanCost(followupCost, followupTax, reserve, life - followupLoss, table, floatingCount, out int paymentPain)
-                && (!chosenSweep || TableChosenSweep.ChooseAfterPayment(player, excluded,
-                    lifeAfterRituals - paymentPain - followupCost.Life, plan.Count, earlierDraws).Removal.Kind == TableRemoval.Kind.Sweep))
-            {
-                MeasureManaLeft(manaLeft, _sourceCount);
-                return plan;
+                return true;
             }
         }
 
-        return null;
+        return false;
+    }
+
+    /// <summary>Excludes the intended spell, pending combo pieces, and unusable ritual mana models.</summary>
+    private bool IsEligibleRitual(int id, Mana output, int excluded, ReadOnlySpan<int> pending) =>
+        output.Amount > 0 && id != excluded && !pending.Contains(id) && player.CanCastManaModel(id);
+
+    /// <summary>Checks one ritual's costs and moves its forecast mana into the scratch pool.</summary>
+    private bool TryApplyRitual(int id, Mana output, RitualTarget target, RitualProgress progress, out RitualProgress next)
+    {
+        next = progress;
+        var ritual = GoldfishCastForecast.Measure(player, player.Card(id), earlierCasts: progress.Count,
+            earlierDraws: progress.Draws, id: id);
+        if (progress.Life < ritual.Loss)
+        {
+            return false;
+        }
+
+        Cost cost = player.CostToPay(id, out int tax, out _,
+            forecastLife: target.ChosenSweep ? target.LifeAfter(progress.Life) : null);
+        int floatingCount = progress.FloatingCount;
+        if (!CanPayRitualPlanCost(cost, tax, target.Table ? target.Reserve : null, progress.Life - ritual.Loss,
+            target.Table, floatingCount, out int pain))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < _sourceCount; i++)
+        {
+            _sources[i] = _sources[i] with { Amount = _sources[i].Amount - _spent[i] };
+        }
+
+        // Match real payment order: floating mana, Treasure, then untapped permanents.
+        for (int i = floatingCount + 1; i < _sourceCount; i++)
+        {
+            if (_spent[i] != 0)
+            {
+                InsertForecastFloatingMana(floatingCount++, i, _sources[i]);
+            }
+        }
+
+        Add(default);
+        InsertForecastFloatingMana(floatingCount++, _sourceCount - 1, output);
+        next = new RitualProgress(progress.Life - cost.Life - ritual.Loss - pain, floatingCount,
+            progress.Count + 1, progress.Draws + ritual.Draws);
+        return true;
+    }
+
+    /// <summary>Checks whether the current scratch pool and life can fund the intended follow-up.</summary>
+    private bool CanPayAfterRituals(RitualTarget target, ReadOnlySpan<int> pending, RitualProgress progress)
+    {
+        int life = progress.Life;
+        double lifeAfterRituals = target.ChosenSweep ? target.LifeAfter(life) : 0;
+        Cost cost = target.Cost;
+        int tax = target.Tax;
+        if (target.ChosenSweep)
+        {
+            // K'rrik can stop substituting life for black mana after the rituals.
+            cost = player.CostToPay(target.Excluded, out tax, out _, forecastLife: lifeAfterRituals);
+        }
+
+        int loss = target.Excluded >= 0
+            ? GoldfishCastForecast.LifeLoss(player, target.Excluded, target.FollowupTarget, progress.Count, progress.Draws)
+            : pending.IsEmpty ? target.EffectLife : GoldfishCombos.ForecastPieceLoss(player, pending, progress.Count, progress.Draws);
+        return life >= loss
+            && CanPayRitualPlanCost(cost, tax, target.Reserve, life - loss, target.Table, progress.FloatingCount, out int pain)
+            && (!target.ChosenSweep || TableChosenSweep.ChooseAfterPayment(player, target.Excluded,
+                lifeAfterRituals - pain - cost.Life, progress.Count, progress.Draws).Removal.Kind == TableRemoval.Kind.Sweep);
+    }
+
+    /// <summary>Searches alternate sequences by length after ruling out a mana shortfall.</summary>
+    private bool TryAlternateRituals(RitualTarget target, ReadOnlySpan<int> pending, RitualProgress progress,
+        List<int> plan, RitualScratch start)
+    {
+        _ritualCandidates.Clear();
+        _lastRitualCopies.Clear();
+        long mana = Total();
+        foreach (int id in player.Hand)
+        {
+            GoldfishCard card = player.Card(id);
+            Mana output = player.RitualForecast(card);
+            if (!IsEligibleRitual(id, output, target.Excluded, pending))
+            {
+                continue;
+            }
+
+            mana += output.Amount;
+            int previous = _lastRitualCopies.TryGetValue(card.Name, out int copy) ? copy : -1;
+            _ritualCandidates.Add(new RitualCandidate(id, output, previous));
+            _lastRitualCopies[card.Name] = id;
+        }
+
+        // This upper bound ignores ritual costs and lets every copy contribute its full output.
+        if (mana < (long)target.Cost.Generic + target.Cost.Symbols.Count + target.Tax)
+        {
+            return false;
+        }
+
+        int stepsLeft = RitualSearchStepLimit;
+        for (int length = 1; length <= _ritualCandidates.Count && stepsLeft > 0; length++)
+        {
+            if (SearchRituals(target, pending, progress, plan, start, length, ref stepsLeft))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Visits sequences in hand order, restoring the parent payment before trying a sibling.</summary>
+    private bool SearchRituals(RitualTarget target, ReadOnlySpan<int> pending, RitualProgress progress,
+        List<int> plan, RitualScratch parent, int remaining, ref int stepsLeft)
+    {
+        foreach (RitualCandidate candidate in _ritualCandidates)
+        {
+            if (stepsLeft == 0)
+            {
+                return false;
+            }
+
+            // Interchangeable copies must be used in their original hand order.
+            if (plan.Contains(candidate.Id) || (candidate.PreviousCopy >= 0 && !plan.Contains(candidate.PreviousCopy)))
+            {
+                continue;
+            }
+
+            stepsLeft--;
+            if (TryApplyRitual(candidate.Id, candidate.Output, target, progress, out RitualProgress next))
+            {
+                plan.Add(candidate.Id);
+                if (CanPayAfterRituals(target, pending, next)
+                    || (remaining > 1 && stepsLeft > 0 && SearchRituals(target, pending, next, plan,
+                        SaveRitualBranch(next.Count), remaining - 1, ref stepsLeft)))
+                {
+                    return true;
+                }
+
+                plan.RemoveAt(plan.Count - 1);
+            }
+
+            parent.Restore(this);
+        }
+
+        return false;
+    }
+
+    /// <summary>Captures one branch in buffers shared by all branches at the same depth.</summary>
+    private RitualScratch SaveRitualBranch(int depth)
+    {
+        if (_ritualBranches.Count < depth)
+        {
+            _ritualBranches.Add(new RitualScratch());
+        }
+
+        return _ritualBranches[depth - 1].Save(this);
+    }
+
+    /// <summary>Holds the follow-up and the initial life budget shared by both passes.</summary>
+    private readonly record struct RitualTarget(Cost Cost, int Tax, Cost? Reserve, bool Table, double StartingLife,
+        int LifeBudget, int Excluded, int EffectLife, bool ChosenSweep, TableRemoval.Target FollowupTarget)
+    {
+        /// <summary>Converts the remaining integer budget back to the actual life used by sweep forecasts.</summary>
+        internal double LifeAfter(int life) => StartingLife - (LifeBudget - life);
+    }
+
+    /// <summary>Tracks resources and forecast history after the rituals cast so far.</summary>
+    private readonly record struct RitualProgress(int Life, int FloatingCount, int Count, int Draws);
+
+    /// <summary>Holds a ritual's hand entry, output, and the previous interchangeable copy.</summary>
+    private readonly record struct RitualCandidate(int Id, Mana Output, int PreviousCopy);
+
+    /// <summary>Preserves the active mana and payment data that ritual forecasts can modify.</summary>
+    private sealed class RitualScratch
+    {
+        private Mana[] _sources = [];
+        private bool[] _talismans = [];
+        private int[] _spent = [];
+        private int _count;
+
+        /// <summary>Captures active source order, Talisman flags, and payment allocation.</summary>
+        internal RitualScratch Save(GoldfishMana mana)
+        {
+            _count = mana._sourceCount;
+            if (_sources.Length < _count)
+            {
+                int capacity = Math.Max(_count, _sources.Length * 2);
+                _sources = new Mana[capacity];
+                _talismans = new bool[capacity];
+                _spent = new int[capacity];
+            }
+
+            Array.Copy(mana._sources, _sources, _count);
+            Array.Copy(mana._talismanSources, _talismans, _count);
+            Array.Copy(mana._spent, _spent, _count);
+            return this;
+        }
+
+        /// <summary>Restores the active sources and their most recent payment.</summary>
+        internal void Restore(GoldfishMana mana)
+        {
+            Array.Copy(_sources, mana._sources, _count);
+            Array.Copy(_talismans, mana._talismanSources, _count);
+            Array.Copy(_spent, mana._spent, _count);
+            mana._sourceCount = _count;
+        }
     }
 
     /// <summary>Moves mana into the forecast's floating pool, where it no longer costs life.</summary>
