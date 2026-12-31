@@ -2,6 +2,7 @@ namespace DeckFlow.Core.Goldfish;
 
 internal enum GoldfishOperation
 {
+    Invalid,
     CreateToken,
     SearchLibrary,
     LookAtTop,
@@ -9,7 +10,10 @@ internal enum GoldfishOperation
     GainLife,
     Draw,
     DrawUnlessPaid,
+    DrainCaster,
+    Recruit,
     GrantIndestructible,
+    AddPowerPerArtifact,
 }
 
 internal sealed record GoldfishRuleAction(GoldfishOperation Action, GoldfishCardFilter? Find = null, string? To = null,
@@ -17,6 +21,7 @@ internal sealed record GoldfishRuleAction(GoldfishOperation Action, GoldfishCard
 {
     internal GoldfishCard.Effect? Effect { get; init; }
     internal string? Choice { get; init; }
+    internal GoldfishTokenType? Resource { get; init; }
     internal GoldfishScalingToken? Token { get; init; }
     internal bool SourcePower { get; init; }
 }

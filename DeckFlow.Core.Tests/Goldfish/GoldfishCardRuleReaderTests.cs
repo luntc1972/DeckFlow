@@ -89,6 +89,14 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
             entry, Entry(name: "Filler") with { Quantity = 59 }], cardRules: snapshot);
 
     [Fact]
+    public void Load_UnsupportedAction_ReportsActionWithoutUnrelatedTokenErrors()
+    {
+        var error = Assert.Throws<InvalidDataException>(() => Read(Payment.Replace("drawUnlessPaid", "addChargeCounters")));
+        Assert.Contains(".action", error.Message);
+        Assert.DoesNotContain(".token", error.Message);
+    }
+
+    [Fact]
     public void Load_MultipleInvalidFields_ListsAllPaths()
     {
         var error = Assert.Throws<InvalidDataException>(() => Read(FileText.Replace("\"hand\"", "\"hnad\"")
@@ -121,6 +129,29 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
         var definition = new GoldfishCardRuleReader("pilot.json", errors).Read(stream, local: true);
         Assert.Empty(errors);
         return Assert.Single(definition!.Rules);
+    }
+
+    [Theory]
+    [InlineData("food")]
+    [InlineData("treasure")]
+    public void Read_NoncreatureResourceRule_AcceptsFixedCount(string token)
+    {
+        var rule = ParseSingleRule(Payment.Replace("\"any\"", "\"noncreature\"")
+            .Replace("\"drawUnlessPaid\",\"cost\":1,\"choice\":\"required\"", $"\"createToken\",\"token\":\"{token}\",\"count\":2"));
+        Assert.Equal("noncreature", rule.Scope);
+        Assert.Equal(2, Assert.Single(rule.Actions).Count);
+    }
+
+    [Theory]
+    [InlineData("createToken", ",\"token\":\"construct\",\"count\":1", ".token")]
+    [InlineData("createToken", ",\"token\":\"food\",\"count\":0", ".count")]
+    [InlineData("createToken", ",\"token\":\"treasure\"", ".count")]
+    [InlineData("drainCaster", ",\"count\":101", ".count")]
+    [InlineData("recruit", ",\"count\":1", ".count")]
+    public void Load_InvalidFixedOpponentAction_RejectsField(string action, string fields, string path)
+    {
+        var text = Payment.Replace("\"drawUnlessPaid\",\"cost\":1,\"choice\":\"required\"", $"\"{action}\"{fields}");
+        Assert.Contains(path, Assert.Throws<InvalidDataException>(() => Read(text)).Message);
     }
 
     [Theory]
@@ -182,7 +213,7 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
     [InlineData(",\"choice\":\"required\"", "", ".choice")]
     [InlineData("\"required\"", "\"optional\"", ".choice")]
     [InlineData("\"required\"", "true", ".choice")]
-    [InlineData("drawUnlessPaid", "gainLife", ".action")]
+    [InlineData("drawUnlessPaid", "gainLife", ".cost")]
     [InlineData("opponentCastsSpell", "otherCreatureEnters", ".action")]
     [InlineData("opponentCastsSpell", "enters", ".scope")]
     [InlineData("\"do\":[", "\"do\":[{\"action\":\"drawUnlessPaid\",\"cost\":1,\"choice\":\"required\"},", ".do")]

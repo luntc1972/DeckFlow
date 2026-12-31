@@ -185,17 +185,23 @@ public sealed class GoldfishCardRules
     }
 
     // Hand-built simulation fixtures and older sparse profiles can have a name but no Oracle lines.
-    // Only known bundled tokens can use this fallback. Never infer a local rule from a name alone.
-    internal GoldfishCard BindSparseToken(GoldfishCard card)
+    // Preserve the former name-based abilities of hand-built fixtures without Oracle text.
+    // Printed cards and local definitions always require the exact ability line.
+    internal GoldfishCard BindSparseRules(GoldfishCard card)
     {
         if (card.OracleText.Length != 0 || card.Lines.Count != 0 || card.Rules.Count != 0
             || !_cards.TryGetValue(card.Name, out var definition) || definition.Local
-            || BundledToken(card.Name) is not { } token)
+            || definition.Card != card.Name || !definition.Enabled)
         {
             return card;
         }
 
-        return card with { Rules = [token] };
+        var migrated = definition.Rules.Where(rule => rule.Actions[0].Token.HasValue
+            || rule.Actions.Any(action => action.Action == GoldfishOperation.AddPowerPerArtifact)
+            || rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery
+            || (rule.When == GoldfishRuleEvent.OpponentCastsSpell && rule.Actions[0].Action != GoldfishOperation.DrawUnlessPaid))
+            .ToArray();
+        return migrated.Length == 0 ? card : card with { Rules = Array.AsReadOnly(migrated) };
     }
 
     internal GoldfishCard Bind(GoldfishCard card, int frontCount, string frontOracle)

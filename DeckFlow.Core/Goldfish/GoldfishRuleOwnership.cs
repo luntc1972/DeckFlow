@@ -3,20 +3,21 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Distinguishes card-wide native models from abilities owned on a single Oracle line.</summary>
 internal static class GoldfishRuleOwnership
 {
-    // Migrated models claim activation costs, so wording changes in the effect cannot
-    // release the ability to a local rule. All other models keep whole-card ownership.
-    private static readonly Dictionary<string, string[]> ActivationPrefixes = new(StringComparer.Ordinal)
+    // Migrated models claim the lines still owned by a native handler.
+    // All other models keep whole-card ownership.
+    private static readonly Dictionary<string, string[]> NativePrefixes = new(StringComparer.Ordinal)
     {
         ["Urza, Lord High Artificer"] = ["Tap an untapped artifact you control:", "{5}:"],
         ["Captain Sisay"] = ["{T}:"],
+        ["Uthros Research Craft"] = ["3+ | Whenever you cast", "Whenever you cast"],
     };
 
     internal static bool HasExclusiveModel(GoldfishCard card) =>
-        HasDirectHook(card) || (!ActivationPrefixes.ContainsKey(card.Name) && GoldfishPlayer.ModelFor(card.Name) is not null);
+        HasDirectHook(card) || (!NativePrefixes.ContainsKey(card.Name) && GoldfishPlayer.ModelFor(card.Name) is not null);
 
     // Saved readings identify lines by text, so reserve the same normalized text used by local rules.
     internal static bool OwnsNativeLine(GoldfishCard card, string normalizedLine) =>
-        (ActivationPrefixes.TryGetValue(card.Name, out var prefixes)
+        (NativePrefixes.TryGetValue(card.Name, out var prefixes)
             && prefixes.Any(prefix => normalizedLine.StartsWith(prefix, StringComparison.Ordinal)))
         || (card.TapsOpposingCreatures && normalizedLine == GoldfishCardProfiler.TappedEntryLine)
         || (card.TransmuteLineIndex is int index && GoldfishReadingReader.NormalizeLine(card.Lines[index].Text) == normalizedLine);
@@ -28,7 +29,7 @@ internal static class GoldfishRuleOwnership
             "Chimil, the Inner Sun" or "Dawnsire, Sunstar Dreadnought" or "Dreamtide Whale" or "Extruder" or
             "Jaheira, Friend of the Forest" or "Lightning Greaves" or "Lonis, Genetics Expert" or
             "Nuka-Cola Vending Machine" or "Peregrin Took" or "Rosie Cotton of South Lane" or
-            "Tezzeret, Cruel Captain" or "Uthros Research Craft" or "Winota, Joiner of Forces" or
+            "Tezzeret, Cruel Captain" or "Winota, Joiner of Forces" or
             "Delighted Halfling" or "Doctor Doom, Unrivaled" or "Enduring Tenacity" or
             "Grand Abolisher" or "Harmonic Prodigy" or "K'Vort-Class Raider" or "Niv-Mizzet, Ghost Counsel" or
             "Pentad Prism" or "Proft's Eidetic Memory" or "Sapphire Medallion" or "Sheoldred, the Apocalypse" or

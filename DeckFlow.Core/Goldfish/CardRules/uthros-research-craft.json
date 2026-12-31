@@ -1,0 +1,16 @@
+{
+  "card": "Uthros Research Craft",
+  "note": "Gains power for each artifact when its Station threshold is met.",
+  "rules": [
+    {
+      "line": "This Spacecraft gets +1/+0 for each artifact you control.",
+      "when": "continuous",
+      "do": [
+        {
+          "action": "addPowerPerArtifact",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

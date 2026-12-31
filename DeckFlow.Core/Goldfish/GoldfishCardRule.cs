@@ -4,6 +4,7 @@ internal enum GoldfishRuleEvent
 {
     Enters,
     CastSpell,
+    CastOrCopyInstantOrSorcery,
     Continuous,
     OtherCreatureEnters,
     OpponentCastsSpell,

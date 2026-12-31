@@ -53,7 +53,7 @@ internal sealed partial class GoldfishPlayer
         "U.S.S. Enterprise-E, Sovereign" => "Destroys tapped creatures without indestructible on entry.",
         "U.S.S. Prometheus, Prototype" => "At eight charge, repeats player damage to the other table opponents.",
         Stargazer => "Creates a flying 4/3 attacking token for this combat.",
-        ResearchCraft => "Draws and adds charge on artifact casts at three charge. Counts artifacts for power.",
+        ResearchCraft => "Draws and adds charge on artifact casts at three charge.",
         "Zefram Cochrane, Warp Pioneer" => "Casts an affordable artifact from the library once per turn.",
         _ => null,
     };
@@ -225,17 +225,6 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Equipment remains attached only while both permanents remain in play.</summary>
     internal bool SpockHaste(Permanent permanent) =>
         permanent == _equippedCreature && permanent.Creature && _equippedBoots is { Removed: false } && Board.Contains(_equippedBoots);
-
-    /// <summary>Counts artifacts for Uthros's power modifier.</summary>
-    internal int SpockPower(Permanent permanent)
-    {
-        if (permanent.Card.Name != ResearchCraft || !permanent.Creature)
-        {
-            return 0;
-        }
-
-        return ArtifactCount;
-    }
 
     /// <summary>Returns additional mana beyond the Elevator's base three.</summary>
     internal int SpockMana(Permanent permanent) =>

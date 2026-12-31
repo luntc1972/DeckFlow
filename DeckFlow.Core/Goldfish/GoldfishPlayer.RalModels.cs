@@ -30,7 +30,6 @@ internal sealed partial class GoldfishPlayer
     internal static string? RalModel(string name) => name switch
     {
         "Ral, Monsoon Mage // Ral, Leyline Prodigy" => "Transformed loyalty discount and targeted damage with conditional draw.",
-        "Archmage Emeritus" => "Draw on instant and sorcery casts and copies.",
         Tezzeret => "Artifact loyalty, artifact search and untap.",
         "Chandra's Ignition" => "Strongest creature hits rivals and other creatures at the table.",
         ChandraChill => "Surveil into hand or cast-triggered draw emblem.",
@@ -51,7 +50,6 @@ internal sealed partial class GoldfishPlayer
         "Silundi Vision // Silundi Isle" => "Find a spell in the top six.",
         "Temur Battle Rage" => "Approximate double strike as extra attacking power with conditional trample.",
         Stella => "Playable exile on the second spell for this turn and tap for copies.",
-        "Storm-Kiln Artist" => "Treasure on instant and sorcery casts and copies.",
         "Stealth Mission" => "Two counters and unblockable this turn.",
         "Tablet of Discovery" => "Play the top card during the turn of entry via temporary exile.",
         Emperor => "Transform after three counters using printed mana value and drain on attack.",
@@ -165,17 +163,17 @@ internal sealed partial class GoldfishPlayer
             return;
         }
 
-        RalMagecraft();
+        TriggerMagecraft();
         for (int i = 0; i < copies && !Driver.Finished; i++)
         {
-            RalMagecraft();
+            TriggerMagecraft();
             GoldfishEffects.Apply(this, card, Trigger.Resolution, null);
             ResolveRal(id, null);
         }
     }
 
     /// <summary>Triggers magecraft for each cast or copy, accounting for the controller's trigger multipliers.</summary>
-    private void RalMagecraft()
+    private void TriggerMagecraft()
     {
         int bonus = Board.Count(p => p.Card.Name == Veyran);
         int prodigies = Board.Count(p => p.Card.Name == "Harmonic Prodigy");
@@ -192,14 +190,19 @@ internal sealed partial class GoldfishPlayer
                 times += prodigies;
             }
 
+            if (source.Card.Rules.Count > 0)
+            {
+                foreach (var rule in source.Card.Rules)
+                {
+                    if (rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery && source.Charge >= rule.MinimumCharge)
+                    {
+                        ResolveSpellAction(source, rule.Actions[0], times);
+                    }
+                }
+            }
+
             switch (source.Card.Name)
             {
-                case "Archmage Emeritus":
-                    Draw(times);
-                    break;
-                case "Storm-Kiln Artist":
-                    MakeTokens(GoldfishTokenType.Treasure, times);
-                    break;
                 case Veyran:
                     source.TemporaryPower += times;
                     source.TemporaryToughness += times;

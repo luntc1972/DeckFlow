@@ -1,0 +1,27 @@
+{
+  "card": "Storm-Kiln Artist",
+  "note": "Gains power for each artifact and creates a Treasure on each instant or sorcery cast or copy.",
+  "rules": [
+    {
+      "line": "This creature gets +1/+0 for each artifact you control.",
+      "when": "continuous",
+      "do": [
+        {
+          "action": "addPowerPerArtifact",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "line": "Magecraft — Whenever you cast or copy an instant or sorcery spell, create a Treasure token.",
+      "when": "castOrCopyInstantOrSorcery",
+      "do": [
+        {
+          "action": "createToken",
+          "token": "treasure",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

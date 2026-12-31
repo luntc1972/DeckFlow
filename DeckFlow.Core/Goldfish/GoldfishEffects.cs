@@ -490,9 +490,9 @@ internal static class GoldfishEffects
     {
         int startingToughness = attacker.BaseToughness ?? attacker.StartingPower;
         int startingPower = attacker.AnimatedBasePower ?? attacker.StartingPower;
-        if (!toughness && player.HasSpockModels)
+        if (!toughness && attacker.Creature && attacker.Card.Rules.Count != 0)
         {
-            startingPower += player.SpockPower(attacker);
+            startingPower += player.ArtifactPowerBonus(attacker);
         }
         int power = toughness
             ? (attacker.AnimatedBasePower ?? startingToughness) + attacker.PowerCounters + attacker.ToughnessAdjustment + attacker.TemporaryToughness

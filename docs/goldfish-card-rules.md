@@ -40,8 +40,8 @@ The pilot chooses to search. Both types must match the same card. An artifact th
 
 ## Which lines qualify?
 
-- Use an exact card name and copy the front-face Oracle line. For `createToken`, copy the entire printed line including quoted abilities and reminder text. For other actions, the profiler strips reminder text when matching. Escape any double quotes inside a JSON string as `\"`. Match one wholly unread line. The profiler supplies the current Station threshold even when the number is on a preceding line.
-- A rule cannot replace a generic effect, a native ability, a special search or a land-ramp action. Urza, Lord High Artificer and Captain Sisay reserve their activated abilities and allow rules on separate unread lines. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
+- Use an exact card name and copy the front-face Oracle line. For scaling tokens on entry, copy the entire printed line including quoted abilities and reminder text. For other actions, the profiler strips reminder text when matching. Escape any double quotes inside a JSON string as `\"`. Match one wholly unread line. The profiler supplies the current Station threshold even when the number is on a preceding line.
+- A rule cannot replace a generic effect, a native ability, a special search or a land-ramp action. Urza, Lord High Artificer and Captain Sisay reserve their activated abilities and allow rules on separate unread lines. Uthros Research Craft keeps its native artifact-cast ability. Its power bonus comes from JSON. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
 - Set a short `note` describing the supported behavior. A covered line does not mean all of the card’s abilities work. Genesis Device’s activated sacrifice ability remains outside these rules.
 - The optional folder accepts top-level JSON files, one file per card, up to 64 KiB per file. A replacement of a bundled card must cover its bundled lines. To turn the card’s rules off entirely use `{"card":"The Seriema","enabled":false}`. Removing that file restores the embedded selection on the next invocation.
 - `--no-ai-cards` controls saved readings separately. `--ai-cards` imports and saves readings. `--card-rules` selects local files for the current command.
@@ -96,6 +96,22 @@ For a new card, copy the complete Oracle line, escaping quotation marks as `\"`.
 
 The catalog owns only Urza’s Construct trigger. His artifact mana and five-mana ability remain in the simulator. Disabling his rule turns off the token trigger alone. [Thousand Moons Smithy](../DeckFlow.Core/Goldfish/CardRules/thousand-moons-smithy.json) uses the full double-faced name. The rule covers the front-face Gnome Soldier trigger only. It does not implement transformation or the back-face ability.
 
+## Spell triggers
+
+Use `castOrCopyInstantOrSorcery` for your own instants and sorceries. Each modeled copy triggers the rule independently, even though it does not increase the turn’s cast count. Veyran and Harmonic Prodigy can multiply qualifying triggers. [Archmage Emeritus](../DeckFlow.Core/Goldfish/CardRules/archmage-emeritus.json) draws a card. [Storm-Kiln Artist](../DeckFlow.Core/Goldfish/CardRules/storm-kiln-artist.json) uses the following rule to create a Treasure.
+
+```json
+{
+  "line": "Magecraft — Whenever you cast or copy an instant or sorcery spell, create a Treasure token.",
+  "when": "castOrCopyInstantOrSorcery",
+  "do": [{ "action": "createToken", "token": "treasure", "count": 1 }]
+}
+```
+
+Storm-Kiln Artist’s second ability in the catalog is a separate `continuous` power modifier. Each artifact adds one power, including the Treasures still in play. Spending a Treasure removes its bonus. [Uthros Research Craft](../DeckFlow.Core/Goldfish/CardRules/uthros-research-craft.json) uses the same operation at its printed Station tier. An override of Storm-Kiln Artist must include both lines.
+
+In table games, `opponentCastsSpell` listens for `any` spell, a `noncreature` spell or the `firstNoncreatureEachTurn` for each opponent. Each rule takes one action. Payment offers resolve before fixed reactions within each scope. [Kambal](../DeckFlow.Core/Goldfish/CardRules/kambal-consul-of-allocation.json) drains the caster. [The Queen of Dale](../DeckFlow.Core/Goldfish/CardRules/the-queen-of-dale.json) recruits by drawing and discarding, then making a 1/1 white Human Soldier if the discard was a nonland. If the caster loses before an offer, they cannot pay. An eligible surviving listener still gets its unpaid draw or other reaction while the game continues.
+
 ## Opponent payments
 
 Use `opponentCastsSpell` to let an opposing caster pay generic mana to prevent a single draw. This event runs only in table games. Solo rivals have no modeled mana pool. The simulator reports matched rules of this kind as `table only`.
@@ -127,7 +143,12 @@ Each rule contains a printed `line`, a `when` event and an ordered `do` array. T
 | `castSpell` | `addPowerCounters` | Put `spell` on the rule. Supply `count` from 1 to 100 and `target: "strongestOwnCreature"` on the action. |
 | `enters` | `draw` or `gainLife` | Supply `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |
 | `otherCreatureEnters` | `draw` or `gainLife` | Set `controller` on the rule. Supply exactly one action with `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |
-| `opponentCastsSpell` | `drawUnlessPaid` | Set `scope` to `any` or `firstNoncreatureEachTurn`. Supply one action with `cost` of 1 through 100 or `"sourcePower"` and `choice` of `required`, `accept` or `decline`. |
+| `opponentCastsSpell` | `drawUnlessPaid` | Set `scope` to `any`, `noncreature` or `firstNoncreatureEachTurn`. Supply one action with `cost` of 1 through 100 or `"sourcePower"` and `choice` of `required`, `accept` or `decline`. |
+| `castOrCopyInstantOrSorcery` or `opponentCastsSpell` | `draw` or `gainLife` | One action. Supply `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |
+| `castOrCopyInstantOrSorcery` or `opponentCastsSpell` | `createToken` | One action. Set `token` to `treasure` or `food` and `count` from 1 to 100. |
+| `opponentCastsSpell` | `drainCaster` | Supply `count` from 1 to 100. The caster loses that much life and the controller gains that much. |
+| `opponentCastsSpell` | `recruit` | No additional fields. |
+| `continuous` | `addPowerPerArtifact` | Supply `count` from 1 to 100. The source gains that much power per artifact you control while it is a creature. |
 | `continuous` | `grantIndestructible` | `to` is a filter object selecting protected permanents you control. Use `excludeSource: true` for “other”. |
 
 Filters combine supplied conditions. `types` supports artifact, creature, land and spacecraft. `supertypes` supports basic and legendary. `subtypes` accepts individual printed subtype words such as `goblin` or `assembly-worker`, matched without regard to case. Rule details flag local search and look subtypes absent from the starting library. For `battlefieldTapped`, include the land type or a known land subtype (Plains, Island, Swamp, Mountain, Forest or Planet) in every alternative. Use `anyOf` with an array of filters for alternatives. Only permanent recipients accept `tapped` and `excludeSource`. See [Genesis Device](../DeckFlow.Core/Goldfish/CardRules/genesis-device.json) for a basic land **or** a Planet.

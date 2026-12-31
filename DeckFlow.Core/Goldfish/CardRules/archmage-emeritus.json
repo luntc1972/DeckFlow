@@ -1,0 +1,17 @@
+{
+  "card": "Archmage Emeritus",
+  "note": "Draws a card for each instant or sorcery cast or copied.",
+  "rules": [
+    {
+      "line": "Magecraft — Whenever you cast or copy an instant or sorcery spell, draw a card.",
+      "when": "castOrCopyInstantOrSorcery",
+      "do": [
+        {
+          "action": "draw",
+          "count": 1,
+          "choice": "required"
+        }
+      ]
+    }
+  ]
+}

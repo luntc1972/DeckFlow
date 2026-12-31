@@ -157,6 +157,11 @@ internal sealed partial class GoldfishPlayer
         {
             CastRal(id);
         }
+        else if (_models.HasMagecraftRules && Card(id).IsInstantOrSorcerySpell)
+        {
+            // With Ral models present, CastRal dispatches both the cast and each spell copy.
+            TriggerMagecraft();
+        }
         if (_models.HasCounselModels)
         {
             CastCounsel(id);

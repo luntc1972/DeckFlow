@@ -84,6 +84,37 @@ internal sealed partial class GoldfishPlayer
         _remaining += count;
     }
 
+    private void ResolveSpellAction(Permanent source, GoldfishRuleAction action, int times, GoldfishPlayer? caster = null)
+    {
+        if (action.Choice == "decline")
+        {
+            return;
+        }
+
+        int amount = action.Count * times;
+        if (action.Effect is { } effect)
+        {
+            GoldfishEffects.ApplyEffect(this, times == 1 ? effect : effect with { Amount = amount }, source);
+            return;
+        }
+
+        switch (action.Action)
+        {
+            case GoldfishOperation.CreateToken when action.Resource is { } token:
+                MakeTokens(token, amount);
+                break;
+            case GoldfishOperation.DrainCaster when caster?.Driver is TableGame.Seat seat:
+                Driver.DrainOpponents(true, amount, seat.Position);
+                GainLife(amount);
+                break;
+            case GoldfishOperation.Recruit:
+                Recruit();
+                break;
+            default:
+                throw new InvalidOperationException($"Unsupported spell action '{action.Action}'.");
+        }
+    }
+
     private void TriggerCastRules(GoldfishCard spell)
     {
         // Collect triggers before adding counters, which can in turn change the board.
@@ -119,6 +150,26 @@ internal sealed partial class GoldfishPlayer
                 }
             }
         }
+    }
+
+    internal int ArtifactPowerBonus(Permanent source)
+    {
+        int perArtifact = 0;
+        foreach (var rule in source.Card.Rules)
+        {
+            if (rule.When == GoldfishRuleEvent.Continuous && source.Charge >= rule.MinimumCharge)
+            {
+                foreach (var action in rule.Actions)
+                {
+                    if (action.Action == GoldfishOperation.AddPowerPerArtifact)
+                    {
+                        perArtifact += action.Count;
+                    }
+                }
+            }
+        }
+
+        return perArtifact == 0 ? 0 : perArtifact * ArtifactCount;
     }
 
     internal bool GrantsIndestructible(Permanent target)

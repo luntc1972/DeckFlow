@@ -1,0 +1,16 @@
+{
+  "card": "The Queen of Dale",
+  "note": "Recruits on each opponent’s first noncreature spell each turn.",
+  "rules": [
+    {
+      "line": "Whenever an opponent casts their first noncreature spell each turn, you recruit.",
+      "when": "opponentCastsSpell",
+      "scope": "firstNoncreatureEachTurn",
+      "do": [
+        {
+          "action": "recruit"
+        }
+      ]
+    }
+  ]
+}

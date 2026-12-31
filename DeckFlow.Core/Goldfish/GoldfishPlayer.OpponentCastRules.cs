@@ -4,15 +4,16 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed partial class GoldfishPlayer
 {
-    private void OfferDrawPayments(GoldfishPlayer caster, string scope, Cost? pending, ReadOnlySpan<int> unavailable)
+    private void TriggerOpponentCastRules(GoldfishPlayer caster, string scope, Cost? pending, ReadOnlySpan<int> unavailable)
     {
-        if (!_models.HasOpponentCastRules || _triggers is null || Driver.Finished || caster.Driver.Finished)
+        if (!_models.HasOpponentCastRules || _triggers is null || Driver.Finished)
         {
             return;
         }
 
-        // A draw can change the board. Capture each eligible source and its price before resolving any draws.
+        // A draw can change the board. Capture eligible sources and prices before resolving this scope.
         List<int>? prices = null;
+        List<(Permanent Source, GoldfishRuleAction Action)>? reactions = null;
         foreach (var source in Board)
         {
             if (source.Removed || source.Land || source.Card.Rules.Count == 0)
@@ -33,6 +34,15 @@ internal sealed partial class GoldfishPlayer
                     continue;
                 }
 
+                if (action.Action != GoldfishOperation.DrawUnlessPaid)
+                {
+                    if (_triggers.TryReserveImmediateReaction())
+                    {
+                        (reactions ??= []).Add((source, action));
+                    }
+                    continue;
+                }
+
                 int price = action.SourcePower ? GoldfishEffects.Power(this, source) : action.Count;
                 if (price > 0 && _triggers.TryReserveImmediateReaction())
                 {
@@ -41,22 +51,34 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        if (prices is null)
+        // Resolve payment offers before fixed reactions such as recruiting on the first noncreature spell.
+        if (prices is not null)
         {
-            return;
+            foreach (int price in prices)
+            {
+                if (Driver.Finished)
+                {
+                    return;
+                }
+
+                // A combo pilot has committed its remaining mana and tap sources to the pending spells.
+                // A caster who lost to an earlier reaction cannot pay for this one.
+                if (caster.Driver.Finished || !caster.Mana.PayDrawTax(price, pending, unavailable))
+                {
+                    Draw(1);
+                }
+            }
         }
 
-        foreach (int price in prices)
+        if (reactions is not null)
         {
-            if (Driver.Finished || caster.Driver.Finished)
+            foreach (var (source, action) in reactions)
             {
-                break;
-            }
-
-            // A combo pilot has committed its remaining mana and tap sources to the pending spells.
-            if (!caster.Mana.PayDrawTax(price, pending, unavailable))
-            {
-                Draw(1);
+                if (Driver.Finished)
+                {
+                    return;
+                }
+                ResolveSpellAction(source, action, 1, caster);
             }
         }
     }

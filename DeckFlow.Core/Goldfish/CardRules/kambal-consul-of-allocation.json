@@ -1,0 +1,17 @@
+{
+  "card": "Kambal, Consul of Allocation",
+  "note": "Drains the caster of each opposing noncreature spell.",
+  "rules": [
+    {
+      "line": "Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life.",
+      "when": "opponentCastsSpell",
+      "scope": "noncreature",
+      "do": [
+        {
+          "action": "drainCaster",
+          "count": 2
+        }
+      ]
+    }
+  ]
+}

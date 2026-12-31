@@ -34,7 +34,6 @@ internal sealed partial class GoldfishPlayer
         "Grand Abolisher" => "Prevents rival spell casts on its controller's turn.",
         "Haliya, Guided by Light" => "Checks total life gained for the end step draw.",
         "K'rrik, Son of Yawgmoth" => "Can pay life for black mana symbols on spells.",
-        "Kambal, Consul of Allocation" => "Drains the caster of a noncreature spell.",
         "Light of Hope" => "Uses the four-life mode.",
         "Lotho, Corrupt Shirriff" => "Pays life for Treasure on second spells.",
         "Lurrus of the Dream-Den" => "Casts a low-cost permanent from the graveyard once per turn.",
@@ -48,7 +47,6 @@ internal sealed partial class GoldfishPlayer
         "Starscape Cleric" => "Can pay offspring to add a second drain source.",
         "Tendrils of Agony" => "Resolves one targeted drain per storm copy and original.",
         "The Mind Stone" => "Pays to harness and blinks a nonland permanent at end step.",
-        "The Queen of Dale" => "Recruits on each rival's first noncreature spell.",
         "The Soul Stone" => "Pays and exiles a creature to harness, then reanimates at upkeep.",
         "Toxic Deluge" => "Pays life for a creature toughness reduction.",
         "Ulamog, the Infinite Gyre" => "Annihilator four and graveyard shuffle.",
@@ -99,7 +97,7 @@ internal sealed partial class GoldfishPlayer
         return cost;
     }
 
-    /// <summary>Offers payments before the spell can change the board or produce mana.</summary>
+    /// <summary>Handles opponent cast rules before the spell can change the board or produce mana.</summary>
     private void OpponentCastCounsel(TableGame.Seat caster, GoldfishCard card, Cost? pending, ReadOnlySpan<int> unavailable)
     {
         GoldfishPlayer rival = caster.Player;
@@ -107,34 +105,33 @@ internal sealed partial class GoldfishPlayer
         {
             TriggerLotho();
         }
-        OfferDrawPayments(rival, "any", pending, unavailable);
+        TriggerOpponentCastRules(rival, "any", pending, unavailable);
         if (card.IsCreature || Driver.Finished)
         {
             return;
         }
-        if (ControlsCounsel("Kambal, Consul of Allocation"))
-        {
-            Driver.DrainOpponents(true, 2, caster.Position);
-            GainLife(2);
-        }
+        TriggerOpponentCastRules(rival, "noncreature", pending, unavailable);
         if (rival.NoncreatureSpellsCastThisTurn == 1)
         {
-            OfferDrawPayments(rival, "firstNoncreatureEachTurn", pending, unavailable);
-            if (ControlsCounsel("The Queen of Dale"))
-            {
-                Draw(1);
-                if (Hand.Count > 0)
-                {
-                    int discarded = Policy.Discard();
-                    RecordGraveyardCard(discarded);
-                    Driver.CardsDiscarded(this, 1);
-                    ResolveTriggers();
-                    if (!Card(discarded).IsLand)
-                    {
-                        GoldfishEffects.CreateToken(this, 1, colors: ManaColor.White, subtypes: ["Human", "Soldier"]);
-                    }
-                }
-            }
+            TriggerOpponentCastRules(rival, "firstNoncreatureEachTurn", pending, unavailable);
+        }
+    }
+
+    private void Recruit()
+    {
+        Draw(1);
+        if (Hand.Count == 0)
+        {
+            return;
+        }
+
+        int discarded = Policy.Discard();
+        RecordGraveyardCard(discarded);
+        Driver.CardsDiscarded(this, 1);
+        ResolveTriggers();
+        if (!Card(discarded).IsLand)
+        {
+            GoldfishEffects.CreateToken(this, 1, colors: ManaColor.White, subtypes: ["Human", "Soldier"]);
         }
     }
 

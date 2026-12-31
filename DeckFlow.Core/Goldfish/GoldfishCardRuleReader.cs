@@ -68,7 +68,7 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
         });
         string rawLine = Text(element, "line", at);
         var actions = Items(element, "do", at, (action, where) => Action(action, where, when));
-        bool createsToken = actions.Any(action => action.Action == GoldfishOperation.CreateToken);
+        bool createsToken = actions.Any(action => action.Token.HasValue);
         string line = createsToken ? GoldfishReadingReader.NormalizeLine(rawLine) : GoldfishCardProfiler.RuleLine(rawLine);
         if (line.Length == 0)
         {
@@ -76,7 +76,8 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
         }
 
         var spell = when == GoldfishRuleEvent.CastSpell ? Filter(Get(element, "spell"), $"{at}.spell", false) : null;
-        if (actions.Length > 1 && (createsToken || when is GoldfishRuleEvent.OtherCreatureEnters or GoldfishRuleEvent.OpponentCastsSpell))
+        if (actions.Length > 1 && (createsToken || when is GoldfishRuleEvent.OtherCreatureEnters
+            or GoldfishRuleEvent.CastOrCopyInstantOrSorcery or GoldfishRuleEvent.OpponentCastsSpell))
         {
             Error($"{at}.do", "expected exactly one action");
         }
@@ -84,7 +85,7 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
         return new(line, when, spell, Array.AsReadOnly(actions))
         {
             Controller = when == GoldfishRuleEvent.OtherCreatureEnters ? Text(element, "controller", at, "any", "opponent", "you") : null,
-            Scope = when == GoldfishRuleEvent.OpponentCastsSpell ? Text(element, "scope", at, "any", "firstNoncreatureEachTurn") : null,
+            Scope = when == GoldfishRuleEvent.OpponentCastsSpell ? Text(element, "scope", at, "any", "noncreature", "firstNoncreatureEachTurn") : null,
         };
     }
 
@@ -95,14 +96,30 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
             GoldfishRuleEvent.Enters => [GoldfishOperation.SearchLibrary, GoldfishOperation.LookAtTop,
                 GoldfishOperation.CreateToken, GoldfishOperation.GainLife, GoldfishOperation.Draw],
             GoldfishRuleEvent.CastSpell => [GoldfishOperation.AddPowerCounters],
-            GoldfishRuleEvent.Continuous => [GoldfishOperation.GrantIndestructible],
+            GoldfishRuleEvent.Continuous => [GoldfishOperation.GrantIndestructible, GoldfishOperation.AddPowerPerArtifact],
             GoldfishRuleEvent.OtherCreatureEnters => [GoldfishOperation.GainLife, GoldfishOperation.Draw],
-            GoldfishRuleEvent.OpponentCastsSpell => [GoldfishOperation.DrawUnlessPaid],
+            GoldfishRuleEvent.CastOrCopyInstantOrSorcery => [GoldfishOperation.Draw, GoldfishOperation.GainLife,
+                GoldfishOperation.CreateToken],
+            GoldfishRuleEvent.OpponentCastsSpell => [GoldfishOperation.DrawUnlessPaid, GoldfishOperation.DrainCaster,
+                GoldfishOperation.Recruit, GoldfishOperation.Draw, GoldfishOperation.GainLife, GoldfishOperation.CreateToken],
             _ => [],
         });
 
         switch (name)
         {
+            case GoldfishOperation.AddPowerPerArtifact:
+            case GoldfishOperation.DrainCaster:
+                Fields(item, at, "action", "count");
+                return new(name, Count: Count(item, "count", at, 100));
+            case GoldfishOperation.Recruit:
+                Fields(item, at, "action");
+                return new(name);
+            case GoldfishOperation.CreateToken when when != GoldfishRuleEvent.Enters:
+                Fields(item, at, "action", "token", "count");
+                return new(name, Count: Count(item, "count", at, 100))
+                {
+                    Resource = TypedChoice(item, "token", at, new[] { GoldfishTokenType.Treasure, GoldfishTokenType.Food }),
+                };
             case GoldfishOperation.CreateToken:
                 Fields(item, at, "action", "token");
                 return new(name)
@@ -137,7 +154,13 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
             case GoldfishOperation.Draw:
                 Fields(item, at, "action", "count", "choice");
                 int count = Count(item, "count", at, 100);
-                var trigger = when == GoldfishRuleEvent.OtherCreatureEnters ? Trigger.OtherCreatureEnters : Trigger.Resolution;
+                var trigger = when switch
+                {
+                    GoldfishRuleEvent.OtherCreatureEnters => Trigger.OtherCreatureEnters,
+                    GoldfishRuleEvent.CastOrCopyInstantOrSorcery => Trigger.InstantOrSorceryCast,
+                    GoldfishRuleEvent.OpponentCastsSpell => Trigger.OpponentCastsSpell,
+                    _ => Trigger.Resolution,
+                };
                 return new(name, Count: count)
                 {
                     Effect = new Effect(name == GoldfishOperation.Draw ? EffectKind.Draw : EffectKind.LifeGain, trigger, count),
@@ -155,9 +178,11 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
             case GoldfishOperation.GrantIndestructible:
                 Fields(item, at, "action", "to");
                 return new(name, Recipient: Filter(Get(item, "to"), $"{at}.to", true));
-            default:
-                Fields(item, at, "action");
+            case GoldfishOperation.Invalid:
+                // TypedChoice already reported the unsupported operation at its field path.
                 return new(name);
+            default:
+                throw new InvalidOperationException($"No reader for {name}.");
         }
     }
 

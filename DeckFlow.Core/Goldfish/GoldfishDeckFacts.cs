@@ -9,14 +9,16 @@ internal sealed class GoldfishDeckFacts
     internal GoldfishDeckFacts(GoldfishDeck deck, GoldfishCardRules cardRules)
     {
         CardRules = cardRules;
-        Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).Select(cardRules.BindSparseToken).ToArray());
+        Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).Select(cardRules.BindSparseRules).ToArray());
         HasManaModels = Cards.Any(c => GoldfishPlayer.ManaModel(c.Name) is not null);
         HasLandModels = Cards.Any(c => GoldfishPlayer.LandModel(c.Name) is not null);
         HasCreatureEntryRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OtherCreatureEnters));
         HasEntryReplacements = Cards.Any(c => c.TapsOpposingCreatures || c.Name == "Blind Obedience");
+        HasMagecraftRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery));
         HasCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastSpell));
         HasOpponentCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OpponentCastsSpell));
-        HasContinuousRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.Continuous));
+        HasContinuousRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.Continuous
+            && rule.Actions.Any(action => action.Action == GoldfishOperation.GrantIndestructible)));
         HasSpockModels = Cards.Any(c => GoldfishPlayer.SpockModel(c.Name) is not null);
         // Keep activation order independent of library slots in paired swap simulations.
         TransmuteSources = Cards.Where(card => card.TransmuteCost is not null)
@@ -119,6 +121,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasLandModels { get; }
     internal bool HasCreatureEntryRules { get; }
     internal bool HasEntryReplacements { get; }
+    internal bool HasMagecraftRules { get; }
     internal bool HasCastRules { get; }
     internal bool HasOpponentCastRules { get; }
     internal bool HasContinuousRules { get; }
