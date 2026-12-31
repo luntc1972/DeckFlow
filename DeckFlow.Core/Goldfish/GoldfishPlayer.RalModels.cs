@@ -133,12 +133,12 @@ internal sealed partial class GoldfishPlayer
                     copies++;
                     break;
                 case CracklingWit when !card.IsCreature:
-                    source.LoyaltyCounters++;
+                    AddLoyaltyCounter(source);
                     break;
                 case "Ichormoon Gauntlet" when !card.IsCreature:
                     if (Board.Find(p => p.LoyaltyCounters > 0) is { } walker)
                     {
-                        walker.LoyaltyCounters++;
+                        AddLoyaltyCounter(walker);
                     }
                     else if (Board.Find(p => p.PowerCounters > 0) is { } grown)
                     {
@@ -371,6 +371,7 @@ internal sealed partial class GoldfishPlayer
         if (permanent.Card.Name == Whale)
         {
             permanent.ForeshadowCounters = 2;
+            RecordCreatureCounterPlacement(permanent, permanent.ForeshadowCounters);
         }
 
         if (permanent.Artifact)
@@ -379,7 +380,7 @@ internal sealed partial class GoldfishPlayer
             {
                 if (source.Card.Name == Tezzeret)
                 {
-                    source.LoyaltyCounters++;
+                    AddLoyaltyCounter(source);
                 }
             }
         }
@@ -393,6 +394,7 @@ internal sealed partial class GoldfishPlayer
         if (p.Creature && p.PowerCounters > 0 && Board.Find(x => x != p && x.Card.Name == "The Ozolith") is { } ozolith)
         {
             ozolith.PowerCounters += p.PowerCounters;
+            RecordCreatureCounterPlacement(ozolith, p.PowerCounters);
         }
     }
 
@@ -516,7 +518,7 @@ internal sealed partial class GoldfishPlayer
                     }
                     else
                     {
-                        p.LoyaltyCounters++;
+                        AddLoyaltyCounter(p);
                         Mana.Float(new Mana(ManaColor.Red, 2));
                     }
                     break;
@@ -528,7 +530,7 @@ internal sealed partial class GoldfishPlayer
                     }
                     else
                     {
-                        p.LoyaltyCounters++;
+                        AddLoyaltyCounter(p);
                         if (TopCard >= 0 && !Card(TopCard).IsCreature && !Card(TopCard).IsLand)
                         {
                             Hand.Add(TopCard);
@@ -537,7 +539,7 @@ internal sealed partial class GoldfishPlayer
                     }
                     break;
                 case JaceStrategist:
-                    p.LoyaltyCounters++;
+                    AddLoyaltyCounter(p);
                     Draw(1);
                     break;
                 case JaceTheorist:
@@ -552,7 +554,7 @@ internal sealed partial class GoldfishPlayer
                     }
                     else
                     {
-                        p.LoyaltyCounters++;
+                        AddLoyaltyCounter(p);
                         GoldfishEffects.CreateToken(this, 1, subtypes: ["Illusion"], colors: ManaColor.Blue);
                     }
                     break;
@@ -588,7 +590,7 @@ internal sealed partial class GoldfishPlayer
                     }
                     else
                     {
-                        p.LoyaltyCounters++;
+                        AddLoyaltyCounter(p);
                         GoldfishEffects.CreateToken(this, 1, subtypes: ["Otter"], colors: ManaColor.Blue | ManaColor.Red);
                     }
                     break;
@@ -601,7 +603,7 @@ internal sealed partial class GoldfishPlayer
                     }
                     else
                     {
-                        p.LoyaltyCounters++;
+                        AddLoyaltyCounter(p);
                         _ralDiscountUntil = Driver.OwnTurns + 1;
                     }
                     break;

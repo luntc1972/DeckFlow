@@ -95,6 +95,7 @@ internal sealed partial class GoldfishPlayer
             LoyaltyCounters = (back.StartingLoyalty ?? 0) + _ralInstantSorceryCasts,
         };
         Board.Add(returned);
+        RecordEndStepEntry(returned);
         if (QueueAltarEntries(returned))
         {
             ResolveTriggers();

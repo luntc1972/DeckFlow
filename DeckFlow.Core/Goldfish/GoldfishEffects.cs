@@ -136,6 +136,23 @@ internal static class GoldfishEffects
         }
 
         int fixedAmount = effect.Amount;
+        if (effect.EndStepRule != EndStepRule.None)
+        {
+            if (!player.MeetsEndStepCondition(effect.EndStepRule))
+            {
+                return;
+            }
+
+            if (effect.EndStepRule is EndStepRule.OpponentDraws or EndStepRule.OpponentLandEntries)
+            {
+                fixedAmount *= player.CountEndStepOpponents(effect.EndStepRule);
+                if (fixedAmount == 0)
+                {
+                    return;
+                }
+            }
+        }
+
         if (effect.Approximation is { } approximation)
         {
             fixedAmount = player.ResolveAmount(approximation, source);
@@ -329,7 +346,9 @@ internal static class GoldfishEffects
             case EffectKind.ForeshadowCounter:
                 if (source is { Removed: false })
                 {
-                    source.ForeshadowCounters += player.CounterAmount(source.Card, amount);
+                    int counters = player.CounterAmount(source.Card, amount);
+                    source.ForeshadowCounters += counters;
+                    player.RecordCreatureCounterPlacement(source, counters);
                 }
                 break;
             case EffectKind.LandsFromHand:
@@ -462,12 +481,14 @@ internal static class GoldfishEffects
         }
     }
 
-    /// <summary>Adjusts power counters and notifies listeners when positive counters are placed.</summary>
-    internal static void AddPowerCounters(GoldfishPlayer player, GoldfishPlayer.Permanent creature, int amount, bool notify = true, bool resolve = true)
+    /// <summary>Adjusts power counters, credits their placer, and notifies the permanent's side of positive placements.</summary>
+    internal static void AddPowerCounters(GoldfishPlayer player, GoldfishPlayer.Permanent creature, int amount,
+        bool notify = true, bool resolve = true, GoldfishPlayer? counterPlacer = null)
     {
         amount = player.CounterAmount(creature.Card, amount);
         creature.PowerCounters += amount;
         creature.Power += amount;
+        (counterPlacer ?? player).RecordCreatureCounterPlacement(creature, amount);
         if (notify && amount > 0)
         {
             player.NotifyPowerCountersAdded(creature, amount, resolve);

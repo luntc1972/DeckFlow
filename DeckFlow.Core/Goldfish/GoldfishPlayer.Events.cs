@@ -97,14 +97,19 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Queues effects that watch an upkeep or creature entry on a rival's side of the table.</summary>
+    /// <summary>Queues effects that watch an upkeep, end step, or creature entry on a rival's side of the table.</summary>
     private static void QueueRivalTriggers(TableGame.Seat origin, Trigger trigger, Permanent? subject = null)
     {
         foreach (TableGame.Seat rival in origin.Game.Seats)
         {
             GoldfishDeckFacts facts = rival.Player._models;
-            if (rival != origin && (trigger == Trigger.TurnStart
-                ? facts.HasAnyPlayerUpkeepEvents : facts.HasAnyPlayerCreatureEntryEvents))
+            bool watches = trigger switch
+            {
+                Trigger.TurnStart => facts.HasAnyPlayerUpkeepEvents,
+                Trigger.EndStep => facts.HasAnyPlayerEndStepEvents,
+                _ => facts.HasAnyPlayerCreatureEntryEvents,
+            };
+            if (rival != origin && watches)
             {
                 rival.Player.QueueTrigger(trigger, subject, watchesEveryPlayerOnly: true);
             }
@@ -205,7 +210,8 @@ internal sealed partial class GoldfishPlayer
             || (source != subject && (effect.Trigger, trigger) is
                 (Trigger.OtherCreatureDies, Trigger.CreatureDies) or (Trigger.OtherCreatureEnters, Trigger.CreatureEnters));
         return matches && (!watchesEveryPlayerOnly || effect.WatchesEveryPlayer)
-            && (effect.TokenType is null || effect.TokenType == tokenType) && source.IsActive(effect);
+            && (effect.TokenType is null || effect.TokenType == tokenType) && source.IsActive(effect)
+            && (effect.EndStepRule == EndStepRule.None || MeetsEndStepCondition(effect.EndStepRule));
     }
 
     /// <summary>Drains the trigger queue when the driver has enabled queued resolution.</summary>
@@ -355,7 +361,7 @@ internal sealed partial class GoldfishPlayer
 
                 if (permanent.LoyaltyCounters > 0)
                 {
-                    permanent.LoyaltyCounters++;
+                    AddLoyaltyCounter(permanent);
                 }
 
                 if ((permanent.Card.Types & CardType.Spacecraft) != 0 && permanent.Charge > 0)
@@ -370,7 +376,9 @@ internal sealed partial class GoldfishPlayer
 
                 if (!permanent.Removed && permanent.ForeshadowCounters > 0)
                 {
-                    permanent.ForeshadowCounters += CounterAmount(permanent.Card, 1);
+                    int amount = CounterAmount(permanent.Card, 1);
+                    permanent.ForeshadowCounters += amount;
+                    RecordCreatureCounterPlacement(permanent, amount);
                 }
             }
 
@@ -461,7 +469,9 @@ internal sealed partial class GoldfishPlayer
     {
         if (amount > 0)
         {
-            source.Charge += CounterAmount(source.Card, amount);
+            int counters = CounterAmount(source.Card, amount);
+            source.Charge += counters;
+            RecordCreatureCounterPlacement(source, counters);
             FireFirstCharge(source);
         }
     }

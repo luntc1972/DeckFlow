@@ -369,11 +369,11 @@ internal static class TableCombat
                         defenderLifeGain += blocker.Power;
                     }
 
-                    if (ReceiveDamage(defender.Player, fighter, blocker, assigned))
+                    if (ReceiveDamage(attacker.Player, defender.Player, fighter, blocker, assigned))
                     {
                         (defendingDeaths ??= []).Add(blocker.Permanent);
                     }
-                    if (ReceiveDamage(attacker.Player, blocker, fighter, blocker.Power))
+                    if (ReceiveDamage(defender.Player, attacker.Player, blocker, fighter, blocker.Power))
                     {
                         (attackingDeaths ??= []).Add(fighter.Permanent);
                     }
@@ -411,11 +411,11 @@ internal static class TableCombat
     }
 
     /// <summary>Applies the modeled damage effects and determines whether the target creature dies.</summary>
-    private static bool ReceiveDamage(GoldfishPlayer targetPlayer, Fighter source, Fighter target, int damage)
+    private static bool ReceiveDamage(GoldfishPlayer sourcePlayer, GoldfishPlayer targetPlayer, Fighter source, Fighter target, int damage)
     {
         if (source.Infect)
         {
-            GoldfishEffects.AddPowerCounters(targetPlayer, target.Permanent, -damage);
+            GoldfishEffects.AddPowerCounters(targetPlayer, target.Permanent, -damage, counterPlacer: sourcePlayer);
         }
 
         return source.DealsLethalDamage(target, damage);

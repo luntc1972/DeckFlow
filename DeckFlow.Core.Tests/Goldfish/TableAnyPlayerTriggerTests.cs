@@ -252,9 +252,9 @@ public sealed class TableAnyPlayerTriggerTests
         Assert.Equal(new double[] { 0, 0, 0, 3 }, lifeGains);
     }
 
-    /// <summary>Lasting Tarfire's conditioned line deals damage only in its controller's end step.</summary>
+    /// <summary>Lasting Tarfire rewards its controller's counter placement on either player's turn.</summary>
     [Fact]
-    public void PlayOwnTurn_ConditionalEachEndStep_OnlyDamagesRivalsOnControllersTurn()
+    public void PlayOwnTurn_LastingTarfireControllerPutsCountersOnBothTurns_DamagesRivalTwice()
     {
         var tarfire = ProfileCard("Lasting Tarfire", "Enchantment",
             "At the beginning of each end step, if you put a counter on a creature this turn, this enchantment deals 2 damage to each opponent.",
@@ -283,7 +283,7 @@ public sealed class TableAnyPlayerTriggerTests
             }
         });
 
-        Assert.Equal(new double[] { 2, 2 }, damage);
+        Assert.Equal(new double[] { 2, 4 }, damage);
     }
 
     /// <summary>One-deck simulations retain the same upkeep reward with or without bracket opponents.</summary>

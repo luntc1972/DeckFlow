@@ -21,6 +21,15 @@ internal sealed class GoldfishDeckFacts
         HasDoctorModels = Cards.Any(c => GoldfishPlayer.DoctorModel(c.Name) is not null);
         HasRalModels = HasMagecraftEvents || Cards.Any(c => GoldfishPlayer.RalModel(c.Name) is not null);
         HasOpponentSearchEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentSearches));
+        HasCreatureCounterEndStepEvents = Cards.Any(card => card.Effects.Any(effect =>
+            effect.EndStepRule == EndStepRule.CreatureCounterPlaced));
+        HasPlaneswalkerEntryEndStepEvents = Cards.Any(card => card.Effects.Any(effect =>
+            effect.EndStepRule == EndStepRule.PlaneswalkerEntered));
+        HasConditionedEndStepEntries = HasCreatureCounterEndStepEvents || HasPlaneswalkerEntryEndStepEvents;
+        HasEndStepOpponentCounts = Cards.Any(card => card.Effects.Any(effect =>
+            effect.EndStepRule is EndStepRule.OpponentDraws or EndStepRule.OpponentLandEntries));
+        HasAnyPlayerEndStepEvents = Cards.Any(card => card.Effects.Any(effect =>
+            effect.WatchesEveryPlayer && effect.Trigger == Trigger.EndStep));
         HasAnyPlayerUpkeepEvents = Cards.Any(card => card.Effects.Any(effect =>
             effect.WatchesEveryPlayer && effect.Trigger == Trigger.TurnStart));
         HasAnyPlayerCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect =>
@@ -136,6 +145,21 @@ internal sealed class GoldfishDeckFacts
 
     /// <summary>Whether the deck listens for upkeep on other seats' turns.</summary>
     internal bool HasAnyPlayerUpkeepEvents { get; }
+
+    /// <summary>Whether the deck needs to remember who put a counter on a creature this turn.</summary>
+    internal bool HasCreatureCounterEndStepEvents { get; }
+
+    /// <summary>Whether the deck needs to remember planeswalker entries this turn.</summary>
+    internal bool HasPlaneswalkerEntryEndStepEvents { get; }
+
+    /// <summary>Whether an end-step condition tracks facts recorded during permanent entry.</summary>
+    internal bool HasConditionedEndStepEntries { get; }
+
+    /// <summary>Whether an end-step effect counts opponents' draws or land entries.</summary>
+    internal bool HasEndStepOpponentCounts { get; }
+
+    /// <summary>Whether the deck has a modeled effect that watches rival end steps.</summary>
+    internal bool HasAnyPlayerEndStepEvents { get; }
 
     /// <summary>Whether the deck listens for creatures entering under other seats' control.</summary>
     internal bool HasAnyPlayerCreatureEntryEvents { get; }

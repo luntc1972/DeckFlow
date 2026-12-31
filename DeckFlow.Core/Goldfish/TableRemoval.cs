@@ -151,7 +151,7 @@ internal static class TableRemoval
 
             if (Removal.Rider == "Slip Out the Back")
             {
-                controller.Game.SlipCreature(controller, permanent);
+                controller.Game.SlipCreature(controller, permanent, Caster);
                 return;
             }
 

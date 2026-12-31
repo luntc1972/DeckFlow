@@ -356,6 +356,12 @@ internal sealed partial class TableGame
     /// <summary>Whether any seat watches upkeep on other seats' turns.</summary>
     internal bool HasAnyPlayerUpkeepEvents { get; }
 
+    /// <summary>Whether any deck watches rival end steps.</summary>
+    internal bool HasAnyPlayerEndStepEvents { get; }
+
+    /// <summary>Whether any deck needs to count real draws and land entries across all seats.</summary>
+    internal bool HasEndStepOpponentCounts { get; }
+
     /// <summary>Whether any seat watches creatures entering under other seats' control.</summary>
     internal bool HasAnyPlayerCreatureEntryEvents { get; }
 
@@ -376,6 +382,8 @@ internal sealed partial class TableGame
 
         _enableRepeatableUntapFinish = enableRepeatableUntapFinish;
         _queue = new GoldfishTriggerQueue(shared: true, afterDrain: CheckOutcome);
+        HasAnyPlayerEndStepEvents = decks.Any(deck => deck.Facts.HasAnyPlayerEndStepEvents);
+        HasEndStepOpponentCounts = decks.Any(deck => deck.Facts.HasEndStepOpponentCounts);
         Seats = new Seat[TableSimulator.SeatCount];
         for (int position = 0; position < Seats.Length; position++)
         {

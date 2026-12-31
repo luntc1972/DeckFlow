@@ -71,6 +71,7 @@ public static class GoldfishReadingDescription
     {
         EffectKind.Scry => $"you scry {Amount(effect, estimate)}",
         EffectKind.Surveil => $"you surveil {Amount(effect, estimate)}",
+        EffectKind.Draw when effect.EndStepRule == EndStepRule.OpponentDraws => "you draw a card",
         EffectKind.Draw => $"you draw {Amount(effect, estimate)}",
         EffectKind.LifeGain => $"you gain {Amount(effect, estimate, "life")}",
         EffectKind.LifeLoss => $"you lose {Amount(effect, estimate, "life")}",
@@ -100,6 +101,7 @@ public static class GoldfishReadingDescription
         EffectKind.Food => $"you create {Amount(effect, estimate, "Food")}",
         EffectKind.SpellsCostLess => $"your {SpellGroup(effect.SpellFilter)} cost {Amount(effect, estimate, "less generic mana")}",
         EffectKind.Blood => $"you create {Amount(effect, estimate, "Blood")}",
+        EffectKind.Treasure when effect.EndStepRule == EndStepRule.OpponentLandEntries => "you create a Treasure token",
         EffectKind.Treasure => $"you create {Amount(effect, estimate, "Treasure")}",
         EffectKind.OpponentLifeLoss => $"each opponent loses {Amount(effect, estimate, "life")}",
         EffectKind.TargetOpponentLifeLoss => $"one opponent loses {Amount(effect, estimate, "life")}",
@@ -164,7 +166,7 @@ public static class GoldfishReadingDescription
         Trigger.Resolution => "when the spell resolves or the permanent enters",
         Trigger.TurnStart => "at your upkeep",
         Trigger.CombatStart => "at the beginning of combat on your turn",
-        Trigger.EndStep => "at your end step",
+        Trigger.EndStep => EndStepTiming(effect),
         Trigger.SelfAttack => "when this creature attacks",
         Trigger.TeamAttack => "when your creatures attack",
         Trigger.SpellCast => "when you cast a spell",
@@ -209,6 +211,21 @@ public static class GoldfishReadingDescription
         Trigger.OtherPermanentEnters => "when another permanent enters under your control",
         _ => throw new InvalidOperationException($"Unexpected reading trigger {effect.Trigger}."),
     };
+
+    /// <summary>Describes whose end step is watched and what qualifies the effect.</summary>
+    private static string EndStepTiming(Effect effect)
+    {
+        string timing = effect.WatchesEveryPlayer ? "at each end step" : "at your end step";
+        return timing + (effect.EndStepRule switch
+        {
+            EndStepRule.CreatureCounterPlaced => " if you put a counter on a creature this turn",
+            EndStepRule.PlaneswalkerEntered => " if a planeswalker entered the battlefield under your control this turn",
+            EndStepRule.ThirtyCounters => " if there are thirty or more counters among artifacts and creatures you control",
+            EndStepRule.OpponentDraws => " for each opponent who drew two or more cards this turn",
+            EndStepRule.OpponentLandEntries => " for each opponent who had two or more lands enter the battlefield under their control this turn",
+            _ => "",
+        });
+    }
 
     /// <summary>Describes the cost and tap requirement for an activated effect.</summary>
     private static string Activation(Effect effect)

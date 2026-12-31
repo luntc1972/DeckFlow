@@ -104,9 +104,9 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Phases out a creature without treating the change as a death or departure.</summary>
-    internal void SlipCreature(Seat owner, Permanent creature)
+    internal void SlipCreature(Seat owner, Permanent creature, Seat? caster)
     {
-        GoldfishEffects.AddPowerCounters(owner.Player, creature, 1);
+        GoldfishEffects.AddPowerCounters(owner.Player, creature, 1, counterPlacer: caster?.Player);
         if (owner.Player.Board.Remove(creature))
         {
             (_slippedCreatures ??= []).Add((owner, creature));

@@ -88,6 +88,8 @@ internal static class GoldfishOracle
     private static readonly Regex LandsFromTop = Pattern(@"^you may play lands from the top of your library$");
     private static readonly Regex SorceryRider = Pattern(@"\. Activate only as a sorcery$");
     private static readonly Regex Draw = Pattern($@"^(?:you may |you )?draw (?<count>{Number}) cards?\b");
+    /// <summary>Detects a conditional clause left in an end-step action.</summary>
+    private static readonly Regex EndStepIf = Pattern(@"\bif\b");
     private static readonly Regex DrawLifeGained = Pattern(@"^ if you've gained (?<count>[0-9]{1,3}) or more life this turn$");
     private static readonly Regex Treasure = Pattern($@"^(?:you may )?create (?<count>{Number}) Treasure tokens?\b");
     private static readonly Regex Tokens = Pattern(
@@ -237,8 +239,32 @@ internal static class GoldfishOracle
         var effects = new List<Effect>();
         var indexes = new List<int>();
         reads = new();
-        foreach (var (timing, text, charge, lineIndex, sourceEnters, watchesEveryPlayer) in abilities)
+        foreach (var (timing, abilityText, charge, lineIndex, sourceEnters, watchesEveryPlayer) in abilities)
         {
+            string text = abilityText;
+            int conditionLength = 0;
+            EndStepRule endStepRule = EndStepRule.None;
+            if (timing == Trigger.EndStep && text.StartsWith("if ", StringComparison.OrdinalIgnoreCase))
+            {
+                int comma = text.IndexOf(',');
+                if (comma < 0 || (endStepRule = ReadEndStepCondition(text[..comma])) == EndStepRule.None)
+                {
+                    continue;
+                }
+
+                text = text[(comma + 1)..].TrimStart();
+                conditionLength = abilityText.Length - text.Length;
+            }
+
+            if (timing == Trigger.EndStep && EndStepIf.IsMatch(text))
+            {
+                // Blank entire sentences so the remaining actions keep their original source offsets.
+                text = string.Join('.', text.Split('.').Select(sentence =>
+                    ActionBoundary.Split(sentence).Any(HasUnknownEndStepCondition)
+                        ? new string(' ', sentence.Length)
+                        : sentence));
+            }
+
             if (HandExchangeDrawCount(text) > 0)
             {
                 // The exchange model resolves the discard and draw together.
@@ -550,7 +576,7 @@ internal static class GoldfishOracle
                 }
                 if (length > 0)
                 {
-                    spans.Add((start, start + length));
+                    spans.Add((start == 0 ? 0 : start + conditionLength, start + length + conditionLength));
                 }
             }
 
@@ -560,14 +586,42 @@ internal static class GoldfishOracle
                 indexes.AddRange(Enumerable.Repeat(lineIndex, effects.Count - first));
             }
 
-            for (int i = first; (charge > 0 || watchesEveryPlayer) && i < effects.Count; i++)
+            for (int i = first; (charge > 0 || watchesEveryPlayer || endStepRule != EndStepRule.None) && i < effects.Count; i++)
             {
-                effects[i] = effects[i] with { MinimumCharge = charge, WatchesEveryPlayer = watchesEveryPlayer };
+                EndStepRule rule = endStepRule == EndStepRule.None ? effects[i].EndStepRule : endStepRule;
+                effects[i] = effects[i] with
+                {
+                    MinimumCharge = charge,
+                    EndStepRule = rule,
+                    WatchesEveryPlayer = watchesEveryPlayer && (timing != Trigger.EndStep || rule != EndStepRule.None),
+                };
             }
         }
 
         lineIndexes = indexes.AsReadOnly();
         return effects.AsReadOnly();
+    }
+
+    /// <summary>Reads an intervening condition supported at the beginning of an end step.</summary>
+    private static EndStepRule ReadEndStepCondition(string condition) => condition.ToLowerInvariant() switch
+    {
+        "if you put a counter on a creature this turn" => EndStepRule.CreatureCounterPlaced,
+        "if a planeswalker entered the battlefield under your control this turn" => EndStepRule.PlaneswalkerEntered,
+        "if there are thirty or more counters among artifacts and creatures you control" => EndStepRule.ThirtyCounters,
+        _ => EndStepRule.None,
+    };
+
+    /// <summary>Rejects remaining conditional actions unless the draw parser recognizes the life-gain rider.</summary>
+    private static bool HasUnknownEndStepCondition(string instruction)
+    {
+        if (!EndStepIf.IsMatch(instruction))
+        {
+            return false;
+        }
+
+        string action = instruction.Trim();
+        Match draw = Draw.Match(action);
+        return !draw.Success || !DrawLifeGained.IsMatch(action[draw.Length..]);
     }
 
     /// <summary>Separates the Oracle lines into abilities with modeled timing and charge requirements.</summary>
@@ -719,6 +773,22 @@ internal static class GoldfishOracle
     /// <summary>Recognizes a supported instruction and appends its native effect.</summary>
     private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost, bool sourceEnters = false)
     {
+        if (timing == Trigger.EndStep)
+        {
+            if (text.Equals("draw a card for each opponent who drew two or more cards this turn", StringComparison.OrdinalIgnoreCase))
+            {
+                effects.Add(new Effect(EffectKind.Draw, timing, 1) { EndStepRule = EndStepRule.OpponentDraws });
+                return text.Length;
+            }
+
+            if (text.Equals("create a Treasure token for each opponent who had two or more lands enter the battlefield under their control this turn",
+                StringComparison.OrdinalIgnoreCase))
+            {
+                effects.Add(new Effect(EffectKind.Treasure, timing, 1) { EndStepRule = EndStepRule.OpponentLandEntries });
+                return text.Length;
+            }
+        }
+
         if (timing == Trigger.OwnCardDiscarded
             && text.Equals("this enchantment deals 1 damage to any target and you gain 1 life", StringComparison.OrdinalIgnoreCase))
         {
@@ -1086,6 +1156,7 @@ internal static class GoldfishOracle
             or "another creature enters" or "another creature enters the battlefield";
         if (prefix.Equals("at ", StringComparison.OrdinalIgnoreCase))
         {
+            watchesEveryPlayer |= condition == "the beginning of each end step";
             return condition switch
             {
                 "the beginning of your upkeep" or "the beginning of each upkeep"

@@ -93,6 +93,26 @@ internal sealed partial class GoldfishPlayer
     private long _tapCounterBonus;
     private readonly bool _hasCostReducers;
     private bool _inOwnTurn;
+    /// <summary>The player's seat when the table watches rival end steps.</summary>
+    private readonly TableGame.Seat? _endStepTableSeat;
+
+    /// <summary>Whether this seat records draws and land entries for opponent count effects.</summary>
+    private readonly bool _trackEndStepOpponentCounts;
+
+    /// <summary>The last turn this player put a counter on a creature.</summary>
+    private int _creatureCounterTurn = -1;
+
+    /// <summary>The last turn a planeswalker entered under this player's control.</summary>
+    private int _planeswalkerEntryTurn = -1;
+
+    /// <summary>The turn to which the draw and land entry totals belong.</summary>
+    private int _endStepCountTurn = -1;
+
+    /// <summary>Cards drawn on the recorded turn, excluding the opening hand.</summary>
+    private int _endStepDraws;
+
+    /// <summary>Lands that entered under this player's control on the recorded turn.</summary>
+    private int _endStepLandEntries;
     private readonly bool _hasUntappedLands;
     private readonly bool _hasCommanderEvents;
     private readonly bool _hasFirstChargeEvents;
@@ -116,6 +136,12 @@ internal sealed partial class GoldfishPlayer
         GoldfishScript? script, GoldfishTriggerQueue? triggers = null, GoldfishHealthRecorder? health = null, bool playLeftovers = false, GoldfishChooser? chooser = null)
     {
         Driver = driver;
+        if (driver is TableGame.Seat seat)
+        {
+            _endStepTableSeat = seat.Game.HasAnyPlayerEndStepEvents ? seat : null;
+            _trackEndStepOpponentCounts = seat.Game.HasEndStepOpponentCounts;
+        }
+
         _approximationSeed = approximationSeed;
         _health = health;
         _playLeftovers = playLeftovers;
@@ -564,7 +590,7 @@ internal sealed partial class GoldfishPlayer
                 (_warpedExile ??= []).Add(warped.Id);
             }
 
-            Fire(Trigger.EndStep);
+            FireEndStep();
             EndCardModels();
         }
     }
@@ -667,6 +693,12 @@ internal sealed partial class GoldfishPlayer
 
         if (drawn > 0)
         {
+            if (_trackEndStepOpponentCounts)
+            {
+                TrackEndStepCounts();
+                _endStepDraws += drawn;
+            }
+
             Driver.CardsDrawn(drawn);
             DrawCardModels(drawn, notifyOpponents);
         }
@@ -724,6 +756,12 @@ internal sealed partial class GoldfishPlayer
 
         var land = new Permanent(card, id, Driver.Turn, true, tapped, 0, Driver.OwnTurns);
         Board.Add(land);
+        if (_trackEndStepOpponentCounts)
+        {
+            TrackEndStepCounts();
+            _endStepLandEntries++;
+        }
+
         EnterCardModels(land);
         QueueAltarEntries(land);
         Fire(Trigger.Landfall);
@@ -947,6 +985,7 @@ internal sealed partial class GoldfishPlayer
             GoldfishStation.AddEntryCharge(this, permanent, charge);
             GoldfishEffects.AddPowerCounters(this, permanent, powerCounters);
             Board.Add(permanent);
+            RecordEndStepEntry(permanent);
             if (IsCommander(id))
             {
                 CommanderInPlay[id] = true;
@@ -1057,6 +1096,7 @@ internal sealed partial class GoldfishPlayer
         GoldfishStation.AddEntryCharge(this, copy);
         int extraFood = TookFoodReplacementCount;
         Board.Add(copy);
+        RecordEndStepEntry(copy);
         if (deferTokenBatch)
         {
             CreatureEntered(copy, isToken: true, deferTokenBatch: true);
@@ -1117,6 +1157,80 @@ internal sealed partial class GoldfishPlayer
         TakeFromOrigin(best, removalMode: removalMode);
         ResolvePlacement(best, removalMode: removalMode);
         return true;
+    }
+
+    /// <summary>Records a counter placed by this player, including counters placed on rival creatures.</summary>
+    internal void RecordCreatureCounterPlacement(Permanent target, int amount)
+    {
+        if (_models.HasCreatureCounterEndStepEvents && amount != 0 && target.Creature)
+        {
+            _creatureCounterTurn = Driver.Turn;
+        }
+    }
+
+    /// <summary>Adds one loyalty counter and records the placement if the permanent is a creature.</summary>
+    private void AddLoyaltyCounter(Permanent permanent)
+    {
+        permanent.LoyaltyCounters++;
+        RecordCreatureCounterPlacement(permanent, 1);
+    }
+
+    /// <summary>Records a planeswalker entry and initial loyalty counters on an entering creature.</summary>
+    private void RecordEndStepEntry(Permanent permanent)
+    {
+        if (!_models.HasConditionedEndStepEntries)
+        {
+            return;
+        }
+
+        if (_models.HasPlaneswalkerEntryEndStepEvents && permanent.Card.IsPlaneswalker)
+        {
+            _planeswalkerEntryTurn = Driver.Turn;
+        }
+
+        RecordCreatureCounterPlacement(permanent, permanent.LoyaltyCounters);
+    }
+
+    /// <summary>Starts the current turn's tally on the first real draw or land entry for this seat.</summary>
+    private void TrackEndStepCounts()
+    {
+        if (_endStepCountTurn != Driver.Turn)
+        {
+            _endStepCountTurn = Driver.Turn;
+            _endStepDraws = 0;
+            _endStepLandEntries = 0;
+        }
+    }
+
+    /// <summary>Checks an intervening end-step condition against this turn or the current battlefield.</summary>
+    internal bool MeetsEndStepCondition(EndStepRule rule) => rule switch
+    {
+        EndStepRule.CreatureCounterPlaced => _creatureCounterTurn == Driver.Turn,
+        EndStepRule.PlaneswalkerEntered => _planeswalkerEntryTurn == Driver.Turn,
+        EndStepRule.ThirtyCounters => Board.Where(permanent => !permanent.Removed && (permanent.Artifact || permanent.Creature))
+            .Sum(permanent => Math.Abs((long)permanent.PowerCounters) + permanent.Charge
+                + permanent.LoyaltyCounters + permanent.ForeshadowCounters) >= 30,
+        _ => true,
+    };
+
+    /// <summary>Counts living table opponents that met the specified threshold this turn.</summary>
+    internal int CountEndStepOpponents(EndStepRule rule) => LiveRivals().Count(rival =>
+        rival.Player._endStepCountTurn == Driver.Turn
+        && (rule == EndStepRule.OpponentDraws ? rival.Player._endStepDraws : rival.Player._endStepLandEntries) >= 2);
+
+    /// <summary>Dispatches the active player's end step, including effects that watch rival turns.</summary>
+    private void FireEndStep()
+    {
+        if (_endStepTableSeat is { } seat && !Driver.Finished)
+        {
+            QueueTrigger(Trigger.EndStep);
+            QueueRivalTriggers(seat, Trigger.EndStep);
+            ResolveTriggers();
+        }
+        else
+        {
+            Fire(Trigger.EndStep);
+        }
     }
 
     /// <summary>Dispatches a trigger through the queue or directly for decks that need no queue.</summary>

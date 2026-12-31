@@ -583,6 +583,28 @@ public sealed record GoldfishCard
         Surveil,
     }
 
+    /// <summary>An end-step condition or rule for counting qualifying opponents.</summary>
+    internal enum EndStepRule
+    {
+        /// <summary>No additional requirement.</summary>
+        None,
+
+        /// <summary>The controller put a counter on a creature this turn.</summary>
+        CreatureCounterPlaced,
+
+        /// <summary>A planeswalker entered under the controller's control this turn.</summary>
+        PlaneswalkerEntered,
+
+        /// <summary>The controller's artifacts and creatures have at least thirty counters in total.</summary>
+        ThirtyCounters,
+
+        /// <summary>Count living opponents who drew at least two cards this turn.</summary>
+        OpponentDraws,
+
+        /// <summary>Count living opponents who had at least two lands enter this turn.</summary>
+        OpponentLandEntries,
+    }
+
     /// <summary>When an effect applies.</summary>
     public enum Trigger
     {
@@ -839,8 +861,11 @@ public sealed record GoldfishCard
         /// <summary>Requires eight permanent cards in the graveyard at trigger and resolution.</summary>
         public bool RequiresDescendEight { get; init; }
 
-        /// <summary>Whether this upkeep or creature-entry effect also watches the controller's rivals.</summary>
+        /// <summary>Whether this effect also watches events on the controller's rivals' turns or battlefields.</summary>
         internal bool WatchesEveryPlayer { get; init; }
+
+        /// <summary>The condition or opponent count specified by this end-step effect.</summary>
+        internal EndStepRule EndStepRule { get; init; }
 
         /// <summary>Life gained as part of a fixed drain, or zero for no fixed gain.</summary>
         public int DrainLifeGain { get; init; }
