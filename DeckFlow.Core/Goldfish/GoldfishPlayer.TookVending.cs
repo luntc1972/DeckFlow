@@ -104,7 +104,13 @@ internal sealed partial class GoldfishPlayer
         _reserveTookDraw = true;
         try
         {
-            return TrySacrificeTokens(GoldfishTokenType.Food, count);
+            bool paid = TrySacrificeTokens(GoldfishTokenType.Food, count);
+            if (paid && Driver is TableGame.Seat { Game.StackPilot: { } stack })
+            {
+                // Keep the Food replacement and reserved draw active through the sacrifice triggers.
+                stack.FinishModelAction();
+            }
+            return paid;
         }
         finally
         {

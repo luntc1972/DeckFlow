@@ -654,7 +654,9 @@ internal sealed class GoldfishPolicy
     /// <summary>Chooses supported permanent abilities and pays their modeled activation costs.</summary>
     internal void Activate()
     {
+        var stack = (Driver as TableGame.Seat)?.Game.StackPilot;
         _player.ActivateCardModels();
+        stack?.FinishModelAction();
         if (!_player.HasActivations)
         {
             return;
@@ -700,6 +702,7 @@ internal sealed class GoldfishPolicy
                             GoldfishEffects.ApplyEffect(_player, effect, permanent);
                         }
 
+                        stack?.FinishModelAction();
                         used++;
                         continue;
                     }
@@ -711,6 +714,7 @@ internal sealed class GoldfishPolicy
                             break;
                         }
 
+                        stack?.FinishModelAction();
                         used++;
                         continue;
                     }
@@ -722,6 +726,7 @@ internal sealed class GoldfishPolicy
                             break;
                         }
 
+                        stack?.FinishModelAction();
                         used++;
                         continue;
                     }
@@ -766,6 +771,7 @@ internal sealed class GoldfishPolicy
 
                         GoldfishEffects.ApplyEffect(_player, effect, permanent);
                     }
+                    stack?.FinishModelAction();
                 }
             }
         }
@@ -798,6 +804,7 @@ internal sealed class GoldfishPolicy
             _player.Remove(artifact);
         }
 
+        (Driver as TableGame.Seat)?.Game.StackPilot?.FinishModelAction();
         if (!Driver.Finished)
         {
             GoldfishEffects.ApplyEffect(_player, effect, source, eventTarget: target);

@@ -76,6 +76,7 @@ public sealed class TableVendingExtruderTests
             }
 
             active.Player.Policy.CheckBoardCombo();
+            Assert.Equal(wins ? 1 : (int?)null, active.FirstCatalogComboAttemptTurn);
 
             Assert.Equal(wins, game.Seats.Where(seat => seat != active).All(seat => seat.Loss is not null));
             Assert.Equal(seed ? 1 : 0, active.Player.ResourceTokenCount(GoldfishTokenType.Food));
@@ -90,13 +91,15 @@ public sealed class TableVendingExtruderTests
 
     /// <summary>Checks that the Altar line leaves opponents alive until a draw and declines unresolved reshuffles.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void CheckBoardCombo_VendingAltar_WaitsForActualDrawAndRejectsReshuffle(bool reshuffler)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void CheckBoardCombo_VendingAltar_WaitsForActualDrawAndRejectsReshuffle(bool reshuffler, bool useStack)
     {
         GoldfishCard[] other = reshuffler ? Enumerable.Repeat(TestCard("Ulamog", "Creature",
             "When Ulamog is put into a graveyard from anywhere, its owner shuffles their graveyard into their library.", "{11}", 11), 10).ToArray() : [];
-        TableGame game = Setup(Altar, other);
+        var pilot = useStack ? new GoldfishStackPilot { UseCardModels = true } : null;
+        TableGame game = Setup(Altar, other, pilot);
         game.Run(default, active =>
         {
             if (game.Turn != 1)
@@ -119,6 +122,7 @@ public sealed class TableVendingExtruderTests
             if (!reshuffler)
             {
                 opponents[0].Player.Draw(1);
+                pilot?.FinishModelAction();
                 Assert.Equal(TableLossCause.EmptyLibrary, opponents[0].Loss?.Cause);
             }
         });
@@ -151,11 +155,41 @@ public sealed class TableVendingExtruderTests
             active.Player.Policy.CheckBoardCombo();
 
             Assert.Equal(1, active.CombosStopped);
+            Assert.Equal(1, active.FirstCatalogComboAttemptTurn);
             Assert.Empty(defender.Hand);
             Assert.Equal(1, active.Player.ResourceTokenCount(GoldfishTokenType.Food));
             Assert.Equal(0, active.Player.ResourceTokenCount(GoldfishTokenType.Treasure));
             Assert.All(game.Seats.Where(seat => seat != active), seat => Assert.Null(seat.Loss));
         });
+    }
+
+    [Fact]
+    public void CheckBoardCombo_ProfiledStack_RecordsVendingAttemptAndResolvesPaidLoop()
+    {
+        var pilot = new GoldfishStackPilot { UseCardModels = true };
+        var game = Setup(Ballista, pilot: pilot);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            SeedBoard(active.Player, seed: true, freshExtruder: true);
+            active.Player.Resolve(4, powerCounters: 1);
+            foreach (var opponent in game.Seats.Where(other => other != active))
+            {
+                opponent.Life = 2;
+            }
+            active.Player.Policy.CheckBoardCombo();
+            Assert.Equal(1, active.FirstCatalogComboAttemptTurn);
+        });
+
+        Assert.Same(game.Seats[0], game.Winner);
+        Assert.True(game.WonByWalkingBallista);
+        Assert.Equal(TableLossCause.Combo, game.WinCause);
+        Assert.Equal(0, pilot.LegacyDispatchAttempts);
+        Assert.Null(pilot.StopReason);
     }
 
     /// <summary>Installs Vending, Manufactor, Extruder, and the requested seed Food for a controlled attempt.</summary>
@@ -181,7 +215,7 @@ public sealed class TableVendingExtruderTests
     }
 
     /// <summary>Creates the combo table with the selected payoff and opposing fixture cards.</summary>
-    private static TableGame Setup(GoldfishCard payoff, GoldfishCard[]? other = null)
+    private static TableGame Setup(GoldfishCard payoff, GoldfishCard[]? other = null, GoldfishStackPilot? pilot = null)
     {
         GoldfishDeck[] decks = TableTestDecks.Create();
         decks[0] = Deck([Blank], [Vending, Manufactor, Extruder, payoff],
@@ -191,7 +225,7 @@ public sealed class TableVendingExtruderTests
             decks[1] = Deck([Blank], other);
         }
 
-        return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
+        return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true }, stackPilot: pilot);
     }
 
     /// <summary>Builds a generic table fixture card with the requested characteristics.</summary>

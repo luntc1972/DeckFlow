@@ -79,6 +79,8 @@ public sealed class TableWalkingBallistaTests
     [InlineData(12, true, true, "({T}: Add {G}.)")]
     [InlineData(12, true, true, "({T}: Add {G} or {W}.)")]
     [InlineData(12, true, true, "{T}: Add one mana of any color in your commander's color identity.")]
+    [InlineData(12, true, true, "{T}: Add {G}, {W}, or {U}.")]
+    [InlineData(12, true, false, "{T}: Add {G}, {W}, or {U}.\n{T}: Tap target creature.")]
     [InlineData(12, true, false, "You have hexproof.")]
     public void CheckBoardCombo_FiniteBallista_UsesCurrentCounters(int counters, bool onBoard, bool wins, string? landText)
     {
@@ -112,6 +114,7 @@ public sealed class TableWalkingBallistaTests
             }
 
             active.Player.Policy.CheckBoardCombo();
+            Assert.Null(active.FirstCatalogComboAttemptTurn);
             Assert.Equal(wins, game.Seats.Where(seat => seat != active).All(seat => seat.Loss is not null));
             Assert.Equal(wins ? counters - 12 : counters, permanent.PowerCounters);
             if (wins)

@@ -84,6 +84,7 @@ internal sealed partial class TableGame
             return false;
         }
 
+        caster.RecordCatalogAttempt();
         if (!ResolveComboPieces(caster, [], [lonis, extruder, converter], []) || Finished
             || !player.Board.Contains(lonis) || !player.Board.Contains(extruder) || !player.Board.Contains(converter))
         {
@@ -126,6 +127,7 @@ internal sealed partial class TableGame
             }
 
             _queue.Resolve();
+            StackPilot?.FinishModelAction();
         }
 
         if (!mill && !Finished && caster.Loss is null && player.Board.Contains(converter)

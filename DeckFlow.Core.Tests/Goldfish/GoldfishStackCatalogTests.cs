@@ -10,6 +10,43 @@ namespace DeckFlow.Core.Tests.Goldfish;
 public sealed class GoldfishStackCatalogTests
 {
     [Fact]
+    public void Activate_DoubleCounters_ResolvesEachInvestigationBeforeActivatingAgain()
+    {
+        var source = Body("Investigator", 1, 0) with
+        {
+            Effects =
+            [
+                new Effect(EffectKind.DoubleCreatureCounters, Trigger.Continuous, 1) { ActivationCost = new Cost { Generic = 1 } },
+                new Effect(EffectKind.InvestigateFromCounters, Trigger.SelfCountersAdded, 0),
+            ],
+        };
+        var decks = Create();
+        decks[0] = Deck([Blank], [source, Island, Island]);
+        int? first = null;
+        GoldfishPlayer.Permanent? body = null;
+        var pilot = new GoldfishStackPilot { UseCardModels = true, BeforePriority = _ => first ??= body?.PowerCounters };
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            Prepare(seat, 1, 2);
+            seat.Player.EnterLand(3);
+            Assert.True(seat.Player.Hand.Remove(1));
+            seat.Player.Resolve(1);
+            body = seat.Player.Board.Single(p => p.Id == 1);
+            body.PowerCounters = 1;
+            seat.Player.Policy.Activate();
+            Assert.Equal(2, first);
+            Assert.Equal(4, body.PowerCounters);
+            Assert.Equal(3, seat.Player.TokenCount(GoldfishTokenType.Clue));
+        });
+    }
+
+    [Fact]
     public void Run_TokenCountersWithInvestigate_PicksLegalTargetThatBreaksTheLoop()
     {
         var investigate = Body("Investigator", 5, 0) with

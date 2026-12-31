@@ -61,7 +61,7 @@ internal sealed partial class TableGame
         int iterations = mill ? (RemainingOpponentCards(caster) + 2) / 3 : required - converter.PowerCounters;
         List<Permanent> pieces = [vending, manufactor, extruder, converter];
         Permanent target = mill ? extruder : converter;
-        using var altarMill = player.ReplayAltarMill(mill);
+        using var altarMill = player.ReplayAltarMill(mill, stackTokens: StackPilot is { UseCardModels: true });
         for (int iteration = 0; iteration < iterations && _queue.HasRoom; iteration++)
         {
             if (Finished || caster.Loss is not null || pieces.Any(piece => piece.Removed)
@@ -70,6 +70,7 @@ internal sealed partial class TableGame
                 break;
             }
 
+            caster.RecordCatalogAttempt();
             if (!ResolveComboPieces(caster, [], pieces, []) || Finished || caster.Loss is not null
                 || !TryVendingExtruderActivation(caster, target, mill ? converter : null))
             {
@@ -100,10 +101,17 @@ internal sealed partial class TableGame
             return false;
         }
 
+        // Replacement tokens are created by sacrifice triggers, before the activation resolves.
+        StackPilot?.FinishModelAction();
+        if (Finished || caster.Loss is not null)
+        {
+            return false;
+        }
+
         bool produced = player.ResourceTokenCount(GoldfishTokenType.Food) == food
             && player.ResourceTokenCount(GoldfishTokenType.Clue) == clues + 1
             && player.ResourceTokenCount(GoldfishTokenType.Treasure) == treasure + 1;
-        if (produced && altar is { Removed: false })
+        if (produced && altar is { Removed: false } && !player.StackAltarCombo)
         {
             foreach (Seat opponent in Seats)
             {
@@ -118,6 +126,7 @@ internal sealed partial class TableGame
         if (!target.Removed && target.Creature)
         {
             GoldfishEffects.AddPowerCounters(player, target, 1);
+            StackPilot?.FinishModelAction();
         }
 
         return produced;

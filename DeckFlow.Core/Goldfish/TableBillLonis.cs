@@ -90,6 +90,7 @@ internal sealed partial class TableGame
             return false;
         }
 
+        caster.RecordCatalogAttempt();
         if (!ResolveComboPieces(caster, [], pieces, []) || Finished || caster.Loss is not null
             || pieces.Any(piece => piece.Removed || !player.Board.Contains(piece))
             || !PlanBillLoop(caster, pieces, mill, replacement, shots, out int rounds))
@@ -140,6 +141,11 @@ internal sealed partial class TableGame
             }
 
             _queue.Resolve();
+            StackPilot?.FinishModelAction();
+            if (StackPilot is not null && !ComboIntact(caster, pieces, []))
+            {
+                return true;
+            }
         }
 
         if (!mill && !Finished

@@ -310,3 +310,27 @@ Of these paired games, 2,767 game records changed and 1,441 had a different winn
 ### Remaining work
 
 Investigate the first divergence in matched seeds and catalog eligibility before using these results for deck comparisons. Inspect token chains at game indices 488 and 849. Preserve the budget and report incomplete runs. The pilot still approximates activation timing and board-only combos, retains synchronous named effects, and lacks several automatic responses including counterspells with conditional payments. The Doctor flash policy is still restricted. S5 adoption remains blocked. The Release Goldfish filter passed 1,960 tests and the changed-lines format gate passed.
+
+## S4 catalog attempts and token triggers
+
+The previous attempt counter missed the specialized Bill and Lonis, Lonis and Extruder, Took and Vending Machine, and Vending Machine and Extruder paths. They now record the first committed attempt before opponents can interrupt. A rejected plan and a standalone Walking Ballista finish do not count. The shared finish check now recognizes mana choices such as “Add {G}, {W}, or {U}.” A second nonmana activation on the same land still blocks an unverified finish.
+
+The profiled pilot settles the effects of each activation before choosing another. In the two Vending Machine lines, sacrifice triggers produce tokens before the pilot checks the next payment. Altar of the Brood observes actual token entries. Tests remove it before any entries, after one token pair and after all three pairs. The respective mill counts are zero, two and six. Ballista and empty-library losses retain combo credit at the stack checkpoint. Scripted profiled games also run upkeep through the stack.
+
+### Results with seed 12271
+
+All 5,000 default game records matched the previous default run. The pilot completed 4,955 games with zero legacy dispatches. All 45 other games stopped at the existing 1,000-trigger limit. Compared with the previous 32 incomplete games, 21 indices remained incomplete, 11 now finished and 24 newly hit the limit. The comparison excludes incomplete indices from both engines.
+
+| Outcome | Default | Profiled pilot |
+| --- | ---: | ---: |
+| Commander Spock | 1,958 | 2,185 |
+| Fourth Doctor and Sarah Jane Smith | 428 | 405 |
+| Ral | 890 | 688 |
+| Niv-Mizzet | 1,651 | 1,580 |
+| No recorded winner | 28 | 97 |
+
+The winning seat or winner status differed in 1,410 paired games. Neither engine recorded a catalog attempt. The pilot classified 41 wins as combos, all for the Niv deck. A combo outcome can also come from another card model. The Niv deck's three catalog entries use native card effects. The Doctor deck has ten specialized payoff combinations across five catalog lines.
+
+A diagnostic run during development sampled the first main-phase priority window with a complete Doctor line in 228 games. All 228 had at least one other board or hand effect flagged by the finish checks. That sample preceded the three-color mana fix. It did not check funding, every later window, or whether each flag represented actual disruption. Test each rejection against the specific payoff before relaxing the finish checks.
+
+The Release Goldfish filter passed 1,971 tests and the changed-lines format check passed. S5 remains blocked. Investigate the earliest changed outcome and the new trigger stops, including optional counter doubling and the resulting token volume, before assessing accuracy.

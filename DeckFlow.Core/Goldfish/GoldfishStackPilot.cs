@@ -613,13 +613,13 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
     }
 
-    internal void ObserveLife(ReadOnlySpan<TableGame.LifeChange> changes)
+    internal void ObserveLife(ReadOnlySpan<TableGame.LifeChange> changes, bool byCombo)
     {
         foreach (var change in changes)
         {
             if (change.Amount < 0)
             {
-                _causes[change.Seat] = change;
+                _causes[change.Seat] = change with { ByCombo = byCombo };
             }
             if (RecordTrace)
             {

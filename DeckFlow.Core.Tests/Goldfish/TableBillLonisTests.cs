@@ -57,16 +57,17 @@ public sealed class TableBillLonisTests
 
     /// <summary>Checks that a real mana payment, enough Lonis counters, and a seeded Ballista are required for the damage finish.</summary>
     [Theory]
-    [InlineData(true, 5, 2, 3, 1, true)]
-    [InlineData(false, 5, 2, 3, 1, true)]
-    [InlineData(true, 4, 2, 3, 1, false)]
-    [InlineData(false, 5, 1, 4, 1, false)]
-    [InlineData(true, 5, 2, 2, 1, false)]
-    [InlineData(false, 5, 2, 3, 0, false)]
+    [InlineData(true, 5, 2, 3, 1, true, true)]
+    [InlineData(true, 5, 2, 3, 1, true, false)]
+    [InlineData(false, 5, 2, 3, 1, true, false)]
+    [InlineData(true, 4, 2, 3, 1, false, false)]
+    [InlineData(false, 5, 1, 4, 1, false, false)]
+    [InlineData(true, 5, 2, 2, 1, false, false)]
+    [InlineData(false, 5, 2, 3, 0, false, false)]
     public void CheckBoardCombo_BillLonisBallista_RequiresFundedSeed(
-        bool manufactor, int counters, int green, int white, int ballistaCounters, bool wins)
+        bool manufactor, int counters, int green, int white, int ballistaCounters, bool wins, bool useStack)
     {
-        TableGame game = CreateGame(manufactor, Ballista, green, white);
+        TableGame game = CreateGame(manufactor, Ballista, green, white, pilot: useStack ? new GoldfishStackPilot { UseCardModels = true } : null);
         game.Run(default, active =>
         {
             if (game.Turn != 1)
@@ -82,6 +83,7 @@ public sealed class TableBillLonisTests
             }
 
             active.Player.Policy.CheckBoardCombo();
+            Assert.Equal(wins ? 1 : (int?)null, active.FirstCatalogComboAttemptTurn);
             Assert.Equal(wins, game.Seats.Where(seat => seat != active).All(seat => seat.Loss is not null));
             Assert.Equal(wins ? 5 : 0, active.Player.Board.Count(permanent => permanent.Land && permanent.Tapped));
             Assert.Equal(wins ? 35 : 0, active.Player.TokenCount(GoldfishTokenType.Clue));
@@ -154,7 +156,7 @@ public sealed class TableBillLonisTests
 
     /// <summary>Creates a scripted table with the selected fuel variant, seed mana, payoff, and opposing interaction.</summary>
     private static TableGame CreateGame(bool manufactor, GoldfishCard payoff, int green, int white,
-        bool reshuffler = false, GoldfishCard? answer = null)
+        bool reshuffler = false, GoldfishCard? answer = null, GoldfishStackPilot? pilot = null)
     {
         GoldfishCard fuel = manufactor ? Manufactor : Jaheira;
         GoldfishDeck[] decks = TableTestDecks.Create();
@@ -175,7 +177,7 @@ public sealed class TableBillLonisTests
             decks[1] = Deck([Blank], [answer, Land]);
         }
 
-        return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
+        return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true }, stackPilot: pilot);
     }
 
     /// <summary>Installs the loop pieces, counters, and lands required by a test case.</summary>

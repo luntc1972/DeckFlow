@@ -7,17 +7,24 @@ internal sealed partial class GoldfishPlayer
 {
     private readonly bool _hasAltarEntryEvents;
     private int _manualAltarMillDepth;
+    internal bool StackAltarCombo { get; private set; }
 
-    /// <summary>Delimits temporary suppression of native Altar triggers during an engine replay.</summary>
+    /// <summary>Tracks native or manually simulated Altar entries during a combo.</summary>
     internal readonly struct AltarMillScope : IDisposable
     {
         private readonly GoldfishPlayer? _player;
+        private readonly bool _previous;
 
         /// <summary>Captures the player whose Altar entries are being replayed.</summary>
-        internal AltarMillScope(GoldfishPlayer player)
+        internal AltarMillScope(GoldfishPlayer player, bool stackTokens)
         {
             _player = player;
-            player._manualAltarMillDepth++;
+            _previous = player.StackAltarCombo;
+            player.StackAltarCombo = stackTokens;
+            if (!stackTokens)
+            {
+                player._manualAltarMillDepth++;
+            }
         }
 
         /// <summary>Resume ordinary Altar entry events after the shortcut.</summary>
@@ -25,14 +32,18 @@ internal sealed partial class GoldfishPlayer
         {
             if (_player is not null)
             {
-                _player._manualAltarMillDepth--;
+                if (!_player.StackAltarCombo)
+                {
+                    _player._manualAltarMillDepth--;
+                }
+                _player.StackAltarCombo = _previous;
             }
         }
     }
 
-    // Proven shortcuts already record their mills, including which combo produced them.
-    /// <summary>Opens a scope for replaying an already accounted-for Altar sequence.</summary>
-    internal AltarMillScope ReplayAltarMill(bool mill) => mill && _hasAltarEntryEvents ? new AltarMillScope(this) : default;
+    /// <summary>Use actual entry triggers for token effects on the stack and manual accounting for shortcuts.</summary>
+    internal AltarMillScope ReplayAltarMill(bool mill, bool stackTokens = false) =>
+        mill && _hasAltarEntryEvents ? new AltarMillScope(this, stackTokens) : default;
 
     /// <summary>Queues Altar mill for another permanent entering under the pilot's control.</summary>
     private bool QueueAltarEntries(Permanent? entrant, int count = 1)

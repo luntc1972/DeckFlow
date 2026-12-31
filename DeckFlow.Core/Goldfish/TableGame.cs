@@ -6,7 +6,7 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed partial class TableGame
 {
     /// <summary>Describes a life change and the seat and effect responsible for it.</summary>
-    internal readonly record struct LifeChange(int Seat, double Amount, int? Source, TableLossCause Cause);
+    internal readonly record struct LifeChange(int Seat, double Amount, int? Source, TableLossCause Cause, bool ByCombo = false);
 
     /// <summary>Holds one player's table state and forwards the player driver's game actions.</summary>
     internal sealed class Seat : IGoldfishDriver
@@ -160,7 +160,11 @@ internal sealed partial class TableGame
         void IGoldfishDriver.ResolvePoisonOutcome() => _game._queue.Resolve();
 
         internal int OwnTurns { get; set; }
-        internal int? FirstCatalogComboAttemptTurn { get; set; }
+        internal int? FirstCatalogComboAttemptTurn { get; private set; }
+
+        // Record commitment before responses, including interrupted lines. A standalone finisher is not a catalog attempt.
+        internal void RecordCatalogAttempt() => FirstCatalogComboAttemptTurn ??= OwnTurns;
+
         int IGoldfishDriver.OwnTurns => OwnTurns;
         bool IGoldfishDriver.ShouldHoldAnswers => OwnTurns >= 4;
         bool IGoldfishDriver.CanAttemptCombos => MainPhase;
@@ -420,7 +424,7 @@ internal sealed partial class TableGame
 
                 active.OwnTurns++;
                 ReturnPhasedCreatures(active);
-                var turnStack = playTurn is null ? StackPilot : null;
+                var turnStack = playTurn is null || StackPilot is { UseCardModels: true } ? StackPilot : null;
                 if (turnStack is null)
                 {
                     active.Player.StartOwnTurn();
@@ -583,7 +587,7 @@ internal sealed partial class TableGame
 
         if (StackPilot is not null)
         {
-            StackPilot.ObserveLife(changes);
+            StackPilot.ObserveLife(changes, byCombo);
             return;
         }
         if (!checkForLoss)
@@ -894,12 +898,13 @@ internal sealed partial class TableGame
             if (seat.Loss is null && seat.Life <= 0)
             {
                 var cause = causes[seat.Position];
-                Eliminate(seat, cause.Cause, cause.Source);
+                Eliminate(seat, cause.Cause, cause.Source, cause.ByCombo);
                 changed = true;
             }
             else if (seat.Loss is null && (emptyDraws & (1 << seat.Position)) != 0)
             {
-                Eliminate(seat, TableLossCause.EmptyLibrary, seat.Player.MillComboSource);
+                Eliminate(seat, TableLossCause.EmptyLibrary, seat.Player.MillComboSource,
+                    byCombo: seat.Player.MillComboSource is not null);
                 changed = true;
             }
         }

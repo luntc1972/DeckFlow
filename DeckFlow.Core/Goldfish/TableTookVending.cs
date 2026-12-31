@@ -76,6 +76,7 @@ internal sealed partial class TableGame
         }
 
         List<Permanent> pieces = rosie is null ? [took, vending, converter] : [took, vending, rosie, converter];
+        caster.RecordCatalogAttempt();
         if (!ResolveComboPieces(caster, [], pieces, []))
         {
             return true;
@@ -87,7 +88,7 @@ internal sealed partial class TableGame
             return true;
         }
 
-        using var altarMill = player.ReplayAltarMill(mill);
+        using var altarMill = player.ReplayAltarMill(mill, stackTokens: StackPilot is { UseCardModels: true });
         for (int step = 0; step < draws && ComboIntact(caster, pieces, []); step++)
         {
             int remaining = RequiredTookVendingDraws(caster, converter, took, mill);
@@ -138,9 +139,14 @@ internal sealed partial class TableGame
             return false;
         }
 
+        if (Finished || caster.Loss is not null)
+        {
+            return false;
+        }
+
         bool generated = player.ResourceTokenCount(GoldfishTokenType.Food) == food
             && player.ResourceTokenCount(GoldfishTokenType.Treasure) == treasures + TookFoodCost;
-        if (generated && mill)
+        if (generated && mill && !player.StackAltarCombo)
         {
             foreach (Seat seat in Seats)
             {
@@ -155,6 +161,7 @@ internal sealed partial class TableGame
         if (caster.Loss is null && !Finished)
         {
             player.Draw(1);
+            StackPilot?.FinishModelAction();
         }
 
         return generated;

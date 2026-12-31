@@ -57,13 +57,14 @@ public sealed class TableArtifactEngineTests
 
     /// <summary>A Clue pays for every iteration, which adds a counter to Ballista and returns the Clue.</summary>
     [Theory]
-    [InlineData(1, true, true, true)]
-    [InlineData(0, true, true, false)]
-    [InlineData(1, false, true, false)]
-    [InlineData(1, true, false, false)]
-    public void CheckBoardCombo_LonisExtruderBallista_RequiresSeedAndPayoff(int clues, bool hasBallista, bool currentExtruder, bool wins)
+    [InlineData(1, true, true, true, true)]
+    [InlineData(1, true, true, true, false)]
+    [InlineData(0, true, true, false, false)]
+    [InlineData(1, false, true, false, false)]
+    [InlineData(1, true, false, false, false)]
+    public void CheckBoardCombo_LonisExtruderBallista_RequiresSeedAndPayoff(int clues, bool hasBallista, bool currentExtruder, bool wins, bool useStack)
     {
-        TableGame game = CreateGame(Ballista);
+        TableGame game = CreateGame(Ballista, pilot: useStack ? new GoldfishStackPilot { UseCardModels = true } : null);
         game.Run(default, active =>
         {
             if (game.Turn != 1)
@@ -87,6 +88,7 @@ public sealed class TableArtifactEngineTests
             }
 
             active.Player.Policy.CheckBoardCombo();
+            Assert.Equal(wins ? 1 : (int?)null, active.FirstCatalogComboAttemptTurn);
             Assert.Equal(wins ? 11 : 0, lonis.PowerCounters);
             Assert.Equal(clues, active.Player.TokenCount(GoldfishTokenType.Clue));
             Assert.Equal(wins, game.Seats.Where(seat => seat != active).All(seat => seat.Loss is not null));
@@ -189,7 +191,7 @@ public sealed class TableArtifactEngineTests
     }
 
     /// <summary>Builds a deterministic Lonis and Extruder table with the selected payoff and optional opposing answer or reshuffler.</summary>
-    private static TableGame CreateGame(GoldfishCard payoff, bool reshuffler = false, GoldfishCard? answer = null)
+    private static TableGame CreateGame(GoldfishCard payoff, bool reshuffler = false, GoldfishCard? answer = null, GoldfishStackPilot? pilot = null)
     {
         var decks = TableTestDecks.Create();
         decks[0] = Deck([Blank], [Lonis, Extruder, payoff], new GoldfishCombo([Lonis.Name, Extruder.Name], GoldfishComboResult.None));
@@ -202,7 +204,7 @@ public sealed class TableArtifactEngineTests
             decks[1] = Deck([Blank], [answer, Land]);
         }
 
-        return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
+        return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true }, stackPilot: pilot);
     }
 
     /// <summary>Places a test permanent on the battlefield with its requested entry time.</summary>

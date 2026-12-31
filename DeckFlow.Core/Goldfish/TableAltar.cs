@@ -31,7 +31,7 @@ internal sealed partial class TableGame
 
             if (safe > 0)
             {
-                player.MillFromTop(safe);
+                player.MillFromTop(safe, caster.Player.StackAltarCombo ? caster.Position : null);
             }
         }
     }

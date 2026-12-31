@@ -25,13 +25,14 @@ public sealed class TableTookVendingTests
 
     /// <summary>Two complete activations produce twelve Rosie triggers and require two legal draws.</summary>
     [Theory]
-    [InlineData(3, 2, true, true)]
-    [InlineData(3, 1, true, false)]
-    [InlineData(2, 2, true, false)]
-    [InlineData(3, 2, false, false)]
-    public void CheckBoardCombo_TookVendingBallista_RequiresFoodRosieAndAllDraws(int food, int draws, bool hasRosie, bool wins)
+    [InlineData(3, 2, true, true, true)]
+    [InlineData(3, 2, true, true, false)]
+    [InlineData(3, 1, true, false, false)]
+    [InlineData(2, 2, true, false, false)]
+    [InlineData(3, 2, false, false, false)]
+    public void CheckBoardCombo_TookVendingBallista_RequiresFoodRosieAndAllDraws(int food, int draws, bool hasRosie, bool wins, bool useStack)
     {
-        TableGame game = CreateGame(Ballista);
+        TableGame game = CreateGame(Ballista, pilot: useStack ? new GoldfishStackPilot { UseCardModels = true } : null);
         game.Run(default, caster =>
         {
             if (game.Turn != 1)
@@ -58,6 +59,7 @@ public sealed class TableTookVendingTests
             }
 
             player.Policy.CheckBoardCombo();
+            Assert.Equal(wins ? 1 : (int?)null, caster.FirstCatalogComboAttemptTurn);
             Assert.Null(caster.Loss);
             Assert.Equal(wins ? 0 : draws, player.Library.Length);
             Assert.Equal(1, ballista.PowerCounters);
@@ -114,6 +116,57 @@ public sealed class TableTookVendingTests
         });
     }
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 2)]
+    [InlineData(3, 6)]
+    public void CheckBoardCombo_AltarLeavesDuringVending_MillsOnlyObservedEntries(int triggersResolved, int milled)
+    {
+        GoldfishPlayer? player = null;
+        GoldfishPlayer.Permanent? altar = null;
+        var pilot = new GoldfishStackPilot
+        {
+            UseCardModels = true,
+            BeforePriority = _ =>
+            {
+                if (player is not null && altar is { Removed: false }
+                    && player.ResourceTokenCount(GoldfishTokenType.Food) == triggersResolved
+                    && player.ResourceTokenCount(GoldfishTokenType.Treasure) == triggersResolved)
+                {
+                    player.Remove(altar);
+                }
+            },
+        };
+        var game = CreateGame(Altar, pilot: pilot);
+        game.Run(default, caster =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            player = caster.Player;
+            Add(player, Took, 1);
+            Add(player, Vending, 2);
+            AddTappedFoods(player, 3);
+            altar = Add(player, Altar, 3);
+            var opponents = game.Seats.Where(seat => seat != caster).ToArray();
+            foreach (var opponent in opponents)
+            {
+                opponent.Player.MillFromTop(opponent.Player.Library.Length - 6);
+            }
+            int library = player.Library.Length;
+            player.Policy.CheckBoardCombo();
+            Assert.True(altar.Removed);
+            Assert.Equal(library - 1, player.Library.Length);
+            Assert.All(opponents, seat => Assert.Equal(6 - milled, seat.Player.Library.Length));
+            if (milled == 6)
+            {
+                Assert.All(opponents, seat => Assert.Equal(caster.Position, seat.Player.MillComboSource));
+            }
+        });
+        Assert.Equal(0, pilot.LegacyDispatchAttempts);
+    }
+
     /// <summary>The initial removal window can stop the line before any Food or library cards are spent.</summary>
     [Fact]
     public void CheckBoardCombo_TookVendingAltar_RemovalStopsActivation()
@@ -161,7 +214,8 @@ public sealed class TableTookVendingTests
     }
 
     /// <summary>Creates a deterministic Took and Vending table with the chosen payoff and optional disruption.</summary>
-    private static TableGame CreateGame(GoldfishCard payoff, bool reshuffler = false, GoldfishCard? answer = null)
+    private static TableGame CreateGame(GoldfishCard payoff, bool reshuffler = false, GoldfishCard? answer = null,
+        GoldfishStackPilot? pilot = null)
     {
         var decks = TableTestDecks.Create();
         decks[0] = Deck([Blank], [Took, Vending, payoff, Rosie],
@@ -175,7 +229,7 @@ public sealed class TableTookVendingTests
             decks[1] = Deck([Blank], [answer, Land]);
         }
 
-        return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
+        return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true }, stackPilot: pilot);
     }
 
     /// <summary>Places a fixture creature or artifact on the selected battlefield.</summary>
