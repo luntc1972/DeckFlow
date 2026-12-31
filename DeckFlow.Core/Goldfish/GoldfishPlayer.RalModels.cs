@@ -59,7 +59,7 @@ internal sealed partial class GoldfishPlayer
         Veyran => "Temporary growth and additional modeled magecraft triggers.",
         "Vivi Ornitier" => "Produce blue or red mana once per own turn.",
         ChandraTorch => "Mana mode and spell damage emblem.",
-        "Will of the Jeskai" => "Optional hand exchange for five cards.",
+        "Will of the Jeskai" or "Snort" or "Raphael's Technique" => "Optional hand exchange.",
         "Wizard Class" => "No cleanup limit, paid class levels, draw and power counters.",
         _ => null,
     };
@@ -250,9 +250,6 @@ internal sealed partial class GoldfishPlayer
                 attacker.TemporaryTrample |= Board.Any(p => p.Creature && GoldfishEffects.Power(this, p) >= 4);
                 attacker.TemporaryPower += Math.Max(0, GoldfishEffects.Power(this, attacker));
                 break;
-            case "Flame of Anor" when !card.Effects.Any(effect => effect.Kind == EffectKind.Draw):
-                Draw(2);
-                break;
             case "Tablet of Discovery" when source is not null:
                 ExilePlayableTop();
                 break;
@@ -266,18 +263,33 @@ internal sealed partial class GoldfishPlayer
                 }
                 Draw(replaced + 1);
                 break;
-            case "Will of the Jeskai" when CanExchangeJeskaiHand(Hand.Count):
-                DiscardCards(Hand.Count);
-                Draw(5);
-                break;
             case "Chandra's Ignition" when RalTarget() is { } caster:
                 ResolveIgnition(caster);
                 break;
         }
     }
 
-    /// <summary>Checks whether Will of the Jeskai can exchange the hand for more cards.</summary>
-    internal bool CanExchangeJeskaiHand(int cardsToDiscard) => cardsToDiscard < 5 && _remaining >= 5;
+    /// <summary>Mana required to cast Snort from the graveyard.</summary>
+    private static readonly Cost SnortFlashback = new() { Generic = 5, Symbols = [new Symbol(ManaColor.Red)] };
+
+    /// <summary>Returns Snort's alternate cost while it is in the graveyard.</summary>
+    internal Cost? FlashbackCost(int id, GoldfishCard card) =>
+        card.Name == "Snort" && card.HandExchangeDrawCount > 0
+            && card.OracleText.Contains("Flashback {5}{R}", StringComparison.OrdinalIgnoreCase)
+            && _graveyard?.Contains(id) == true ? SnortFlashback : null;
+
+    /// <summary>Checks whether exchanging the hand adds cards without exhausting the library.</summary>
+    internal bool CanExchangeHand(int cardsToDiscard, int drawCount) => cardsToDiscard < drawCount && _remaining >= drawCount;
+
+    /// <summary>Exchanges the pilot's hand when it produces a larger hand.</summary>
+    private void ResolveHandExchange(int drawCount)
+    {
+        if (CanExchangeHand(Hand.Count, drawCount))
+        {
+            DiscardCards(Hand.Count);
+            Draw(drawCount);
+        }
+    }
 
     /// <summary>Resolves damage to other creatures and each opponent based on the chosen creature's current power.</summary>
     private void ResolveIgnition(Permanent caster)

@@ -204,6 +204,22 @@ internal static class GoldfishOracle
         return (Match.Empty, Trigger.Resolution, 0, -1);
     }
 
+    /// <summary>Matches the printed optional discard-and-draw clause.</summary>
+    private static readonly Regex HandExchange = Pattern(
+        $@"(?:^|\n)[ \t]*•?[ \t]*each player may discard their hand and draw (?<count>{Number}) cards?\.");
+
+    /// <summary>Reads the replacement hand size from an optional hand exchange clause.</summary>
+    internal static int HandExchangeDrawCount(string text)
+    {
+        if (!text.Contains("may discard their hand and draw ", StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        Match match = HandExchange.Match(text);
+        return match.Success ? Count(match.Groups["count"].Value) : 0;
+    }
+
     /// <summary>Translates parsed abilities into effects and records their source spans.</summary>
     internal static IReadOnlyList<Effect> Effects(
         IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters)> abilities,
@@ -215,10 +231,9 @@ internal static class GoldfishOracle
         reads = new();
         foreach (var (timing, text, charge, lineIndex, sourceEnters) in abilities)
         {
-            if (cardName == "Will of the Jeskai"
-                && text.TrimStart('•', ' ').Equals("Each player may discard their hand and draw five cards.", StringComparison.OrdinalIgnoreCase))
+            if (HandExchangeDrawCount(text) > 0)
             {
-                // Ral's model discards the hand and draws as a single choice.
+                // The exchange model resolves the discard and draw together.
                 continue;
             }
 

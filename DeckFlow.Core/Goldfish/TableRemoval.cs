@@ -33,6 +33,9 @@ internal static class TableRemoval
     private static readonly Regex SweepSeparator = Pattern(@", *(?:(?:and|or) )?| (?:and|or) ");
     private static readonly char[] SentenceEndings = ['.', '!', '?'];
 
+    /// <summary>Fallback behavior for the supported modal removal spells.</summary>
+    internal enum Modal { None, Hold, GainFour, DrawTwo }
+
     internal enum Kind { None, Unsupported, Targeted, Sweep, PlayerBounce, OpponentsBounce }
 
     [Flags]
@@ -42,7 +45,8 @@ internal static class TableRemoval
     internal readonly record struct Interaction(
         Kind Kind, Victims Types = Victims.None, bool Exile = false, bool Nonartifact = false, int? ToughnessLimit = null,
         bool ControllerGainsLifeEqualToPower = false, bool ReducesToughness = false,
-        bool Bounces = false, Cost? OverloadCost = null, string? Rider = null)
+        bool Bounces = false, Cost? OverloadCost = null, string? Rider = null, Modal Fallback = Modal.None,
+        bool? Dragons = null)
     {
         internal bool IsSupported => Kind is TableRemoval.Kind.Targeted or TableRemoval.Kind.Sweep or TableRemoval.Kind.PlayerBounce;
 
@@ -50,6 +54,11 @@ internal static class TableRemoval
         internal bool Matches(Seat owner, Permanent permanent, Seat? caster = null, GoldfishEffects.BoardStats? stats = null)
         {
             if (Kind == TableRemoval.Kind.Targeted && caster != owner && TableProtection.IsActive(owner.Player, permanent))
+            {
+                return false;
+            }
+
+            if (Fallback != Modal.None && TableProtection.IsIndestructible(owner.Player, permanent))
             {
                 return false;
             }
@@ -62,6 +71,7 @@ internal static class TableRemoval
 
             bool artifact = permanent.Card.Types.HasFlag(CardType.Artifact);
             return (!Nonartifact || !artifact)
+                && (Dragons is not bool dragons || permanent.Card.CreatureSubtypes.Contains("Dragon") == dragons)
                 && (Types.HasFlag(Victims.Any)
                     || (Types.HasFlag(Victims.Nonland) && !permanent.Land)
                     || (Types.HasFlag(Victims.Creature) && permanent.Creature)
@@ -69,7 +79,7 @@ internal static class TableRemoval
                     || (Types.HasFlag(Victims.Enchantment) && permanent.Card.Types.HasFlag(CardType.Enchantment))
                     || (Types.HasFlag(Victims.Planeswalker) && permanent.Card.IsPlaneswalker)
                     || (Types.HasFlag(Victims.Land) && permanent.Land))
-                && (ToughnessLimit is not int limit || (stats?.Toughness(permanent) ?? GoldfishEffects.Toughness(owner.Player, permanent)) <= limit);
+                && (ToughnessLimit is not int limit || (Fallback == Modal.DrawTwo && artifact) || (stats?.Toughness(permanent) ?? GoldfishEffects.Toughness(owner.Player, permanent)) <= limit);
         }
     }
 
@@ -85,6 +95,12 @@ internal static class TableRemoval
             if (Removal.Kind == Kind.OpponentsBounce && Caster is { Loss: null } overloadCaster)
             {
                 overloadCaster.ReturnOpposingNonlands();
+                return;
+            }
+
+            if (Removal.Kind == Kind.Sweep && Caster is { Loss: null } sweeper && !sweeper.Game.Finished)
+            {
+                sweeper.Sweep(Removal);
                 return;
             }
 
@@ -112,6 +128,11 @@ internal static class TableRemoval
             }
 
             if (Permanent is not { Removed: false } permanent)
+            {
+                return;
+            }
+
+            if (Removal.Fallback != Modal.None && !Removal.Matches(controller, permanent, Caster))
             {
                 return;
             }
@@ -185,6 +206,46 @@ internal static class TableRemoval
     internal static bool IsPlayerBounce(string text) =>
         text.Trim().TrimEnd('.').Replace('’', '\'').Equals(PlayerBounce, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Reads the supported removal and fallback modes from their separate printed bullets.</summary>
+    private static Interaction ReadModal(string text, string cardName)
+    {
+        if (cardName is not ("Light of Hope" or "Flame of Anor" or "Izzet Charm")
+            || !text.TrimStart().StartsWith("Choose one", StringComparison.OrdinalIgnoreCase))
+        {
+            return default;
+        }
+
+        Victims victims = Victims.None;
+        Modal fallback = Modal.Hold;
+        int? damage = null;
+        foreach (string part in text.Split('•').Skip(1))
+        {
+            string mode = part.Trim().TrimEnd('.');
+            Interaction removal = ReadRemoval(mode, cardName);
+            if (removal.Kind == Kind.Targeted)
+            {
+                victims |= removal.Types;
+            }
+            else if (mode.Equals("You gain 4 life", StringComparison.OrdinalIgnoreCase))
+            {
+                fallback = Modal.GainFour;
+            }
+            else if (mode.Equals("Target player draws two cards", StringComparison.OrdinalIgnoreCase))
+            {
+                fallback = Modal.DrawTwo;
+            }
+            else if (mode.Equals($"{cardName} deals 5 damage to target creature", StringComparison.OrdinalIgnoreCase)
+                || mode.Equals($"{cardName} deals 2 damage to target creature", StringComparison.OrdinalIgnoreCase))
+            {
+                victims |= Victims.Creature;
+                damage = cardName == "Flame of Anor" ? 5 : 2;
+            }
+        }
+
+        return victims == Victims.None ? default
+            : new(Kind.Targeted, victims, ToughnessLimit: damage, Fallback: fallback);
+    }
+
     /// <summary>Builds a removal profile from the card's supported printed clauses and modes.</summary>
     internal static Interaction Profile(string text, bool spell, bool targeted, bool sweeper, string cardName, bool hasXCost)
     {
@@ -195,6 +256,12 @@ internal static class TableRemoval
 
         if (spell)
         {
+            Interaction modal = ReadModal(text, cardName);
+            if (modal.IsSupported)
+            {
+                return modal;
+            }
+
             switch (cardName)
             {
                 case "Chaos Warp" when text.Contains("shuffles it into", StringComparison.OrdinalIgnoreCase):

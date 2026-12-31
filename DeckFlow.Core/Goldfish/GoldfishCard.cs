@@ -181,7 +181,22 @@ public sealed record GoldfishCard
     /// <summary>Oracle lines and their reading status.</summary>
     public IReadOnlyList<GoldfishOracleLine> Lines { get; init; } = Array.Empty<GoldfishOracleLine>();
 
-    internal string OracleText { get; init; } = "";
+    /// <summary>Stores the printed text that supplies the card's derived readings.</summary>
+    private readonly string _oracleText = "";
+
+    /// <summary>Oracle text used for simulation and saved readings.</summary>
+    internal string OracleText
+    {
+        get => _oracleText;
+        init
+        {
+            _oracleText = value;
+            HandExchangeDrawCount = GoldfishOracle.HandExchangeDrawCount(value);
+        }
+    }
+
+    /// <summary>Number of cards drawn by the optional hand exchange, if present.</summary>
+    internal int HandExchangeDrawCount { get; private init; }
 
     /// <summary>Computes the fingerprint used to detect changes to a saved reading's Oracle text.</summary>
     public string ComputeOracleHash() =>

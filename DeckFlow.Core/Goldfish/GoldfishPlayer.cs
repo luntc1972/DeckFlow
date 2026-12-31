@@ -273,7 +273,9 @@ internal sealed partial class GoldfishPlayer
     {
         discounted = false;
         GoldfishCard card = Card(id);
-        Cost cost = alternativeCost ?? card.CastingCost;
+        Cost? flashback = FlashbackCost(id, card);
+        Cost cost = alternativeCost ?? flashback ?? card.CastingCost;
+        discounted |= flashback is not null;
         if (alternativeCost is null && _models.HasCounselModels)
         {
             cost = CounselCost(card, cost);
@@ -730,18 +732,47 @@ internal sealed partial class GoldfishPlayer
 
         GoldfishCard spell = Card(id);
         GoldfishCard stackSpell = Mana.ApplyPaidSpellProtection(spell, free);
-        if (!Driver.ChooseInteraction(spell, ref target, paidSweep))
+        int otherCards = Hand.Count - (Hand.Contains(id) ? 1 : 0);
+
+        if (Driver is TableGame.Seat seat && TableChosenSweep.IsSpecial(spell))
+        {
+            if (target.Caster != seat || target.Removal.Kind != TableRemoval.Kind.Sweep)
+            {
+                target = TableChosenSweep.Choose(seat, spell, otherCards);
+            }
+            if (target.Caster is null)
+            {
+                return false;
+            }
+        }
+        else if (!Driver.ChooseInteraction(spell, ref target, paidSweep))
         {
             return false;
         }
 
+        int amount = 0;
+        if (TableChosenSweep.IsVariable(spell))
+        {
+            amount = target.Removal.ToughnessLimit ?? TableChosenSweep.Amount(spell, Driver.Life, otherCards);
+            if (!TableChosenSweep.CanUseAmount(amount, Driver.Life)
+                || (spell.Name == "Sickening Dreams" && amount > otherCards))
+            {
+                return false;
+            }
+        }
+
+        bool flashback = FlashbackCost(id, spell) is not null;
         using var castScope = Driver.DeferCastTriggers();
         if (fromTop || historicPermission is not null)
         {
             TakeTopForPlay(historicPermission);
         }
 
-        TakeFromOrigin(id);
+        if (flashback)
+        {
+            TakeFromGraveyard(id);
+        }
+        TakeFromOrigin(id, amount);
         if (historicPermission is not null)
         {
             MakeTokens(GoldfishTokenType.Food, 1);
@@ -762,16 +793,30 @@ internal sealed partial class GoldfishPlayer
         if (Driver.AnswerSpell(stackSpell, id < CommanderCount, target))
         {
             TableGame.FinishAnsweredSpell(this, id);
+            if (flashback)
+            {
+                Hand.Remove(id);
+                TakeFromGraveyard(id);
+            }
             return false;
         }
 
+        if (spell.Name == "Sickening Dreams")
+        {
+            Driver.DrainOpponents(false, amount, null);
+            Driver.DamageSelf(amount);
+        }
         target.Resolve();
-        Resolve(id, free: free, powerCounters: counters);
+        ResolvePlacement(id, free: free, powerCounters: counters, removalMode: target.Controller is not null);
+        if (flashback)
+        {
+            TakeFromGraveyard(id);
+        }
         return true;
     }
 
     /// <summary>Removes the spell from its origin and records its cast before any response resolves.</summary>
-    internal void TakeFromOrigin(int id)
+    internal void TakeFromOrigin(int id, int sweepAmount = 0)
     {
         CardsTakenFromOrigin++;
         GoldfishCard card = Card(id);
@@ -801,6 +846,10 @@ internal sealed partial class GoldfishPlayer
             PayManaModelCost(id);
         }
         Driver.SpellCast();
+        if (sweepAmount > 0)
+        {
+            PayChosenSweep(card, sweepAmount);
+        }
         CastCardModels(id);
         if (_triggers is not null)
         {
@@ -860,7 +909,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Places a resolving or directly deployed card and applies its supported entry state and effects.</summary>
     private Permanent? ResolvePlacement(int id, bool entersTapped = false, bool free = false, int charge = 0,
-        int powerCounters = 0, bool indestructible = false)
+        int powerCounters = 0, bool indestructible = false, bool removalMode = false)
     {
         GoldfishCard card = Card(id);
         Permanent? permanent = null;
@@ -899,7 +948,26 @@ internal sealed partial class GoldfishPlayer
         }
 
         Mana.Float(HasManaModels ? RitualOutput(card) : card.RitualMana);
-        GoldfishEffects.Apply(this, card, Trigger.Resolution, permanent, free: free);
+        if (card.TableInteraction.Fallback == TableRemoval.Modal.None)
+        {
+            GoldfishEffects.Apply(this, card, Trigger.Resolution, permanent, free: free);
+        }
+        else if (!removalMode)
+        {
+            switch (card.TableInteraction.Fallback)
+            {
+                case TableRemoval.Modal.DrawTwo:
+                    Draw(2);
+                    break;
+                case TableRemoval.Modal.GainFour:
+                    GainLife(4);
+                    break;
+            }
+        }
+        if (card.HandExchangeDrawCount > 0)
+        {
+            ResolveHandExchange(card.HandExchangeDrawCount);
+        }
         if (!_models.HasDoctorModels || !TryDoctorSearch(id, free))
         {
             Policy.Search.Resolve(card, charge: permanent?.Charge ?? 0, free: free);
@@ -915,7 +983,7 @@ internal sealed partial class GoldfishPlayer
             CommanderEnteredOrAttacked(permanent);
         }
 
-        if (card.Name is not ("Sickening Dreams" or "Toxic Deluge"))
+        if (!TableChosenSweep.IsVariable(card))
         {
             Driver.ResolveSweep(card);
         }

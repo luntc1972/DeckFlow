@@ -117,19 +117,23 @@ internal sealed class GoldfishGame : IGoldfishDriver
     /// <summary>Reports that the abstract game has no concrete table interactions.</summary>
     bool IGoldfishDriver.SupportsInteraction(GoldfishCard card) => false;
     /// <summary>Allows proactive spells while keeping held answers available for responses.</summary>
-    bool IGoldfishDriver.CanPlay(GoldfishCard card) => !GoldfishPolicy.IsHeldAnswer(card);
+    bool IGoldfishDriver.CanPlay(GoldfishCard card) => card.TableInteraction.Fallback == TableRemoval.Modal.None
+        ? !GoldfishPolicy.IsHeldAnswer(card)
+        : !HasActiveOpponents && card.TableInteraction.Fallback == TableRemoval.Modal.DrawTwo;
     /// <summary>Checks whether the pilot may reserve mana for an abstract-game answer.</summary>
     bool IGoldfishDriver.CanReserveFor(GoldfishCard card, int amount, int available) =>
         GoldfishPolicy.IsHeldAnswer(card) && card.IsInstantSpeed && amount <= available - 2;
 
     /// <summary>Prioritizes a useful nonpermanent sweeper when the pilot has few creatures.</summary>
     int? IGoldfishDriver.InteractionScore(GoldfishCard card) =>
-        !card.IsPermanent && card.IsSweeper ? (_player!.CreatureCount <= 1 && CanSweep ? 800 : 0) : null;
+        card.TableInteraction.Fallback == TableRemoval.Modal.DrawTwo && !HasActiveOpponents ? 500
+            : !card.IsPermanent && (card.IsSweeper || TableChosenSweep.IsCrux(card))
+                ? (_player!.CreatureCount <= 1 && CanSweep ? 800 : 0) : null;
 
     /// <summary>Applies a supported board wipe to the abstract opposing boards.</summary>
     void IGoldfishDriver.ResolveSweep(GoldfishCard card)
     {
-        if (!card.IsPermanent && card.IsSweeper && !Finished)
+        if (!card.IsPermanent && (card.IsSweeper || TableChosenSweep.IsCrux(card)) && !Finished)
         {
             Sweep();
         }

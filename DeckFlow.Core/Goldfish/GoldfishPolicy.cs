@@ -424,6 +424,16 @@ internal sealed class GoldfishPolicy
                 Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
             }
 
+            IReadOnlyList<int> graveyard = _player.Graveyard;
+            for (int i = 0; i < graveyard.Count; i++)
+            {
+                int id = graveyard[i];
+                if (_player.FlashbackCost(id, _player.Card(id)) is not null)
+                {
+                    Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
+                }
+            }
+
             foreach (int id in _player.WarpedExile)
             {
                 Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
@@ -988,17 +998,24 @@ internal sealed class GoldfishPolicy
         return Driver.WouldAttackForLethal(permanent, power);
     }
 
-    /// <summary>Checks whether Will of the Jeskai can exchange the hand, or returns null for another spell.</summary>
-    internal bool? CanExchangeWithJeskaiWill(int id, GoldfishCard card) => card.Name == "Will of the Jeskai"
-        ? _player.CanExchangeJeskaiHand(_player.Hand.Count - (_player.Hand.Contains(id) ? 1 : 0))
+    /// <summary>Checks whether an optional exchange improves the hand.</summary>
+    internal bool? CanExchangeHand(int id, GoldfishCard card) => card.HandExchangeDrawCount > 0
+        ? _player.CanExchangeHand(_player.Hand.Count - (_player.Hand.Contains(id) ? 1 : 0), card.HandExchangeDrawCount)
         : null;
 
     /// <summary>Ranks a spell by its current role, interaction value, or combo priority.</summary>
     internal int Score(int id, GoldfishCard card)
     {
-        if (CanExchangeWithJeskaiWill(id, card) is bool exchange)
+        if (CanExchangeHand(id, card) is bool exchange)
         {
             return exchange ? 500 : 0;
+        }
+
+        if (Driver is not TableGame.Seat && TableChosenSweep.IsVariable(card)
+            && !TableChosenSweep.CanUseAmount(
+                TableChosenSweep.Amount(card, Driver.Life, _player.Hand.Count - (_player.Hand.Contains(id) ? 1 : 0)), Driver.Life))
+        {
+            return 0;
         }
 
         if (Driver.InteractionScore(card) is int interactionScore)

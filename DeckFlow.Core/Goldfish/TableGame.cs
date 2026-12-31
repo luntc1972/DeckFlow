@@ -244,10 +244,12 @@ internal sealed partial class TableGame
         }
 
         /// <summary>Reports whether this table driver supports the card's interaction.</summary>
-        bool IGoldfishDriver.SupportsInteraction(GoldfishCard card) => card.TableInteraction.IsSupported;
+        bool IGoldfishDriver.SupportsInteraction(GoldfishCard card) =>
+            card.TableInteraction.IsSupported || TableChosenSweep.IsSpecial(card);
         /// <summary>Checks whether the card is playable for this seat in the current state.</summary>
         bool IGoldfishDriver.CanPlay(GoldfishCard card) =>
-            !TableCounterspell.IsCounter(card) && (!GoldfishPolicy.IsHeldAnswer(card) || card.TableInteraction.IsSupported);
+            card.TableInteraction.Fallback != TableRemoval.Modal.None || TableChosenSweep.IsSpecial(card)
+            || (!TableCounterspell.IsCounter(card) && (!GoldfishPolicy.IsHeldAnswer(card) || card.TableInteraction.IsSupported));
 
         /// <summary>Determines whether the pilot should consider reserving mana for this card.</summary>
         bool IGoldfishDriver.CanReserveFor(GoldfishCard card, int amount, int available) =>
@@ -267,6 +269,12 @@ internal sealed partial class TableGame
                 return target.Caster == this && card.TableInteraction.OverloadCost is not null;
             }
 
+            if (TableChosenSweep.IsSpecial(card))
+            {
+                target = TableChosenSweep.Choose(this, card);
+                return target.Caster is not null;
+            }
+
             if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep)
             {
                 return paidSweep || CanSweepWith(card.TableInteraction);
@@ -282,12 +290,25 @@ internal sealed partial class TableGame
                 target = FindRemoval(card);
             }
 
-            return target.Controller is not null;
+            return target.Controller is not null || CanUseModalFallback(card);
         }
+
+        /// <summary>Checks whether the fallback is valuable in the current table state.</summary>
+        private bool CanUseModalFallback(GoldfishCard card) => card.TableInteraction.Fallback switch
+        {
+            TableRemoval.Modal.DrawTwo => true,
+            TableRemoval.Modal.GainFour => Life <= 10,
+            _ => false,
+        };
 
         /// <summary>Scores the current valid interaction for this seat's cast decision.</summary>
         int? IGoldfishDriver.InteractionScore(GoldfishCard card)
         {
+            if (TableChosenSweep.IsSpecial(card))
+            {
+                return TableChosenSweep.Choose(this, card).Caster is null ? 0 : 800;
+            }
+
             if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep)
             {
                 return CanSweepWith(card.TableInteraction) ? 800 : 0;
@@ -296,7 +317,7 @@ internal sealed partial class TableGame
             if (card.TableInteraction.Kind != TableRemoval.Kind.None)
             {
                 int score = card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce ? 800 : 550;
-                return FindRemoval(card).Controller is null ? 0 : score;
+                return FindRemoval(card).Controller is not null ? score : CanUseModalFallback(card) ? 500 : 0;
             }
 
             return !card.IsPermanent && card.IsSweeper
@@ -307,7 +328,8 @@ internal sealed partial class TableGame
         /// <summary>Applies the card's supported sweeper effects if its mode and timing qualify.</summary>
         void IGoldfishDriver.ResolveSweep(GoldfishCard card)
         {
-            if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep && Loss is null && !_game.Finished)
+            if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep && !TableChosenSweep.IsSpecial(card)
+                && Loss is null && !_game.Finished)
             {
                 Sweep(card.TableInteraction);
             }

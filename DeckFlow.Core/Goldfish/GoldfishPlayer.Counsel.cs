@@ -5,7 +5,6 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Models supported Orzhov interactions, including actual draw, spell and graveyard events.</summary>
 internal sealed partial class GoldfishPlayer
 {
-    private int _sweepAmount;
     private int _silencedOn = -1;
     private int _lurrusTurn = -1;
     private int _orbTurn = -1;
@@ -76,7 +75,6 @@ internal sealed partial class GoldfishPlayer
         {
             "Diabolic Intent" => Board.Exists(p => p.Creature),
             "Animate Dead" or "Reanimate" => Graveyard.Any(i => Card(i).IsCreature),
-            "Sickening Dreams" => Hand.Count > 1,
             _ => true,
         };
     }
@@ -192,18 +190,6 @@ internal sealed partial class GoldfishPlayer
                 GainLife(2);
             }
         }
-        if (Card(id).Name is "Sickening Dreams" or "Toxic Deluge")
-        {
-            _sweepAmount = Card(id).Name == "Sickening Dreams" ? Math.Min(Hand.Count, 3) : Math.Min((int)Driver.Life - 1, 4);
-            if (Card(id).Name == "Sickening Dreams")
-            {
-                DiscardCards(_sweepAmount);
-            }
-            else
-            {
-                Driver.DamageSelf(_sweepAmount);
-            }
-        }
         if (Card(id).Name == "Diabolic Intent" && Board.Where(p => p.Creature).MinBy(p => p.Card.ManaValue) is { } victim)
         {
             Remove(victim);
@@ -263,25 +249,6 @@ internal sealed partial class GoldfishPlayer
         var spell = Card(id);
         switch (spell.Name)
         {
-            case "Toxic Deluge":
-            case "Sickening Dreams":
-                bool damage = spell.Name == "Sickening Dreams";
-                if (damage && _sweepAmount > 0)
-                {
-                    Driver.DrainOpponents(false, _sweepAmount, null);
-                    Driver.DamageSelf(_sweepAmount);
-                }
-                if (Driver is TableGame.Seat self)
-                {
-                    foreach (var seat in self.Game.Seats)
-                    {
-                        var player = seat.Player;
-                        var dying = player.Board.Where(p => p.Creature && (!damage || !TableProtection.IsIndestructible(player, p))
-                            && GoldfishEffects.Toughness(player, p) <= _sweepAmount).ToArray();
-                        player.RemoveCreatures(dying);
-                    }
-                }
-                break;
             case "Reanimate":
             case "Animate Dead":
                 ReanimateCounsel(spell.Name == "Reanimate");
@@ -318,9 +285,6 @@ internal sealed partial class GoldfishPlayer
                 break;
             case "Teferi's Protection" when Driver is TableGame.Seat owner:
                 owner.Game.ProtectUntilUntap(owner);
-                break;
-            case "Light of Hope" when !spell.Effects.Any(e => e.Kind == EffectKind.LifeGain):
-                GainLife(4);
                 break;
             case "Dawn's Truce":
                 LiveRivals().FirstOrDefault()?.Player.Draw(1);
@@ -435,6 +399,19 @@ internal sealed partial class GoldfishPlayer
         {
             Tap(mind);
             _mindStone = mind;
+        }
+    }
+
+    /// <summary>Pays the chosen spell's additional life or discard cost.</summary>
+    private void PayChosenSweep(GoldfishCard card, int amount)
+    {
+        if (card.Name == "Sickening Dreams")
+        {
+            DiscardCards(amount);
+        }
+        else
+        {
+            Driver.ChangeLife(-amount, checkForLoss: true);
         }
     }
 }
