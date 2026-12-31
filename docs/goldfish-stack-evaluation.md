@@ -1,0 +1,148 @@
+# Goldfish stack evaluation
+
+**2026-12-30 · baseline `81bfdb346` · offline Release Core**
+
+The current simulator can counter a spell after the responding player has left the game. It can also choose the wrong winner by resolving a cast trigger before a newer trigger that should resolve first. A temporary guard fixed the first example and left the second unchanged. See the [proposed design and implementation sequence](decisions/0016-goldfish-stack.md).
+
+These are controlled timing experiments with synthetic cards. They establish specific failures, not their frequency in real decks. No production code changed during this evaluation.
+
+## Experiment 1 · Who countered the creature?
+
+Seat 0 controls Kambal, Consul of Allocation. It casts a five-mana creature for free. Seat 1 can pay for a one-mana instant that counters target spell. The other two players pass. Kambal only triggers for the opposing instant here.
+
+| Seat 1 life | Instant available | Observed on T14 | Required | Temporary guard |
+|---:|:---:|---|---|---|
+| 2 | No | Creature enters | Creature enters | Same |
+| 2 | Yes | Seat 1 loses, creature countered | Seat 1 loses, creature enters | Corrected |
+| 3 | No | Creature enters | Creature enters | Same |
+| 3 | Yes | Seat 1 survives, creature countered | Seat 1 survives, creature countered | Same |
+
+Expected stack, bottom first, assuming all remaining players pass at each opportunity.
+
+1. The creature spell is on the stack. Seat 1 casts the instant targeting that spell and pays its cost.
+2. The stack now contains the creature, the instant and Kambal’s trigger, in that order.
+3. The trigger resolves. Seat 1 loses two life and seat 0 gains two life. State-based actions eliminate seat 1 at zero life. The instant owned by seat 1 leaves the game with that player. The creature remains.
+4. The creature resolves after the next round of passes. With three starting life, the instant instead survives to resolve and counters the creature.
+
+In the failing case the baseline reported seat 0 at 42 life, one cast by seat 1, one counter used, one spell countered and no creature. The first three observations are compatible with the spell being cast. The last two require the counter to succeed. See [CR 117, 603, 704.5a and 800.4a](https://media.wizards.com/2026/downloads/MagicCompRules%2020260619.pdf#page=231).
+
+**Smallest attempted correction.** In a scratch copy of [TableAnswers.TryCounterSpell](../DeckFlow.Core/Goldfish/TableAnswers.cs), keep the counter usage increment at cast, call `TakeFromOrigin`, then return false if the responding seat has a loss. Move the original caster’s `SpellsCountered` increment past that check. Build the copy and run the identical probe against its DLL. Only the two-life answer row changed. This guard assumes the drain already ran synchronously. It cannot handle a future trigger still waiting for priority.
+
+## Experiment 2 · Can a new trigger overtake an older one?
+
+Seat 2 casts the same creature on its own turn. Seat 3 passes. The other seats control synthetic listeners with no optional choices or targets.
+
+- **Gain** starts at 39 life. Its controller gains one life when an opponent casts a spell. When that player gains life, each opponent loses 40 life.
+- **Lethal** starts at 40 life. When an opponent casts a spell, each opponent loses 40 life.
+
+The other players start at 40 life. The last listener in turn order places its trigger on top. If Gain resolves first, the new life-gain trigger goes above Lethal and eliminates the other three players. If Lethal resolves first, Gain’s controller leaves before gaining life. The original caster loses in both cases. The creature should never enter.
+
+| Turn order | Gain seat | Lethal seat | Expected winner | T14 winner | Guard winner | Creature observed on caster’s board in both builds |
+|---|---:|---:|---:|---:|---:|:---:|
+| 2, 0, 1, 3 | 0 | 1 | 1 | 1 | 1 | Yes |
+| 2, 1, 0, 3 | 0 | 1 | 0 | 1 | 1 | Yes |
+| 2, 1, 0, 3 | 1 | 0 | 0 | 0 | 0 | Yes |
+| 2, 0, 1, 3 | 1 | 0 | 1 | 0 | 0 | Yes |
+
+The baseline left Gain at zero when it occupied seat 0 and at −1 in seat 1, regardless of turn order. This is consistent with seat-array collection and FIFO execution. The result cannot be repaired by reversing the queue alone. Simultaneous triggers require controller ordering, while a trigger created during resolution needs a new placement window. See [CR 117.5](https://media.wizards.com/2026/downloads/MagicCompRules%2020260619.pdf#page=32) and [CR 603.3b](https://media.wizards.com/2026/downloads/MagicCompRules%2020260619.pdf#page=96).
+
+## Review follow-up · A ninth case
+
+Replace the `var kambal = Read(...)` line in the probe with this generic listener. It observes all opposing spells. The stored caster position means “that player” and requires no target choice. In this fixture the only opposing cast it sees is the instant, so its drain has the same intended timing and result.
+
+```csharp-variant
+var kambal = Listener("Queued drain",
+    new Effect(EffectKind.TargetOpponentLifeLoss, Trigger.OpponentCastsSpell, 2) { DrainLifeGain = 2 });
+```
+
+At two life with the answer present, **both builds failed**. Seat 1 lost and the other player reached 42, yet both recorded one successful counter and no creature. The other seven output rows matched the initial controls. The guard checks for departure before this queued drain runs. Kambal’s immediate handler happened to run before the check.
+
+Separate the two causes in experiment 2. The cast scope holds generic triggers until after the creature has resolved. Queue ordering then puts the nested trigger behind an older one. To test the new engine, force the answer with a scripted policy, wait for terminal frame outcomes and assert that no entry event occurred. A snapshot taken immediately after an asynchronous commit would be too early to prove either result.
+
+## Reproduce offline
+
+Build DeckFlow.Core in Release from `81bfdb346`. The DLL used here had SHA-256 `7b440e6933626ed81b7e4d042643b27eabe5a1eb78eaa0957342b69752895ec4`. Use a separate empty directory outside the repository. Copy the DLL into it. Save the two blocks below as `Trial.csproj` and `Program.cs`. The assembly name gives this isolated program the same internal access as the Core tests. It uses no test packages.
+
+Build with `dotnet.exe build Trial.csproj -c Release` and run `dotnet.exe bin/Release/net10.0/DeckFlow.Core.Tests.dll`. Compare the eight output rows against the tables. For the guard experiment swap only the DLL in the executable directory for the scratch build. The script records state inside the first active main phase, immediately after the cast call returns. A full-game winner report would hide the early creature entry. During implementation add an event assertion that the creature never entered, even if later cleanup removes its evidence.
+
+<details>
+<summary>Standalone probe used for both experiments</summary>
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>DeckFlow.Core.Tests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="DeckFlow.Core">
+      <HintPath>DeckFlow.Core.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>
+```
+
+```csharp
+using DeckFlow.Core.Goldfish;
+using DeckFlow.Core.Manabase;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+
+var blank = new GoldfishCard { Name = "Blank", CastingCost = new Cost { IsPayable = false } };
+GoldfishDeck Deck(params GoldfishCard[] opening) => new([blank], opening.Concat(Enumerable.Repeat(blank, 60 - opening.Length)).ToArray(), []);
+GoldfishCard Read(string name, string type, string text, string cost, int mv)
+{
+    ScryfallCardData Card(string n, string t, string oracle, string price, int value) =>
+        new() { Name = n, TypeLine = t, OracleText = oracle, ManaCost = price, Cmc = value, Power = "2", Toughness = "3" };
+    return GoldfishCardProfiler.Profile([
+        new DeckCardEntry { Card=Card("Captain","Legendary Creature","","{1}",1), Quantity=1,IsCommander=true },
+        new DeckCardEntry { Card=Card(name,type,text,cost,mv), Quantity=1 },
+        new DeckCardEntry { Card=Card("Blank","Artifact","","{4}",4), Quantity=59 }]).Library.Single(c => c.Name == name);
+}
+var kambal = Read("Kambal, Consul of Allocation", "Legendary Creature — Human Advisor", "Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life.", "{1}{W}{B}", 3);
+var counter = Read("Interaction", "Instant", "Counter target spell.", "{U}", 1);
+var island = new GoldfishCard { Name = "Island", IsLand = true, HasLandFace = true, IsBasicLand = true, EntersUntapped = true, LandMana = new Mana(GoldfishCard.ManaColor.Blue, 1), LandTypes = GoldfishCard.ManaColor.Blue };
+var parent = Read("Test Beast", "Creature", "", "{5}", 5);
+foreach (var life in new[] { 2, 3 })
+    foreach (var hasAnswer in new[] { false, true })
+    {
+        var game = new TableGame([Deck(kambal, parent), Deck(counter, island), Deck(), Deck()], 7, 0, [0, 2, 3, 1], new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true });
+        game.Run(CancellationToken.None, active =>
+        {
+            if (game.Turn != 1) return;
+            var a = game.Seats[0]; var b = game.Seats[1];
+            a.Player.Hand.Remove(1); a.Player.Resolve(1);
+            b.Life = life; b.Player.Hand.Remove(2); b.Player.EnterLand(2, forceTapped: false);
+            if (!hasAnswer) b.Player.Hand.Remove(1);
+            if (active != a) throw new Exception();
+            var ok = a.Player.Cast(2, free: true);
+            Console.WriteLine($"life={life} answer={hasAnswer} lost={b.Loss != null} KambalOwnerLife={a.Life} casts={b.Player.SpellsCastThisTurn} used={b.CounterspellsUsed} stopped={a.SpellsCountered} castResult={ok} beast={a.Player.Board.Any(p => p.Card.Name == parent.Name)}");
+        });
+    }
+
+GoldfishCard Listener(string name, params Effect[] effects) => new() { Name = name, Power = 1, IsCreature = true, IsPermanent = true, Types = CardType.Creature, Effects = effects, IsModelled = true };
+var gain = Listener("Gain", new Effect(EffectKind.LifeGain, Trigger.OpponentCastsSpell, 1), new Effect(EffectKind.OpponentLifeLoss, Trigger.LifeGained, 40));
+var lethal = Listener("Lethal", new Effect(EffectKind.OpponentLifeLoss, Trigger.OpponentCastsSpell, 40));
+foreach (int g in new[] { 0, 1 })
+    foreach (bool gainLast in new[] { false, true })
+    {
+        int k = 1 - g;
+        int[] order = gainLast ? [2, k, g, 3] : [2, g, k, 3];
+        var decks = new[] { Deck(), Deck(), Deck(parent), Deck() };
+        decks[g] = Deck(gain); decks[k] = Deck(lethal);
+        var game = new TableGame(decks, 7, 0, order, new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true });
+        game.Run(CancellationToken.None, active =>
+        {
+            if (game.Turn != 1) return;
+            foreach (int s in new[] { g, k }) { game.Seats[s].Player.Hand.Remove(1); game.Seats[s].Player.Resolve(1); }
+            game.Seats[g].Life = 39;
+            if (active != game.Seats[2]) throw new Exception();
+            game.Seats[2].Player.Cast(1, free: true);
+            Console.WriteLine($"nested order={string.Join(",", order)} gain={g} lethal={k} expected={(gainLast ? g : k)} winner={game.Winner?.Position} gainLife={game.Seats[g].Life} lethalLife={game.Seats[k].Life} beast={game.Seats[2].Player.Board.Any(p => p.Card.Name == parent.Name)}");
+        });
+    }
+```
+
+</details>
