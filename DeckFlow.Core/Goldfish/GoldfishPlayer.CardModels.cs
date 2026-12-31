@@ -13,7 +13,7 @@ internal sealed partial class GoldfishPlayer
     private int _modelLifeGained;
     private int _lastLifeGainTurn = -1;
     private bool _dispatchingDraw;
-    private Queue<(int Count, bool Second, bool OpponentsNotified)>? _nestedDraws;
+    private Queue<(int Count, bool Second, bool NotifyOpponents)>? _nestedDraws;
 
     /// <summary>Exact lines that card-specific simulation leaves open to user readings.</summary>
     /// <remarks>Keep partially modeled lines and other modes of a modeled choice out of this list.</remarks>
@@ -129,7 +129,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Tracks actual non-opening draws, including crossing the second draw in a batch.</summary>
-    private void DrawCardModels(int count)
+    private void DrawCardModels(int count, bool notifyOpponents)
     {
         if (_lastModelDrawTurn != Driver.Turn)
         {
@@ -138,12 +138,11 @@ internal sealed partial class GoldfishPlayer
         }
         bool second = _modelDraws < 2 && _modelDraws + count >= 2;
         _modelDraws += count;
-        bool opponentsNotified = false;
         if (_dispatchingDraw)
         {
-            opponentsNotified = _triggers?.IsResolvingOpponentEvent == true;
-            (_nestedDraws ??= new()).Enqueue((count, second, opponentsNotified));
-            if (opponentsNotified)
+            bool notifyImmediately = notifyOpponents && _triggers?.IsResolvingOpponentEvent == true;
+            (_nestedDraws ??= new()).Enqueue((count, second, notifyOpponents && !notifyImmediately));
+            if (notifyImmediately)
             {
                 // A later dispatch would lose the trigger ancestry that stops reciprocal draws.
                 DispatchOpponentDrawRules(count, second);
@@ -154,13 +153,14 @@ internal sealed partial class GoldfishPlayer
         _dispatchingDraw = true;
         try
         {
+            bool nested = false;
             do
             {
-                if (_models.HasRalModels)
+                if (_models.HasRalModels && (!nested || !Driver.Finished))
                 {
                     DrawRal(count);
                 }
-                if (!opponentsNotified)
+                if (notifyOpponents)
                 {
                     DispatchOpponentDrawRules(count, second);
                 }
@@ -168,8 +168,9 @@ internal sealed partial class GoldfishPlayer
                 {
                     break;
                 }
-                (count, second, opponentsNotified) = next;
-            } while (!Driver.Finished);
+                (count, second, notifyOpponents) = next;
+                nested = true;
+            } while (Driver is TableGame.Seat seat ? !seat.Game.Finished : !Driver.Finished);
         }
         finally
         {

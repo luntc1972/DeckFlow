@@ -14,6 +14,91 @@ public class GoldfishActivationAndSearchTests
     private const string ClaspOracle = "{4}, {T}: Proliferate.";
     private const string CreatureOracle = "{3}{U}: Proliferate.";
 
+    /// <summary>Karn's Bastion ignores charge on a non-Spacecraft and power counters on a noncreature.</summary>
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0, 1)]
+    public void WouldProliferateChangeAnything_OnlyUnsupportedCounters_PreservesManaAndLeavesBastionUntapped(
+        int charge, int power)
+    {
+        TableGame table = ProliferationTable("Karn's Bastion", "Land", BastionOracle, 4);
+        GoldfishPlayer player = table.Seats[0].Player;
+        GoldfishPlayer.Permanent bastion = AssertProliferateReady(player, taps: true);
+        GoldfishPlayer.Permanent artifact = Add(player, Spell("Fixture artifact", 0) with
+        {
+            IsPermanent = true,
+            Types = CardType.Artifact,
+        });
+        artifact.Charge = charge;
+        artifact.PowerCounters = power;
+        int manaBefore = player.Mana.Available;
+
+        player.Policy.Activate();
+
+        Assert.Equal((false, manaBefore), (bastion.Tapped, player.Mana.Available));
+        Assert.Equal((charge, power), (artifact.Charge, artifact.PowerCounters));
+    }
+
+    /// <summary>Proliferate grows a creature's power counter while leaving unsupported counters alone.</summary>
+    [Fact]
+    public void Proliferate_ValidAndUnsupportedCounters_OnlyGrowsValidCounter()
+    {
+        TableGame table = ProliferationTable("Karn's Bastion", "Land", BastionOracle, 4);
+        GoldfishPlayer player = table.Seats[0].Player;
+        GoldfishPlayer.Permanent artifact = Add(player, Spell("Fixture artifact", 0) with
+        {
+            IsPermanent = true,
+            Types = CardType.Artifact,
+        });
+        artifact.Charge = 1;
+        artifact.PowerCounters = 1;
+        GoldfishPlayer.Permanent creature = Add(player, Spell("Fixture creature", 0) with
+        {
+            IsPermanent = true,
+            IsCreature = true,
+            Types = CardType.Creature,
+            Power = 2,
+            Toughness = 2,
+        });
+        creature.PowerCounters = 1;
+
+        player.Proliferate();
+
+        Assert.Equal((1, 1), (artifact.Charge, artifact.PowerCounters));
+        Assert.Equal(2, creature.PowerCounters);
+    }
+
+    /// <summary>Only a living rival's poison counts for the table pilot.</summary>
+    [Theory]
+    [InlineData(1, false, true)]
+    [InlineData(1, true, false)]
+    [InlineData(0, false, false)]
+    public void HasPoisonedOpponent_TablePoisonLocation_RequiresLivingRival(
+        int poisonedSeat, bool eliminated, bool expected)
+    {
+        TableGame table = new(Create(), 7, 0);
+        table.Seats[poisonedSeat].Poison = 1;
+        if (eliminated)
+        {
+            table.Seats[poisonedSeat].Loss = new TableLoss(TableLossCause.EmptyLibrary, null, 1);
+        }
+
+        Assert.Equal(expected, table.Seats[0].Player.Driver.HasPoisonedOpponent);
+    }
+
+    /// <summary>Only a living rival's poison counts in a one-deck pod.</summary>
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
+    public void HasPoisonedOpponent_OneDeckPodPoisonedRival_RequiresLivingRival(int rivalLife, bool expected)
+    {
+        GoldfishGame game = new(Deck([Blank], []), PodProfile.ForBracket(3), 7, 0, null);
+        game.Rivals[0].Poison = 1;
+        game.Rivals[0].Life = rivalLife;
+
+        Assert.Equal(expected, ((IGoldfishDriver)game).HasPoisonedOpponent);
+    }
+
     /// <summary>Preserves mana and leaves the source untapped when no counter can grow.</summary>
     [Theory]
     [InlineData("Karn's Bastion", "Land", BastionOracle, 4, true)]
@@ -302,7 +387,7 @@ public class GoldfishActivationAndSearchTests
     }
 
     /// <summary>Places an Archivist in the first seat and leaves other seats ready for deterministic setup.</summary>
-    private static TableGame ArchivistTable(GoldfishCard[] secondSeat, GoldfishCard[]? thirdSeat = null,
+    internal static TableGame ArchivistTable(GoldfishCard[] secondSeat, GoldfishCard[]? thirdSeat = null,
         GoldfishCard[]? observerCards = null, bool keepOpeningHand = true)
     {
         GoldfishCard archivist = Profile(Card("Archivist of Oghma", "Creature — Halfling Cleric",
@@ -324,10 +409,10 @@ public class GoldfishActivationAndSearchTests
     }
 
     /// <summary>Measures both rewards of an Archivist trigger.</summary>
-    private static (double Life, int Hand) ArchivistTotals(TableGame.Seat seat) => (seat.Life, seat.Player.Hand.Count);
+    internal static (double Life, int Hand) ArchivistTotals(TableGame.Seat seat) => (seat.Life, seat.Player.Hand.Count);
 
     /// <summary>Resolves an opening-hand permanent without casting it.</summary>
-    private static void PutIntoPlay(GoldfishPlayer player, int id)
+    internal static void PutIntoPlay(GoldfishPlayer player, int id)
     {
         Assert.True(player.Hand.Remove(id));
         player.Resolve(id);
@@ -337,6 +422,13 @@ public class GoldfishActivationAndSearchTests
     private static TableGame ProliferationTable(string name, string type, string oracle, int manaSources)
     {
         var source = Card(name, type, oracle);
+        if (type == "Land")
+        {
+            source = source with
+            {
+                ProducedMana = ["C"],
+            };
+        }
         if (type == "Creature")
         {
             source = source with

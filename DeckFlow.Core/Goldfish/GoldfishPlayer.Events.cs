@@ -54,14 +54,14 @@ internal sealed partial class GoldfishPlayer
 
         foreach (var rival in self.Game.Seats)
         {
-            if (rival != self && rival.Loss is null && self.Loss is null)
+            if (rival != self && rival.Loss is null)
             {
                 rival.Player.ResolveOpponentDrawRules(self, count, second);
             }
         }
     }
 
-    /// <summary>Resolves second-draw rules before per-card rules, stopping if the drawing seat loses.</summary>
+    /// <summary>Resolves second-draw rules first, then rules for each card already drawn.</summary>
     private void ResolveOpponentDrawRules(TableGame.Seat drawer, int count, bool second)
     {
         if (second && _models.HasOpponentSecondDrawRules)
@@ -71,7 +71,8 @@ internal sealed partial class GoldfishPlayer
         if (_models.HasOpponentDrawRules)
         {
             var queue = _triggers!;
-            for (int i = 0; i < count && !Driver.Finished && drawer.Loss is null && queue.HasRoom; i++)
+            // Every card already drawn can trigger a reaction even after the drawer loses.
+            for (int i = 0; i < count && !Driver.Finished && queue.HasRoom; i++)
             {
                 queue.ResolveOpponentEvent(this, Trigger.OpponentDraws, drawer.Position);
             }
@@ -117,7 +118,9 @@ internal sealed partial class GoldfishPlayer
     private void QueueListener(Permanent source, Trigger trigger, Permanent? subject, int amount = 0,
         GoldfishTokenType? tokenType = null, int? casterPosition = null)
     {
-        if (source.Land && trigger is not (Trigger.OpponentDraws or Trigger.OpponentSecondDraw or Trigger.OpponentNoncreatureCast))
+        // A modal card played as a land still carries its nonland front face's effects.
+        if (source.Land && (!source.Card.IsLand
+            || trigger is not (Trigger.OpponentDraws or Trigger.OpponentSecondDraw or Trigger.OpponentNoncreatureCast)))
         {
             return;
         }

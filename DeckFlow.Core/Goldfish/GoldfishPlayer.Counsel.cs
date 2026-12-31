@@ -140,7 +140,7 @@ internal sealed partial class GoldfishPlayer
         {
             return;
         }
-        if (_models.HasOpponentNoncreatureCastRules && caster.Loss is null)
+        if (_models.HasOpponentNoncreatureCastRules)
         {
             _triggers!.ResolveOpponentEvent(this, Trigger.OpponentNoncreatureCast, caster.Position);
         }

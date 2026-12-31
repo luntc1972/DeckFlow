@@ -1,5 +1,6 @@
 using DeckFlow.Core.Goldfish;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
+using static DeckFlow.Core.Tests.Goldfish.GoldfishCardProfilerTests;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 using static DeckFlow.Core.Tests.Goldfish.TableTestDecks;
 
@@ -45,6 +46,75 @@ public sealed class RalCardModelTests
             Assert.Equal(initialHand + triggers - 2, player.Hand.Count);
             Assert.Equal(initialLife + 3, player.Driver.Life);
         });
+    }
+
+    /// <summary>Veyran repeats a life-gain effect as two separate life-gain events.</summary>
+    [Theory]
+    [InlineData(false, 2, 1)]
+    [InlineData(true, 4, 2)]
+    public void ApplyMagecraft_LifeGainWithOptionalVeyran_ResolvesEachRepetition(bool veyran, int life, int events)
+    {
+        GoldfishCard veyranCard = Profile(Card("Veyran, Voice of Duality", "Legendary Creature — Efreet Wizard",
+            "Magecraft — Whenever you cast or copy an instant or sorcery spell, Veyran, Voice of Duality gets +1/+1 until end of turn.\n"
+            + "If you casting or copying an instant or sorcery spell causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
+            "{1}{U}{R}", 3)).Library[0];
+        GoldfishCard source = Creature("Fixture magecraft source", 1, new Effect(EffectKind.LifeGain, Trigger.Magecraft, 2));
+        GoldfishCard listener = Creature("Fixture life-gain listener", 1, new Effect(EffectKind.Draw, Trigger.LifeGained, 1));
+        Play([source, listener, Instant, veyranCard], player =>
+        {
+            PutIntoPlay(player, 1);
+            PutIntoPlay(player, 2);
+            if (veyran)
+            {
+                PutIntoPlay(player, 4);
+            }
+
+            double initialLife = player.Driver.Life;
+            int initialHand = player.Hand.Count;
+            Assert.True(player.Cast(3));
+            Assert.Equal(initialLife + life, player.Driver.Life);
+            Assert.Equal(initialHand - 1 + events, player.Hand.Count);
+        });
+    }
+
+    /// <summary>Harmonic Prodigy repeats magecraft only for a Wizard or Shaman.</summary>
+    [Theory]
+    [InlineData("Wizard", 2)]
+    [InlineData("Shaman", 2)]
+    [InlineData("Cleric", 1)]
+    public void MagecraftRepetitions_HarmonicProdigy_DoublesOnlyWizardsAndShamans(string subtype, int repetitions)
+    {
+        GoldfishCard prodigy = Profile(Card("Harmonic Prodigy", "Creature — Human Wizard",
+            "Prowess\nIf an ability of a Shaman or another Wizard you control triggers, that ability triggers an additional time.",
+            "{1}{R}", 2)).Library[0];
+        GoldfishCard source = Creature("Fixture magecraft source", 1,
+            new Effect(EffectKind.Draw, Trigger.Magecraft, 1)) with
+        {
+            CreatureSubtypes = [subtype],
+        };
+        Play([source, prodigy, Instant], player =>
+        {
+            PutIntoPlay(player, 1);
+            PutIntoPlay(player, 2);
+
+            int initialHand = player.Hand.Count;
+            Assert.True(player.Cast(3));
+            Assert.Equal(initialHand - 1 + repetitions, player.Hand.Count);
+        });
+    }
+
+    /// <summary>Magecraft drain qualifies for unlimited spell casts but not creature deaths.</summary>
+    [Theory]
+    [InlineData(GoldfishComboResult.SpellCast, true)]
+    [InlineData(GoldfishComboResult.CreatureDies, false)]
+    public void PaysOff_MagecraftDrain_RequiresUnlimitedSpellCasts(GoldfishComboResult result, bool paysOff)
+    {
+        GoldfishCard piece = Spell("Fixture combo piece", 0);
+        GoldfishCard payoff = Creature("Fixture magecraft payoff", 1,
+            new Effect(EffectKind.OpponentLifeLoss, Trigger.Magecraft, 1));
+        var combo = new GoldfishCombo([piece.Name], result);
+
+        Assert.Equal(paysOff, combo.HasPayoff([piece, payoff]));
     }
 
     /// <summary>The pilot casts each shipped magecraft creature when its mana is available.</summary>

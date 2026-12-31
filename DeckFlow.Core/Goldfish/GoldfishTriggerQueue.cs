@@ -140,6 +140,11 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     /// <summary>Resolves this table event at its card-model position in the current trigger path.</summary>
     internal void ResolveOpponentEvent(GoldfishPlayer controller, GoldfishCard.Trigger trigger, int opponentPosition)
     {
+        if (controller.Driver.LivingOpponents == 0)
+        {
+            return;
+        }
+
         // Other queued effects keep their position, including reactions deferred until a cast settles.
         Queue<Entry> reactions = new();
         _opponentEvent = reactions;
@@ -149,7 +154,8 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
         int previousPath = _path;
         bool wasResolvingOpponentEvent = IsResolvingOpponentEvent;
         IsResolvingOpponentEvent = true;
-        while (!controller.Driver.Finished && reactions.TryDequeue(out Entry entry))
+        // The last opponent can lose before the table records its winner.
+        while (!controller.Driver.Finished && controller.Driver.LivingOpponents > 0 && reactions.TryDequeue(out Entry entry))
         {
             ApplyEntry(entry);
         }

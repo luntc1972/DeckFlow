@@ -623,6 +623,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Moves cards from the top of the library to hand and queues the applicable draw events.</summary>
     internal void Draw(int count, bool opening = false, int lifeLoss = 0)
     {
+        bool notifyOpponents = Driver is TableGame.Seat { Loss: null };
         int drawn = 0;
         for (int i = 0; i < count; i++)
         {
@@ -654,7 +655,7 @@ internal sealed partial class GoldfishPlayer
         if (drawn > 0)
         {
             Driver.CardsDrawn(drawn);
-            DrawCardModels(drawn);
+            DrawCardModels(drawn, notifyOpponents);
         }
 
         if (lifeLoss > 0)
