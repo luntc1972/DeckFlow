@@ -133,8 +133,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
 
         if (sweepId >= 0)
         {
-            sweep = TableChosenSweep.ChooseVariable(player, sweepId, player.Driver.Life - pain - cost.Life);
-            if (sweep.Removal.ToughnessLimit is null)
+            sweep = TableChosenSweep.ChooseAfterPayment(player, sweepId, player.Driver.Life - pain - cost.Life);
+            if (sweep.Removal.Kind != TableRemoval.Kind.Sweep)
             {
                 return false;
             }
@@ -323,7 +323,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
     /// <summary>Finds a sequence of rituals that can fund the target cost without committing the casts.</summary>
     internal List<int>? PlanRituals(Cost cost, int tax = 0, Cost? reserve = null,
         ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int excluded = -1, int effectLife = 0,
-        Span<int> manaLeft = default, bool chosenSweep = false)
+        Span<int> manaLeft = default, bool chosenSweep = false, TableRemoval.Target followupTarget = default)
     {
         if (!cost.IsPayable || !player.Hand.Any(id => player.RitualForecast(player.Card(id)).Amount > 0))
         {
@@ -342,6 +342,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         }
 
         // Spend only scratch mana until a hand-order sequence pays for the follow-up.
+        int earlierDraws = 0;
         List<int> plan = [];
         foreach (int id in player.Hand)
         {
@@ -352,12 +353,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
                 continue;
             }
 
-            int lifeLoss = GoldfishPolicy.LifeLoss(player, id);
-            if (chosenSweep)
-            {
-                lifeLoss += TableChosenSweep.CastLifeLoss(player, card, plan.Count);
-            }
-
+            var ritual = GoldfishCastForecast.Measure(player, card, earlierCasts: plan.Count, earlierDraws: earlierDraws, id: id);
+            int lifeLoss = ritual.Loss;
             if (life < lifeLoss)
             {
                 continue;
@@ -372,6 +369,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             }
 
             plan.Add(id);
+            earlierDraws += ritual.Draws;
             for (int i = 0; i < _sourceCount; i++)
             {
                 _sources[i] = _sources[i] with { Amount = _sources[i].Amount - _spent[i] };
@@ -400,10 +398,13 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
                 followupCost = player.CostToPay(excluded, out followupTax, out _, forecastLife: lifeAfterRituals);
             }
 
-            if (life >= effectLife
-                && CanPayRitualPlanCost(followupCost, followupTax, reserve, life - effectLife, table, floatingCount, out int paymentPain)
-                && (!chosenSweep || TableChosenSweep.ChooseVariable(player, excluded,
-                    lifeAfterRituals - paymentPain - followupCost.Life, plan.Count).Removal.ToughnessLimit is not null))
+            int followupLoss = excluded >= 0
+                ? GoldfishCastForecast.LifeLoss(player, excluded, followupTarget, plan.Count, earlierDraws)
+                : pending.IsEmpty ? effectLife : GoldfishCombos.ForecastPieceLoss(player, pending, plan.Count, earlierDraws);
+            if (life >= followupLoss
+                && CanPayRitualPlanCost(followupCost, followupTax, reserve, life - followupLoss, table, floatingCount, out int paymentPain)
+                && (!chosenSweep || TableChosenSweep.ChooseAfterPayment(player, excluded,
+                    lifeAfterRituals - paymentPain - followupCost.Life, plan.Count, earlierDraws).Removal.Kind == TableRemoval.Kind.Sweep))
             {
                 MeasureManaLeft(manaLeft, _sourceCount);
                 return plan;
@@ -444,7 +445,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         foreach (int id in rituals)
         {
             if (player.Driver.Finished || !player.CanCastManaModel(id) || !Pay(player.CostToPay(id, out int tax), tax, reserve: reserve,
-                unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player, id))
+                unavailable: unavailable, effectLife: GoldfishCastForecast.LifeLoss(player, id))
                 || !player.Cast(id))
             {
                 return false;

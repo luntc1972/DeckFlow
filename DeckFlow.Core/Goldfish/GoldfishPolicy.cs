@@ -274,10 +274,10 @@ internal sealed class GoldfishPolicy
                 return ProgressAfterPayment(available);
             }
 
-            if (!TableChosenSweep.IsVariable(_player.Card(best))
+            if (!TableChosenSweep.NeedsLifeChoice(_player, _player.Card(best))
                 && !_player.Mana.Pay(_player.CostToPay(best, out int ritualTax),
                     ritualTax, spend: false, reserve: SpellReserve(best, reserve),
-                    effectLife: LifeLoss(_player, best)))
+                    effectLife: GoldfishCastForecast.LifeLoss(_player, best, ForecastTarget(_player.Card(best)))))
             {
                 return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
             }
@@ -295,7 +295,7 @@ internal sealed class GoldfishPolicy
             ? LargestWalkingBallistaX(best, castReserve)
             : 1;
         Cost cost = _player.CostToPay(best, out int tax, out _, walkingBallistaX: ballistaX);
-        bool chosenSweep = TableChosenSweep.IsVariable(spell);
+        bool chosenSweep = TableChosenSweep.NeedsLifeChoice(_player, spell);
         if (!chosenSweep)
         {
             if (PlanOverload(best, spell, castReserve) is { } alternate)
@@ -308,7 +308,7 @@ internal sealed class GoldfishPolicy
             }
         }
 
-        int lifeLoss = LifeLoss(_player, best);
+        int lifeLoss = GoldfishCastForecast.LifeLoss(_player, best, target);
         bool paid = chosenSweep
             ? _player.Mana.PaySweep(best, out target, cost, tax, spend: true, reserve: castReserve,
                 effectLife: lifeLoss, convoke: spell.HasConvoke)
@@ -332,6 +332,7 @@ internal sealed class GoldfishPolicy
     private bool TryActivateDiscardManaForSpell(Cost? reserve)
     {
         int best = -1;
+        TableRemoval.Target bestTarget = default;
         int bestScore = 0;
         var commanders = Enumerable.Range(0, _player.CommanderCount).Where(id => !_player.CommanderInPlay[id]);
         foreach (int id in commanders.Concat(_player.Hand))
@@ -339,7 +340,8 @@ internal sealed class GoldfishPolicy
             GoldfishCard card = _player.Card(id);
             TableRemoval.Target target = default;
             // This activation spends a card on its own, before a variable sweep's X can be validated.
-            if (TableChosenSweep.IsVariable(card) || !CanConsider(id, card) || !Driver.ChooseInteraction(card, ref target))
+            if (TableChosenSweep.IsVariable(card) || !CanConsider(id, card, ForecastTarget(card))
+                || !Driver.ChooseInteraction(card, ref target))
             {
                 continue;
             }
@@ -351,9 +353,10 @@ internal sealed class GoldfishPolicy
             }
 
             Cost cost = _player.CostToPay(id, out int tax);
-            if (_player.Mana.CanPayAfterDiscardMana(cost, tax, ReserveForCast(id, card, reserve), id, effectLife: LifeLoss(_player, id)))
+            if (_player.Mana.CanPayAfterDiscardMana(cost, tax, ReserveForCast(id, card, reserve), id, castTarget: target))
             {
                 best = id;
+                bestTarget = target;
                 bestScore = score;
             }
         }
@@ -366,19 +369,20 @@ internal sealed class GoldfishPolicy
         var spell = _player.Card(best);
         var targetCost = _player.CostToPay(best, out int targetTax);
         return _player.Mana.TryActivateDiscardManaFor(targetCost, targetTax, ReserveForCast(best, spell, reserve), best,
-            effectLife: LifeLoss(_player, best));
+            castTarget: bestTarget);
     }
 
     /// <summary>Finds the largest payable Ballista X while preserving the selected reserve.</summary>
     private int LargestWalkingBallistaX(int id, Cost? reserve)
     {
+        int lifeLoss = GoldfishCastForecast.LifeLoss(_player, id);
         int low = 1;
         int high = Math.Max(1, _player.Mana.Available);
         while (low < high)
         {
             int candidate = low + ((high - low + 1) / 2);
             Cost cost = _player.CostToPay(id, out int tax, out _, candidate);
-            if (_player.Mana.Pay(cost, tax, spend: false, reserve: reserve))
+            if (_player.Mana.Pay(cost, tax, spend: false, reserve: reserve, effectLife: lifeLoss))
             {
                 low = candidate;
             }
@@ -500,14 +504,15 @@ internal sealed class GoldfishPolicy
             manaNeeded -= cost.Life / 2.0;
         }
 
-        if (!CanConsider(id, card) || (convokeOnly && !card.HasConvoke)
+        TableRemoval.Target target = overload?.Target ?? ForecastTarget(card);
+        if (!CanConsider(id, card, target) || (convokeOnly && !card.HasConvoke)
             || (!card.HasConvoke && !useRituals && manaNeeded > available))
         {
             return;
         }
 
-        bool chosenSweep = TableChosenSweep.IsVariable(card);
-        int score = overload.HasValue || (chosenSweep && Driver is TableGame.Seat) ? 800 : Score(id, card);
+        bool chosenSweep = TableChosenSweep.NeedsLifeChoice(_player, card);
+        int score = overload.HasValue || (TableChosenSweep.IsVariable(card) && Driver is TableGame.Seat) ? 800 : Score(id, card);
         if (score <= 0)
         {
             return;
@@ -520,7 +525,7 @@ internal sealed class GoldfishPolicy
         }
 
         Span<int> manaLeft = stackalloc int[1];
-        if (!TrySpellPayment(id, card, cost, tax, reserve, useRituals, chosenSweep, out var plan, options is null ? default : manaLeft))
+        if (!TrySpellPayment(id, card, target, cost, tax, reserve, useRituals, chosenSweep, out var plan, options is null ? default : manaLeft))
         {
             return;
         }
@@ -537,15 +542,15 @@ internal sealed class GoldfishPolicy
     }
 
     /// <summary>Tests direct payment or finds a ritual plan while preserving the chosen reserve.</summary>
-    private bool TrySpellPayment(int id, GoldfishCard card, Cost cost, int tax, Cost? reserve, bool useRituals,
+    private bool TrySpellPayment(int id, GoldfishCard card, TableRemoval.Target target, Cost cost, int tax, Cost? reserve, bool useRituals,
         bool chosenSweep, out List<int>? rituals, Span<int> manaLeft = default)
     {
-        int lifeLoss = LifeLoss(_player, id);
+        int lifeLoss = GoldfishCastForecast.LifeLoss(_player, id, target);
         rituals = null;
         if (useRituals)
         {
             rituals = _player.Mana.PlanRituals(cost, tax, reserve, excluded: id, effectLife: lifeLoss,
-                manaLeft: manaLeft, chosenSweep: chosenSweep);
+                manaLeft: manaLeft, chosenSweep: chosenSweep, followupTarget: target);
             return rituals is not null;
         }
 
@@ -565,7 +570,7 @@ internal sealed class GoldfishPolicy
         }
 
         Cost cost = _player.CostToPay(id, out int tax, out _, alternativeCost: overload);
-        return _player.Mana.Pay(cost, tax, spend: false, reserve: reserve, effectLife: LifeLoss(_player, id))
+        return _player.Mana.Pay(cost, tax, spend: false, reserve: reserve, effectLife: GoldfishCastForecast.LifeLoss(_player, id, target))
             ? (target, cost, tax) : null;
     }
 
@@ -581,56 +586,32 @@ internal sealed class GoldfishPolicy
 
     /// <summary>Checks whether the pilot would use a free cast opportunity for the card.</summary>
     internal bool WantsFreeCast(int id, GoldfishCard card) =>
-        IsModelledForDriver(card) && CanConsider(id, card) && Score(id, card) > 0;
+        IsModelledForDriver(card) && CanConsider(id, card, ForecastTarget(card)) && Score(id, card) > 0
+        && (!TableChosenSweep.NeedsLifeChoice(_player, card)
+            || TableChosenSweep.ChooseAfterPayment(_player, id, Driver.Life).Removal.Kind == TableRemoval.Kind.Sweep);
 
     /// <summary>Checks whether the card has a role or interaction recognized by this driver.</summary>
     private bool IsModelledForDriver(GoldfishCard card) =>
         card.IsModelled || Driver.SupportsInteraction(card);
 
     /// <summary>Checks whether the card is eligible for normal spell selection.</summary>
-    private bool CanConsider(int id, GoldfishCard card) =>
-        !card.IsLand && Driver.Life > LifeLoss(_player, id) && _player.RitualForecast(card).Amount == 0
+    private bool CanConsider(int id, GoldfishCard card, TableRemoval.Target target = default) =>
+        !card.IsLand && Driver.Life > GoldfishCastForecast.LifeLoss(_player, id, target) && _player.RitualForecast(card).Amount == 0
         && Driver.CanPlay(card)
         && card.Name != "Teferi's Protection"
         && (!IsPiece(id) || card.IsPermanent || card.Name == "Revival // Revenge");
 
-    /// <summary>Totals modeled life losses that apply as the selected card resolves.</summary>
-    internal static int LifeLoss(GoldfishPlayer player, int id)
+    /// <summary>Determines whether the modal spell will use removal instead of its draw mode.</summary>
+    private TableRemoval.Target ForecastTarget(GoldfishCard card)
     {
-        GoldfishCard card = player.Card(id);
-        int loss = 0;
-        if (!card.IsPermanent)
+        TableRemoval.Target target = default;
+        if (card.TableInteraction.Fallback == TableRemoval.Modal.DrawTwo)
         {
-            foreach (Effect effect in card.Effects)
-            {
-                if (effect.Trigger == Trigger.Resolution
-                    || (effect.Trigger == Trigger.EntersOrAttacks && effect.Kind == EffectKind.LifeLoss && effect.Approximation is not null))
-                {
-                    loss += LifeLoss(effect);
-                }
-            }
-
-            return loss;
+            Driver.ChooseInteraction(card, ref target);
         }
 
-        bool isCommander = player.IsCommander(id);
-        int? entryCharge = null;
-        foreach (Effect effect in card.Effects)
-        {
-            if (player.FiresOnEntry(card, effect, ref entryCharge, isCommander))
-            {
-                loss += LifeLoss(effect);
-            }
-        }
-
-        return loss;
+        return target;
     }
-
-    /// <summary>Returns the known life loss for one effect.</summary>
-    private static int LifeLoss(Effect effect) =>
-        effect.Kind != EffectKind.LifeLoss ? effect.DrawLifeLoss
-            : effect.Approximation is { } approximation ? approximation.MaximumLifeLoss
-            : effect.Amount;
 
     /// <summary>Chooses and pays for an eligible Warp deployment.</summary>
     internal GoldfishPlayer.Permanent? Warp()
@@ -649,7 +630,7 @@ internal sealed class GoldfishPolicy
         {
             GoldfishCard card = _player.Card(id);
             if (card.WarpCost is { } cost && CanConsider(id, card)
-                && _player.Mana.Pay(cost, reserve: reserve, effectLife: LifeLoss(_player, id)))
+                && _player.Mana.Pay(cost, reserve: reserve, effectLife: GoldfishCastForecast.LifeLoss(_player, id)))
             {
                 return _player.Cast(id) ? _player.Board.Find(permanent => permanent.Id == id) : null;
             }
@@ -751,7 +732,7 @@ internal sealed class GoldfishPolicy
                     }
 
                     reserve = Driver.KeepsReserveUntapped ? TableReserve() : reserve ?? Reserve(_player.Mana.Available);
-                    if (!_player.Mana.Pay(cost, reserve: reserve, unavailable: unavailable, effectLife: LifeLoss(effect)))
+                    if (!_player.Mana.Pay(cost, reserve: reserve, unavailable: unavailable, effectLife: GoldfishCastForecast.EffectLifeLoss(effect)))
                     {
                         break;
                     }
@@ -1034,7 +1015,7 @@ internal sealed class GoldfishPolicy
 
         if (Driver is not TableGame.Seat && TableChosenSweep.IsVariable(card))
         {
-            return TableChosenSweep.ChooseVariable(_player, id, Driver.Life).Removal.ToughnessLimit is null ? 0 : 800;
+            return TableChosenSweep.ChooseAfterPayment(_player, id, Driver.Life).Removal.ToughnessLimit is null ? 0 : 800;
         }
 
         if (Driver.InteractionScore(card) is int interactionScore)

@@ -270,7 +270,7 @@ internal sealed partial class GoldfishPlayer
             var response = Card(id);
             if (!response.IsPermanent || response.IsLand || !response.CastingCost.IsPayable || response.CastingCost.HasX
                 || (!anyPermanent && !response.IsLegendary && !response.Types.HasFlag(CardType.Artifact))
-                || !MayCast(id) || !Mana.Pay(CostToPay(id, out int tax), tax))
+                || !MayCast(id) || !Mana.Pay(CostToPay(id, out int tax), tax, effectLife: GoldfishCastForecast.LifeLoss(this, id)))
             {
                 continue;
             }

@@ -88,7 +88,7 @@ internal sealed class GoldfishHealthRecorder(GoldfishDeck deck)
             }
 
             Cost cost = player.CostToPay(id, out int tax);
-            int lifeLoss = GoldfishPolicy.LifeLoss(player, id);
+            int lifeLoss = GoldfishCastForecast.LifeLoss(player, id);
             Cost printedRelaxed = _relaxedCosts[id];
             bool hasColors = printedRelaxed.Symbols.Count != card.CastingCost.Symbols.Count;
             Cost relaxed = !hasColors ? cost : cost.Generic == card.CastingCost.Generic ? printedRelaxed

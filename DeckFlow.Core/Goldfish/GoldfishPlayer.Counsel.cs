@@ -361,7 +361,8 @@ internal sealed partial class GoldfishPlayer
         if (_lurrusTurn != Driver.Turn && ControlsCounsel("Lurrus of the Dream-Den"))
         {
             int id = Graveyard.FirstOrDefault(i => Card(i).IsPermanent && !Card(i).IsLand && Card(i).ManaValue <= 2, -1);
-            if (id >= 0 && Mana.Pay(CostToPay(id, out int tax), tax) && TakeFromGraveyard(id))
+            if (id >= 0 && Mana.Pay(CostToPay(id, out int tax), tax, effectLife: GoldfishCastForecast.LifeLoss(this, id))
+                && TakeFromGraveyard(id))
             {
                 _lurrusTurn = Driver.Turn;
                 Hand.Add(id);

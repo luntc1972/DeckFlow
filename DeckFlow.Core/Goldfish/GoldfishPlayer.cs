@@ -771,7 +771,8 @@ internal sealed partial class GoldfishPlayer
     internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false,
         bool fromTop = false, Permanent? historicPermission = null, int walkingBallistaX = 1)
     {
-        if (Driver.Finished || !MayCast(id, fromTop || historicPermission is not null) || Driver.Life <= GoldfishPolicy.LifeLoss(this, id)
+        if (Driver.Finished || !MayCast(id, fromTop || historicPermission is not null)
+            || Driver.Life <= GoldfishCastForecast.ResolutionLifeLoss(this, id)
             || ((fromTop || historicPermission is not null) && id != TopCard)
             || (historicPermission is not null && HistoricTopSource(id) != historicPermission)
             || (free && target.Removal.Kind == TableRemoval.Kind.OpponentsBounce))
@@ -787,7 +788,7 @@ internal sealed partial class GoldfishPlayer
             if (free || target.Removal.Kind != TableRemoval.Kind.Sweep || target.Removal.ToughnessLimit is null
                 || target.Caster != (Driver as TableGame.Seat))
             {
-                target = TableChosenSweep.ChooseVariable(this, id, Driver.Life);
+                target = TableChosenSweep.ChooseAfterPayment(this, id, Driver.Life);
             }
 
             if (target.Removal.ToughnessLimit is not int selectedAmount)
@@ -1131,7 +1132,7 @@ internal sealed partial class GoldfishPlayer
             var priority = (prioritize && needsRoll, prioritize && !PaysNoManaWithCommander(id));
             int order = priority.CompareTo(bestPriority);
             if ((best < 0 || order < 0 || (order == 0 && Policy.Compare(id, best) < 0))
-                && Mana.Pay(cost, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(this, id)))
+                && Mana.Pay(cost, tax, spend: false, effectLife: GoldfishCastForecast.LifeLoss(this, id, removalMode: needsRoll)))
             {
                 best = id;
                 bestPriority = priority;
@@ -1149,7 +1150,7 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        if (!Mana.Pay(CostToPay(best, out int answerTax), answerTax, effectLife: GoldfishPolicy.LifeLoss(this, best)))
+        if (!Mana.Pay(CostToPay(best, out int answerTax), answerTax, effectLife: GoldfishCastForecast.LifeLoss(this, best, removalMode: removalMode)))
         {
             return false;
         }

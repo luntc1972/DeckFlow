@@ -48,13 +48,16 @@ internal sealed partial class GoldfishMana
 
     /// <summary>Tests whether a legal Skirge or Bog Witch activation can fund the payment.</summary>
     internal bool CanPayAfterDiscardMana(Cost cost, int tax = 0, Cost? reserve = null, int excluded = -1,
-        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int effectLife = 0) =>
-        CanPayAfterSkirge(cost, tax, reserve, excluded, unavailable, pending, effectLife)
-        || FindBogWitchPlan(cost, tax, reserve, excluded, unavailable, pending, effectLife) is not null;
+        TableRemoval.Target castTarget = default)
+    {
+        int effectLife = DiscardAndCastLoss(excluded, default, castTarget);
+        return CanPayAfterSkirge(cost, tax, reserve, excluded, default, default, effectLife)
+            || FindBogWitchPlan(cost, tax, reserve, excluded, default, default, effectLife) is not null;
+    }
 
     /// <summary>Commits one useful discard-mana activation with its modeled costs.</summary>
     internal bool TryActivateDiscardManaFor(Cost cost, int tax = 0, Cost? reserve = null, int excluded = -1,
-        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int effectLife = 0)
+        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, TableRemoval.Target castTarget = default)
     {
         if (!player.HasDiscardMana)
         {
@@ -67,6 +70,7 @@ internal sealed partial class GoldfishMana
             return false;
         }
 
+        int effectLife = DiscardAndCastLoss(excluded, pending, castTarget);
         if (CanPayAfterSkirge(cost, tax, reserve, excluded, unavailable, pending, effectLife))
         {
             return player.ActivateDiscardMana(discard, 1);
@@ -80,13 +84,22 @@ internal sealed partial class GoldfishMana
         Span<int> seedExcluded = stackalloc int[unavailable.Length + 1];
         unavailable.CopyTo(seedExcluded);
         seedExcluded[^1] = witch.Id;
-        if (!Pay(BogWitchSeed, unavailable: seedExcluded))
+        if (!Pay(BogWitchSeed, unavailable: seedExcluded, effectLife: effectLife))
         {
             return false;
         }
 
         player.Tap(witch);
         return player.ActivateDiscardMana(discard, 3);
+    }
+
+    /// <summary>Budgets the discard reactions and the cast that the mana will fund.</summary>
+    private int DiscardAndCastLoss(int excluded, ReadOnlySpan<int> pending, TableRemoval.Target castTarget)
+    {
+        var discard = GoldfishCastForecast.DiscardLoss(player);
+        int castLoss = excluded >= 0 ? GoldfishCastForecast.LifeLoss(player, excluded, castTarget, earlierDraws: discard.Draws)
+            : GoldfishCombos.ForecastPieceLoss(player, pending, earlierDraws: discard.Draws);
+        return discard.Loss + castLoss;
     }
 
     /// <summary>Finds a ready Witch and forecasts payment after the exact black seed is spent.</summary>

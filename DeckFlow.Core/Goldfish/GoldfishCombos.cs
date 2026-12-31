@@ -287,10 +287,11 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 Life = life,
             };
             bool table = player.Driver is TableGame.Seat;
-            if (!player.Mana.Pay(cost, spend: !table, unavailable: tapPieces[..tapCount]))
+            int effectLife = ForecastPieceLoss(player, pending[..handPieces]);
+            if (!player.Mana.Pay(cost, spend: !table, unavailable: tapPieces[..tapCount], effectLife: effectLife))
             {
                 var rituals = player.Mana.PlanRituals(cost, unavailable: tapPieces[..tapCount],
-                    pending: pending[..handPieces]);
+                    pending: pending[..handPieces], effectLife: effectLife);
                 if (rituals is null)
                 {
                     if (player.Mana.TryActivateDiscardManaFor(cost, unavailable: tapPieces[..tapCount], pending: pending[..handPieces]))
@@ -396,4 +397,20 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
 
     /// <summary>Tests a candidate card against a required combo piece.</summary>
     private static bool Matches(string left, string? right) => StringComparer.OrdinalIgnoreCase.Equals(left, right);
+
+    /// <summary>Budgets each pending cast once and advances cast and draw counts in combo order.</summary>
+    internal static int ForecastPieceLoss(GoldfishPlayer player, ReadOnlySpan<int> pending, int earlierCasts = 0, int earlierDraws = 0)
+    {
+        int loss = 0;
+        foreach (int id in pending)
+        {
+            var forecast = GoldfishCastForecast.Measure(player, player.Card(id), player.IsCommander(id),
+                earlierCasts: earlierCasts, earlierDraws: earlierDraws, id: id);
+            earlierCasts++;
+            loss += forecast.Loss;
+            earlierDraws += forecast.Draws;
+        }
+
+        return loss;
+    }
 }

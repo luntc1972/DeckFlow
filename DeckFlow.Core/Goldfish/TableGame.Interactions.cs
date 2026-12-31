@@ -65,7 +65,8 @@ internal sealed partial class TableGame
         foreach (int id in player.Hand)
         {
             if (player.Card(id).Name == "Teferi's Protection" && player.MayCast(id)
-                && player.Mana.Pay(player.CostToPay(id, out int protectionTax), protectionTax))
+                && player.Mana.Pay(player.CostToPay(id, out int protectionTax), protectionTax,
+                    effectLife: GoldfishCastForecast.LifeLoss(player, id)))
             {
                 player.TakeFromOrigin(id);
                 player.Resolve(id);
@@ -73,7 +74,7 @@ internal sealed partial class TableGame
                 return;
             }
             if (player.Card(id).Name != "Aetherize" || !player.MayCast(id)
-                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax))
+                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: GoldfishCastForecast.LifeLoss(player, id)))
             {
                 continue;
             }

@@ -348,6 +348,15 @@ internal sealed partial class TableGame
     private readonly bool _hasOpponentDrawEvents;
 
     /// <summary>Whether any seat uses the table-only draw rules dispatched alongside card models.</summary>
+    /// <summary>Whether any seat can drain the player casting a spell.</summary>
+    internal bool HasForecastCastDrains { get; }
+
+    /// <summary>Whether any seat can drain a rival on a draw.</summary>
+    internal bool HasForecastDrawDrains { get; }
+
+    /// <summary>Whether any seat can react to a rival's discard.</summary>
+    internal bool HasForecastDiscardDrains { get; }
+
     internal bool HasOpponentDrawRules { get; }
 
     /// <summary>Whether any seat has a card that listens for opponents searching their libraries.</summary>
@@ -396,6 +405,9 @@ internal sealed partial class TableGame
         HasAnyPlayerUpkeepEvents = decks.Any(deck => deck.Facts.HasAnyPlayerUpkeepEvents);
         HasAnyPlayerCreatureEntryEvents = decks.Any(deck => deck.Facts.HasAnyPlayerCreatureEntryEvents);
         HasOpponentDrawRules = decks.Any(deck => deck.Facts.HasOpponentDrawRules || deck.Facts.HasOpponentSecondDrawRules);
+        HasForecastCastDrains = Seats.Any(seat => seat.Player.ForecastsRivalCastDrain);
+        HasForecastDrawDrains = Seats.Any(seat => seat.Player.ForecastsRivalDrawDrain);
+        HasForecastDiscardDrains = Seats.Any(seat => seat.Player.ForecastsRivalDiscardDrain);
         _hasCastingRestrictions = decks.Any(deck => deck.Facts.Cards.Any(card => card.CastingRestriction != GoldfishCastingRestrictions.Rule.None));
         Order = order ?? Enumerable.Range(0, TableSimulator.SeatCount).ToArray();
         if (order is null)

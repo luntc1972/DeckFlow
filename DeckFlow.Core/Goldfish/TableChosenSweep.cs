@@ -19,14 +19,7 @@ internal static class TableChosenSweep
     {
         if (IsCrux(card))
         {
-            var dragons = new TableRemoval.Interaction(TableRemoval.Kind.Sweep, TableRemoval.Victims.Creature, Dragons: true);
-            if (caster.CanSweepWith(dragons))
-            {
-                return new(null, null, dragons, caster);
-            }
-
-            var others = dragons with { Dragons = false };
-            return caster.CanSweepWith(others) ? new(null, null, others, caster) : default;
+            return ChooseCrux(caster, card, caster.Life, 0, 0);
         }
 
         GoldfishPlayer player = caster.Player;
@@ -40,17 +33,40 @@ internal static class TableChosenSweep
             }
         }
 
-        return ChooseVariable(player, card, caster.Life, otherCards, 0);
+        return ChooseVariable(player, card, caster.Life, otherCards, 0, 0);
     }
 
-    /// <summary>Chooses X using the life and hand that will remain after the planned payment.</summary>
-    internal static TableRemoval.Target ChooseVariable(GoldfishPlayer player, int id, double life, int earlierRituals = 0) =>
-        ChooseVariable(player, player.Card(id), life,
-            player.Hand.Count - (player.Hand.Contains(id) ? 1 : 0) - earlierRituals, earlierRituals);
+    /// <summary>Checks whether payment must leave room for a sweep mode chosen using the remaining life.</summary>
+    internal static bool NeedsLifeChoice(GoldfishPlayer player, GoldfishCard card) =>
+        IsVariable(card) || (IsCrux(card) && player.Driver is TableGame.Seat);
+
+    /// <summary>Chooses a sweep using the life and hand that will remain after the planned payment.</summary>
+    internal static TableRemoval.Target ChooseAfterPayment(GoldfishPlayer player, int id, double life,
+        int earlierRituals = 0, int earlierDraws = 0) =>
+        player.Driver is TableGame.Seat caster && IsCrux(player.Card(id))
+            ? ChooseCrux(caster, player.Card(id), life, earlierRituals, earlierDraws)
+            : ChooseVariable(player, player.Card(id), life,
+                player.Hand.Count - (player.Hand.Contains(id) ? 1 : 0) - earlierRituals, earlierRituals, earlierDraws);
+
+    /// <summary>Keeps the original Dragon mode priority among survivable, worthwhile choices.</summary>
+    private static TableRemoval.Target ChooseCrux(TableGame.Seat caster, GoldfishCard card, double life,
+        int earlierRituals, int earlierDraws)
+    {
+        var dragons = new TableRemoval.Interaction(TableRemoval.Kind.Sweep, TableRemoval.Victims.Creature, Dragons: true);
+        if (caster.CanSweepWith(dragons) && life > GoldfishCastForecast.Measure(caster.Player, card, removal: dragons,
+                earlierCasts: earlierRituals, earlierDraws: earlierDraws).Loss)
+        {
+            return new(null, null, dragons, caster);
+        }
+
+        var others = dragons with { Dragons = false };
+        return caster.CanSweepWith(others) && life > GoldfishCastForecast.Measure(caster.Player, card, removal: others,
+            earlierCasts: earlierRituals, earlierDraws: earlierDraws).Loss ? new(null, null, others, caster) : default;
+    }
 
     /// <summary>Finds the largest survivable sweep that is worthwhile at the current board.</summary>
     private static TableRemoval.Target ChooseVariable(GoldfishPlayer player, GoldfishCard card, double life, int otherCards,
-        int earlierRituals)
+        int earlierRituals, int earlierDraws)
     {
         TableGame.Seat? caster = player.Driver as TableGame.Seat;
         if (caster is null && player.Driver.InteractionScore(card) is not > 0)
@@ -58,21 +74,17 @@ internal static class TableChosenSweep
             return default;
         }
 
-        life -= CastLifeLoss(player, card, earlierRituals);
         bool dreams = card.Name == "Sickening Dreams";
         int cap = dreams ? 3 : 4;
         // Abstract rivals have no creature sizes, so only a full sweep can clear their boards.
         int minimum = caster is null ? cap : 1;
         for (int amount = dreams ? Math.Min(cap, otherCards) : cap; amount >= minimum; amount--)
         {
-            if (amount >= life || (dreams && amount + DiscardLifeLoss(player, caster, amount, earlierRituals + 1) >= life))
-            {
-                continue;
-            }
-
             var removal = new TableRemoval.Interaction(TableRemoval.Kind.Sweep, TableRemoval.Victims.Creature,
                 ToughnessLimit: amount, ReducesToughness: !dreams);
-            if (caster is null || caster.CanSweepWith(removal))
+            if (amount < life && (caster is null || caster.CanSweepWith(removal))
+                && life > GoldfishCastForecast.Measure(player, card, removal: removal, earlierCasts: earlierRituals,
+                    earlierDraws: earlierDraws).Loss)
             {
                 return new(null, null, removal, caster);
             }
@@ -81,53 +93,8 @@ internal static class TableChosenSweep
         return default;
     }
 
-    /// <summary>Forecasts direct cast-trigger losses for a sweep or a ritual that will fund it.</summary>
-    /// <remarks>Trigger chains such as an Archmage Emeritus draw causing Sheoldred to drain the caster are excluded.</remarks>
-    internal static int CastLifeLoss(GoldfishPlayer player, GoldfishCard spell, int earlierRituals)
-    {
-        int loss = player.SpellsCastThisTurn + earlierRituals == 1 && player.ControlsLotho() ? 1 : 0;
-        loss += player.OwnCastLifeLoss(spell, earlierRituals + 1);
-        if (player.Driver is TableGame.Seat caster)
-        {
-            foreach (TableGame.Seat rival in caster.Game.Seats)
-            {
-                if (rival == caster || rival.Loss is not null)
-                {
-                    continue;
-                }
-
-                GoldfishPlayer listener = rival.Player;
-                // A queued opponent-cast drain can resolve even after the sweep removes its source.
-                if (listener.HasOpponentCastEvents)
-                {
-                    loss += listener.QueuedLifeLoss(Trigger.OpponentCastsSpell, own: false);
-                }
-
-                if (!spell.IsCreature && listener.HasOpponentNoncreatureCastRules)
-                {
-                    loss += listener.QueuedLifeLoss(Trigger.OpponentNoncreatureCast, own: false);
-                }
-            }
-        }
-
-        return loss;
-    }
-
-    /// <summary>Forecasts direct losses from paying the chosen discard cost.</summary>
-    private static int DiscardLifeLoss(GoldfishPlayer player, TableGame.Seat? caster, int amount, int additionalCasts)
-    {
-        int loss = player.DiscardLifeLoss(amount, own: true, additionalCasts);
-        if (caster is not null)
-        {
-            foreach (TableGame.Seat rival in caster.Game.Seats)
-            {
-                if (rival != caster && rival.Loss is null)
-                {
-                    loss += rival.Player.DiscardLifeLoss(amount, own: false);
-                }
-            }
-        }
-
-        return loss;
-    }
+    /// <summary>Forecasts cast-trigger losses, including one step of draw reactions.</summary>
+    /// <remarks>Ignores life gained and uses the worst case for chance effects.</remarks>
+    internal static int CastLifeLoss(GoldfishPlayer player, GoldfishCard spell, int earlierRituals) =>
+        GoldfishCastForecast.CastLifeLoss(player, spell, earlierRituals);
 }

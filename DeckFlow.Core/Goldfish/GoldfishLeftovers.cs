@@ -17,8 +17,8 @@ internal static class GoldfishLeftovers
             }
 
             var card = player.Card(best);
-            if (!player.Mana.Pay(player.CostToPay(best, out int tax), tax, effectLife: GoldfishPolicy.LifeLoss(player, best),
-                convoke: card.HasConvoke) || !player.Cast(best))
+            Cost cost = player.CostToPay(best, out int tax);
+            if (!PayLeftover(player, best, card, cost, tax, spend: true, out var target) || !player.Cast(best, target: target))
             {
                 break;
             }
@@ -76,12 +76,27 @@ internal static class GoldfishLeftovers
                 return;
             }
 
-            if (player.Mana.Pay(cost, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(player, id),
-                convoke: card.HasConvoke))
+            if (PayLeftover(player, id, card, cost, tax, spend: false, out _))
             {
                 best = id;
                 bestValue = value;
             }
         }
+    }
+
+    /// <summary>Checks or pays for the leftover's actual casting mode.</summary>
+    private static bool PayLeftover(GoldfishPlayer player, int id, GoldfishCard card, Cost cost, int tax,
+        bool spend, out TableRemoval.Target target)
+    {
+        target = default;
+        if (card.TableInteraction.Fallback == TableRemoval.Modal.DrawTwo)
+        {
+            player.Driver.ChooseInteraction(card, ref target);
+        }
+
+        int lifeLoss = GoldfishCastForecast.LifeLoss(player, id, target);
+        return TableChosenSweep.NeedsLifeChoice(player, card)
+            ? player.Mana.PaySweep(id, out target, cost, tax, spend, reserve: null, effectLife: lifeLoss, convoke: card.HasConvoke)
+            : player.Mana.Pay(cost, tax, spend: spend, effectLife: lifeLoss, convoke: card.HasConvoke);
     }
 }

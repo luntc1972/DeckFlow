@@ -97,9 +97,15 @@ internal sealed partial class TableGame
         foreach (int id in player.HandWithFreeAnswersFirst())
         {
             GoldfishCard answer = player.Card(id);
-            if (!player.MayCast(id) || !TableCounterspell.Matches(answer, spell)
-                || (!player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: GoldfishPolicy.LifeLoss(player, id))
-                    && !TryPayCounterspellSacrifice(player, answer)))
+            if (!player.MayCast(id) || !TableCounterspell.Matches(answer, spell))
+            {
+                continue;
+            }
+
+            int lifeLoss = GoldfishCastForecast.LifeLoss(player, id);
+            if (player.Driver.Life <= lifeLoss
+                || (!player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: lifeLoss)
+                    && !TryPayCounterspellSacrifice(player, answer, lifeLoss)))
             {
                 continue;
             }
@@ -121,7 +127,7 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Pays a supported counterspell's additional creature sacrifice cost.</summary>
-    private static bool TryPayCounterspellSacrifice(GoldfishPlayer player, GoldfishCard answer)
+    private static bool TryPayCounterspellSacrifice(GoldfishPlayer player, GoldfishCard answer, int castLoss)
     {
         if (!TableCounterspell.CanSacrificeBlueCreature(answer))
         {
@@ -131,7 +137,7 @@ internal sealed partial class TableGame
         Permanent? creature = player.Board
             .Where(piece => !piece.Removed && piece.Id >= 0 && piece.Creature && piece.Card.CreatureColors.HasFlag(ManaColor.Blue))
             .MinBy(piece => player.IsCommander(piece.Id));
-        if (creature is null)
+        if (creature is null || player.Driver.Life <= castLoss + GoldfishCastForecast.SacrificeLoss(player, creature))
         {
             return false;
         }
@@ -157,7 +163,7 @@ internal sealed partial class TableGame
             GoldfishCard spell = player.Card(id);
             if (!ComboIntact(caster, pieces, tapPieces) || !ComboPieceAvailable(player, id)
                 || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: RemainingCost(player, pending[(i + 1)..]),
-                    unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(player, id), persistentReserve: false))
+                    unavailable: tapPieces, effectLife: GoldfishCombos.ForecastPieceLoss(player, pending[i..]), persistentReserve: false))
             {
                 return false;
             }
@@ -234,7 +240,7 @@ internal sealed partial class TableGame
         {
             Cost cost = player.CostToPay(id, out int tax);
             generic += cost.Generic + tax;
-            life += cost.Life + GoldfishPolicy.LifeLoss(player, id);
+            life += cost.Life;
             symbols.AddRange(cost.Symbols);
         }
 
@@ -344,7 +350,7 @@ internal sealed partial class TableGame
             if (!spell.Types.HasFlag(CardType.Instant) || removal.Kind != TableRemoval.Kind.Targeted
                 || !removal.Matches(owner, permanent, seat)
                 || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: player.Policy.TableReserve(excluded: id),
-                    effectLife: GoldfishPolicy.LifeLoss(player, id)))
+                    effectLife: GoldfishCastForecast.LifeLoss(player, id, removalMode: true)))
             {
                 continue;
             }

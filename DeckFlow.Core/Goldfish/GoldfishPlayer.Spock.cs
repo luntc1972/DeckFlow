@@ -379,7 +379,8 @@ internal sealed partial class GoldfishPlayer
                 case "Zefram Cochrane, Warp Pioneer" when source.LastHistoricPlayTurn != Driver.Turn:
                     int top = TopCard;
                     if (top >= 0 && !Card(top).IsLand && (Card(top).Types & CardType.Artifact) != 0
-                        && MayCast(top, fromTop: true) && Mana.Pay(CostToPay(top, out int tax), tax))
+                        && MayCast(top, fromTop: true)
+                        && Mana.Pay(CostToPay(top, out int tax), tax, effectLife: GoldfishCastForecast.LifeLoss(this, top)))
                     {
                         source.LastHistoricPlayTurn = Driver.Turn;
                         Cast(top, fromTop: true);
@@ -396,7 +397,7 @@ internal sealed partial class GoldfishPlayer
             int resupply = Graveyard.FirstOrDefault(id => Card(id).Name == Resupply, -1);
             if (resupply >= 0 && MayCast(resupply)
                 && Board.Find(static p => p.Creature && p.Id >= 0 && !p.Land) is { } target
-                && Mana.Pay(BeamMeUp) && TakeFromGraveyard(resupply))
+                && Mana.Pay(BeamMeUp, effectLife: GoldfishCastForecast.LifeLoss(this, resupply)) && TakeFromGraveyard(resupply))
             {
                 ReturnToHand(target);
                 Cast(resupply);
@@ -416,7 +417,7 @@ internal sealed partial class GoldfishPlayer
         foreach (int id in Graveyard.ToArray())
         {
             var card = Card(id);
-            if (card.IsLand || !card.IsPermanent || !MayCast(id) || !Mana.Pay(CostToPay(id, out int tax), tax))
+            if (card.IsLand || !card.IsPermanent || !MayCast(id) || !Mana.Pay(CostToPay(id, out int tax), tax, effectLife: GoldfishCastForecast.LifeLoss(this, id)))
             {
                 continue;
             }

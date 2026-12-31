@@ -68,6 +68,21 @@ internal sealed class GoldfishDeckFacts
         HasTokenBatchEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.TokenBatchEntered));
         HasWinotaAttack = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.WinotaAttack));
         HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
+        HasForecastCastEvents = Cards.Any(card => card.Effects.Any(effect => ForecastsOwnLifeOrDraw(effect)
+            && effect.Trigger is Trigger.SpellCast or Trigger.InstantOrSorceryCast or Trigger.NoncreatureCast or Trigger.CreatureCast
+                or Trigger.CreatureOrSpacecraftCast or Trigger.HistoricCastOnceEachTurn or Trigger.LegendarySpellCast or Trigger.Magecraft));
+        HasForecastLotho = Cards.Any(card => card.Name == "Lotho, Corrupt Shirriff");
+        HasForecastOwnDrawDrain = Cards.Any(card => card.Effects.Any(effect =>
+            effect.Trigger is Trigger.CardDrawn or Trigger.SecondCardDrawn && effect.Kind == EffectKind.LifeLoss));
+        HasForecastRivalDrawDrain = Cards.Any(card => card.Effects.Any(effect => ForecastsRivalDrain(effect)
+            && effect.Trigger is Trigger.OpponentDraws or Trigger.OpponentSecondDraw or Trigger.OpponentDrawsCard));
+        HasForecastRivalCastDrain = Cards.Any(card => card.Effects.Any(effect => ForecastsRivalDrain(effect)
+            && effect.Trigger is Trigger.OpponentCastsSpell or Trigger.OpponentNoncreatureCast));
+        HasForecastRivalDiscardDrain = Cards.Any(card => card.Effects.Any(effect => ForecastsRivalDrain(effect)
+            && effect.Trigger is Trigger.AnyCardDiscarded or Trigger.DiscardBatch));
+        HasForecastDeathEvents = Cards.Any(card => card.Effects.Any(effect =>
+            effect.Trigger is Trigger.CreatureDies or Trigger.OtherCreatureDies
+            && (ForecastsOwnLifeOrDraw(effect) || ForecastsRivalDrain(effect))));
         NeedsTriggerQueue = HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents || HasOpponentDrawEvents || HasAltarEntryEvents
             || HasLegendaryCastEvents || HasTokenBatchEvents
             || Cards.Any(card => card.Effects.Any(effect =>
@@ -172,6 +187,36 @@ internal sealed class GoldfishDeckFacts
     internal bool TracksDescend { get; }
     internal bool HasSkirgeMana { get; }
     internal bool HasBogWitchMana { get; }
+    /// <summary>Whether any card can listen to an event fired by its controller's cast.</summary>
+    internal bool HasForecastCastEvents { get; }
+
+    /// <summary>Whether the deck can field Lotho's second-spell life payment.</summary>
+    internal bool HasForecastLotho { get; }
+
+    /// <summary>Whether the deck can lose life when its controller draws.</summary>
+    internal bool HasForecastOwnDrawDrain { get; }
+
+    /// <summary>Whether the deck can drain a rival for drawing.</summary>
+    internal bool HasForecastRivalDrawDrain { get; }
+
+    /// <summary>Whether the deck can drain a rival on a cast.</summary>
+    internal bool HasForecastRivalCastDrain { get; }
+
+    /// <summary>Whether the deck can drain a rival on a discard.</summary>
+    internal bool HasForecastRivalDiscardDrain { get; }
+
+    /// <summary>Recognizes effects that can cost life or start a draw reaction.</summary>
+    private static bool ForecastsOwnLifeOrDraw(Effect effect) => effect.DrawLifeLoss > 0
+        || effect.Kind is EffectKind.LifeLoss or EffectKind.RalCoinFlip or EffectKind.Draw or EffectKind.SacrificeFoodForDraw
+            or EffectKind.DrawWithGainedLife or EffectKind.RevealLandOrDraw or EffectKind.Explore;
+
+    /// <summary>Recognizes effects that can drain the player who triggered them.</summary>
+    private static bool ForecastsRivalDrain(Effect effect) =>
+        effect.Kind is EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss;
+
+    /// <summary>Whether the deck can listen for creature deaths.</summary>
+    internal bool HasForecastDeathEvents { get; }
+
     internal bool HasOpponentCastEvents { get; }
 
     internal bool HasOpponentDrawEvents { get; }

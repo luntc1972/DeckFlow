@@ -62,7 +62,8 @@ internal sealed partial class TableGame
         foreach (int id in player.Hand)
         {
             if (!IsExactHeroicIntervention(player.Card(id))
-                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax))
+                || !player.MayCast(id) || !player.Mana.Pay(player.CostToPay(id, out int tax), tax,
+                    effectLife: GoldfishCastForecast.LifeLoss(player, id)))
             {
                 continue;
             }
