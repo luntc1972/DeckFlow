@@ -94,6 +94,56 @@ public sealed class ConditionedEndStepTests
         }, expectedDamage);
     }
 
+    /// <summary>A charge counter on a noncreature artifact does not satisfy Tarfire.</summary>
+    [Fact]
+    public void PlayOwnTurn_LastingTarfireWithCounterOnNoncreature_DoesNotDealDamage()
+    {
+        var artifact = Read("Fixture artifact", "Artifact", "", "{0}");
+        var game = Table([Tarfire, artifact]);
+        var controller = game.Seats[0].Player;
+        AssertTableDamage(game, 1, _ =>
+        {
+            PutIntoPlay(controller, 1);
+            PutIntoPlay(controller, 2);
+            var permanent = Assert.Single(controller.Board, permanent => permanent.Artifact);
+
+            controller.AddCharge(permanent, 1);
+
+            Assert.Equal(1, permanent.Charge);
+        }, 0);
+    }
+
+    /// <summary>Infect combat damage satisfies Tarfire for the infect creature's controller.</summary>
+    [Fact]
+    public void PlayOwnTurn_LastingTarfireAfterInfectCombat_CreditsTheAttackingController()
+    {
+        var game = Table([Tarfire], [Tarfire]);
+        var defender = game.Seats[1];
+        var infect = new GoldfishCard.Effect(GoldfishCard.EffectKind.Infect, GoldfishCard.Trigger.Continuous, 1);
+        RunThrough(game, 1, active =>
+        {
+            PutIntoPlay(active.Player, 1);
+            PutIntoPlay(defender.Player, 1);
+            var attacker = TableTestDecks.AddCreature(active,
+                TableTestDecks.Creature("Infect attacker", 2, infect) with { Toughness = 3 });
+            var blocker = TableTestDecks.AddCreature(defender,
+                TableTestDecks.Creature("Blocker", 1) with { Toughness = 5 });
+            // Two more poison counters would be lethal, so the defender blocks.
+            defender.Poison = 8;
+
+            TableCombat.Attack(game, active, [attacker]);
+
+            Assert.Equal(-2, blocker.PowerCounters);
+            Assert.Contains(blocker, defender.Player.Board);
+            double attackerLife = active.Life;
+            double defenderLife = defender.Life;
+
+            active.Player.PlayOwnTurn();
+
+            Assert.Equal((attackerLife, defenderLife - 2), (active.Life, defender.Life));
+        });
+    }
+
     /// <summary>Tarfire needs a counter on the current turn whether or not the solo game models a pod.</summary>
     [Theory]
     [InlineData(false, false, 0)]
@@ -263,6 +313,44 @@ public sealed class ConditionedEndStepTests
             {
                 active.Player.PlayOwnTurn();
             }
+        });
+    }
+
+    /// <summary>One rival draw on each of two turns never earns a card from Share.</summary>
+    [Fact]
+    public void PlayOwnTurn_SmugglersShareWithOneRivalDrawPerTurn_GivesNoCard()
+    {
+        var game = Table([Share]);
+        var controller = game.Seats[0].Player;
+        RunThrough(game, 2, active =>
+        {
+            if (game.Turn == 1)
+            {
+                PutIntoPlay(controller, 1);
+                game.Seats[1].Player.Draw(1);
+            }
+
+            // On turn two, the rival's regular draw is their only draw.
+            AssertSharePayout(active, controller, 0, 0);
+        });
+    }
+
+    /// <summary>One rival land entry on each of two turns never earns a Treasure from Share.</summary>
+    [Fact]
+    public void PlayOwnTurn_SmugglersShareWithOneRivalLandPerTurn_GivesNoTreasure()
+    {
+        var game = Table([Share], [Land, Land]);
+        var controller = game.Seats[0].Player;
+        var rival = game.Seats[1].Player;
+        RunThrough(game, 2, active =>
+        {
+            if (game.Turn == 1)
+            {
+                PutIntoPlay(controller, 1);
+            }
+
+            EnterLands(rival, game.Turn, 1);
+            AssertSharePayout(active, controller, 0, 0);
         });
     }
 
