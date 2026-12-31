@@ -1,0 +1,562 @@
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+
+namespace DeckFlow.Core.Goldfish;
+
+/// <summary>A counter at the seat’s next priority window, optionally restricted to a table turn or root frame.</summary>
+internal readonly record struct StackAnswer(int Seat, int CardId, int TargetId, int? Turn = null, int? RootId = null);
+
+/// <summary>Internal scripted table adapter for the cast and life-trigger pilot. Never selected by deck data.</summary>
+internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) : IGoldfishStackHost<GoldfishStackPilot.Item>
+{
+    internal readonly record struct Item(int CardId, int TargetId = 0, GoldfishPlayer.Permanent? Source = null,
+        Effect? Effect = null, GoldfishRuleAction? Action = null, int? Caster = null, int Amount = 0,
+        GoldfishCardRule? Rule = null, StationActivation? Station = null, GoldfishCard? CopyOf = null,
+        TargetedSpell? Targeted = null, bool Free = false);
+
+    private TableGame _game = null!;
+    private GoldfishStack<Item> _stack = null!;
+    private readonly TableGame.LifeChange[] _causes = new TableGame.LifeChange[TableSimulator.SeatCount];
+    private readonly List<string> _trace = [];
+    private readonly List<StackAnswer> _answers = [.. answers];
+    private int _active;
+    private int _root;
+    private bool _advancing;
+    private bool _useTablePolicy;
+
+    internal void UseTablePolicy() => _useTablePolicy = _answers.Count == 0 && _targetResponses is null;
+
+    /// <summary>Ranks a controller’s simultaneous triggers from bottom to top. Ties keep capture order.</summary>
+    internal Func<StackFrame<Item>, int>? TriggerRank { get; init; }
+    internal bool RecordTrace { get; init; }
+    internal Action<int>? BeforePriority { get; init; }
+    internal int ActionLimit { get; init; } = GoldfishStack<Item>.DefaultActionLimit;
+    internal int TriggerLimit { get; init; } = GoldfishTriggerQueue.Limit;
+    internal int UnusedAnswers => _answers.Count + (_targetResponses?.Count ?? 0);
+    internal int LegacyDispatchAttempts { get; private set; }
+    internal string? StopReason => _stack?.StopReason;
+
+    internal void RejectLegacyDispatch()
+    {
+        LegacyDispatchAttempts++;
+        throw new InvalidOperationException("The scripted stack cannot dispatch through the legacy scheduler.");
+    }
+
+    internal IReadOnlyList<string> Trace => _trace;
+    internal int EntryCount { get; private set; }
+    internal StackExit Exit { get; private set; }
+    internal StackOutcome RootOutcome => _root == 0 && Exit == StackExit.Stopped ? StackOutcome.Stopped : Outcome(_root);
+    internal int Depth => _stack.Depth;
+    internal StackOutcome Outcome(int id) => _stack.Outcome(id);
+
+    internal void Attach(TableGame game, IReadOnlyList<GoldfishDeck> decks)
+    {
+        if (_game is not null)
+        {
+            throw new InvalidOperationException("A stack pilot belongs to one table.");
+        }
+        if (_answers.Any(answer => (uint)answer.Seat >= game.Seats.Length || answer.Turn is <= 0 || answer.RootId is <= 0))
+        {
+            throw new ArgumentException("The response script contains an invalid seat, turn or root.", nameof(answers));
+        }
+        foreach (var deck in decks)
+        {
+            if (deck.Combos.Count != 0)
+            {
+                throw new NotSupportedException("The stack pilot cannot run combo sequences.");
+            }
+            GoldfishCard? previous = null;
+            foreach (var card in deck.Facts.Cards)
+            {
+                // A run of identical library slots shares one immutable profile.
+                if (ReferenceEquals(card, previous))
+                {
+                    continue;
+                }
+                previous = card;
+                if (!Supports(card))
+                {
+                    throw new NotSupportedException($"The stack pilot cannot schedule {card.Name}.");
+                }
+            }
+        }
+        _game = game;
+        _stack = new GoldfishStack<Item>(this, game.Order, triggerLimit: TriggerLimit, actionLimit: ActionLimit);
+    }
+
+    // Restrict the pilot before a turn starts. Unsupported abilities must never run on a second scheduler.
+    private static bool Supports(GoldfishCard card)
+    {
+        if (card.Search is not null || card.LandsToHand != 0 || card.LandsToBattlefield != 0 || card.HasApproximateEffects
+            || card.TapsOpposingCreatures || card.TransmuteLineIndex is not null || card.RitualMana.Amount != 0
+            || card.PermanentMana.Amount != 0)
+        {
+            return false;
+        }
+        // Sparse fixtures exercise only Gandalf's entry multiplier and Urza's Construct.
+        if (card is { IsLegendary: true, IsCreature: true, IsPermanent: true, OracleText: "", Effects.Count: 0 })
+        {
+            if (card.Name == "Gandalf the White" && card.Rules.Count == 0)
+            {
+                return true;
+            }
+            if (card.Name == "Urza, Lord High Artificer" && card.Rules is
+                [{ When: GoldfishRuleEvent.Enters, Actions: [{ Token: GoldfishScalingToken.Construct, Effect: null }] }])
+            {
+                return true;
+            }
+        }
+        if (card.Name == "Sheoldred, the Apocalypse")
+        {
+            return SupportsSheoldred(card);
+        }
+        if (GoldfishRuleOwnership.HasExclusiveModel(card) || GoldfishPlayer.ModelFor(card.Name) is not null)
+        {
+            return false;
+        }
+        if (SupportsPayment(card) || SupportsEventRules(card) || SupportsTargeted(card))
+        {
+            return true;
+        }
+        if (card.IsCreature && card.IsPermanent)
+        {
+            if (card.Rules.Count != 0)
+            {
+                return card.Effects.Count == 0 && card.Rules is [var rule]
+                    && rule.When == GoldfishRuleEvent.OpponentCastsSpell && rule.Scope == "noncreature"
+                    && rule.MinimumCharge == 0 && rule.Actions is [var action]
+                    && action == new GoldfishRuleAction(GoldfishOperation.DrainCaster, Count: 2)
+                    && card.OracleText == "Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life.";
+            }
+            return card.Types == CardType.Creature && card.OracleText switch
+            {
+                "First strike" => card.Effects.Count == 0,
+                "Double strike" => card.Effects is [var strike] && strike == new Effect(EffectKind.DoubleStrike, Trigger.Continuous, 1),
+                "" => card.Effects.All(SupportedTrigger) || card.Effects is [var ability]
+                    && ability == new Effect(EffectKind.Infect, Trigger.Continuous, 1),
+                _ => false,
+            };
+        }
+        if (card.Effects.Count != 0 || card.Rules.Count != 0)
+        {
+            return false;
+        }
+        return card is { IsBasicLand: true, IsLand: true, LandMana: { Colors: ManaColor.Blue, Amount: 1 } }
+            || card is { Name: "Blank", CastingCost.IsPayable: false }
+            || IsCounter(card) || SupportsCopySpell(card);
+    }
+
+    private static bool SupportedTrigger(Effect effect) =>
+        effect.Trigger is Trigger.OpponentCastsSpell or Trigger.LifeGained or Trigger.OpponentLifeLost
+        && effect.Kind is EffectKind.LifeGain or EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss
+        && (effect.Kind != EffectKind.TargetOpponentLifeLoss || effect.Trigger == Trigger.OpponentCastsSpell)
+        && effect == new Effect(effect.Kind, effect.Trigger, effect.Amount) { DrainLifeGain = effect.DrainLifeGain };
+
+    private static bool IsCounter(GoldfishCard card) =>
+        card is
+        {
+            Types: CardType.Instant, OracleText: "Counter target spell.",
+            CastingCost: { Generic: 0, Life: 0, Symbols: [{ Colors: ManaColor.Blue, GenericAlternative: 0 }] }
+        }
+        && TableCounterspell.IsCounter(card);
+
+    internal void BeginTurn(int position)
+    {
+        ResetPaymentPlans();
+        _active = position;
+        _stack.BeginTurn(position);
+    }
+
+    internal bool Cast(TableGame.Seat seat, int id, Cost? payment = null, int tax = 0, Cost? reserve = null)
+    {
+        bool fromCommandZone = payment is not null && seat.Player.IsCommander(id) && !seat.Player.CommanderInPlay[id];
+        if (_advancing || seat.Position != _active || !seat.MainPhase || (!fromCommandZone && !seat.Player.Hand.Contains(id))
+            || !seat.Player.Card(id).IsPermanent)
+        {
+            throw new InvalidOperationException("Only the active main-phase pilot may advance a root cast.");
+        }
+
+        if (payment is not null && !seat.Player.Mana.Pay(payment, tax, spend: false, reserve: reserve,
+            effectLife: GoldfishPolicy.LifeLoss(seat.Player, id)))
+        {
+            return false;
+        }
+        return AdvanceRoot(() => Commit(seat, id, 0, payment, tax, reserve));
+    }
+
+    private bool AdvanceRoot(Func<int> commit)
+    {
+        _advancing = true;
+        try
+        {
+            _root = commit();
+            Exit = _stack.AdvanceToEmptyStackDecision(_root);
+            if (RecordTrace)
+            {
+                _trace.Add(StopReason is null ? $"Exit {Exit}" : $"Exit {Exit} ({StopReason})");
+            }
+            if (Exit == StackExit.Stopped)
+            {
+                _game.StopStackPilot();
+            }
+            return RootOutcome == StackOutcome.Resolved && _game.Seats[_active].Loss is null && Exit != StackExit.Stopped;
+        }
+        finally
+        {
+            _advancing = false;
+        }
+    }
+
+    private int Commit(TableGame.Seat seat, int cardId, int targetId, Cost? payment = null, int tax = 0, Cost? reserve = null)
+    {
+        int id = _stack.Commit(seat.Position, new Item(cardId, targetId, Free: payment is null));
+        if (id == 0)
+        {
+            return 0;
+        }
+        // Payment is preflighted, then committed once after the scheduler accepts the frame.
+        if (payment is not null && !seat.Player.Mana.Pay(payment, tax, reserve: reserve,
+            effectLife: GoldfishPolicy.LifeLoss(seat.Player, cardId)))
+        {
+            throw new InvalidOperationException("A preflighted spell payment became unavailable.");
+        }
+        if (targetId != 0)
+        {
+            if (IsCounter(seat.Player.Card(cardId)))
+            {
+                seat.CounterspellsUsed++;
+            }
+        }
+        if (RecordTrace && _stack.TryGet(id, out var frame))
+        {
+            _trace.Add($"Commit {id} parent={frame.CauseId} seat={seat.Position} card={cardId} target={targetId}");
+        }
+        seat.Player.TakeFromOrigin(cardId);
+        return id;
+    }
+
+    bool IGoldfishStackHost<Item>.Respond(int seat)
+    {
+        BeforePriority?.Invoke(seat);
+        if (!_stack.Stopped && TryRespondWithTarget(seat, out bool committed))
+        {
+            return committed;
+        }
+        if (_useTablePolicy && !_stack.Stopped)
+        {
+            return TryCounterThreat(_game.Seats[seat]) || TryDefendCombat(_game.Seats[seat]);
+        }
+        // A rejected proposal leaves this seat with priority. A budget stop leaves the script untouched.
+        int index = 0;
+        while (!_stack.Stopped && index < _answers.Count)
+        {
+            var next = _answers[index];
+            if (_game.Seats[next.Seat].Loss is not null)
+            {
+                RejectAnswer(index, "seat departed");
+            }
+            else if (next.Turn < _game.Turn || next.RootId < _root)
+            {
+                RejectAnswer(index, "priority window passed");
+            }
+            // Keep a future cast's answer queued while looking for a live draw or combat response.
+            else if (_root == 0 && (next.Turn > _game.Turn || next.RootId is not null || !_stack.TryGet(next.TargetId, out _)))
+            {
+                index++;
+            }
+            else if (next.Seat != seat || next.Turn > _game.Turn || next.RootId > _root)
+            {
+                return false;
+            }
+            else if (TryAnswer(_game.Seats[seat], index))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool TryCounterThreat(TableGame.Seat seat)
+    {
+        if (!_stack.TryGet(_stack.TopId, out var target) || target.Controller == seat.Position
+            || target.Payload.Source is not null || target.Payload.TargetId != 0)
+        {
+            return false;
+        }
+        var spell = Spell(target);
+        var caster = _game.Seats[target.Controller];
+        bool protectsCore = target.Payload.Targeted is { } removal && removal.Chosen.Any(aim =>
+            aim.Controller == seat && aim.Permanent is { } permanent && TableGame.IsCorePermanent(seat, permanent));
+        if (TableCounterspell.CannotBeCountered(spell) || caster.Player.SpockUncounterable()
+            || !protectsCore && (!TableGame.IsCounterThreat(spell) || _game.OpponentWithHighestThreat(seat) != caster))
+        {
+            return false;
+        }
+
+        var player = seat.Player;
+        foreach (int id in player.HandWithFreeAnswersFirst())
+        {
+            var card = player.Card(id);
+            if (!IsCounter(card) || !player.MayCast(id) || !CanAnswerSpell(card, target))
+            {
+                continue;
+            }
+            var payment = player.CostToPay(id, out int tax);
+            if (player.Mana.Pay(payment, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(player, id)))
+            {
+                return Commit(seat, id, target.Id, payment, tax) != 0;
+            }
+        }
+        return false;
+    }
+
+    private bool TryAnswer(TableGame.Seat seat, int index)
+    {
+        var answer = _answers[index];
+        var player = seat.Player;
+        int id = answer.CardId;
+        if (!_stack.TryGet(answer.TargetId, out var target) || target.Payload.Source is not null)
+        {
+            return RejectAnswer(index, "no target spell");
+        }
+        if (!player.Hand.Contains(id) || !player.MayCast(id) || !CanAnswerSpell(player.Card(id), target))
+        {
+            return RejectAnswer(index, "illegal answer");
+        }
+        Cost payment = player.CostToPay(id, out int tax);
+        if (!player.Mana.Pay(payment, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(player, id)))
+        {
+            return RejectAnswer(index, "cannot pay");
+        }
+
+        if (Commit(seat, id, answer.TargetId, payment, tax) == 0)
+        {
+            return false;
+        }
+        _answers.RemoveAt(index);
+        return true;
+    }
+
+    private bool RejectAnswer(int index, string reason)
+    {
+        var answer = _answers[index];
+        _answers.RemoveAt(index);
+        if (RecordTrace)
+        {
+            _trace.Add($"Reject seat={answer.Seat} card={answer.CardId} target={answer.TargetId} {reason}");
+        }
+        return false;
+    }
+
+    private GoldfishCard Spell(StackFrame<Item> frame) =>
+        frame.Payload.CopyOf ?? _game.Seats[frame.Controller].Player.Card(frame.Payload.CardId);
+
+    internal void CaptureEffect(GoldfishPlayer owner, GoldfishPlayer.Permanent source, int index,
+        GoldfishPlayer.Permanent? subject, int amount, int? caster)
+    {
+        if (index < 0)
+        {
+            CaptureAbility(owner, source, source.Card.Rules[~index]);
+            return;
+        }
+        if (subject is not null || !SupportedTrigger(source.Card.Effects[index]) && !SupportsSheoldred(source.Card))
+        {
+            throw new NotSupportedException("Unexpected trigger in the stack pilot.");
+        }
+        Capture(owner, new Item(source.Id, Source: source, Effect: source.Card.Effects[index], Caster: caster, Amount: amount));
+    }
+
+    internal void CaptureRule(GoldfishPlayer owner, GoldfishPlayer.Permanent source, GoldfishRuleAction action, GoldfishPlayer caster) =>
+        Capture(owner, new Item(source.Id, Source: source, Action: action, Caster: ((TableGame.Seat)caster.Driver).Position));
+
+    private void Capture(GoldfishPlayer owner, Item item)
+    {
+        RequireActiveAction();
+        int seat = ((TableGame.Seat)owner.Driver).Position;
+        var frame = _stack.Capture(seat, item);
+        if (RecordTrace && frame.Id != 0)
+        {
+            _trace.Add($"Trigger {frame.Id} parent={frame.CauseId} seat={seat} source={item.CardId} caster={item.Caster}");
+        }
+    }
+
+    int IGoldfishStackHost<Item>.PlacementOrder(StackFrame<Item> frame) => TriggerRank?.Invoke(frame) ?? frame.Id;
+
+    StackOutcome IGoldfishStackHost<Item>.Resolve(StackFrame<Item> frame)
+    {
+        var player = _game.Seats[frame.Controller].Player;
+        var item = frame.Payload;
+        if (item.Targeted is not null)
+        {
+            return ResolveTargeted(frame);
+        }
+        if (item.Station is { } activation)
+        {
+            return ResolveStation(_game.Seats[frame.Controller], activation);
+        }
+        if (item.Rule is { } rule)
+        {
+            ResolveAbility(player, item.Source!, rule);
+        }
+        else if (item.Effect is { } effect)
+        {
+            GoldfishEffects.ApplyEffect(player, effect, item.Source, item.Amount, item.Caster);
+        }
+        else if (item.Action is { } action)
+        {
+            var caster = _game.Seats[item.Caster!.Value].Player;
+            if (action.Action == GoldfishOperation.DrawUnlessPaid)
+            {
+                ResolvePayment(player, item.Source!, action, caster);
+            }
+            else
+            {
+                player.ResolveRuleAction(item.Source!, action, 1, caster);
+            }
+        }
+        else if (item.TargetId != 0 && SupportsCopySpell(Spell(frame)))
+        {
+            return ResolveCopySpell(frame);
+        }
+        else if (item.TargetId != 0)
+        {
+            if (!_stack.TryGet(item.TargetId, out var target) || target.Payload.Source is not null
+                || !TableCounterspell.Matches(Spell(frame), Spell(target)))
+            {
+                return StackOutcome.AllTargetsIllegal;
+            }
+            if (!TableCounterspell.CannotBeCountered(Spell(target)))
+            {
+                _stack.Counter(target.Id);
+            }
+        }
+        else
+        {
+            player.Resolve(item.CardId, free: item.Free);
+            EntryCount++;
+            if (RecordTrace)
+            {
+                _trace.Add($"Enter {frame.Id}");
+            }
+        }
+        return StackOutcome.Resolved;
+    }
+
+    void IGoldfishStackHost<Item>.Completed(StackFrame<Item> frame, StackOutcome outcome)
+    {
+        if (RecordTrace)
+        {
+            _trace.Add($"Complete {frame.Id} {outcome}");
+        }
+        if (frame.Payload.Source is not null || frame.Payload.CopyOf is not null
+            || outcome is StackOutcome.RemovedWithPlayer or StackOutcome.Stopped or StackOutcome.GameEnded)
+        {
+            return;
+        }
+        var seat = _game.Seats[frame.Controller];
+        if (outcome == StackOutcome.Countered)
+        {
+            seat.SpellsCountered++;
+            TableGame.FinishAnsweredSpell(seat.Player, frame.Payload.CardId);
+        }
+        else if (frame.Payload.TargetId != 0 || frame.Payload.Targeted is not null)
+        {
+            seat.Player.RecordGraveyardCard(frame.Payload.CardId);
+        }
+    }
+
+    internal enum TurnStep
+    {
+        Draw,
+        BeginningOfCombat,
+        DeclareAttackers,
+        DeclareBlockers,
+        FirstStrikeDamage,
+        CombatDamage,
+        EndOfCombat,
+    }
+
+    internal TurnStep? CurrentStep { get; private set; }
+
+    // Turn-based actions do not use the stack. Their triggers wait for the next priority window.
+    internal void AdvanceTurnAction(Action action, TurnStep finalStep = TurnStep.Draw)
+    {
+        if (_advancing || _stack.Depth != 0 || _stack.Stopped)
+        {
+            throw new InvalidOperationException("A turn action requires an idle stack.");
+        }
+
+        _advancing = true;
+        try
+        {
+            _root = 0;
+            action();
+            if (!_game.Finished && _game.Seats[_active].Loss is null)
+            {
+                PassPriority(finalStep);
+            }
+        }
+        finally
+        {
+            _advancing = false;
+        }
+    }
+
+    internal bool PassPriority(TurnStep step)
+    {
+        RequireActiveAction();
+        CurrentStep = step;
+        try
+        {
+            if (RecordTrace)
+            {
+                _trace.Add($"Priority {step}");
+            }
+            Exit = _stack.PassTurnStep();
+            if (Exit == StackExit.Stopped)
+            {
+                _game.StopStackPilot();
+            }
+            return Exit == StackExit.AllPassed;
+        }
+        finally
+        {
+            CurrentStep = null;
+        }
+    }
+
+    internal void RequireActiveAction()
+    {
+        if (!_advancing)
+        {
+            throw new NotSupportedException("The stack pilot supports events only during a stack or turn action.");
+        }
+    }
+
+    internal void ObserveLife(ReadOnlySpan<TableGame.LifeChange> changes)
+    {
+        foreach (var change in changes)
+        {
+            if (change.Amount < 0)
+            {
+                _causes[change.Seat] = change;
+            }
+            if (RecordTrace)
+            {
+                _trace.Add($"Life seat={change.Seat} amount={change.Amount}");
+            }
+        }
+    }
+
+    bool IGoldfishStackHost<Item>.ApplyStateBasedActions()
+    {
+        bool changed = _game.CheckStackLosses(_causes, _emptyDraws);
+        if (RecordTrace && changed)
+        {
+            _trace.Add("Loss wave");
+        }
+        return changed;
+    }
+
+    bool IGoldfishStackHost<Item>.IsAlive(int seat) => _game.Seats[seat].Loss is null;
+    bool IGoldfishStackHost<Item>.Finished => _game.Finished;
+}

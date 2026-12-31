@@ -128,6 +128,16 @@ internal static class GoldfishStation
                 return;
             }
 
+            if (player.Driver is TableGame.Seat { Game.StackPilot: { } pilot } seat)
+            {
+                if (!pilot.Station(seat, bestShip, bestCrew))
+                {
+                    return;
+                }
+                // The battlefield may have changed while players had priority.
+                continue;
+            }
+
             player.Tap(bestCrew);
             player.AddCharge(bestShip, bestRawCharge);
         }
@@ -196,7 +206,7 @@ internal static class GoldfishStation
         {
             foreach (var crew in player.Board)
             {
-                int rawCharge = CrewPower(player, ship, crew) * crew.Card.StationMultiplier;
+                int rawCharge = RawCharge(crew, CrewPower(player, ship, crew));
                 supplied += player.CounterAmount(ship.Card, rawCharge, crew.Card.TapCounterBonus);
             }
         }
@@ -236,7 +246,7 @@ internal static class GoldfishStation
                 continue;
             }
 
-            int rawCharge = power * crew.Card.StationMultiplier;
+            int rawCharge = RawCharge(crew, power);
             int charge = rawCharge;
             if (player.HasCounterRules)
             {
@@ -270,5 +280,13 @@ internal static class GoldfishStation
 
     /// <summary>Computes the effective charge contribution of the creature being tapped.</summary>
     private static int CrewPower(GoldfishPlayer player, GoldfishPlayer.Permanent ship, GoldfishPlayer.Permanent crew) =>
-        crew != ship && crew.Creature && !crew.Tapped ? Math.Max(0, GoldfishEffects.Power(player, crew)) : 0;
+        CanTapForStation(ship, crew) ? Math.Max(0, GoldfishEffects.Power(player, crew)) : 0;
+
+    /// <summary>Apply the crew’s station-specific multiplier before counter replacements.</summary>
+    internal static int RawCharge(GoldfishPlayer.Permanent crew, int power) =>
+        Math.Max(0, power) * crew.Card.StationMultiplier;
+
+    /// <summary>Zero power and summoning sickness do not prevent a creature from paying the station cost.</summary>
+    internal static bool CanTapForStation(GoldfishPlayer.Permanent ship, GoldfishPlayer.Permanent crew) =>
+        crew != ship && crew.Creature && !crew.Tapped;
 }

@@ -17,6 +17,11 @@ internal sealed partial class GoldfishPlayer
 
             for (int i = 0; i < triggers; i++)
             {
+                if (Driver is TableGame.Seat { Game.StackPilot: { } pilot })
+                {
+                    pilot.CaptureAbility(this, source, rule);
+                    continue;
+                }
                 foreach (var action in rule.Actions)
                 {
                     if (Driver.Finished)
@@ -33,7 +38,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    private void ResolveEntryAction(Permanent source, GoldfishRuleAction action)
+    internal void ResolveEntryAction(Permanent source, GoldfishRuleAction action)
     {
         if (action.Effect is { } effect)
         {
@@ -84,7 +89,7 @@ internal sealed partial class GoldfishPlayer
         _remaining += count;
     }
 
-    private void ResolveRuleAction(Permanent source, GoldfishRuleAction action, int times, GoldfishPlayer? caster = null)
+    internal void ResolveRuleAction(Permanent source, GoldfishRuleAction action, int times, GoldfishPlayer? caster = null)
     {
         if (action.Choice == "decline")
         {

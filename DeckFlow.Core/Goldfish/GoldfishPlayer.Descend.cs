@@ -14,7 +14,7 @@ internal sealed partial class GoldfishPlayer
 
     private bool TracksGraveyard => HasManaModels || _models.HasLandModels || _tracksDescend
         || _models.TransmuteSources.Count > 0 || _models.HasDoctorModels || _models.HasSpockModels
-        || _models.HasRalModels || _models.HasCounselModels;
+        || _models.HasRalModels || _models.HasCounselModels || Driver is TableGame.Seat { Game.StackPilot: not null };
 
     /// <summary>Counts original card faces, excluding tokens and commanders sent to the command zone.</summary>
     internal void RecordGraveyardCard(int id, bool endOfBatch = true)

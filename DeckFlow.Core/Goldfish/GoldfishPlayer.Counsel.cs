@@ -136,6 +136,11 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Reacts to each card drawn by an opponent.</summary>
     private void OpponentDrawCounsel(TableGame.Seat rival, int count)
     {
+        if (Driver is TableGame.Seat { Game.StackPilot: { } pilot })
+        {
+            pilot.CaptureOpponentDraw(this, rival, count);
+            return;
+        }
         if (ControlsCounsel("Sheoldred, the Apocalypse"))
         {
             for (int i = 0; i < count && !Driver.Finished && rival.Loss is null; i++)

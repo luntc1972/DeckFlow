@@ -1,7 +1,7 @@
 namespace DeckFlow.Core.Goldfish;
 
 /// <summary>Queues and resolves simulator triggers within the current turn's event budget.</summary>
-internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDrain = null)
+internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDrain = null, GoldfishStackPilot? stackPilot = null)
 {
     internal const int Limit = 1_000;
     /// <summary>Stores a pending effect, its source and controller, and the details of the triggering event.</summary>
@@ -71,6 +71,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     /// <summary>Charges a table reaction directly without displacing an already reserved cast trigger.</summary>
     internal bool TryReserveImmediateReaction()
     {
+        stackPilot?.RejectLegacyDispatch();
         if (!HasRoom)
         {
             return false;
@@ -123,6 +124,13 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     internal void Enqueue(GoldfishPlayer controller, GoldfishPlayer.Permanent source, int index, GoldfishPlayer.Permanent? subject, int amount,
         int? casterPosition = null)
     {
+        // Reuse listener matching, but give the stack sole ownership of scheduling and budget.
+        if (stackPilot is not null)
+        {
+            stackPilot.CaptureEffect(controller, source, index, subject, amount, casterPosition);
+            return;
+        }
+
         if (shared && !HasRoom)
         {
             return;
@@ -174,6 +182,14 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     {
         if (_path >= 0 || _ruleDepth > 0)
         {
+            return;
+        }
+        if (stackPilot is not null)
+        {
+            if (_pending.Count > 0 || _deferredCasts is { Count: > 0 })
+            {
+                stackPilot.RejectLegacyDispatch();
+            }
             return;
         }
 

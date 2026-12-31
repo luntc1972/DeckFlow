@@ -230,6 +230,11 @@ internal sealed partial class GoldfishPlayer
             MakeTokens(GoldfishTokenType.Food, 1);
         }
 
+        // The scripted stack owns response choices. Never cast a flash response inline.
+        if (Driver is TableGame.Seat { Game.StackPilot: not null })
+        {
+            return;
+        }
         bool anyPermanent = ControlsDoctorCard("High Fae Trickster");
         if (_doctorFlashTurn == Driver.Turn || (!anyPermanent && !ControlsDoctorCard(GandalfWhite)) || Driver.Finished)
         {

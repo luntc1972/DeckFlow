@@ -472,7 +472,19 @@ internal sealed partial class GoldfishPlayer
     internal void PlayOwnTurn()
     {
         Driver.SetMainPhase(false);
-        Draw(1);
+        var stack = (Driver as TableGame.Seat)?.Game.StackPilot;
+        if (stack is null)
+        {
+            Draw(1);
+        }
+        else
+        {
+            stack.AdvanceTurnAction(() => Draw(1));
+            if (Driver.Finished)
+            {
+                return;
+            }
+        }
         Driver.SetMainPhase(true);
         Driver.AfterDraw();
         if (_models.HasCounselModels && !Driver.Finished)
@@ -513,7 +525,14 @@ internal sealed partial class GoldfishPlayer
             PlayAdditionalLands(ref landPlays);
             UseClueForMartha();
             Driver.SetMainPhase(false);
-            GoldfishCombat.Attack(this);
+            if (stack is null)
+            {
+                GoldfishCombat.Attack(this);
+            }
+            else
+            {
+                stack.AdvanceTurnAction(() => GoldfishCombat.Attack(this), GoldfishStackPilot.TurnStep.EndOfCombat);
+            }
             Driver.SetMainPhase(true);
         }
 
@@ -725,6 +744,15 @@ internal sealed partial class GoldfishPlayer
         }
 
         GoldfishCard spell = Card(id);
+        if (Driver is TableGame.Seat { Game.StackPilot: { } pilot } seat)
+        {
+            if (!free || fromTop || historicPermission is not null || paidSweep || target != default)
+            {
+                throw new NotSupportedException("The scripted root must be a free permanent cast from hand.");
+            }
+            return pilot.Cast(seat, id);
+        }
+
         GoldfishCard stackSpell = Mana.ApplyPaidSpellProtection(spell, free);
         if (!Driver.ChooseInteraction(spell, ref target, paidSweep))
         {
@@ -1099,6 +1127,11 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Removes the battlefield object and updates commander presence and removal totals.</summary>
     internal void RemoveFromBoard(Permanent permanent)
     {
+        if (Driver is TableGame.Seat { Game.StackPilot: { } pilot })
+        {
+            pilot.BeforeStationCrewLeaves(this, permanent);
+            pilot.BeforePaymentSourceLeaves(this, permanent);
+        }
         if (_models.HasRalModels)
         {
             LeaveRal(permanent);

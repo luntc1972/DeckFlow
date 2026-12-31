@@ -299,6 +299,17 @@ internal sealed class GoldfishPolicy
             return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
         }
 
+        if (Driver is TableGame.Seat { Game.StackPilot: { } pilot } seat)
+        {
+            if (!spell.IsPermanent || historicPermission is not null || target != default || spell.HasConvoke)
+            {
+                throw new NotSupportedException("The pilot policy supports permanent spells from hand only.");
+            }
+            pilot.Cast(seat, best, cost, tax, castReserve);
+            // A paid spell that was countered still advanced the turn.
+            return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
+        }
+
         if (!_player.Mana.Pay(cost, tax, effectLife: LifeLoss(_player, best),
             reserve: castReserve, convoke: spell.HasConvoke))
         {

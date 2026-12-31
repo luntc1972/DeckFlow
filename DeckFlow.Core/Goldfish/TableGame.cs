@@ -138,8 +138,17 @@ internal sealed partial class TableGame
             _game.ChangeLife([new LifeChange(Position, -amount, Position, TableLossCause.SelfDamage)]);
 
         /// <summary>Eliminates this seat after a failed draw from an empty library.</summary>
-        void IGoldfishDriver.EmptyLibrary() => _game.Eliminate(this, TableLossCause.EmptyLibrary, Player.MillComboSource,
-            byCombo: Player.MillComboSource is not null);
+        void IGoldfishDriver.EmptyLibrary()
+        {
+            if (_game.StackPilot is { } pilot)
+            {
+                pilot.ObserveEmptyDraw(Position);
+                return;
+            }
+            _game.Eliminate(this, TableLossCause.EmptyLibrary, Player.MillComboSource,
+                byCombo: Player.MillComboSource is not null);
+        }
+
         /// <summary>Mills living opposing seats for eligible Altar of the Brood triggers.</summary>
         void IGoldfishDriver.MillAltarOpponents(int count) => _game.MillAltarOpponents(this, count);
         /// <summary>Applies single-target or table-wide life loss for this seat's drain effect.</summary>
@@ -158,7 +167,7 @@ internal sealed partial class TableGame
         /// <summary>Resolves this seat's declared attackers against the table's eligible defenders.</summary>
         void IGoldfishDriver.Attack(GoldfishPlayer.Permanent[] attackers)
         {
-            if (_game.AnswerAttackTriggerCommanders(this, attackers))
+            if (_game.StackPilot is null && _game.AnswerAttackTriggerCommanders(this, attackers))
             {
                 attackers = attackers.Where(creature => !creature.Removed && !creature.Tapped
                     && creature.Creature && Player.Ready(creature)).ToArray();
@@ -226,7 +235,8 @@ internal sealed partial class TableGame
         bool IGoldfishDriver.SupportsInteraction(GoldfishCard card) => card.TableInteraction.IsSupported;
         /// <summary>Checks whether the card is playable for this seat in the current state.</summary>
         bool IGoldfishDriver.CanPlay(GoldfishCard card) =>
-            !TableCounterspell.IsCounter(card) && (!GoldfishPolicy.IsHeldAnswer(card) || card.TableInteraction.IsSupported);
+            (_game.StackPilot is null || card.IsPermanent)
+            && !TableCounterspell.IsCounter(card) && (!GoldfishPolicy.IsHeldAnswer(card) || card.TableInteraction.IsSupported);
 
         /// <summary>Determines whether the pilot should consider reserving mana for this card.</summary>
         bool IGoldfishDriver.CanReserveFor(GoldfishCard card, int amount, int available) =>
@@ -311,7 +321,8 @@ internal sealed partial class TableGame
 
     /// <summary>Creates the seats and their players for a deterministic simulated table.</summary>
     internal TableGame(IReadOnlyList<GoldfishDeck> decks, int seed, int index, int[]? order = null,
-        GoldfishScript? script = null, Placement? placement = null, bool enableRepeatableUntapFinish = false)
+        GoldfishScript? script = null, Placement? placement = null, bool enableRepeatableUntapFinish = false,
+        GoldfishStackPilot? stackPilot = null)
     {
         if (placement is not null)
         {
@@ -319,7 +330,8 @@ internal sealed partial class TableGame
         }
 
         _enableRepeatableUntapFinish = enableRepeatableUntapFinish;
-        _queue = new GoldfishTriggerQueue(shared: true, afterDrain: CheckOutcome);
+        StackPilot = stackPilot;
+        _queue = new GoldfishTriggerQueue(shared: true, afterDrain: CheckOutcome, stackPilot: stackPilot);
         Seats = new Seat[TableSimulator.SeatCount];
         for (int position = 0; position < Seats.Length; position++)
         {
@@ -336,7 +348,10 @@ internal sealed partial class TableGame
         {
             PodRules.Stream(seed, index, PodRules.TableOrderStream).Shuffle(Order);
         }
+        stackPilot?.Attach(this, decks);
     }
+
+    internal GoldfishStackPilot? StackPilot { get; }
 
     internal bool HasCreatureEntryRules { get; }
     internal bool HasEntryReplacements { get; }
@@ -361,6 +376,10 @@ internal sealed partial class TableGame
         Action<Seat, int>? recordEarly = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (playTurn is null)
+        {
+            StackPilot?.UseTablePolicy();
+        }
         foreach (Seat seat in Seats)
         {
             seat.Player.Open();
@@ -393,6 +412,7 @@ internal sealed partial class TableGame
                 _active = active;
                 Turn++;
                 _queue.BeginTurn();
+                StackPilot?.BeginTurn(position);
                 foreach (Seat seat in Seats)
                 {
                     seat.Player.BeginTurnState();
@@ -510,6 +530,7 @@ internal sealed partial class TableGame
     /// <summary>Applies life changes and records lethal losses where the resolution requires them.</summary>
     private void ChangeLife(ReadOnlySpan<LifeChange> changes, bool checkForLoss = true, bool byCombo = false)
     {
+        StackPilot?.RequireActiveAction();
         foreach (LifeChange change in changes)
         {
             Seat seat = Seats[change.Seat];
@@ -539,6 +560,11 @@ internal sealed partial class TableGame
             }
         }
 
+        if (StackPilot is not null)
+        {
+            StackPilot.ObserveLife(changes);
+            return;
+        }
         if (!checkForLoss)
         {
             return;
@@ -575,7 +601,8 @@ internal sealed partial class TableGame
             Seat? target = casterPosition is int position ? Seats[position] : OpponentWithHighestThreat(controller);
             if (target is null || target.Loss is not null)
             {
-                return null;
+                // The pilot's stored caster means “that player”. A fixed gain still applies.
+                return StackPilot is not null && casterPosition.HasValue ? 0 : null;
             }
 
             changes[count++] = new LifeChange(target.Position, -amount, controller.Position, TableLossCause.Drain);
@@ -613,6 +640,17 @@ internal sealed partial class TableGame
         }
         RemoveDeaths(attacker, attackingDeaths);
         RemoveDeaths(defender, defendingDeaths);
+
+        if (StackPilot is not null)
+        {
+            // Ordinary lethal damage is checked alongside the other losses before triggers are placed.
+            if (defender.Life > 0 && (commanderLethal || defender.Poison >= PodRules.LethalPoison))
+            {
+                Eliminate(defender, commanderLethal ? TableLossCause.CommanderDamage : TableLossCause.Poison, attacker.Position);
+                CheckOutcome();
+            }
+            return;
+        }
 
         if (defender.Life <= 0 || commanderLethal || defender.Poison >= PodRules.LethalPoison)
         {
@@ -818,6 +856,37 @@ internal sealed partial class TableGame
             _lastLoss = seat.Loss = new TableLoss(cause, source, 1);
             _lastLossWasFromCombo = byCombo;
         }
+    }
+
+    internal void StopStackPilot()
+    {
+        Usable = false;
+        Finished = true;
+    }
+
+    /// <summary>Apply one simultaneous loss wave at a stack checkpoint.</summary>
+    internal bool CheckStackLosses(ReadOnlySpan<LifeChange> causes, int emptyDraws)
+    {
+        bool changed = false;
+        foreach (Seat seat in Seats)
+        {
+            if (seat.Loss is null && seat.Life <= 0)
+            {
+                var cause = causes[seat.Position];
+                Eliminate(seat, cause.Cause, cause.Source);
+                changed = true;
+            }
+            else if (seat.Loss is null && (emptyDraws & (1 << seat.Position)) != 0)
+            {
+                Eliminate(seat, TableLossCause.EmptyLibrary, seat.Player.MillComboSource);
+                changed = true;
+            }
+        }
+        if (changed)
+        {
+            CheckOutcome();
+        }
+        return changed;
     }
 
     /// <summary>Checks whether a winner or terminal table state has been reached.</summary>

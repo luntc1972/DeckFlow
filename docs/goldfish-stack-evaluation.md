@@ -146,3 +146,87 @@ foreach (int g in new[] { 0, 1 })
 ```
 
 </details>
+
+## S0–S2 pilot results
+
+These results describe the earlier pilot. See the [S4 combat priority](#s4-combat-priority) for the latest decision.
+
+The experiments above describe T14 and the temporary guard. The subsequent implementation adds an internal, opt-in scheduler to scripted table games. Ordinary games, CLI commands and web requests still run the existing scheduler. No configuration or card rule enables the pilot.
+
+- [Table tests](../DeckFlow.Core.Tests/Goldfish/GoldfishStackTableTests.cs) reproduce the baseline and exercise the same nine scenarios with the new scheduler. Both two-life counter cases now let the original creature resolve. All four nested cases select the expected winner and record zero entries for the creature. The three controls retain their expected results.
+- Separate cases cover two counters targeting one spell, countering a counter, an unpaid response, the active player departing, unsupported fixtures and loss checks. A repeated chain of life gains and drains can now finish the game or reach the turn allowance and stop without a winner.
+- [Scheduler tests](../DeckFlow.Core.Tests/Goldfish/GoldfishStackTests.cs) cover priority, trigger placement, instructed casts, causal order, departures and termination. The [scheduler](../DeckFlow.Core/Goldfish/GoldfishStack.cs) owns pending triggers and stack outcomes. The [adapter](../DeckFlow.Core/Goldfish/GoldfishStackPilot.cs) reuses the existing player, payment, listener matching and effect code. Only supported scripted actions are admitted. Unsupported events outside an advancing root are rejected.
+- The reviewed build passed all 51 focused stack tests. The full Release solution run passed 18,319 tests with 230 skipped and zero failures. On the **default path** all 5,000 T14 game rows and 2,400 state samples were identical. The aggregate report differed only in its engine digest. This establishes isolation on those inputs. The four complete decks have not run on the new scheduler.
+
+### Hostile review and decision
+
+**Keep the default scheduler.** The stack adapter requires scripted turns and accepts only a free creature as its root cast. It rejects combos and unsupported cards at table construction. It has no ordinary or solo answer policy. The replay above tests the existing scheduler with the pilot disabled. It cannot demonstrate production readiness of the new stack.
+
+The review exposed two wrong results in supported play. A drain that referred to a departed caster skipped its controller’s fixed gain. A rejected response prevented the next seat from acting. The regression tests now exercise both outcomes, including the separate Kambal path. They also check that a full action budget cannot spend mana, an illegal target does not count as a successful counter, and graveyard dispositions agree with frame outcomes.
+
+The pilot rejects legacy answer handling and immediate reservations, reports why a simulation stopped and records rejected responses when tracing is enabled. A script can specify a table turn or root frame ID to reserve a later response. A rejected root reports a stopped outcome without changing the hand. Nested casts identify their own cast events explicitly so later instructions belong to the resolving parent.
+
+The verified Release Core assembly has SHA-256 `bba2facaff2611744dd5230b6622753446f6b4d9e6f236810bf5823238f8c560`. The C# diff against `262620285` has SHA-256 `d18aae54ce7c96ea24ddf47e435fc66fd6a1cfb7efb7cedcb45cc0b49366233b` using `git diff --binary --no-ext-diff` with all changed C# files included. The T14 policy has separate tests such as [FirstLegalCounterPays](../DeckFlow.Core.Tests/Goldfish/TableAnswerTests.cs). The T14 scenario assertions capture outcomes and the replay captures game and state records. Neither is an instruction-by-instruction T14 event trace.
+
+### Early cost check
+
+One warmup and six measured pairs of 400 first-turn casts per scenario, alternating order, with one logical processor, Release Core, tiered compilation disabled and trace recording off. Each iteration created a table. The two timing windows covered construction and the cast call separately. Opening hands, fixture setup and the rest of the game were outside both windows. Values are medians per iteration. Parentheses show the measured range in microseconds.
+
+| Scenario | Path | Construction µs | Construction bytes | Cast µs | Cast bytes |
+|---|---|---:|---:|---:|---:|
+| Three-life answer | Default | 4.46 (3.99–10.02) | 20,152 | 3.95 (3.70–4.87) | 7,544 |
+| Three-life answer | Scripted stack | 5.53 (5.02–7.31) | 21,464 | 1.49 (1.39–1.61) | 1,424 |
+| No answer | Default | 3.85 (3.61–4.35) | 20,152 | 3.54 (3.35–3.81) | 8,952 |
+| No answer | Scripted stack | 4.71 (4.53–6.57) | 21,408 | 0.45 (0.44–0.49) | 632 |
+
+The pilot pays extra construction cost for validation and stack storage. Its script supplies the response decision while the default path evaluates available answers. The cast figures include that difference. These small fixtures cannot determine whole-game speed, concurrent memory use or the adoption thresholds in S5.
+
+**Next decision.** Review the supported scope before widening it. The initial pilot handles a free creature from hand, a one-blue counter, selected fixed life effects and the opposing noncreature drain rule. It lacks general response selection, optional tax payments, broad target handling, nonmana activations, arbitrary entries and solo play. Before enabling any of those routes, extend the whitelist and corresponding tests together. Preserve the T14 control and the single-owner check for each ability.
+
+## S3 pilot review
+
+**2026-12-31 · Keep the stack internal.** Claude’s static review found no incorrect result in the supported scenarios and made its S3 pass conditional on focused and full test evidence. Those runs passed. The review rejected default use. The earlier Foreman hostile review covered S0–S2. The changes below extend that work.
+
+### What the scripted tests exercise
+
+- Order triggers by controller choice and retry an invalid response with the same seat. Track the parent frame through nested responses.
+- Resolve entry, search and draw triggers after the current effect finishes. Drawing then gaining life against Sheoldred at two life ends at one. A search with no match still triggers Archivist. The Urza, Gandalf and Soul’s Attendant fixture produces two Constructs and six life gains.
+- Decide Rhystic Study and Esper Sentinel payments independently. A scripted payer can choose to spend reserved mana. Copy a live one-blue counter with Twincast and optionally change its target. The copy creates no cast event.
+- Recheck targets for Unsummon, Repulse, Undo, Into the Void, River’s Rebuke and Cloudshift. Losing every chosen target differs from choosing zero. Only Unsummon and Cloudshift have paid targeted response paths here.
+- Pay once for supported permanents and commanders through `CastNext`. Countering the commander still increases its tax. Station taps the crew as a cost and checks power on resolution, using last known power if the creature left. A ship that leaves and returns is a different object.
+
+### Verification
+
+- Release tests filtered to `GoldfishStack` passed 114/114. The full Release solution passed 18,382 with 230 skipped and zero failures. The changed C# lines passed the format gate.
+- `python3 scripts/trace-goldfish-t14.py` reproduced the nine pinned T14 scenarios with and without instrumentation. A deliberately changed trace failed comparison.
+- The default path matched all 5,000 GAME records and 2,400 CHECK records byte for byte. Only `engineSha256` changed in the report. This verifies the existing path stayed stable. It provides no measure of stack-enabled four-deck accuracy or speed.
+
+### Remaining work
+
+1. Test a boosted Sentinel leaving before its payment resolves and count stale targeted responses in the script diagnostics. The reviewer lacked the full scheduler tests. `BeginTurn_AfterTurnLimitReachedExactly_RestoresCaptureAllowance` already exercises the final slot in isolation. Check it with interacting effects too.
+2. S4 needs an ordinary turn driver and support for life changes, draws and empty-library losses outside a cast. Combat damage would currently hit the active-cast guard. Implement automatic priority and legal responses, then cover combo interruptions, protection, alternate zones, remaining mana and solo play. The current policy excludes nonpermanent spells and the pilot rejects unsupported scenarios.
+3. S5 requires stack-enabled comparisons across all four decks, profiling, compatibility review and rollback evidence before a default change.
+
+## S4 ordinary turns
+
+This section records the earlier turn driver. See [S4 combat priority](#s4-combat-priority) for the subsequent changes.
+
+**Internal pilot only.** Supported four-seat fixtures can run ordinary turns without a callback. The public simulator keeps its existing scheduler. The S3 review above describes the previous implementation.
+
+The normal draw happens before priority. The pilot checks for losses, places waiting triggers and lets the active player act first. After an instant resolves, everyone must pass again on an empty stack before the main phase. See [Magic Comprehensive Rules 502.4 and 504.1–504.2](https://media.wizards.com/2026/downloads/MagicCompRules%2020260619.pdf#page=78). Combat damage also gets a checkpoint. The pilot does not model every combat step separately.
+
+The ordinary response policy uses the table’s existing threshold of mana value five and checks whether the caster is the highest threat. It pays for a supported counter only when legal. Tests cover passing on a cheaper spell or insufficient mana, preserving scripted counters through the draw step, and skipping targeted and copy spells without choices. Sentinel remembers a departed source’s power. Diagnostics include queued targeted responses. The interacting draw test checks both the last trigger slot and exhaustion.
+
+Release verification passed all 1,843 Goldfish tests and the changed-lines format check. Claude’s static review passed this increment with notes. A stale scripted target can still delay a later answer during a turn action. Add commander damage and poison tests, then cover the remaining S4 callers including combo interruption, protection, alternate zones, mana abilities and solo play. The S5 four-deck comparison, performance and rollback checks remain open.
+
+## S4 combat priority
+
+**Keep the stack in pilot.** The table now offers priority at beginning of combat, after attackers and blockers are declared, after damage and at end of combat. No attackers means the blockers and damage steps are skipped. Supported first strike and double strike fixtures give each player a chance to respond between damage steps. See [Wizards’ Comprehensive Rules 507–511](https://media.wizards.com/2026/downloads/MagicCompRules%2020260619.pdf#page=82).
+
+The tests cover removing an attacker, bouncing a blocker before and after declaration, responding between strikes, defender departure, commander damage, poison, and protecting a commander with a counterspell. Scripted answers for future spells no longer hide live responses in a turn action. The pilot recognizes a narrow set of static combat abilities. The default scheduler remains unchanged.
+
+Release verification passed 1,861 Goldfish tests, including 145 stack tests. The changed-lines format check passed. The second static review still failed this increment. Reproduce the following before continuing the S4 caller migration.
+
+1. Damage marked on a survivor must persist through the turn. Recheck lethal damage at each state-based action check when another artifact leaves and a Construct shrinks. Test both the first and ordinary damage steps.
+2. A defender on eight poison may need to bounce an unblocked 2/2 with infect ahead of a 5/5. Compare the outcome after removing each legal threat.
+3. If the active player leaves during combat, surviving players may still need priority in the remaining steps. Test this separately from defender departure.

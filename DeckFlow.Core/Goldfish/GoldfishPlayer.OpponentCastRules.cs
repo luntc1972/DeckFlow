@@ -29,6 +29,12 @@ internal sealed partial class GoldfishPlayer
                 }
 
                 var action = rule.Actions[0];
+                if (Driver is TableGame.Seat { Game.StackPilot: { } pilot })
+                {
+                    pilot.CaptureRule(this, source, action, caster);
+                    continue;
+                }
+
                 if (action.Choice == "decline")
                 {
                     continue;

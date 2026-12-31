@@ -48,6 +48,11 @@ internal sealed partial class GoldfishPlayer
                 {
                     continue;
                 }
+                if (Driver is TableGame.Seat { Game.StackPilot: { } pilot })
+                {
+                    pilot.CaptureAbility(this, source, rule);
+                    continue;
+                }
                 if (!_triggers.TryReserveImmediateReaction())
                 {
                     return pending;

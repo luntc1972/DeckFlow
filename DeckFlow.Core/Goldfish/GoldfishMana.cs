@@ -76,12 +76,17 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
     }
 
     /// <summary>Spends spare mana while retaining the spell's Sunburst and counter protection information.</summary>
-    internal bool PayDrawTax(int price, Cost? pending, ReadOnlySpan<int> unavailable)
+    internal bool PayDrawTax(int price, Cost? pending, ReadOnlySpan<int> unavailable, bool ignoreReserve = false)
     {
         int colors = PaidColorCount;
         bool legendary = _paidWithLegendaryMana;
         try
         {
+            if (ignoreReserve)
+            {
+                // Scripted payment can spend strategically reserved mana, subject to normal payment legality.
+                return Pay(new Cost { Generic = price });
+            }
             return Pay(new Cost { Generic = price }, reserve: pending ?? player.Policy.TableReserve(),
                 unavailable: unavailable, persistentReserve: pending is null);
         }

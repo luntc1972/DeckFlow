@@ -10,7 +10,8 @@ internal static class GoldfishCombat
     {
         player.StartModelCombat();
         player.Fire(Trigger.CombatStart);
-        if (player.Driver.Finished)
+        var stack = (player.Driver as TableGame.Seat)?.Game.StackPilot;
+        if (player.Driver.Finished || stack?.PassPriority(GoldfishStackPilot.TurnStep.BeginningOfCombat) == false)
         {
             return;
         }
@@ -18,6 +19,7 @@ internal static class GoldfishCombat
         var ready = player.Board.Where(creature => creature.Creature && !creature.Tapped && player.Ready(creature));
         if (!ready.Any())
         {
+            stack?.PassPriority(GoldfishStackPilot.TurnStep.DeclareAttackers);
             return;
         }
 

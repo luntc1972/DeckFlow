@@ -1,0 +1,30 @@
+T14 81bfdb346dfa6e84d2e3ea5152016c375950057d probe 2626202853113705d123e57f41402a18cbc50c0a seed 7 turn 1
+sN#M = seat N, card M. Credit records T14's early counter statistic.
+Each outcome is followed by events through return from the cast.
+
+life=2 answer=False lost=False KambalOwnerLife=40 casts=0 used=0 stopped=0 castResult=True beast=True
+enter s0#1 > land s1#2 > cast s0#2 > enter s0#2
+
+life=2 answer=True lost=True KambalOwnerLife=42 casts=1 used=1 stopped=1 castResult=False beast=False
+enter s0#1 > land s1#2 > cast s0#2 > life s1 0=2 > credit s1->s0 > cast s1#1 > life s1 -2=0 > loss s1 Drain by s0 > life s0 +2=42 > countered s0#2
+
+life=3 answer=False lost=False KambalOwnerLife=40 casts=0 used=0 stopped=0 castResult=True beast=True
+enter s0#1 > land s1#2 > cast s0#2 > enter s0#2
+
+life=3 answer=True lost=False KambalOwnerLife=42 casts=1 used=1 stopped=1 castResult=False beast=False
+enter s0#1 > land s1#2 > cast s0#2 > life s1 0=3 > credit s1->s0 > cast s1#1 > life s1 -2=1 > life s0 +2=42 > countered s0#2
+
+nested order=2,0,1,3 gain=0 lethal=1 expected=1 winner=1 gainLife=0 lethalLife=40 beast=True
+enter s0#1 > enter s1#1 > cast s2#1 > enter s2#1 > life s0 +1=40 > life s2 -40=0 > life s0 -40=0 > life s3 -40=0 > loss s2 Drain by s1 > loss s0 Drain by s1 > loss s3 Drain by s1 > finish s1
+
+nested order=2,1,0,3 gain=0 lethal=1 expected=0 winner=1 gainLife=0 lethalLife=40 beast=True
+enter s0#1 > enter s1#1 > cast s2#1 > enter s2#1 > life s0 +1=40 > life s2 -40=0 > life s0 -40=0 > life s3 -40=0 > loss s2 Drain by s1 > loss s0 Drain by s1 > loss s3 Drain by s1 > finish s1
+
+nested order=2,1,0,3 gain=1 lethal=0 expected=0 winner=0 gainLife=-1 lethalLife=40 beast=True
+enter s1#1 > enter s0#1 > cast s2#1 > enter s2#1 > life s2 -40=0 > life s1 -40=-1 > life s3 -40=0 > loss s2 Drain by s0 > loss s1 Drain by s0 > loss s3 Drain by s0 > finish s0
+
+nested order=2,0,1,3 gain=1 lethal=0 expected=1 winner=0 gainLife=-1 lethalLife=40 beast=True
+enter s1#1 > enter s0#1 > cast s2#1 > enter s2#1 > life s2 -40=0 > life s1 -40=-1 > life s3 -40=0 > loss s2 Drain by s0 > loss s1 Drain by s0 > loss s3 Drain by s0 > finish s0
+
+queued life=2 answer=True lost=True KambalOwnerLife=42 casts=1 used=1 stopped=1 castResult=False beast=False
+enter s0#1 > land s1#2 > cast s0#2 > life s1 0=2 > credit s1->s0 > cast s1#1 > countered s0#2 > life s1 -2=0 > loss s1 Drain by s0 > life s0 +2=42

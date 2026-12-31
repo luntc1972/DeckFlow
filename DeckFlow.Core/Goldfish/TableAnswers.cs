@@ -23,6 +23,7 @@ internal sealed partial class TableGame
     /// <summary>Offers legal counters and protection for the pending spell's chosen target.</summary>
     private bool AnswerSpell(Seat caster, GoldfishCard spell, bool wins = false, TableRemoval.Target target = default)
     {
+        StackPilot?.RejectLegacyDispatch();
         if (Finished)
         {
             return false;
@@ -33,7 +34,7 @@ internal sealed partial class TableGame
         bool protectsCore = target.Removal.Kind == TableRemoval.Kind.Targeted
             && owner is not null && permanent is not null && IsCorePermanent(owner, permanent);
         bool counterable = !TableCounterspell.CannotBeCountered(spell) && !caster.Player.SpockUncounterable();
-        bool ordinaryCounter = counterable && (wins || spell.ManaValue >= 5);
+        bool ordinaryCounter = counterable && (wins || IsCounterThreat(spell));
         bool overloadedBounce = target.Removal.Kind == TableRemoval.Kind.OpponentsBounce;
         if (!protectsCore && !ordinaryCounter && !overloadedBounce)
         {
@@ -65,8 +66,10 @@ internal sealed partial class TableGame
         return false;
     }
 
+    internal static bool IsCounterThreat(GoldfishCard spell) => spell.ManaValue >= 5;
+
     /// <summary>Identifies a surviving commander or registered combo piece worth protecting.</summary>
-    private static bool IsCorePermanent(Seat owner, Permanent permanent) =>
+    internal static bool IsCorePermanent(Seat owner, Permanent permanent) =>
         !permanent.Removed && (owner.Player.IsCommander(permanent.Id) || owner.Player.Policy.IsPiece(permanent.Id));
 
     /// <summary>Checks whether the removal spell can answer a relevant opposing threat.</summary>
