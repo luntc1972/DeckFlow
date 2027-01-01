@@ -179,6 +179,20 @@ public sealed class GoldfishSearchCallerTests
         });
     }
 
+    [Fact]
+    public void ForecastTutorLand_UntypedBattlefieldSearch_CountsEligibleLand()
+    {
+        var land = Land;
+        var tutor = new Tutor(CardType.None, null, Destination.Battlefield);
+        GoldfishCard[] cards = [.. Enumerable.Repeat(Blank, PodRules.HandSize), land];
+        var player = ArchivistTable(cards).Seats[1].Player;
+        player.Open();
+
+        Assert.True(GoldfishSearch.MatchesTutor(tutor, land));
+        Assert.Contains(PodRules.HandSize + 1, player.Library.ToArray());
+        Assert.Equal(1, player.Policy.Search.ForecastTutorLand(tutor));
+    }
+
     /// <summary>A tutor that finds no eligible card still rewards the opposing Archivist once.</summary>
     [Fact]
     public void Resolve_TutorWithoutEligibleCard_TriggersArchivistOnce()

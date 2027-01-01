@@ -178,7 +178,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         foreach (int id in _player.Library)
         {
             GoldfishCard card = _player.Card(id);
-            if (card.IsLand && (card.Types & tutor.Types) != 0 && card.ManaValue <= (tutor.MaximumManaValue ?? int.MaxValue))
+            if (card.IsLand && MatchesTutor(tutor, card))
             {
                 return 1;
             }

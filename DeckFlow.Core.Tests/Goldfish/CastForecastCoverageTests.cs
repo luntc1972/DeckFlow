@@ -513,6 +513,98 @@ public sealed class CastForecastCoverageTests
         });
     }
 
+    [Fact]
+    public void CanPayForLifeDraw_DrawListenerMakesPaymentLethal_RejectsOptionalDraw()
+    {
+        var listener = Read("Draw listener", "Creature",
+            "Whenever you draw a card, you draw a card and you lose 2 life.", "{B}", 1, 1, 1);
+        var reaction = Assert.Single(listener.Effects);
+        Assert.Equal(Trigger.CardDrawn, reaction.Trigger);
+        Assert.Equal(2, reaction.DrawLifeLoss);
+
+        GoldfishDeck[] decks = Create();
+        decks[0] = Deck([Blank], [listener, .. Enumerable.Repeat(Land, 8)]);
+        RunFirstTurn(decks, (game, _) =>
+        {
+            var defender = game.Seats[0];
+            defender.Life = 3;
+            Assert.True(defender.Player.CanPayForLifeDraw(1));
+
+            AddCreature(defender, listener);
+
+            Assert.False(defender.Player.CanPayForLifeDraw(1));
+        });
+    }
+
+    [Fact]
+    public void Cast_FlareSacrificeMakesTokenWithLethalEntryReaction_LeavesSpellUncountered()
+    {
+        var threat = Read("Colossal Dreadmaw", "Creature — Dinosaur", "Trample", "{4}{G}{G}", 6, 6, 6);
+        var flare = Read("Flare of Denial", "Instant",
+            "You may sacrifice a nontoken blue creature rather than pay this spell's mana cost.\nCounter target spell.",
+            "{1}{U}{U}", 3);
+        var victim = Read("Merfolk of the Pearl Trident", "Creature — Merfolk", "", "{U}", 1, 1, 1);
+        var maker = Creature("Death token maker", 1, new Effect(EffectKind.Tokens, Trigger.OtherCreatureDies, 1, TokenPower: 1));
+        var listener = Creature("Death and entry listener", 1,
+            new(EffectKind.LifeLoss, Trigger.OtherCreatureDies, 1),
+            new(EffectKind.LifeLoss, Trigger.OtherCreatureEnters, 2));
+
+        GoldfishDeck[] decks = Create();
+        decks[2] = Deck([threat], []);
+        decks[0] = Deck([Blank], [flare, victim, maker, listener]);
+        RunFirstTurn(decks, (game, caster) =>
+        {
+            AddCreature(caster, Creature("Previous threat", 7));
+            var defender = game.Seats[0];
+            PrepareMana(defender.Player, 0);
+            defender.Player.Resolve(2);
+            defender.Player.Resolve(3);
+            defender.Player.Resolve(4);
+            defender.Life = 3;
+            Action assertUnspent = CaptureResources(defender);
+
+            Assert.True(caster.Player.Cast(0, free: true));
+
+            assertUnspent();
+            Assert.Equal(0, defender.CounterspellsUsed);
+            Assert.Equal(3, defender.Life);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cast_DuringGrandAbolisherControllerTurn_BlocksOpposingSpellAndCounter(bool hasAbolisher)
+    {
+        var threat = Read("Colossal Dreadmaw", "Creature — Dinosaur", "Trample", "{4}{G}{G}", 6, 6, 6);
+        var abolisher = Read("Grand Abolisher", "Creature — Human Cleric",
+            "During your turn, your opponents can't cast spells or activate abilities of artifacts, creatures, or enchantments.",
+            "{W}{W}", 2, 2, 2);
+        var counter = Read("Fixture counter", "Instant", "Counter target spell.", "{1}", 1);
+        var instant = Spell("Fixture instant", 0) with { Types = CardType.Instant, IsInstantSpeed = true };
+        GoldfishDeck[] decks = Create();
+        decks[2] = Deck([threat], [abolisher]);
+        decks[0] = Deck([Blank], [counter, Land, instant]);
+
+        RunFirstTurn(decks, (_, caster) =>
+        {
+            AddCreature(caster, Creature("Previous threat", 7));
+            if (hasAbolisher)
+            {
+                caster.Player.Resolve(1);
+            }
+
+            var defender = caster.Game.Seats[0];
+            PrepareMana(defender.Player, 1);
+            defender.Player.Hand.Add(3);
+            Assert.Equal(!hasAbolisher, defender.Player.Cast(3));
+            Assert.Equal(hasAbolisher, caster.Player.Cast(0, free: true));
+
+            Assert.Equal(hasAbolisher ? 0 : 1, defender.CounterspellsUsed);
+            Assert.Equal(hasAbolisher, defender.Player.Hand.Contains(1));
+        });
+    }
+
     /// <summary>Reserves Lotho's second-spell payment before spending mana on either combo piece.</summary>
     [Theory]
     [InlineData(1)]

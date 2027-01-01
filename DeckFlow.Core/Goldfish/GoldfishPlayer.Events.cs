@@ -481,33 +481,8 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Counts relevant death reactions to sacrificing one creature.</summary>
-    internal GoldfishCastForecast.Events ForecastSacrifice(Permanent victim, bool countDraws)
-    {
-        var events = ForecastRebirth(victim, this, additionalCasts: 0, countDraws)
-            + ForecastDeathExchange(victim, this, new GoldfishCastForecast.CrewExchange(-1, 0, 0), 0, countDraws);
-        if (!_models.HasForecastDeathEvents || _triggers is null)
-        {
-            return events;
-        }
-
-        foreach (Permanent source in Board)
-        {
-            if (source.Land || source.Removed)
-            {
-                continue;
-            }
-
-            foreach (Effect effect in source.Card.Effects)
-            {
-                if (MatchesQueuedEffect(source, effect, Trigger.CreatureDies, victim))
-                {
-                    events += ForecastEffect(source, effect, own: true, 0, countDraws);
-                }
-            }
-        }
-
-        return events;
-    }
+    internal GoldfishCastForecast.Events ForecastSacrifice(Permanent victim, bool countDraws) =>
+        ForecastSingleDeath(victim, this, additionalCasts: 0, countDraws, new GoldfishCastForecast.CrewExchange(-1, 0, 0));
 
     /// <summary>Counts this player's draw-triggered losses, including losses from token entries and the second draw.</summary>
     internal int ForecastOwnDrawLoss(int draws, int earlierDraws, TableRemoval.Interaction swept, int additionalCasts,

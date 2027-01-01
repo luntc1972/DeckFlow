@@ -25,7 +25,7 @@ internal interface IGoldfishDriver
     /// <summary>Selects the opposing seat for discard-related damage or returns no target.</summary>
     int? DiscardDamageTarget() => null;
 
-    /// <summary>Applies a life total change and optionally checks whether it eliminates the player.</summary>
+    /// <summary>Applies a life total change. The flag controls solo loss checks or table trigger resolution. Table loss checks occur with the change.</summary>
     void ChangeLife(double amount, bool checkForLoss);
     /// <summary>Applies self-inflicted damage and checks for a resulting loss.</summary>
     void DamageSelf(int amount) => ChangeLife(-amount, checkForLoss: true);

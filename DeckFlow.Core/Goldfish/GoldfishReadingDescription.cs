@@ -171,6 +171,7 @@ public static class GoldfishReadingDescription
         Trigger.TeamAttack => "when your creatures attack",
         Trigger.SpellCast => "when you cast a spell",
         Trigger.LegendarySpellCast => "when you cast a legendary spell",
+        Trigger.HistoricCastOnceEachTurn => "when you cast a historic spell, once each turn",
         Trigger.InstantOrSorceryCast => "when you cast an instant or sorcery spell",
         Trigger.NoncreatureCast => "when you cast a noncreature spell",
         Trigger.Landfall => "when a land enters under your control",

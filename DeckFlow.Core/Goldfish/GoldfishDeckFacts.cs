@@ -92,15 +92,11 @@ internal sealed class GoldfishDeckFacts
             effect.Trigger == Trigger.Landfall && ForecastsOwnLifeDrawOrTokens(effect)));
         HasForecastCastEvents = Cards.Any(card => card.Effects.Any(effect =>
             (ForecastsOwnLifeOrDraw(effect) || (HasForecastLandfall && effect.Kind == EffectKind.LandsFromHand))
-            && effect.Trigger is Trigger.SpellCast or Trigger.InstantOrSorceryCast or Trigger.NoncreatureCast or Trigger.CreatureCast
-                or Trigger.CreatureOrSpacecraftCast or Trigger.HistoricCastOnceEachTurn or Trigger.LegendarySpellCast or Trigger.Magecraft));
+            && IsOwnCastTrigger(effect.Trigger)));
         HasForecastCastTokens = Cards.Any(card => card.Effects.Any(effect => GoldfishPlayer.MakesForecastTokens(effect)
-            && effect.Trigger is Trigger.SpellCast or Trigger.InstantOrSorceryCast or Trigger.NoncreatureCast or Trigger.CreatureCast
-                or Trigger.CreatureOrSpacecraftCast or Trigger.HistoricCastOnceEachTurn or Trigger.LegendarySpellCast or Trigger.Magecraft));
+            && IsOwnCastTrigger(effect.Trigger)));
         HasForecastCastTreasure = HasForecastCastTokens && Cards.Any(card => card.Effects.Any(effect =>
-            effect.Kind == EffectKind.Treasure && effect.Trigger is Trigger.SpellCast or Trigger.InstantOrSorceryCast
-                or Trigger.NoncreatureCast or Trigger.CreatureCast or Trigger.CreatureOrSpacecraftCast
-                or Trigger.HistoricCastOnceEachTurn or Trigger.LegendarySpellCast or Trigger.Magecraft));
+            effect.Kind == EffectKind.Treasure && IsOwnCastTrigger(effect.Trigger)));
         HasForecastStellaCopies = Cards.Any(card => card.Name == GoldfishPlayer.Stella);
         HasForecastResearchCraft = Cards.Any(card => card.Name == GoldfishPlayer.ResearchCraft);
         HasForecastRevealTop = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.RevealTop));
@@ -122,7 +118,8 @@ internal sealed class GoldfishDeckFacts
             effect.Trigger is Trigger.CardDrawn or Trigger.SecondCardDrawn && ForecastsRivalReaction(effect)));
         HasForecastLotho = Cards.Any(card => card.Name == "Lotho, Corrupt Shirriff");
         HasForecastOwnDrawReaction = Cards.Any(card => card.Effects.Any(effect =>
-            effect.Trigger is Trigger.CardDrawn or Trigger.SecondCardDrawn && (effect.Kind == EffectKind.LifeLoss || GoldfishPlayer.MakesForecastTokens(effect))));
+            effect.Trigger is Trigger.CardDrawn or Trigger.SecondCardDrawn && (effect.Kind == EffectKind.LifeLoss || effect.DrawLifeLoss > 0
+                || GoldfishPlayer.MakesForecastTokens(effect))));
         HasForecastRivalDrawDrain = Cards.Any(card => card.Effects.Any(effect => ForecastsRivalReaction(effect)
             && effect.Trigger is Trigger.OpponentDraws or Trigger.OpponentSecondDraw or Trigger.OpponentDrawsCard));
         HasForecastRivalCastDrain = Cards.Any(card => card.Effects.Any(effect => ForecastsRivalReaction(effect)
@@ -270,6 +267,11 @@ internal sealed class GoldfishDeckFacts
 
     /// <summary>Whether the deck can drain a rival on a discard.</summary>
     internal bool HasForecastRivalDiscardDrain { get; }
+
+    /// <summary>Identifies triggers that can respond to the pilot casting a spell.</summary>
+    private static bool IsOwnCastTrigger(Trigger trigger) =>
+        trigger is Trigger.SpellCast or Trigger.InstantOrSorceryCast or Trigger.NoncreatureCast or Trigger.CreatureCast
+            or Trigger.CreatureOrSpacecraftCast or Trigger.HistoricCastOnceEachTurn or Trigger.LegendarySpellCast or Trigger.Magecraft;
 
     /// <summary>Recognizes effects that can cost life or start a draw reaction.</summary>
     private static bool ForecastsOwnLifeOrDraw(Effect effect) => effect.DrawLifeLoss > 0

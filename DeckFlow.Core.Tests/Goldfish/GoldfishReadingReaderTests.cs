@@ -30,6 +30,43 @@ public sealed class GoldfishReadingReaderTests
         AssertError(prefix + "[] ", "$");
     }
 
+    public static TheoryData<string> AcceptedTriggers => new(GoldfishReadingReader.Triggers.Keys);
+
+    [Theory]
+    [MemberData(nameof(AcceptedTriggers))]
+    public void Describe_AcceptedTrigger_DescribesReading(string triggerName)
+    {
+        var effect = DescribableDraw(triggerName);
+        var reading = new GoldfishReading("Fixture", "Read this line.", GoldfishReadingOutcome.Effects, [effect]);
+
+        Assert.Contains("draw", GoldfishReadingDescription.Describe(reading));
+    }
+
+    [Theory]
+    [MemberData(nameof(AcceptedTriggers))]
+    public void DescribeEstimates_AcceptedTrigger_DescribesEstimate(string triggerName)
+    {
+        var effect = DescribableDraw(triggerName);
+        var card = new GoldfishCard
+        {
+            Name = "Fixture",
+            Effects = [effect],
+            EffectLineIndexes = [0],
+            Lines = [new GoldfishOracleLine("Read this line.", GoldfishLineStatus.Approximate) { ApproximationReason = "Fixture estimate." }],
+        };
+
+        Assert.Contains("draw", Assert.Single(GoldfishReadingDescription.DescribeEstimates(card)));
+    }
+
+    private static GoldfishCard.Effect DescribableDraw(string triggerName)
+    {
+        var trigger = GoldfishReadingReader.Triggers[triggerName];
+        return new GoldfishCard.Effect(GoldfishCard.EffectKind.Draw, trigger, 1)
+        {
+            ActivationCost = trigger == GoldfishCard.Trigger.Activation ? new GoldfishCard.Cost { Generic = 1 } : null,
+        };
+    }
+
     /// <summary>Rejects effect kinds, arguments, and trigger combinations outside the schema.</summary>
     [Theory]
     [InlineData("null", "")]
