@@ -254,7 +254,8 @@ internal sealed partial class GoldfishPlayer
 
         bool forecastTokens = own && countListenerTokens && trigger is (Trigger.Landfall or Trigger.CardDrawn
             or Trigger.SecondCardDrawn or Trigger.CreatureEnters or Trigger.OtherNontokenCreatureEnters
-            or Trigger.OtherPermanentEnters or Trigger.AnyCardDiscarded or Trigger.OwnCardDiscarded or Trigger.DiscardBatch)
+            or Trigger.OtherPermanentEnters or Trigger.CreatureDies
+            or Trigger.AnyCardDiscarded or Trigger.OwnCardDiscarded or Trigger.DiscardBatch)
             && ForecastsTokenPlacements;
         IReadOnlyList<Permanent> listeners = _investigationSnapshot?.Listeners ?? Board;
         for (int sourceIndex = 0; sourceIndex < listeners.Count; sourceIndex++)
@@ -357,11 +358,13 @@ internal sealed partial class GoldfishPlayer
         GoldfishPlayer pilot, int additionalCasts, bool countDraws)
     {
         bool own = pilot == this;
+        var events = _rebirth is { Removed: false } rebirth && removal.Matches(seat, rebirth)
+            ? ForecastRebirth(rebirth, pilot, additionalCasts, countDraws, removal) : default;
         // Token and copied faces on the battlefield may carry abilities absent from the deck list.
         if (_triggers is null || (!_models.HasForecastDeathEvents && !_models.HasForecastDeathTokens
             && !Board.Exists(static source => source.Id < 0 && source.Card.Effects.Count > 0)))
         {
-            return default;
+            return events;
         }
 
         int dying = 0;
@@ -374,10 +377,9 @@ internal sealed partial class GoldfishPlayer
         }
         if (dying == 0)
         {
-            return default;
+            return events;
         }
 
-        GoldfishCastForecast.Events events = default;
         foreach (Permanent source in Board)
         {
             if (source.Land || source.Removed)
@@ -409,7 +411,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Counts relevant death reactions to sacrificing one creature.</summary>
     internal GoldfishCastForecast.Events ForecastSacrifice(Permanent victim, bool countDraws)
     {
-        GoldfishCastForecast.Events events = default;
+        var events = ForecastRebirth(victim, this, additionalCasts: 0, countDraws);
         if (!_models.HasForecastDeathEvents || _triggers is null)
         {
             return events;

@@ -3,17 +3,19 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 namespace DeckFlow.Core.Goldfish;
 
 /// <summary>Budgets the caster's modeled losses without spending resources or sampling chance effects.</summary>
-/// <remarks>Counts worst-case losses and one step of draw reactions. Life gained along the way is ignored.</remarks>
+/// <remarks>Counts worst-case losses and one step of draw reactions. Belladonna's gain can offset her own draw.</remarks>
 internal static class GoldfishCastForecast
 {
-    /// <summary>Tracks direct life loss and draws before applying the resulting draw reactions.</summary>
-    internal readonly record struct Events(int Loss, int Draws)
+    /// <summary>Tracks life loss, draws, and token entries before applying draw reactions.</summary>
+    internal readonly record struct Events(int Loss, int Draws, int TokenEntries = 0)
     {
         /// <summary>Combines independent event totals.</summary>
-        public static Events operator +(Events left, Events right) => new(left.Loss + right.Loss, left.Draws + right.Draws);
+        public static Events operator +(Events left, Events right) =>
+            new(left.Loss + right.Loss, left.Draws + right.Draws, left.TokenEntries + right.TokenEntries);
 
         /// <summary>Repeats an event without resolving it.</summary>
-        public static Events operator *(int count, Events events) => new(count * events.Loss, count * events.Draws);
+        public static Events operator *(int count, Events events) =>
+            new(count * events.Loss, count * events.Draws, count * events.TokenEntries);
     }
 
     /// <summary>Forecasts an actual cast and the resolution its caller will perform.</summary>
@@ -119,7 +121,7 @@ internal static class GoldfishCastForecast
         }
 
         return beforeSweep + IncludeDrawLoss(player, afterSweep, earlierDraws + beforeSweep.Draws, removal,
-            additionalCasts: additionalCasts, libraryAdjustment: libraryAdjustment);
+            additionalCasts: additionalCasts, libraryAdjustment: libraryAdjustment, earlierTokens: beforeSweep.TokenEntries);
     }
 
     /// <summary>Budgets cast reactions, including the next step from their draws.</summary>
@@ -216,15 +218,34 @@ internal static class GoldfishCastForecast
 
     /// <summary>Counts one round of draw reactions, limited to the cards available to draw.</summary>
     private static Events IncludeDrawLoss(GoldfishPlayer player, Events events, int earlierDraws,
-        TableRemoval.Interaction swept = default, int additionalCasts = 0, int libraryAdjustment = 0)
+        TableRemoval.Interaction swept = default, int additionalCasts = 0, int libraryAdjustment = 0, int earlierTokens = 0)
     {
-        int draws = Math.Min(events.Draws, Math.Max(0, player.Library.Length + libraryAdjustment - earlierDraws));
+        var (belladonnaDraws, pairedGains) = events.TokenEntries > 0
+            ? player.ForecastBelladonna(events.TokenEntries, earlierTokens, swept) : default;
+        int available = Math.Max(0, player.Library.Length + libraryAdjustment - earlierDraws);
+        int draws = Math.Min(events.Draws + belladonnaDraws, available);
         if (draws == 0)
         {
             return events with { Draws = 0 };
         }
 
-        int loss = events.Loss + player.ForecastOwnDrawLoss(draws, earlierDraws, swept, additionalCasts);
+        int loss = DrawLoss(player, draws, earlierDraws, swept, additionalCasts);
+        if (pairedGains > 0)
+        {
+            // Her gain precedes her draw. It cannot reduce the loss budget for independent effects.
+            int otherDraws = Math.Min(events.Draws + belladonnaDraws - pairedGains, available);
+            int otherLoss = otherDraws == 0 ? 0 : DrawLoss(player, otherDraws, earlierDraws, swept, additionalCasts);
+            loss = Math.Max(otherLoss, loss - pairedGains);
+        }
+
+        return events with { Loss = events.Loss + loss, Draws = draws };
+    }
+
+    /// <summary>Counts own and rival life-loss reactions to the specified draws.</summary>
+    private static int DrawLoss(GoldfishPlayer player, int draws, int earlierDraws, TableRemoval.Interaction swept,
+        int additionalCasts)
+    {
+        int loss = player.ForecastOwnDrawLoss(draws, earlierDraws, swept, additionalCasts);
         if (player.Driver is TableGame.Seat caster && caster.Game.HasForecastDrawDrains)
         {
             foreach (TableGame.Seat rival in caster.Game.Seats)
@@ -236,11 +257,11 @@ internal static class GoldfishCastForecast
             }
         }
 
-        return new Events(loss, draws);
+        return loss;
     }
 
     /// <summary>Counts a card's modeled resolution and entry effects.</summary>
-    private static Events ResolutionEvents(GoldfishPlayer player, GoldfishCard card, bool commander, bool removalMode,
+    internal static Events ResolutionEvents(GoldfishPlayer player, GoldfishCard card, bool commander, bool removalMode,
         bool countDraws, bool ownCast = false)
     {
         bool skipPrintedEntry = ownCast && card.IsPermanent && !countDraws;
@@ -311,10 +332,8 @@ internal static class GoldfishCastForecast
             return default;
         }
 
-        GoldfishCard creature = player.Card(id);
-        int loss = card.Name == GoldfishPlayer.Reanimate ? (int)creature.ManaValue : 0;
-        return new Events(loss, 0) + ResolutionEvents(player, creature, player.IsCommander(id), removalMode: false, countDraws)
-            + player.ForecastPlacement(creature, player.IsCommander(id), copies: 0, id, additionalCasts, countDraws, priorDraws: 0);
+        int loss = card.Name == GoldfishPlayer.Reanimate ? (int)player.Card(id).ManaValue : 0;
+        return new Events(loss, 0) + player.ForecastPutPermanent(id, additionalCasts, countDraws);
     }
 
     /// <summary>Bounds Valakut's draws by treating every card drawn as a land.</summary>

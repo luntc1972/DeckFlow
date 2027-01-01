@@ -10,7 +10,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Counts the chosen additional-cost sacrifice before the spell resolves.</summary>
     internal GoldfishCastForecast.Events ForecastSpellSacrifice(GoldfishCard card, bool countDraws, int additionalCasts)
     {
-        if (!ForecastsDeaths)
+        if (!ForecastsDeaths && _rebirth is null)
         {
             return default;
         }
@@ -28,14 +28,23 @@ internal sealed partial class GoldfishPlayer
     internal GoldfishCastForecast.Events ForecastResolutionDeaths(GoldfishCard card, bool countDraws, int additionalCasts,
         int walkingBallistaX)
     {
-        if (ForecastsDeaths && Driver is TableGame.Seat && TableGame.IsWalkingBallista(card)
-            && (card.Toughness ?? card.Power) + walkingBallistaX <= 0)
+        if (TableGame.IsWalkingBallista(card))
         {
-            return ForecastQueuedEvent(Trigger.CreatureDies, own: true, additionalCasts, countDraws);
+            return ForecastBallistaDeath(card, countDraws, additionalCasts, walkingBallistaX);
         }
 
-        if (Driver is not TableGame.Seat caster || !caster.Game.HasForecastDeathReactions
-            || card.Name != "Chandra's Ignition" || RalTarget() is not { } source)
+        if (Driver is not TableGame.Seat caster)
+        {
+            return default;
+        }
+
+        if (card.Name == Defiant)
+        {
+            return FindFleetTarget(damage: false) is { } target && target.Permanent.Creature
+                ? target.Owner.ForecastSingleDeath(target.Permanent, this, additionalCasts, countDraws) : default;
+        }
+
+        if (card.Name != "Chandra's Ignition" || RalTarget() is not { } source)
         {
             return default;
         }
@@ -50,7 +59,7 @@ internal sealed partial class GoldfishPlayer
         foreach (TableGame.Seat seat in caster.Game.Seats)
         {
             GoldfishPlayer player = seat.Player;
-            if (seat.Loss is not null || !player.ForecastsDeaths)
+            if (seat.Loss is not null || (!player.ForecastsDeaths && player._rebirth is null))
             {
                 continue;
             }
@@ -65,14 +74,32 @@ internal sealed partial class GoldfishPlayer
         return events;
     }
 
+    private GoldfishCastForecast.Events ForecastBallistaDeath(GoldfishCard card, bool countDraws, int additionalCasts,
+        int walkingBallistaX, TableRemoval.Interaction swept = default, Permanent? excluded = null) =>
+        ForecastsDeaths && Driver is TableGame.Seat && TableGame.IsWalkingBallista(card)
+            && (card.Toughness ?? card.Power) + walkingBallistaX <= 0
+                ? ForecastQueuedEvent(Trigger.CreatureDies, own: true, additionalCasts, countDraws, swept, excluded) : default;
+
+    private GoldfishCastForecast.Events ForecastRebirth(Permanent victim, GoldfishPlayer pilot, int additionalCasts,
+        bool countDraws, TableRemoval.Interaction swept = default)
+    {
+        if (!CanRebirth(victim))
+        {
+            return default;
+        }
+
+        return pilot == this ? ForecastPutPermanent(victim.Id, additionalCasts, countDraws, swept, excluded: victim)
+            : ForecastCreatureEntries(1, token: false, additionalCasts, countDraws, pilot, swept, excluded: victim);
+    }
+
     /// <summary>Counts the reactions to the chosen removal target and its rider.</summary>
     internal GoldfishCastForecast.Events ForecastRemoval(TableGame.Seat caster, TableRemoval.Target target, bool countDraws,
         int additionalCasts)
     {
-        if ((!caster.Game.HasForecastDeathReactions && !caster.Game.HasForecastLifeGainReactions
+        if (target.Controller is not { Loss: null } controller || target.Permanent is not { Removed: false } victim
+            || (!caster.Game.HasForecastDeathReactions && !caster.Game.HasForecastLifeGainReactions
                 && !caster.Game.HasAnyPlayerCreatureEntryEvents && !caster.Game.HasForecastRivalEntryReactions
-                && !_models.HasForecastCreatureEntryEvents && !HasTokenBatchEvents)
-            || target.Controller is not { Loss: null } controller || target.Permanent is not { Removed: false } victim)
+                && !_models.HasForecastCreatureEntryEvents && !HasTokenBatchEvents && !controller.Player.CanRebirth(victim)))
         {
             return default;
         }
@@ -106,12 +133,12 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Counts listeners when a single creature dies, including listeners on that creature.</summary>
     private GoldfishCastForecast.Events ForecastSingleDeath(Permanent victim, GoldfishPlayer pilot, int additionalCasts, bool countDraws)
     {
+        var events = ForecastRebirth(victim, pilot, additionalCasts, countDraws);
         if (!ForecastsDeaths || _triggers is null)
         {
-            return default;
+            return events;
         }
 
-        GoldfishCastForecast.Events events = default;
         foreach (Permanent source in Board)
         {
             if (source.Removed || !CanQueueFrom(source, Trigger.CreatureDies))
@@ -139,7 +166,8 @@ internal sealed partial class GoldfishPlayer
     private GoldfishCastForecast.Events ForecastSimultaneousDeaths(IReadOnlyList<Permanent> victims, GoldfishPlayer pilot,
         int additionalCasts, bool countDraws)
     {
-        GoldfishCastForecast.Events events = default;
+        GoldfishCastForecast.Events events = _rebirth is { } rebirth && victims.Contains(rebirth)
+            ? ForecastRebirth(rebirth, pilot, additionalCasts, countDraws) : default;
         foreach (Permanent source in Board)
         {
             if (source.Removed || !CanQueueFrom(source, Trigger.CreatureDies))

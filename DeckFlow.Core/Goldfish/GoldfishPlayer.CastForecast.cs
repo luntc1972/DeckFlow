@@ -24,7 +24,13 @@ internal sealed partial class GoldfishPlayer
                     && GoldfishStation.EntryCharge(this, spell) >= tutor.MinimumCharge))
             : spell.LandsToBattlefield + spell.LandsToHand > 0
                 || spell.Name is "Beseech the Mirror" or "Finale of Devastation" or "Nature's Rhythm";
-        if (!searches)
+        int searchCount = searches ? 1 + copies : 0;
+        if (SpockEntrySearch(spell.Name) is not null)
+        {
+            searchCount++;
+        }
+
+        if (searchCount == 0)
         {
             return default;
         }
@@ -38,7 +44,7 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        return (1 + copies) * events;
+        return searchCount * events;
     }
 
     /// <summary>Counts one discard batch per affected hand for each forced discard effect.</summary>

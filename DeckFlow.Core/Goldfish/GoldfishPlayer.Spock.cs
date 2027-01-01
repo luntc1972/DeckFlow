@@ -6,6 +6,7 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed partial class GoldfishPlayer
 {
     internal const string ResearchCraft = "Uthros Research Craft";
+    private const string Defiant = "U.S.S. Defiant, Tough Little Ship";
     private const string Stargazer = "U.S.S. Stargazer, Here and There";
     internal const string EnterpriseC = "U.S.S. Enterprise-C, Time-Tossed";
     private const string CommanderData = "Lieutenant Commander Data";
@@ -51,13 +52,21 @@ internal sealed partial class GoldfishPlayer
         "The Eternity Elevator" => "Uses its charge total as mana output at twenty charge.",
         "The Seriema" => "Finds a legendary creature and protects other tapped legendary creatures.",
         "U.S.S. Defiant, Mirror Migrant" => "Phases itself out until its controller's next turn.",
-        "U.S.S. Defiant, Tough Little Ship" => "Destroys an opposing artifact or enchantment on entry.",
+        Defiant => "Destroys an opposing artifact or enchantment on entry.",
         EnterpriseC => "Can exchange the hand for new cards on entry or death.",
         "U.S.S. Enterprise-E, Sovereign" => "Destroys tapped creatures without indestructible on entry.",
         "U.S.S. Prometheus, Prototype" => "At eight charge, repeats player damage to the other table opponents.",
         Stargazer => "Creates a flying 4/3 attacking token for this combat.",
         ResearchCraft => "Draws and adds charge on artifact casts at three charge. Counts artifacts for power.",
         "Zefram Cochrane, Warp Pioneer" => "Casts an affordable artifact from the library once per turn.",
+        _ => null,
+    };
+
+    /// <summary>Shares the hand-modeled entry searches with the search and landfall forecasts.</summary>
+    private static (Func<GoldfishCard, bool> Matches, bool PutLand)? SpockEntrySearch(string name) => name switch
+    {
+        "Genesis Device" => (static (GoldfishCard card) => card.IsLand && card.IsBasicLand, true),
+        "The Seriema" => (static (GoldfishCard card) => card.IsCreature && card.IsLegendary, false),
         _ => null,
     };
 
@@ -125,14 +134,14 @@ internal sealed partial class GoldfishPlayer
             return;
         }
 
+        if (SpockEntrySearch(source.Card.Name) is { } search)
+        {
+            SearchWithCrew(search.Matches, search.PutLand);
+            return;
+        }
+
         switch (source.Card.Name)
         {
-            case "Genesis Device":
-                SearchWithCrew(static card => card.IsLand && card.IsBasicLand, putLand: true);
-                break;
-            case "The Seriema":
-                SearchWithCrew(static card => card.IsCreature && card.IsLegendary);
-                break;
             case "Rutherford, Upgraded Ensign":
                 RutherfordSearch();
                 break;
@@ -140,7 +149,7 @@ internal sealed partial class GoldfishPlayer
                 Board.Remove(source);
                 (_phasedShips ??= []).Add(source);
                 break;
-            case "U.S.S. Defiant, Tough Little Ship":
+            case Defiant:
                 RemoveFleetTarget(damage: false);
                 break;
             case EnterpriseC:
@@ -165,12 +174,21 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Selects a legal table target for Defiant or the 100 damage of Dawnsire.</summary>
+    /// <summary>Destroys the selected target for Defiant or Dawnsire.</summary>
     private void RemoveFleetTarget(bool damage)
+    {
+        if (FindFleetTarget(damage) is { } target)
+        {
+            target.Owner.Remove(target.Permanent);
+        }
+    }
+
+    /// <summary>Shares target priority and protection checks between resolution and forecasting.</summary>
+    private (GoldfishPlayer Owner, Permanent Permanent)? FindFleetTarget(bool damage)
     {
         if (Driver is not TableGame.Seat seat)
         {
-            return;
+            return null;
         }
 
         GoldfishPlayer? owner = null;
@@ -198,10 +216,7 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        if (best is not null)
-        {
-            owner!.Remove(best);
-        }
+        return best is null ? null : (owner!, best);
     }
 
     /// <summary>Destroys eligible tapped creatures as one group per controller.</summary>
@@ -292,7 +307,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Applies opposing targeted-removal restrictions during the relevant turns.</summary>
     internal bool SpockProtected(Permanent permanent) =>
-        (permanent.Card.Name == "U.S.S. Defiant, Tough Little Ship" && permanent.Charge >= 5)
+        (permanent.Card.Name == Defiant && permanent.Charge >= 5)
         || SpockHaste(permanent)
         || (_inOwnTurn && (permanent.Card.Name == "K'Vort-Class Raider"
             || (permanent.Creature && Board.Exists(static p => p.Card.Name == "K'Vort-Class Raider"))));

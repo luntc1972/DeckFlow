@@ -125,7 +125,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         GoldfishPolicy.IsHeldAnswer(card) && card.IsInstantSpeed && amount <= available - 2;
 
     /// <summary>Prioritizes a useful nonpermanent sweeper when the pilot has few creatures.</summary>
-    int? IGoldfishDriver.InteractionScore(GoldfishCard card) =>
+    int? IGoldfishDriver.InteractionScore(GoldfishCard card, TableRemoval.Target? target) =>
         card.TableInteraction.Fallback == TableRemoval.Modal.DrawTwo && !HasActiveOpponents ? 500
             : IsNonpermanentSweep(card)
                 ? (_player!.CreatureCount <= 1 && CanSweep ? 800 : 0) : null;

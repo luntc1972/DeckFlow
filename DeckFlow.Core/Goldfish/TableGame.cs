@@ -306,7 +306,7 @@ internal sealed partial class TableGame
         };
 
         /// <summary>Scores the current valid interaction for this seat's cast decision.</summary>
-        int? IGoldfishDriver.InteractionScore(GoldfishCard card)
+        int? IGoldfishDriver.InteractionScore(GoldfishCard card, TableRemoval.Target? target)
         {
             if (TableChosenSweep.IsSpecial(card))
             {
@@ -315,13 +315,13 @@ internal sealed partial class TableGame
 
             if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep)
             {
-                return CanSweepWith(card.TableInteraction) ? 800 : 0;
+                return target.HasValue || CanSweepWith(card.TableInteraction) ? 800 : 0;
             }
 
             if (card.TableInteraction.Kind != TableRemoval.Kind.None)
             {
                 int score = card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce ? 800 : 550;
-                return FindRemoval(card).Controller is not null ? score : CanUseModalFallback(card) ? 500 : 0;
+                return (target ?? FindRemoval(card)).Controller is not null ? score : CanUseModalFallback(card) ? 500 : 0;
             }
 
             return !card.IsPermanent && card.IsSweeper

@@ -71,7 +71,7 @@ internal interface IGoldfishDriver
     /// <summary>Checks whether the current board and game phase allow this card to be played.</summary>
     bool CanPlay(GoldfishCard card);
     /// <summary>Scores the card's available interaction for the pilot's cast decision.</summary>
-    int? InteractionScore(GoldfishCard card);
+    int? InteractionScore(GoldfishCard card, TableRemoval.Target? target = null);
     /// <summary>Checks whether the card is a useful answer to leave mana available for.</summary>
     bool CanReserveFor(GoldfishCard card, int amount, int available);
     // Each call enters a new phase or step and empties every mana pool.

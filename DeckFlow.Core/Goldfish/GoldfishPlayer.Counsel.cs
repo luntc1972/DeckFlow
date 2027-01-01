@@ -273,6 +273,9 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    private bool CanRebirth(Permanent permanent) =>
+        permanent == _rebirth && Driver.Turn == _rebirthTurn && permanent.Id >= CommanderCount && permanent.Creature;
+
     /// <summary>Returns eligible creatures after a death, retaining Tenacity only as an enchantment.</summary>
     private void LeaveCounsel(Permanent permanent)
     {
@@ -280,7 +283,7 @@ internal sealed partial class GoldfishPlayer
         {
             return;
         }
-        if (permanent == _rebirth && Driver.Turn == _rebirthTurn && TakeFromGraveyard(permanent.Id))
+        if (CanRebirth(permanent) && TakeFromGraveyard(permanent.Id))
         {
             Resolve(permanent.Id, entersTapped: true);
         }
@@ -356,7 +359,7 @@ internal sealed partial class GoldfishPlayer
             case "Starscape Cleric" when source is not null && Mana.Pay(new Cost { Generic = 2, Symbols = [new(ManaColor.Black)] }):
                 var offspring = new Permanent(spell, -1, Driver.Turn, false, false, 1) { BaseToughness = 1 };
                 Board.Add(offspring);
-                CreatureEntered(offspring);
+                CreatureEntered(offspring, isToken: true);
                 break;
             case "March of Wretched Sorrow":
                 if (LiveRivals().SelectMany(s => s.Player.Board.Select(p => (s.Player, p)))

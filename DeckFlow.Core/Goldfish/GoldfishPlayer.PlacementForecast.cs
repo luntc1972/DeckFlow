@@ -8,7 +8,7 @@ internal sealed partial class GoldfishPlayer
     internal bool ForecastsRivalEntry => _models.HasForecastRivalEntryReaction;
 
     /// <summary>Whether tokens can cause life loss or draws through entry listeners.</summary>
-    private bool ForecastsTokenPlacements => _models.HasForecastCreatureEntryEvents || HasTokenBatchEvents
+    private bool ForecastsTokenPlacements => _models.HasForecastCreatureEntryEvents || HasTokenBatchEvents || _hasAnyTokenEvents
         || Driver is TableGame.Seat { Game.HasForecastRivalEntryReactions: true };
 
     /// <summary>Recognizes effects that make a batch of tokens.</summary>
@@ -24,31 +24,44 @@ internal sealed partial class GoldfishPlayer
                 && card.TableInteraction.Fallback == TableRemoval.Modal.None
                 && ForecastEntryChargeMeetsMinimum(card, effect, ref entryCharge));
 
-    /// <summary>Counts the body's entry, token batches, and landfall caused by resolution.</summary>
+    /// <summary>Counts the body's entry, fetched permanents, token batches, and landfall caused by resolution.</summary>
     internal GoldfishCastForecast.Events ForecastPlacement(GoldfishCard card, bool commander, int copies, int id,
-        int additionalCasts, bool countDraws, int priorDraws)
+        int additionalCasts, bool countDraws, int priorDraws) =>
+        ForecastPlacement(card, commander, copies, id, additionalCasts, countDraws, priorDraws, includeSearches: true);
+
+    private GoldfishCastForecast.Events ForecastPlacement(GoldfishCard card, bool commander, int copies, int id,
+        int additionalCasts, bool countDraws, int priorDraws, bool includeSearches,
+        TableRemoval.Interaction swept = default, Permanent? excluded = null)
     {
         var seat = Driver as TableGame.Seat;
         bool entries = ForecastsTokenPlacements || seat?.Game.HasForecastLifeGainReactions == true;
         bool landfall = _models.HasForecastLandfall;
+        int? entryCharge = null;
+        GoldfishCastForecast.Events events = includeSearches
+            && (entries || countDraws || ForecastsDeaths || _models.HasForecastEntryLifePayments)
+            ? ForecastFetchedPermanents(card, additionalCasts, countDraws, priorDraws, ref entryCharge) : default;
         if (!entries && !landfall)
         {
-            return default;
+            return events;
         }
 
         bool gandalfInPlay = entries && (card.Name == GandalfWhite || ControlsDoctorCard(GandalfWhite));
-        int? entryCharge = null;
-        GoldfishCastForecast.Events events = default;
         if (entries && EntersAsCreature(card, ref entryCharge))
         {
             bool doubled = gandalfInPlay && (card.IsLegendary || (card.Types & CardType.Artifact) != 0);
-            events += ForecastCreatureEntries(1, token: false, additionalCasts, countDraws, doubled: doubled);
+            events += ForecastCreatureEntries(1, token: false, additionalCasts, countDraws, swept: swept,
+                excluded: excluded, doubled: doubled);
 
             if (card.Name == DoctorUrza)
             {
                 events += (gandalfInPlay ? 2 : 1) * ForecastTokenBatch(1, additionalCasts, countDraws);
             }
         }
+        else if (entries && card.IsPermanent && !card.IsLand && _hasAltarEntryEvents && _manualAltarMillDepth == 0)
+        {
+            events += ForecastQueuedEvent(Trigger.OtherPermanentEnters, own: true, additionalCasts, countDraws, swept, excluded);
+        }
+
         if (entries && card.Name == DoctorSmithy)
         {
             events += (gandalfInPlay ? 2 : 1) * ForecastTokenBatch(1, additionalCasts, countDraws);
@@ -63,13 +76,14 @@ internal sealed partial class GoldfishPlayer
             events += ForecastTokenBatch(1, additionalCasts, countDraws);
         }
 
-        int lands = landfall ? ForecastSearchedLands(card, ref entryCharge) : 0;
+        int lands = landfall && includeSearches ? ForecastSearchedLands(card, ref entryCharge) : 0;
         int landBudget = Library.Length;
         int handLands = -1;
         int possibleDraws = priorDraws;
         foreach (Effect effect in card.Effects)
         {
-            if (!ForecastEffectApplies(card, effect, commander, ref entryCharge))
+            if ((!includeSearches && effect.Kind == EffectKind.ExilePermanents)
+                || !ForecastEffectApplies(card, effect, commander, ref entryCharge))
             {
                 continue;
             }
@@ -77,7 +91,8 @@ internal sealed partial class GoldfishPlayer
             int resolutions = GoldfishEffects.Matches(effect.Trigger, Trigger.Resolution) ? copies + 1 : 1;
             if (entries)
             {
-                events += resolutions * ForecastEffectTokenBatch(effect, null, additionalCasts, countDraws);
+                events += resolutions * ForecastEffectTokenBatch(effect, null, additionalCasts, countDraws,
+                    swept: swept, excluded: excluded);
                 if (effect.Kind == EffectKind.ExilePermanents)
                 {
                     int maximum = resolutions * MaximumEventAmount(null, effect, additionalCasts);
@@ -122,6 +137,92 @@ internal sealed partial class GoldfishPlayer
             ? ForecastQueuedEvent(Trigger.Landfall, own: true, additionalCasts, countDraws) : default);
     }
 
+    /// <summary>Counts a directly placed permanent's entry and Walking Ballista's immediate death at zero toughness.</summary>
+    internal GoldfishCastForecast.Events ForecastPutPermanent(int id, int additionalCasts, bool countDraws,
+        TableRemoval.Interaction swept = default, Permanent? excluded = null)
+    {
+        GoldfishCard card = Card(id);
+        bool commander = IsCommander(id);
+        // Stop at the fetched card's own entry. Do not follow its searches or further permanent reveals.
+        return GoldfishCastForecast.ResolutionEvents(this, card, commander, removalMode: false, countDraws)
+            + ForecastPlacement(card, commander, copies: 0, id, additionalCasts, countDraws, priorDraws: 0,
+                includeSearches: false, swept: swept, excluded: excluded)
+            + ForecastBallistaDeath(card, countDraws, additionalCasts, walkingBallistaX: 0, swept, excluded);
+    }
+
+    private GoldfishCastForecast.Events ForecastFetchedPermanents(GoldfishCard card, int additionalCasts,
+        bool countDraws, int priorDraws, ref int? entryCharge)
+    {
+        GoldfishCastForecast.Events events = default;
+        if (card.IsHistoric && _models.HasDoctorModels && ControlsDoctorCard("Teshar, Ancestor's Apostle"))
+        {
+            int target = TesharTarget();
+            if (target >= 0)
+            {
+                events = ForecastPutPermanent(target, additionalCasts, countDraws);
+            }
+        }
+
+        var search = card.Search;
+        if (IsDoctorBattlefieldTutor(card.Name))
+        {
+            // Payment and earlier resolutions can change the remaining mana before the engine chooses X.
+            var worst = ForecastTutorOptions(Library, null, additionalCasts, countDraws);
+            if (card.Name == "Finale of Devastation")
+            {
+                for (int i = 0; i < Graveyard.Count; i++)
+                {
+                    worst = BoundTutorOption(worst, Graveyard[i], null, additionalCasts, countDraws);
+                }
+            }
+
+            return events + worst;
+        }
+
+        if (search is not { Destination: Destination.Battlefield }
+            || !GoldfishEffects.Matches(search.Trigger, Trigger.Resolution)
+            || (search.MinimumCharge > 0 && (entryCharge ??= GoldfishStation.EntryCharge(this, card)) < search.MinimumCharge))
+        {
+            return events;
+        }
+
+        if (!search.BasicLand && search.CardName is null && (priorDraws > 0 || Policy.Situation is not null))
+        {
+            return events + ForecastTutorOptions(Library, search, additionalCasts, countDraws);
+        }
+
+        int index = Policy.Search.ForecastTutorIndex(search);
+        return index >= 0 && !Card(Library[index]).IsLand
+            ? events + ForecastPutPermanent(Library[index], additionalCasts, countDraws) : events;
+    }
+
+    private GoldfishCastForecast.Events ForecastTutorOptions(ReadOnlySpan<int> candidates, Tutor? search,
+        int additionalCasts, bool countDraws)
+    {
+        GoldfishCastForecast.Events worst = default;
+        foreach (int id in candidates)
+        {
+            worst = BoundTutorOption(worst, id, search, additionalCasts, countDraws);
+        }
+
+        return worst;
+    }
+
+    private GoldfishCastForecast.Events BoundTutorOption(GoldfishCastForecast.Events worst, int id, Tutor? search,
+        int additionalCasts, bool countDraws)
+    {
+        GoldfishCard card = Card(id);
+        if (card.IsLand || (search is null ? !card.IsCreature || card.ManaValue > DoctorSearchMaxX
+                : !GoldfishSearch.MatchesTutor(search, card)))
+        {
+            return worst;
+        }
+
+        var entry = ForecastPutPermanent(id, additionalCasts, countDraws);
+        return new(Math.Max(worst.Loss, entry.Loss), Math.Max(worst.Draws, entry.Draws),
+            Math.Max(worst.TokenEntries, entry.TokenEntries));
+    }
+
     /// <summary>Counts rival Counsel life-gain reactions to one nontoken creature entry.</summary>
     private int ForecastModeledRivalEntry()
     {
@@ -152,7 +253,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Counts the Treasure batch made when Lotho charges for the second spell.</summary>
     internal GoldfishCastForecast.Events ForecastLothoBatch(int additionalCasts, bool countDraws) =>
-        HasTokenBatchEvents ? ForecastTokenBatch(0, additionalCasts, countDraws) : default;
+        HasTokenBatchEvents || _hasAnyTokenEvents ? ForecastTokenBatch(0, additionalCasts, countDraws) : default;
 
     /// <summary>Counts land follow-ups and potential draws from a cast listener.</summary>
     private void CountCastLandFollowups(Effect effect, Permanent source, int additionalCasts, int repetitions, bool countDraws,
@@ -226,7 +327,8 @@ internal sealed partial class GoldfishPlayer
         }
 
         int creatures = effect.Kind is EffectKind.Tokens or EffectKind.Afterlife or EffectKind.Fabricate ? amount : 0;
-        return ForecastTokenBatch(creatures, additionalCasts, countDraws, pilot, swept, excluded, excludedBatch, countListenerTokens);
+        return ForecastTokenBatch(creatures, additionalCasts, countDraws, pilot, swept, excluded, excludedBatch,
+            countListenerTokens, noncreatureTokens: creatures == 0 ? amount : 0);
     }
 
     /// <summary>Bounds creatures deployed directly by the reveal using the available library cards.</summary>
@@ -252,14 +354,64 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Counts a token batch independently of the number of tokens or replacement Food.</summary>
     private GoldfishCastForecast.Events ForecastTokenBatch(int creatures, int additionalCasts, bool countDraws,
         GoldfishPlayer? pilot = null, TableRemoval.Interaction swept = default, Permanent? excluded = null,
-        IReadOnlyList<Permanent>? excludedBatch = null, bool countListenerTokens = true)
+        IReadOnlyList<Permanent>? excludedBatch = null, bool countListenerTokens = true, int noncreatureTokens = 1)
     {
         var events = ForecastCreatureEntries(creatures, token: true, additionalCasts, countDraws, pilot, swept, excluded,
             excludedBatch, countListenerTokens: countListenerTokens);
-        return (pilot is null || pilot == this) && HasTokenBatchEvents
+        if (pilot is not null && pilot != this)
+        {
+            return events;
+        }
+
+        if (countDraws && _hasAnyTokenEvents)
+        {
+            int extraFood = TookFoodReplacementCount;
+            int tokens = (creatures > 0 ? creatures : noncreatureTokens) + extraFood;
+            // Belladonna needs at most two entries. A resource-token replacement can supply the second.
+            if (tokens == 1 && (creatures == 0 || extraFood > 0)
+                && (CountManufactorReplacements() > 0 || CountBilboReplacements() > 0))
+            {
+                tokens = 2;
+            }
+            events = events with { TokenEntries = events.TokenEntries + tokens };
+        }
+
+        return HasTokenBatchEvents
             ? events + ForecastQueuedEvent(Trigger.TokenBatchEntered, own: true, additionalCasts, countDraws, swept, excluded,
                 excludedBatch: excludedBatch)
             : events;
+    }
+
+    /// <summary>Counts Belladonna draws and those preceded by her first-resolution life gain.</summary>
+    internal (int Draws, int PairedGains) ForecastBelladonna(int tokens, int earlierTokens, TableRemoval.Interaction swept)
+    {
+        int draws = 0;
+        int pairedGains = 0;
+        foreach (Permanent source in Board)
+        {
+            int resolutions = (source.LastBelladonnaTurn == Driver.Turn ? source.BelladonnaResolutions : 0) + earlierTokens;
+            if (resolutions >= 2 || resolutions + tokens < 2 || source.Removed
+                || (swept.Kind == TableRemoval.Kind.Sweep && Driver is TableGame.Seat seat && swept.Matches(seat, source)))
+            {
+                continue;
+            }
+
+            foreach (Effect effect in source.Card.Effects)
+            {
+                if (effect.Kind == EffectKind.BelladonnaTokenEntry && CanQueueFrom(source, Trigger.AnyTokenMade)
+                    && MatchesQueuedEffect(source, effect, Trigger.AnyTokenMade))
+                {
+                    draws++;
+                    if (resolutions == 0)
+                    {
+                        pairedGains++;
+                    }
+                    break;
+                }
+            }
+        }
+
+        return (draws, pairedGains);
     }
 
     /// <summary>Counts the controller's entry listeners and living rivals that watch every player.</summary>
@@ -281,7 +433,8 @@ internal sealed partial class GoldfishPlayer
                 excludedBatch: excludedBatch, countListenerTokens: countListenerTokens);
             if (own && !token && _hasNontokenCreatureEntryEvents)
             {
-                events += ForecastQueuedEvent(Trigger.OtherNontokenCreatureEnters, own: true, additionalCasts, countDraws, countListenerTokens: countListenerTokens);
+                events += ForecastQueuedEvent(Trigger.OtherNontokenCreatureEnters, own: true, additionalCasts, countDraws,
+                    swept, excluded, excludedBatch: excludedBatch, countListenerTokens: countListenerTokens);
             }
             if (own && _hasAltarEntryEvents && _manualAltarMillDepth == 0)
             {
@@ -308,14 +461,14 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        int modeledLoss = token ? 0 : ForecastModeledRivalEntry();
+        int modeledLoss = token || !own ? 0 : ForecastModeledRivalEntry();
         return creatures * ((doubled ? 2 : 1) * events + new GoldfishCastForecast.Events(modeledLoss, 0));
     }
 
     /// <summary>Bounds land searches using the lands currently available in the library.</summary>
     private int ForecastSearchedLands(GoldfishCard card, ref int? entryCharge)
     {
-        if (card.Name == "Genesis Device")
+        if (SpockEntrySearch(card.Name) is { PutLand: true })
         {
             return Policy.Search.ForecastLands(1, basicsOnly: true);
         }

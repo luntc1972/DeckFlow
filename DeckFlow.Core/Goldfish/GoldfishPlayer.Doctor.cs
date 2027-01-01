@@ -101,12 +101,14 @@ internal sealed partial class GoldfishPlayer
             return;
         }
 
-        int target = DoctorChoice(Graveyard, c => c.IsCreature && c.ManaValue <= 3);
+        int target = TesharTarget();
         if (target >= 0 && TakeFromGraveyard(target))
         {
             Resolve(target);
         }
     }
+
+    private int TesharTarget() => DoctorChoice(Graveyard, static card => card.IsCreature && card.ManaValue <= 3);
 
     /// <summary>Prioritizes modeled combo pieces and breaks ties by mana value.</summary>
     private int DoctorChoice(IReadOnlyList<int> cards, Func<GoldfishCard, bool> eligible)
@@ -127,16 +129,21 @@ internal sealed partial class GoldfishPlayer
         return best;
     }
 
+    private const int DoctorSearchMaxX = 100;
+
+    private static bool IsDoctorBattlefieldTutor(string name) => name is "Finale of Devastation" or "Nature's Rhythm";
+
     /// <summary>Uses the largest payable X for the two creature tutors and respects free casts at X zero.</summary>
     private bool TryDoctorSearch(int id, bool free)
     {
-        bool finale = Card(id).Name == "Finale of Devastation";
-        if (!finale && Card(id).Name != "Nature's Rhythm")
+        string name = Card(id).Name;
+        bool finale = name == "Finale of Devastation";
+        if (!IsDoctorBattlefieldTutor(name))
         {
             return false;
         }
 
-        int x = free ? 0 : Math.Min(Mana.Available, 100);
+        int x = free ? 0 : Math.Min(Mana.Available, DoctorSearchMaxX);
         while (x > 0 && !Mana.Pay(new Cost { Generic = x }))
         {
             x--;

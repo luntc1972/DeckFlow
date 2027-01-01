@@ -156,6 +156,16 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         return count;
     }
 
+    /// <summary>Finds the normal tutor pick without asking the policy to choose or moving a card.</summary>
+    internal int ForecastTutorIndex(Tutor tutor) =>
+        tutor.BasicLand || tutor.CardName is not null ? BasicOrNamed(tutor) : BestTutorTarget(tutor);
+
+    /// <summary>Checks the same eligibility rules for resolution and a forecast of alternate picks.</summary>
+    internal static bool MatchesTutor(Tutor tutor, GoldfishCard card) =>
+        (tutor.Types == CardType.None || (card.Types & tutor.Types) != 0)
+        && !(card.ManaValue > tutor.MaximumManaValue)
+        && (tutor.Destination != Destination.Battlefield || card.IsLand || card.IsPermanent);
+
     /// <summary>Checks if a battlefield tutor can put a land into play.</summary>
     internal int ForecastTutorLand(Tutor tutor)
     {
@@ -260,9 +270,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         {
             int id = library[i];
             GoldfishCard card = _player.Card(id);
-            if ((tutor.Types != CardType.None && (card.Types & tutor.Types) == 0)
-                || card.ManaValue > tutor.MaximumManaValue
-                || (tutor.Destination == Destination.Battlefield && !card.IsLand && !card.IsPermanent))
+            if (!MatchesTutor(tutor, card))
             {
                 continue;
             }
