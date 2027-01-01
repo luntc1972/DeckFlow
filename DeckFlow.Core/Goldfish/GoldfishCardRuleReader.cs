@@ -13,6 +13,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         ManaColor DamageManaColors = ManaColor.None, bool ChargeMana = false, GoldfishRitual? Ritual = null,
         GoldfishPrintedAbility[]? PrintedAbilities = null, GoldfishLandFetch? LandFetch = null, string? LandText = null,
         OracleClause? Clause = null,
+        ArtifactManaGrant? ArtifactMana = null,
         GoldfishLandChannel? LandChannel = null,
         GoldfishLandActivation? LandActivation = null, GoldfishPrintedAbility? LandUpkeep = null, GoldfishSaga? Saga = null,
         ConditionalManaAbility? ConditionalMana = null);
@@ -46,6 +47,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     LandFetch: LandFetch(Get(root, "landFetch")), LandText: Text(root, "landText", ""));
             }
 
+            bool artifactMana = Has(root, "artifactMana");
             bool channel = Has(root, "landChannel");
             bool land = Has(root, "landEntry") || Has(root, "landTrigger") || Has(root, "landFetch") || Has(root, "landActivation") || Has(root, "landUpkeep");
             bool conditionalMana = Has(root, "conditionalMana");
@@ -58,6 +60,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             Fields(root, "", conditionalMana ? ["card", "note", "enabled", "conditionalMana"]
                 : saga ? ["card", "note", "enabled", "saga"]
                 : clause || printed ? ["card", "note", "enabled", "clause", "abilities"]
+                : artifactMana ? ["card", "note", "enabled", "artifactMana", "rules"]
                 : channel ? ["card", "note", "enabled", "landChannel"]
                 : land ? ["card", "note", "enabled", "landEntry", "landTrigger", "landFetch", "landActivation", "landUpkeep"]
                 : ["card", "note", "enabled", mana ? "manaModes" : charge ? "chargeMana" : ritual ? "ritual" : "rules"]);
@@ -130,8 +133,13 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     LandUpkeep: Has(root, "landUpkeep") ? LandUpkeep(Get(root, "landUpkeep")) : null);
             }
 
-            GoldfishCardRule[] rules = enabled || Has(root, "rules") ? Items(root, "rules", "", Rule) : [];
+            var grant = artifactMana ? ReadArtifactMana(Get(root, "artifactMana"), local) : null;
+            GoldfishCardRule[] rules = (enabled && grant is null) || Has(root, "rules") ? Items(root, "rules", "", Rule) : [];
             var lines = new HashSet<string>(StringComparer.Ordinal);
+            if (grant is not null)
+            {
+                lines.Add(grant.Line);
+            }
             for (int i = 0; i < rules.Length; i++)
             {
                 if (!lines.Add(rules[i].Line))
@@ -140,7 +148,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 }
             }
 
-            return new(path, card, note, enabled, rules, Digest(root), local);
+            return new(path, card, note, enabled, rules, Digest(root), local, ArtifactMana: grant);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
         {

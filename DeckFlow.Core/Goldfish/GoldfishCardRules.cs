@@ -11,6 +11,7 @@ public sealed class GoldfishCardRules
 {
     private readonly Dictionary<string, Definition> _cards;
     private readonly Dictionary<string, Definition> _fetchTemplates;
+    private readonly Dictionary<string, ArtifactManaGrant> _artifactManaTemplates;
     private readonly Dictionary<string, OracleClause> _sharedClauses;
 
     private GoldfishCardRules(Dictionary<string, Definition> cards, Dictionary<string, Definition> fetchTemplates)
@@ -18,6 +19,9 @@ public sealed class GoldfishCardRules
         _cards = cards;
         _fetchTemplates = fetchTemplates;
         // Local overrides only affect their named card. Identical wording elsewhere keeps its bundled meaning.
+        _artifactManaTemplates = cards.Values.Any(d => d.Local) ? Default._artifactManaTemplates
+            : cards.Values.Where(d => d is { Enabled: true, ArtifactMana.Shared: true })
+                .Select(d => d.ArtifactMana!).ToDictionary(grant => grant.Line, StringComparer.Ordinal);
         _sharedClauses = cards.Values.Any(d => d.Local) ? Default._sharedClauses
             : cards.Values.Where(d => d.Clause?.Shared == true && d.Enabled)
                 .ToDictionary(d => d.Clause!.Text, d => d.Clause!, StringComparer.OrdinalIgnoreCase);
@@ -102,6 +106,10 @@ public sealed class GoldfishCardRules
                         if (bundled.Ritual is not null && replacement.Ritual is null)
                         {
                             errors.Add($"{replacement.Path} ritual — disable the whole card or retain its ritual.");
+                        }
+                        if (bundled.ArtifactMana is not null && replacement.ArtifactMana is null)
+                        {
+                            errors.Add($"{replacement.Path} artifactMana — disable the whole card or retain its artifact tap ability.");
                         }
                         if (bundled.ChargeMana && !replacement.ChargeMana)
                         {
@@ -487,9 +495,94 @@ public sealed class GoldfishCardRules
             && GoldfishCardProfiler.RuleLine(printed) == rule.Line);
     }
 
+    // The named entry and the grant have separate ownership. A matching grant on a
+    // different card never copies the named entry, including when a local override exists.
+    private GoldfishCard BindArtifactMana(GoldfishCard card, Definition? definition, int frontCount, string frontOracle)
+    {
+        if (definition is { Enabled: false })
+        {
+            return card;
+        }
+        var declared = definition?.ArtifactMana;
+        if (declared is null && !frontOracle.Contains("Tap an untapped artifact", StringComparison.Ordinal))
+        {
+            return card;
+        }
+
+        int tier = 0, index = -1;
+        ArtifactManaGrant? grant = null;
+        bool spacecraft = card.Types.HasFlag(GoldfishCard.CardType.Spacecraft);
+        for (int i = 0; i < frontCount; i++)
+        {
+            var line = GoldfishOracle.ReadTier(card.Lines[i].Text, spacecraft, ref tier);
+            var candidate = declared ?? _artifactManaTemplates.GetValueOrDefault(line);
+            if (candidate is null || candidate.Line != line)
+            {
+                continue;
+            }
+            if (index >= 0 || !card.IsPermanent || card.EffectLineIndexes.Contains(i)
+                || (card.Lines[i].Status != GoldfishLineStatus.Unread && !card.Lines[i].OnlyTierRead))
+            {
+                index = -1;
+                break;
+            }
+            index = i;
+            grant = candidate;
+        }
+        if (index < 0 || grant is null || !HasPrintedLine(grant.Line))
+        {
+            if (definition?.Local == true && declared is not null)
+            {
+                throw new InvalidDataException($"{definition.Path} artifactMana.line — {card.Name} requires one unclaimed printed artifact tap ability.");
+            }
+            return card;
+        }
+
+        var covered = card.Lines.ToArray();
+        var baseline = card.WithoutNewRemoval?.FrontLines.ToArray();
+        var effect = new GoldfishCard.Effect(GoldfishCard.EffectKind.ArtifactTapMana, GoldfishCard.Trigger.Continuous, 1)
+        {
+            ArtifactTapColor = grant.Color,
+            MinimumCharge = covered[index].MinimumCharge,
+        };
+        covered[index] = covered[index] with { Status = GoldfishLineStatus.Read };
+        if (baseline is not null)
+        {
+            baseline[index] = baseline[index] with { Status = GoldfishLineStatus.Read };
+        }
+        return card with
+        {
+            IsModelled = true,
+            Effects = [.. card.Effects, effect],
+            EffectLineIndexes = [.. card.EffectLineIndexes, index],
+            Lines = Array.AsReadOnly(covered),
+            WithoutNewRemoval = card.WithoutNewRemoval is { } old ? (old.Interaction, Array.AsReadOnly(baseline!)) : null,
+        };
+
+        bool HasPrintedLine(string text)
+        {
+            int charge = 0;
+            int matches = 0;
+            foreach (var line in frontOracle.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (GoldfishOracle.ReadTier(line, spacecraft, ref charge) == text)
+                {
+                    matches++;
+                }
+            }
+            return matches == 1;
+        }
+    }
+
     internal GoldfishCard Bind(GoldfishCard card, int frontCount, string frontOracle)
     {
-        if (!_cards.TryGetValue(card.Name, out var definition) || definition.Card != card.Name)
+        _cards.TryGetValue(card.Name, out var definition);
+        if (definition?.Card != card.Name)
+        {
+            definition = null;
+        }
+        card = BindArtifactMana(card, definition, frontCount, frontOracle);
+        if (definition is null)
         {
             return card;
         }
@@ -852,6 +945,12 @@ public sealed class GoldfishCardRules
             {
                 string status = card.ConditionalMana == manaMode.Condition ? "bound" : "unmatched";
                 result.Add($"{owner} conditionalMana {status} {GoldfishCardRuleReader.RuleName(manaMode.Condition)} {manaMode.Line}");
+            }
+            if (d.ArtifactMana is { } grant)
+            {
+                string status = card.Effects.Any(effect => effect.Kind == GoldfishCard.EffectKind.ArtifactTapMana)
+                    ? "bound" : "unmatched";
+                result.Add($"{owner} artifactMana {status} {grant.Line}");
             }
             if (d.ChargeMana)
             {

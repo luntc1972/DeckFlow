@@ -29,7 +29,7 @@ internal sealed partial class GoldfishPlayer
         DoctorSpot => "Creates Food for nontoken legendary entries, including itself.",
         "Sylvan Library" => "Buys up to two extra cards above the pilot's life reserve.",
         "Teshar, Ancestor's Apostle" => "Returns a small creature on a historic cast.",
-        DoctorUrza => "Taps artifacts for blue mana and can spend five mana for top-library access.",
+        DoctorUrza => "Can spend five mana for top-library access.",
         "Walking Ballista" => "Table play supports paid counters and lethal counter damage.",
         _ => null,
     };

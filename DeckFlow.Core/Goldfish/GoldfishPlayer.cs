@@ -239,7 +239,7 @@ internal sealed partial class GoldfishPlayer
         _hasAdditionalLands = facts.HasAdditionalLands;
         _hasUntappedLands = facts.HasUntappedLands;
         HasLegendaryCreatureMana = facts.HasLegendaryCreatureMana;
-        HasArtifactBlueMana = facts.HasArtifactBlueMana;
+        HasArtifactTapMana = facts.HasArtifactTapMana;
         HasConvoke = facts.HasConvoke;
         HasWarp = facts.HasWarp;
         HasCycling = facts.HasCycling;
@@ -446,7 +446,7 @@ internal sealed partial class GoldfishPlayer
     internal bool HasConvoke { get; }
     internal bool HasLegendaryCreatureMana { get; }
 
-    internal bool HasArtifactBlueMana { get; }
+    internal bool HasArtifactTapMana { get; }
     internal bool AfterCombat { get; private set; }
 
     /// <summary>Checks whether the permanent can act through summoning sickness.</summary>

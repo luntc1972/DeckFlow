@@ -1,6 +1,11 @@
 {
   "card": "Urza, Lord High Artificer",
   "note": "Creates a Construct on entry that counts each artifact you control.",
+  "artifactMana": {
+    "line": "Tap an untapped artifact you control: Add {U}.",
+    "color": "blue",
+    "shared": true
+  },
   "rules": [
     {
       "line": "When Urza enters, create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\"",

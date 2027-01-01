@@ -546,8 +546,8 @@ public sealed record GoldfishCard
         /// <summary>Makes the source and optionally one other target creature unblockable this turn.</summary>
         GrantEvasion,
 
-        /// <summary>Lets the controller tap an untapped artifact for blue mana.</summary>
-        ArtifactBlueMana,
+        /// <summary>Lets the controller tap an untapped artifact for a specified mana color.</summary>
+        ArtifactTapMana,
 
         /// <summary>Offers the drawing opponent a payment before creating Treasure.</summary>
         OpponentDrawTax,
@@ -746,9 +746,10 @@ public sealed record GoldfishCard
         internal bool ConsumesCharge { get; init; }
         internal bool LegendaryColorChoice { get; init; }
         internal bool SacrificesLand { get; init; }
+        internal ManaColor NativeArtifactColors { get; init; }
         internal ManaColor MergedArtifactColors { get; init; }
-        internal bool UrzaBlueAlternative { get; init; }
-        internal bool UrzaTap { get; init; }
+        internal ManaColor ArtifactTapAlternative { get; init; }
+        internal bool UsesArtifactGrant { get; init; }
         internal bool SpendLastForGeneric { get; init; }
     }
 
@@ -818,6 +819,7 @@ public sealed record GoldfishCard
         internal GoldfishTokenType? TokenType { get; init; }
         internal EvasionGrant? Evasion { get; init; }
         internal bool TokensEnterTapped { get; init; }
+        internal ManaColor ArtifactTapColor { get; init; }
         internal ManaColor DiscardManaColor { get; init; }
         internal Cost? DiscardManaSeed { get; init; }
         internal int ActivationFoodCost { get; init; }

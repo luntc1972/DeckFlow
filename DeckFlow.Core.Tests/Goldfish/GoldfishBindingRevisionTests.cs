@@ -29,7 +29,9 @@ public sealed class GoldfishBindingRevisionTests
         var folder = Directory.CreateTempSubdirectory();
         try
         {
-            var json = JsonSerializer.Serialize(new { card = name, note = "Test.", rules });
+            var json = name == Urza
+                ? JsonSerializer.Serialize(new { card = name, note = "Test.", rules, artifactMana = new { line = UrzaMana, color = "blue" } })
+                : JsonSerializer.Serialize(new { card = name, note = "Test.", rules });
             File.WriteAllText(Path.Combine(folder.FullName, "test.json"), json);
             var deck = GoldfishCardProfiler.Profile([
                 new DeckCardEntry { Card = GoldfishCardProfilerTests.Card("Leader", "Creature", ""), IsCommander = true, Quantity = 1 },
@@ -107,7 +109,7 @@ public sealed class GoldfishBindingRevisionTests
         Assert.Equal(2, card.Rules.Count);
         foreach (string line in new[] { UrzaMana, UrzaPlay })
         {
-            Assert.True(GoldfishRuleOwnership.OwnsNativeLine(card, line));
+            Assert.Equal(line == UrzaPlay, GoldfishRuleOwnership.OwnsNativeLine(card, line));
             Assert.Throws<InvalidDataException>(() => Profile(Urza, oracle, Token(token), Search(line)));
         }
 

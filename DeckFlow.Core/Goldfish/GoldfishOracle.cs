@@ -30,7 +30,6 @@ internal static class GoldfishOracle
 
     private static readonly Regex Activation = Pattern(
         @"^(?:strange new worlds — )?(?<cost>(?:\{[0-9WUBRGC/]+\})+)(?<tap>, \{T\})?:\s*(?<effect>.+)$");
-    internal const string ArtifactBlueManaLine = "Tap an untapped artifact you control: Add {U}.";
 
     private static readonly Regex LegendaryCreatureMana = Pattern(
         @"^tap an untapped legendary creature you control: add one mana of any color\.?$");
@@ -368,13 +367,6 @@ internal static class GoldfishOracle
                     continue;
                 }
 
-                if (text.Equals(ArtifactBlueManaLine, StringComparison.OrdinalIgnoreCase))
-                {
-                    effects.Add(new Effect(EffectKind.ArtifactBlueMana, Trigger.Continuous, 1) { MinimumCharge = charge });
-                    indexes.Add(lineIndex);
-                    continue;
-                }
-
                 if (LegendaryCreatureMana.IsMatch(text))
                 {
                     effects.Add(new Effect(EffectKind.LegendaryCreatureMana, Trigger.Continuous, 1) { MinimumCharge = charge });
@@ -579,7 +571,7 @@ internal static class GoldfishOracle
             string ability = ReadTier(lines[lineIndex], spacecraft, ref charge);
 
             if (permanent && (Activation.IsMatch(ability) || TapCreatures.IsMatch(ability) || ArtifactSearch.IsMatch(ability)
-                || LegendaryCreatureMana.IsMatch(ability) || ability.Equals(ArtifactBlueManaLine, StringComparison.OrdinalIgnoreCase)
+                || LegendaryCreatureMana.IsMatch(ability)
                 || IsForeshadowActivation(cardName, ability) || (cardName == GhostCounsel && ability == GhostCounselDrain)))
             {
                 yield return (Trigger.Activation, ability, charge, lineIndex, false);

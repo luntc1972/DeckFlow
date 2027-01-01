@@ -209,7 +209,7 @@ public sealed class GoldfishScalingTokenTests
 
     /// <summary>Disabling just the entry rule never restores the generic zero-power token.</summary>
     [Fact]
-    public void Resolve_DisabledUrza_StillHasNativeAbilitiesWithoutToken()
+    public void Resolve_DisabledUrza_KeepsNativeLibraryActivationWithoutToken()
     {
         var folder = Directory.CreateTempSubdirectory();
         try

@@ -116,7 +116,7 @@ internal sealed partial class GoldfishMana
     private bool CanPayWithOptions(Cost cost, int tax, Cost? reserve, int life, int manaSources, bool persistentReserve,
         int floatingCount = -1)
     {
-        if (CanPayWithUrzaOption(cost, tax, reserve, life, manaSources, persistentReserve, floatingCount))
+        if (CanPayWithArtifactGrant(cost, tax, reserve, life, manaSources, persistentReserve, floatingCount))
         {
             return true;
         }
@@ -132,7 +132,7 @@ internal sealed partial class GoldfishMana
         while (enabled < limit && _groups.Switch(this, enabled, true))
         {
             enabled++;
-            if (CanPayWithUrzaOption(cost, tax, reserve, life, manaSources, persistentReserve, floatingCount))
+            if (CanPayWithArtifactGrant(cost, tax, reserve, life, manaSources, persistentReserve, floatingCount))
             {
                 return true;
             }

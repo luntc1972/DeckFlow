@@ -50,11 +50,11 @@ internal sealed class GoldfishDeckFacts
         HasCostReducers = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SpellsCostLess));
         HasTookFoodReplacement = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ReplaceTokenWithAdditionalFood));
         HasArtifactTokenReplacement = Cards.Any(card => card.Effects.Any(effect => effect.Kind is EffectKind.ReplaceClueFoodTreasure or EffectKind.ReplaceFoodWithFoodAndTreasure));
-        HasArtifactBlueMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ArtifactBlueMana));
+        HasArtifactTapMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ArtifactTapMana));
         HasTokenGreenMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.TokenGreenMana));
         HasArtifactManaGroups = Cards.Any(card => card.Rules.Any(rule =>
             rule.Actions[0].Action == GoldfishOperation.TapArtifactsForMana));
-        TracksArtifactTokens = HasArtifactManaGroups || HasArtifactTokenReplacement || HasArtifactBlueMana || HasTokenGreenMana || Cards.Any(card => card.Effects.Any(effect =>
+        TracksArtifactTokens = HasArtifactManaGroups || HasArtifactTokenReplacement || HasArtifactTapMana || HasTokenGreenMana || Cards.Any(card => card.Effects.Any(effect =>
             effect.Kind == EffectKind.AnimateArtifacts || effect.TokensEnterTapped));
         HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
         TracksDescend = Cards.Any(card => card.Effects.Any(effect => effect.RequiresDescendEight));
@@ -109,7 +109,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasUntappedLands { get; }
     internal bool HasLegendaryCreatureMana { get; }
 
-    internal bool HasArtifactBlueMana { get; }
+    internal bool HasArtifactTapMana { get; }
     internal bool HasConvoke { get; }
     internal bool HasWarp { get; }
     internal bool HasCycling { get; }

@@ -398,6 +398,54 @@ public sealed class GoldfishDiscardManaTests
         Assert.All(player.Board, source => Assert.False(source.Tapped));
     }
 
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    [InlineData(3, true)]
+    public void Forecast_TwoPaidDiscardOutlets_CannotReserveTheSeedTreasure(int treasures, bool tapSeed)
+    {
+        const string grant = "Tap an untapped artifact you control: Add {B}.";
+        var rules = tapSeed ? LocalRules("""
+            {"card":"Keeper","note":"Tap artifacts for black mana.",
+             "artifactMana":{"line":"Tap an untapped artifact you control: Add {B}.","color":"black"}}
+            """) : GoldfishCardRules.Default;
+        var keeper = Read("Keeper", tapSeed ? grant : grant.Replace("{B}", "{U}"), rules);
+        var witch = Read(Witch, Paid, rules);
+        var player = Open(witch, rules, witch, keeper, Blank, Blank);
+        foreach (int id in new[] { 2, 3 })
+        {
+            Assert.True(player.Hand.Remove(id));
+            player.Board.Add(new GoldfishPlayer.Permanent(player.Card(id), id, -1, false, false, 1));
+        }
+        player.MakeTokens(GoldfishTokenType.Treasure, treasures);
+
+        // One Treasure funds the first activation. One of its three black mana funds the second.
+        var goal = Pips(ManaColor.Black, 5);
+        var reserve = Pips(ManaColor.Green, 2);
+        bool enough = treasures == 3;
+        Assert.Equal(enough, player.Mana.CanPayAfterDiscardMana(goal, reserve: reserve));
+        Assert.Equal(treasures, player.Mana.Treasure);
+        Assert.Equal(2, player.Hand.Count);
+        Assert.All(player.Board, source => Assert.False(source.Tapped));
+        Assert.Equal(enough, player.Mana.TryActivateDiscardManaFor(goal, reserve: reserve));
+        if (!enough)
+        {
+            Assert.Equal(2, player.Hand.Count);
+            Assert.Equal(treasures, player.Mana.Treasure);
+            Assert.Equal(0, player.DiscardManaActivations);
+            Assert.All(player.Board, source => Assert.False(source.Tapped));
+            return;
+        }
+
+        Assert.True(player.Mana.TryActivateDiscardManaFor(goal, reserve: reserve));
+        Assert.Equal(2, player.DiscardManaActivations);
+        Assert.Empty(player.Hand);
+        Assert.True(player.Mana.Pay(goal, reserve: reserve));
+        Assert.True(player.Mana.Pay(reserve));
+        Assert.Equal(0, player.Mana.Available);
+    }
+
     private static Cost Pips(ManaColor color, int count) => new() { Symbols = Enumerable.Repeat(new Symbol(color), count).ToArray() };
 
     private static GoldfishScript Script() => new() { KeepOpeningHand = true, KeepDeckOrder = true };
