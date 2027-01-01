@@ -378,7 +378,8 @@ internal sealed partial class GoldfishPlayer
         GoldfishPlayer? pilot = null, TableRemoval.Interaction swept = default, Permanent? excluded = null,
         IReadOnlyList<Permanent>? excludedBatch = null, bool countListenerTokens = true)
     {
-        if (!MakesForecastTokens(effect) || !(pilot ?? this).ForecastsTokenPlacements)
+        if (!MakesForecastTokens(effect) || (!(pilot ?? this).ForecastsTokenPlacements
+            && (pilot is null || pilot == this || !_models.HasForecastRivalControlledEntry)))
         {
             return default;
         }
@@ -445,6 +446,11 @@ internal sealed partial class GoldfishPlayer
             : events;
     }
 
+    /// <summary>Counts pilot life loss from a creature token given to a rival by a counterspell.</summary>
+    internal int ForecastCounterspellTokenLoss(GoldfishPlayer pilot) =>
+        GoldfishCastForecast.IncludeDrawLoss(pilot,
+            ForecastTokenBatch(1, additionalCasts: 0, countDraws: true, pilot: pilot), earlierDraws: 0).Loss;
+
     /// <summary>Counts Belladonna draws and those preceded by her first-resolution life gain.</summary>
     internal (int Draws, int PairedGains) ForecastBelladonna(int tokens, int earlierTokens, TableRemoval.Interaction swept,
         int enteringBelladonnaTokens)
@@ -478,6 +484,38 @@ internal sealed partial class GoldfishPlayer
         }
 
         return (draws, pairedGains);
+    }
+
+    /// <summary>Counts a rival creature entry if Chaos Warp can reveal a creature after shuffling.</summary>
+    private GoldfishCastForecast.Events ForecastWarpEntry(Permanent victim, GoldfishPlayer pilot, int additionalCasts, bool countDraws)
+    {
+        var events = ForecastCreatureEntries(1, token: false, additionalCasts, countDraws, pilot, excluded: victim);
+        if (events == default)
+        {
+            return default;
+        }
+
+        if (victim.Id >= CommanderCount && CanRevealCreature(victim.Id))
+        {
+            return events;
+        }
+
+        foreach (int id in Library)
+        {
+            if (CanRevealCreature(id))
+            {
+                return events;
+            }
+        }
+
+        return default;
+
+        bool CanRevealCreature(int id)
+        {
+            int? charge = null;
+            var card = Card(id);
+            return !card.IsLand && card.IsPermanent && EntersAsCreature(card, ref charge);
+        }
     }
 
     /// <summary>Counts the controller's entry listeners and living rivals that watch every player.</summary>

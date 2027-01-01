@@ -110,6 +110,7 @@ internal sealed class GoldfishDeckFacts
             (ForecastsOwnLifeDrawOrTokens(effect) || (HasForecastLandfall && GoldfishPlayer.ForecastsListenerLands(effect)))
             && effect.Trigger is Trigger.CreatureEnters or Trigger.OtherCreatureEnters or Trigger.OtherNontokenCreatureEnters
                 or Trigger.OtherPermanentEnters));
+        HasOptionalLifeDraw = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.DrawWithGainedLife));
         HasForecastLifeGainReaction = Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger == Trigger.LifeGained && ForecastsRivalDrain(effect)));
         HasForecastRivalControlledEntry = Cards.Any(card => card.Effects.Any(effect =>
@@ -296,6 +297,9 @@ internal sealed class GoldfishDeckFacts
 
     /// <summary>Whether this deck can drain a rival when its own creature enters.</summary>
     internal bool HasForecastRivalControlledEntry { get; }
+
+    /// <summary>Whether a life-gain trigger can pay life to draw cards.</summary>
+    internal bool HasOptionalLifeDraw { get; }
 
     /// <summary>Whether this deck can drain a rival after gaining life.</summary>
     internal bool HasForecastLifeGainReaction { get; }

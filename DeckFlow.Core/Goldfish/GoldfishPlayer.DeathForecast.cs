@@ -127,6 +127,8 @@ internal sealed partial class GoldfishPlayer
             || (!caster.Game.HasForecastDeathReactions && !caster.Game.HasForecastLifeGainReactions
                 && !caster.Game.HasAnyPlayerCreatureEntryEvents && !caster.Game.HasForecastRivalEntryReactions
                 && !_models.HasForecastCreatureEntryEvents && !HasTokenBatchEvents && !controller.Player.CanRebirth(victim)
+                && !(target.Removal.Rider is ("Rapid Hybridization" or "Chaos Warp")
+                    && controller.Player._models.HasForecastRivalControlledEntry)
                 && (exchange is null || controller != caster || victim.Card.Name != EnterpriseC)))
         {
             return default;
@@ -134,11 +136,16 @@ internal sealed partial class GoldfishPlayer
 
         TableRemoval.Interaction removal = target.Removal;
         GoldfishPlayer player = controller.Player;
-        if (removal.Kind != TableRemoval.Kind.Targeted || removal.Bounces || removal.Rider is "Chaos Warp" or "Slip Out the Back"
+        if (removal.Kind != TableRemoval.Kind.Targeted || removal.Bounces || removal.Rider == "Slip Out the Back"
             || (caster != controller && TableProtection.IsActive(player, victim))
             || (removal.Fallback != TableRemoval.Modal.None && !removal.Matches(controller, victim, target.Caster)))
         {
             return default;
+        }
+
+        if (removal.Rider == "Chaos Warp")
+        {
+            return player != this ? player.ForecastWarpEntry(victim, this, additionalCasts, countDraws) : default;
         }
 
         if (removal.Exile)

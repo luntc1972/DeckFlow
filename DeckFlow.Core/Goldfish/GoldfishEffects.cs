@@ -320,7 +320,7 @@ internal static class GoldfishEffects
                 player.SurveilForRevenant();
                 break;
             case EffectKind.DrawWithGainedLife:
-                if (amount > 0 && player.Driver.Life > amount && player.Library.Length >= amount)
+                if (player.CanPayForLifeDraw(amount))
                 {
                     player.Driver.ChangeLife(-amount, checkForLoss: true);
                     player.Draw(amount);

@@ -102,7 +102,9 @@ internal sealed partial class TableGame
                 continue;
             }
 
-            int lifeLoss = GoldfishCastForecast.LifeLoss(player, id);
+            bool givesBird = TableCounterspell.GivesCasterBird(answer);
+            int lifeLoss = GoldfishCastForecast.LifeLoss(player, id)
+                + (givesBird ? caster.Player.ForecastCounterspellTokenLoss(player) : 0);
             if (player.Driver.Life <= lifeLoss
                 || (!player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: lifeLoss)
                     && !TryPayCounterspellSacrifice(player, answer, lifeLoss)))
@@ -110,12 +112,13 @@ internal sealed partial class TableGame
                 continue;
             }
 
+            using var castLife = player.RetainCastLifeLoss(id, forecastLoss: lifeLoss);
             caster.SpellsCountered++;
             seat.CounterspellsUsed++;
             player.TakeFromOrigin(id);
             player.Resolve(id);
             ApplyCounterRider(caster, player, answer, spell);
-            if (caster.Loss is null && TableCounterspell.GivesCasterBird(answer))
+            if (caster.Loss is null && givesBird)
             {
                 GoldfishEffects.CreateToken(caster.Player, 2, evasive: true, subtypes: ["Bird"], toughness: 2, colors: ManaColor.Blue);
             }
@@ -181,6 +184,7 @@ internal sealed partial class TableGame
                 return false;
             }
 
+            using var castLife = player.RetainCastLifeLoss(id);
             player.TakeFromOrigin(id, pendingCost: pendingCost, unavailable: tapPieces);
             bool last = i == pending.Length - 1;
             if (AnswerSpell(caster, player.Mana.ApplyPaidSpellProtection(spell), wins: last))

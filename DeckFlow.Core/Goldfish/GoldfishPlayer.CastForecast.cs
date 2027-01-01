@@ -7,6 +7,52 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Whether this deck can drain a rival after gaining life.</summary>
     internal bool ForecastsLifeGainReaction => _models.HasForecastLifeGainReaction;
 
+    /// <summary>Full forecast of the pilot's current cast, retained until its resolution finishes.</summary>
+    private int _resolvingCastLifeLoss;
+
+    /// <summary>Checks whether an optional life payment leaves room for both draw reactions and the current cast.</summary>
+    internal bool CanPayForLifeDraw(int amount)
+    {
+        if (!CanDrawWithLife(amount))
+        {
+            return false;
+        }
+
+        int drawLoss = GoldfishCastForecast.ImmediateDrawLoss(this, amount);
+        return drawLoss == 0 || Driver.Life - amount - drawLoss > _resolvingCastLifeLoss;
+    }
+
+    /// <summary>Retains a pre-resolution life forecast for decks with optional life payments.</summary>
+    internal CastLifeScope RetainCastLifeLoss(int id, TableRemoval.Target target = default, bool fromTop = false,
+        int walkingBallistaX = 1, bool removalMode = false, int? forecastLoss = null)
+    {
+        if (!_models.HasOptionalLifeDraw)
+        {
+            return default;
+        }
+
+        var scope = new CastLifeScope(this);
+        _resolvingCastLifeLoss = forecastLoss ?? GoldfishCastForecast.LifeLoss(this, id, target,
+            removalMode: removalMode, fromTop: fromTop, walkingBallistaX: walkingBallistaX);
+        return scope;
+    }
+
+    /// <summary>Restores the enclosing cast forecast after a nested cast resolves.</summary>
+    internal readonly struct CastLifeScope(GoldfishPlayer player) : IDisposable
+    {
+        private readonly GoldfishPlayer? _player = player;
+        private readonly int _previousLoss = player._resolvingCastLifeLoss;
+
+        /// <summary>Restores the previous forecast when this scope retained one.</summary>
+        public void Dispose()
+        {
+            if (_player is not null)
+            {
+                _player._resolvingCastLifeLoss = _previousLoss;
+            }
+        }
+    }
+
     /// <summary>Whether this deck can drain a rival after drawing its own card.</summary>
     internal bool ForecastsGiftDrawReaction => _models.HasForecastGiftDrawReaction;
 

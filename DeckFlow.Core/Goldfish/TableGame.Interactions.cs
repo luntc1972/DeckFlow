@@ -68,6 +68,7 @@ internal sealed partial class TableGame
                 && player.Mana.Pay(player.CostToPay(id, out int protectionTax), protectionTax,
                     effectLife: GoldfishCastForecast.LifeLoss(player, id)))
             {
+                using var castLife = player.RetainCastLifeLoss(id);
                 player.TakeFromOrigin(id);
                 player.Resolve(id);
                 declared.Clear();
@@ -79,6 +80,7 @@ internal sealed partial class TableGame
                 continue;
             }
 
+            using var bounceCastLife = player.RetainCastLifeLoss(id);
             player.TakeFromOrigin(id);
             player.Resolve(id);
             foreach (var creature in declared)

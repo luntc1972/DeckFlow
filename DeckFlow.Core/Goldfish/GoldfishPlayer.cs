@@ -816,6 +816,8 @@ internal sealed partial class GoldfishPlayer
         }
 
         bool flashback = FlashbackCost(id, spell) is not null;
+        // Keep the forecast in scope while deferred cast triggers resolve on exit.
+        using var castLife = RetainCastLifeLoss(id, target, fromTop: fromTop, walkingBallistaX: free ? 0 : walkingBallistaX);
         using var castScope = Driver.DeferCastTriggers();
         if (fromTop || historicPermission is not null)
         {
@@ -1147,6 +1149,7 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
+        using var castLife = RetainCastLifeLoss(best, removalMode: removalMode);
         TakeFromOrigin(best, removalMode: removalMode);
         ResolvePlacement(best, removalMode: removalMode);
         return true;

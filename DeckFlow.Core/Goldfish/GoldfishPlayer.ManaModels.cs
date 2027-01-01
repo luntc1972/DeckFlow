@@ -45,7 +45,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Matches a forecast sacrifice by battlefield object, including tokens that share an ID.</summary>
-    private static bool WasSacrificed(Permanent creature, ReadOnlySpan<Permanent> sacrificed)
+    internal static bool WasSacrificed(Permanent creature, ReadOnlySpan<Permanent> sacrificed)
     {
         foreach (Permanent victim in sacrificed)
         {

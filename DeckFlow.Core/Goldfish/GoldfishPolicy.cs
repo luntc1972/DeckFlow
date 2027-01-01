@@ -623,7 +623,8 @@ internal sealed class GoldfishPolicy
     /// <summary>Checks whether the card is eligible for normal spell selection.</summary>
     private bool CanConsider(int id, GoldfishCard card) =>
         !card.IsLand
-        && _player.RitualForecast(card).Amount == 0
+        // Why: A ritual can forecast zero mana and still belongs to the ritual planner.
+        && _player.RitualForecast(card) == default
         && Driver.CanPlay(card)
         && card.Name != "Teferi's Protection"
         && (!IsPiece(id) || card.IsPermanent || card.Name == "Revival // Revenge");

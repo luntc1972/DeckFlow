@@ -173,6 +173,10 @@ internal static class GoldfishCastForecast
     internal static int RevenantSurveilLoss(GoldfishPlayer player, Events entryReactions) =>
         IncludeDrawLoss(player, new Events(3, 1) + entryReactions, 0, creditPairedGains: false).Loss;
 
+    /// <summary>Budgets life lost to reactions from drawing the specified cards now.</summary>
+    internal static int ImmediateDrawLoss(GoldfishPlayer player, int draws) =>
+        HasDrawDrains(player) ? IncludeDrawLoss(player, new Events(0, draws), earlierDraws: 0).Loss : 0;
+
     /// <summary>Checks deck facts before forecasting life loss from draws.</summary>
     private static bool HasDrawDrains(GoldfishPlayer player)
     {
