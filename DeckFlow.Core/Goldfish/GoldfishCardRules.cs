@@ -13,9 +13,12 @@ public sealed class GoldfishCardRules
     private readonly Dictionary<string, Definition> _fetchTemplates;
     private readonly Dictionary<string, ArtifactManaGrant> _artifactManaTemplates;
     private readonly Dictionary<string, OracleClause> _sharedClauses;
+    private readonly GoldfishScalingTokenTemplates _scalingTemplates;
 
-    private GoldfishCardRules(Dictionary<string, Definition> cards, Dictionary<string, Definition> fetchTemplates)
+    private GoldfishCardRules(Dictionary<string, Definition> cards, Dictionary<string, Definition> fetchTemplates,
+        GoldfishScalingTokenTemplates scalingTemplates)
     {
+        _scalingTemplates = scalingTemplates;
         _cards = cards;
         _fetchTemplates = fetchTemplates;
         // Local overrides only affect their named card. Identical wording elsewhere keeps its bundled meaning.
@@ -164,12 +167,25 @@ public sealed class GoldfishCardRules
             }
         }
 
+        // Saga chapters can precede their token templates in resource order. Resolve the
+        // dependency only once all bundled definitions are available, before publishing Default.
+        var scalingTemplates = folder is null
+            ? new GoldfishScalingTokenTemplates(cards.Values, errors)
+            : Default._scalingTemplates;
+        foreach (var definition in cards.Values)
+        {
+            if (definition.Saga is not null && (folder is null || definition.Local))
+            {
+                ValidateSagaGrants(definition.Path, definition.Saga, scalingTemplates, errors);
+            }
+        }
+
         if (errors.Count != 0)
         {
             throw new InvalidDataException(string.Join(Environment.NewLine, errors));
         }
 
-        return new GoldfishCardRules(cards, templates);
+        return new GoldfishCardRules(cards, templates, scalingTemplates);
 
         void Add(string path, Stream stream)
         {
@@ -250,29 +266,9 @@ public sealed class GoldfishCardRules
         }
 
         return _cards.TryGetValue(name, out var local) && local.Card == name && local.Enabled
-            ? local.Rules.FirstOrDefault(rule => rule.Actions[0].Token is { } kind && TemplateKind(name, rule.Line) == kind)
+            ? local.Rules.FirstOrDefault(rule => rule.Actions[0].Token is { } kind && _scalingTemplates.Kind(name, rule.Line) == kind)
             : null;
     }
-
-    private static GoldfishScalingToken? TemplateKind(string name, string line)
-    {
-        int end = line.IndexOf(", create ", StringComparison.Ordinal);
-        if (end <= 5 || !line.StartsWith("When ", StringComparison.Ordinal)
-            || !GoldfishOracle.IsSelfEntry(line[5..end], name.Split(" // ")[0]))
-        {
-            return null;
-        }
-
-        return ScalingTokenInstruction(line[(end + 2)..]);
-    }
-
-    internal static GoldfishScalingToken? ScalingTokenInstruction(string instruction) =>
-        instruction switch
-        {
-            "create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\"" => GoldfishScalingToken.Construct,
-            "create a white Gnome Soldier artifact creature token with \"This token's power and toughness are each equal to the number of artifacts and/or creatures you control.\"" => GoldfishScalingToken.GnomeSoldier,
-            _ => null,
-        };
 
     // A disabled conditional ability still owns the restrictions on ProducedMana.
     internal bool HasConditionalManaDefinition(string name) =>
@@ -857,7 +853,7 @@ public sealed class GoldfishCardRules
                     throw new InvalidDataException($"{definition.Path} rules[{i}].do[{j}].counter — {card.Name} cannot receive {counter} counters in this model.");
                 }
             }
-            if (TemplateKind(card.Name, rule.Line) is { } expected && rule.Actions[0].Token != expected)
+            if (_scalingTemplates.Kind(card.Name, rule.Line) is { } expected && rule.Actions[0].Token != expected)
             {
                 throw Invalid("action does not match the printed scaling token");
             }

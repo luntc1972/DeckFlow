@@ -29,6 +29,20 @@ internal sealed partial class GoldfishCardRuleReader
         return new(Array.AsReadOnly(chapters));
     }
 
+    internal static void ValidateSagaGrants(string path, GoldfishSaga saga,
+        GoldfishScalingTokenTemplates templates, List<string> errors)
+    {
+        for (int i = 0; i < saga.Chapters.Count; i++)
+        {
+            var chapter = saga.Chapters[i];
+            if (chapter.Activation is { ScalingToken: { } kind } activation
+                && chapter.Line.Split(" — ", 2).Last() != templates.Grant(kind, activation.Cost.Generic))
+            {
+                errors.Add($"{path} saga.chapters[{i}].line — expected the configured mana cost, tap cost, and token instruction.");
+            }
+        }
+    }
+
     private GoldfishSagaChapter SagaChapter(JsonElement item, string at)
     {
         int number = Count(item, "number", at, 5);
@@ -63,13 +77,6 @@ internal sealed partial class GoldfishCardRuleReader
                 if (!Regex.IsMatch(cost, @"\A\{[1-9][0-9]?\}\z"))
                 {
                     Error(at + ".cost", "expected a positive generic mana cost");
-                }
-                string prefix = "This Saga gains \"" + cost + ", {T}: Create ";
-                if (!instruction.StartsWith(prefix, StringComparison.Ordinal) || !instruction.EndsWith('"')
-                    || GoldfishCardRules.ScalingTokenInstruction("create " + instruction[prefix.Length..^1].Replace('\'', '"'))
-                        != GoldfishScalingToken.Construct)
-                {
-                    Error(at + ".line", "expected the configured mana cost, tap cost, and token instruction");
                 }
                 return new(number, line, action, Activation: new GoldfishLandActivation(line, GoldfishCostParser.Parse(cost),
                     GoldfishLandAction.CreateToken, false, false, Count: 1)

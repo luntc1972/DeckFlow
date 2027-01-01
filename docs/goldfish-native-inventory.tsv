@@ -291,7 +291,6 @@ The Theorist, Jace Beleren	policy	Uses the finisher at six loyalty with a creatu
 The Theorist, Jace Beleren	trigger	Draws at the beginning of each opposing draw step	GoldfishPlayer.RalModels.cs	opponent draw	missing	open	-	-
 The Third Doctor	continuous	Calculate power and toughness from noncreature token count	GoldfishEffects.cs	Filtered stat scaling	GoldfishWordingTests.cs	open	0	3x NoncreatureToken
 The Third Doctor	policy	Prefer Food at low life or a Clue with an empty hand over Treasure when affordable	GoldfishPlayer.Tokens.cs	Resource choice scoring	missing	open	0	NoncreatureToken
-Thousand Moons Smithy	profile	Recognize the exact entry wording for the GnomeSoldier token template	GoldfishCardRules.cs	Validate a token template from its definition	GoldfishScalingTokenTests.cs	open	0	=> GoldfishScalingToken.GnomeSoldier,
 Tinybones, Pocket Nuisance	trigger	Damage opponents after a discard batch	GoldfishOracle.cs	Batch-triggered opponent damage	TableDiscardTests.cs	open	2	text.Equals("Tinybones deals 1 damage to each opponent"
 Tinybones, Pocket Nuisance	trigger	Force each opponent to discard on entry	GoldfishOracle.cs	Opponent discard	TableDiscardTests.cs	open	-	text.Equals("each opponent discards a card"
 Toxic Deluge	activation	Pays life on cast to determine the reduction	GoldfishPlayer.Counsel.cs	life payment	missing	open	3	-
@@ -316,7 +315,6 @@ Unsummon	policy	Count affordable single-target bounce spells for combat	Goldfish
 Unsummon	response	Restrict scripted creature responses to blink and single-target bounce	GoldfishStackPilot.Targets.cs	Response eligibility	GoldfishStackTargetTests.cs	open	-	player.Card(id).OracleText is not (Blink or BounceOne)
 Untimely Malfunction	ownership	Reserve named interaction model	TableGame.Interactions.cs	Modal artifact destruction	missing	open	1	-
 Untimely Malfunction	policy	Use only the destroy artifact mode	TableRemoval.cs	Modal target selection	missing	open	1	-
-Urza, Lord High Artificer	profile	Recognize the exact entry wording for the Construct token template	GoldfishCardRules.cs	Validate a token template from its definition	GoldfishScalingTokenTests.cs	open	0	=> GoldfishScalingToken.Construct,
 Valakut Awakening // Valakut Stoneforge	resolution	Bottom spare lands and draw replacements plus one	GoldfishPlayer.RalModels.cs	hand exchange	missing	open	2	-
 Veyran, Voice of Duality	replacement	Adds a modeled magecraft trigger	GoldfishPlayer.RalModels.cs	trigger multiplier	GoldfishMagecraftRuleTests.cs	open	1	-
 Veyran, Voice of Duality	trigger	Grows temporarily on instant or sorcery casts and copies	GoldfishPlayer.RalModels.cs	magecraft growth	missing	open	-	-

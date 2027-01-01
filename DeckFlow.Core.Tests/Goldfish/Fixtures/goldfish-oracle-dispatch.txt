@@ -34,16 +34,8 @@ GoldfishCardRuleReader.LandActivation.cs	prefix += ", Sacrifice " + (line.Starts
 GoldfishCardRuleReader.LandActivation.cs	|| !line.StartsWith(prefix, StringComparison.Ordinal) || line.Length <= prefix.Length
 GoldfishCardRuleReader.LandActivation.cs	|| line.Contains('\n') || line.Contains('\r') || line != line.Trim())
 GoldfishCardRuleReader.Saga.cs	if (line != line.Trim() || line.Contains('\r') || line.Contains('\n'))
-GoldfishCardRuleReader.Saga.cs	if (!instruction.StartsWith(prefix, StringComparison.Ordinal) || !instruction.EndsWith('"')
 GoldfishCardRuleReader.cs	if (!line.StartsWith("At the beginning of your upkeep, if ", StringComparison.Ordinal)
 GoldfishCardRuleReader.cs	|| line.Contains('\n') || line.Contains('\r') || line != line.Trim())
-GoldfishCardRules.cs	if (end <= 5 || !line.StartsWith("When ", StringComparison.Ordinal)
-GoldfishCardRules.cs	instruction switch
-GoldfishCardRules.cs	{
-GoldfishCardRules.cs	"create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\"" => GoldfishScalingToken.Construct,
-GoldfishCardRules.cs	"create a white Gnome Soldier artifact creature token with \"This token's power and toughness are each equal to the number of artifacts and/or creatures you control.\"" => GoldfishScalingToken.GnomeSoldier,
-GoldfishCardRules.cs	_ => null,
-GoldfishCardRules.cs	};
 GoldfishCardRules.cs	&& raw.All(line => !line.Contains("{T}: Add ", StringComparison.Ordinal)
 GoldfishCastingRestrictions.cs	internal static Rule ReadLine(string line) => line.Trim().TrimEnd('.').Replace('’', '\'') switch
 GoldfishCastingRestrictions.cs	{
@@ -196,6 +188,7 @@ GoldfishPlayer.LandActivations.cs	GoldfishLandTarget.LegendaryPermanent => piece
 GoldfishPlayer.LandActivations.cs	_ => false,
 GoldfishPlayer.LandActivations.cs	};
 GoldfishPlayer.LandChannel.cs	return (opposing || !ability.Destroy) && controller.Loss is null && !target.Removed && controller.Player.Board.Contains(target)
+GoldfishScalingTokenTemplates.cs	return end > 5 && line.StartsWith("When ", StringComparison.Ordinal)
 GoldfishStackPilot.Events.cs	if (line == "Flash" || card.Station is not null && (line.StartsWith("Station (", StringComparison.Ordinal)
 GoldfishStackPilot.Events.cs	|| line.EndsWith("+ | Flying", StringComparison.Ordinal)))
 GoldfishStackPilot.Payments.cs	&& card.OracleText == "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."
