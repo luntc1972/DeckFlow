@@ -169,6 +169,8 @@ public sealed class GoldfishLandPriorityTests
             "Flash\nWhenever an opponent searches their library, you gain 1 life and draw a card.", "{1}{W}", 2)).Library,
             c => c.Name == "Archivist of Oghma");
         GoldfishPlayer? paying = null;
+        bool sawActivation = false;
+        GoldfishPlayer? observing = null;
         bool responded = false;
         var pilot = new GoldfishStackPilot
         {
@@ -180,6 +182,15 @@ public sealed class GoldfishLandPriorityTests
                     return;
                 }
                 Assert.False(Assert.Single(paying.Board, p => p.Id == 2).Tapped);
+                if (paying.Library.Contains(8))
+                {
+                    Assert.DoesNotContain(8, paying.Hand);
+                    sawActivation = true;
+                    return;
+                }
+                Assert.True(sawActivation);
+                Assert.Contains(8, paying.Hand);
+                Assert.Equal(40, observing!.Driver.Life);
                 Assert.True(paying.TakeFromGraveyard(3));
                 responded = true;
             },
@@ -212,10 +223,12 @@ public sealed class GoldfishLandPriorityTests
                 }
             }
             player.Mana.Float(new Mana(ManaColor.Blue, 6));
+            observing = rival;
             paying = player;
             player.Policy.Activate();
             paying = null;
             Assert.Equal(41, rival.Driver.Life);
+            Assert.Contains(8, player.Hand);
             Assert.False(Assert.Single(player.Board, p => p.Id == 2).Tapped);
         });
         Assert.True(responded);

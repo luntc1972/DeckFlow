@@ -83,7 +83,7 @@ internal sealed partial class GoldfishPlayer
     private void QueueListener(Permanent source, Trigger trigger, Permanent? subject, int amount = 0,
         GoldfishTokenType? tokenType = null, int? casterPosition = null)
     {
-        if (source.Land)
+        if (source.Land && trigger != Trigger.TurnStart)
         {
             return;
         }
@@ -91,7 +91,9 @@ internal sealed partial class GoldfishPlayer
         for (int index = 0; index < source.Card.Effects.Count; index++)
         {
             Effect effect = source.Card.Effects[index];
-            if ((effect.RequiresDescendEight && !HasDescendEight)
+            if ((source.Land && effect.MinimumArtifacts == 0)
+                || (effect.MinimumArtifacts > 0 && ArtifactCount < effect.MinimumArtifacts)
+                || (effect.RequiresDescendEight && !HasDescendEight)
                 || (effect.Kind == EffectKind.Afterlife && source != subject)
                 || (effect.Trigger == Trigger.OtherNontokenCreatureEnters && source == subject))
             {

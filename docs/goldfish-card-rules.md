@@ -323,6 +323,13 @@ Use `landActivation` on a land with an unclaimed activated ability. It can accom
 - `cantBeBlocked` and `pump` take `target` of `creature` or `legendaryCreature` and `duration: "untilEndOfTurn"`. For `pump`, specify positive `power` and `toughness` bonuses. The pilot tries to keep the chosen attacker untapped. See [Okina](../DeckFlow.Core/Goldfish/CardRules/okina-temple-to-the-grandfathers.json).
 - `untap` also accepts `legendaryPermanent` as a target. The pilot prefers another tapped permanent. An already untapped permanent is still a legal target. See [Minamo](../DeckFlow.Core/Goldfish/CardRules/minamo-school-at-waters-edge.json).
 
+### Sacrificing a land
+
+Use `sacrifice: true` alongside `tap: true` for a source that must leave as part of paying the cost. It cannot also tap for mana. Two examples show how to separate the card’s requirements from the pilot’s choices.
+
+- [Inventors’ Fair](../DeckFlow.Core/Goldfish/CardRules/inventors-fair.json) pairs `action: "searchToHand"` and `type: "artifact"` with `minimumArtifacts: 3`. Check this threshold at activation. The search uses the library at resolution. Its separate `landUpkeep` ability uses `action: "gainLife"` with a positive `count`. That condition must hold both as upkeep starts and as the trigger resolves.
+- [Treasure Vault](../DeckFlow.Core/Goldfish/CardRules/treasure-vault.json) sets `cost: "{X}{X}"` and `count: "X"` for `createToken`. Each Treasure costs two mana. The optional `policy` sets `afterCombat`, `minimumLands` and `minimumX`. These guide the pilot’s decision. The pilot saves existing Treasures when choosing X. The value of X is fixed when the ability goes on the stack.
+
 ## Mana with a damage cost
 
 Use `manaModes` for a nonland artifact that taps for one colorless mana safely or one colored mana with one damage. See [Talisman of Progress](../DeckFlow.Core/Goldfish/CardRules/talisman-of-progress.json).

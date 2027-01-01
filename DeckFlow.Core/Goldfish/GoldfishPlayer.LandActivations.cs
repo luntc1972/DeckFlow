@@ -6,11 +6,37 @@ internal sealed partial class GoldfishPlayer
     internal sealed record LandActivationChoice(Permanent Source, GoldfishLandActivation Ability, Permanent? Helper,
         GraveyardTarget? Graveyard, Permanent? Target = null)
     {
+        internal int X { get; init; }
         internal bool PreserveSource { get; init; }
+        internal bool PreserveTreasures { get; init; }
+    }
+
+    // Only the specific postcombat preferences run here. Other utility lands already had their main-phase decision.
+    private void ActivatePostcombatLands()
+    {
+        if (!_models.HasPostcombatLandActivations || Driver.Finished || Policy.PassOnOptionalActions)
+        {
+            return;
+        }
+        foreach (var land in Board.Where(piece => piece.Land && piece.Card.LandActivation?.Policy?.AfterCombat == true).ToArray())
+        {
+            if (Driver.Finished || Policy.PassOnOptionalActions)
+            {
+                break;
+            }
+            if (!land.Removed && !land.Tapped && land.Card.LandActivation is { Policy.AfterCombat: true } ability)
+            {
+                OfferLandActivation(land, ability);
+            }
+        }
     }
 
     private void OfferLandActivation(Permanent land, GoldfishLandActivation ability)
     {
+        if (!AfterCombat && ability.Policy?.AfterCombat == true)
+        {
+            return;
+        }
         if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } stack } controller
             && (!stack.PrepareActivation(controller) || land.Removed || land.Tapped || Policy.PassOnOptionalActions))
         {
@@ -18,6 +44,15 @@ internal sealed partial class GoldfishPlayer
         }
         // The pilot wants a ready attacker. The ability itself has no tap or timing restriction.
         if (ability.Animation is not null && (AfterCombat || land.Tapped || land.Creature || !ReadyAsCreature(land)))
+        {
+            return;
+        }
+
+        if (ability.Policy is { } policy && Board.Count(piece => piece.Land && !piece.Removed) < policy.MinimumLands)
+        {
+            return;
+        }
+        if (ability.Action == GoldfishLandAction.SearchToHand && !HasLandSearchCandidate(ability))
         {
             return;
         }
@@ -32,7 +67,33 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        var choice = new LandActivationChoice(land, ability, null, target) { PreserveSource = true };
+        var choice = new LandActivationChoice(land, ability, null, target)
+        {
+            PreserveSource = true,
+            PreserveTreasures = ability.XSymbols > 0 && ability.Token == GoldfishTokenType.Treasure,
+        };
+        if (ability.XSymbols > 0)
+        {
+            int low = 0;
+            int high = Mana.Available / ability.XSymbols;
+            while (low < high)
+            {
+                int probe = low + (high - low) / 2 + 1;
+                if (PayLandActivation(choice with { X = probe }, spend: false))
+                {
+                    low = probe;
+                }
+                else
+                {
+                    high = probe - 1;
+                }
+            }
+            if (low < (ability.Policy?.MinimumX ?? 1))
+            {
+                return;
+            }
+            choice = choice with { X = low };
+        }
         if (ability.Target != GoldfishLandTarget.None)
         {
             var permanent = ChooseLandTarget(land, ability);
@@ -62,6 +123,19 @@ internal sealed partial class GoldfishPlayer
         {
             ResolveLandActivation(choice);
         }
+    }
+
+    // Looking for a profitable search is a pilot preference. The card itself is selected only on resolution.
+    private bool HasLandSearchCandidate(GoldfishLandActivation ability)
+    {
+        foreach (int id in Library)
+        {
+            if ((Card(id).Types & ability.SearchType) != 0)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // These are pilot preferences. Tapped status and combat readiness are not target restrictions.
@@ -105,6 +179,8 @@ internal sealed partial class GoldfishPlayer
         if (Driver.Finished || !source.Land || source.Removed || !Board.Contains(source)
             || (ability.TapSource && (source.Tapped || !Ready(source)))
             || source.Card.LandActivation != ability
+            || (ability.MinimumArtifacts > 0 && ArtifactCount < ability.MinimumArtifacts)
+            || choice.X < 0 || (ability.XSymbols == 0 ? choice.X != 0 : choice.X > int.MaxValue / ability.XSymbols)
             || (ability.RequiresLegendaryCreature && !Board.Exists(piece => !piece.Removed && piece.Creature && piece.Card.IsLegendary))
             || ability.TapCreature != (helper is not null)
             || (helper is not null && (helper == source || !helper.Creature || helper.Removed || helper.Tapped || !Board.Contains(helper)))
@@ -117,7 +193,10 @@ internal sealed partial class GoldfishPlayer
         // Do not spend the prospective attacker's tap ability to pay for its combat bonus.
         var reserved = new GoldfishMana.ReservedPermanents(ability.TapSource || choice.PreserveSource ? source : null,
             helper, ability.Action == GoldfishLandAction.Untap ? null : target);
-        if (!Mana.Pay(ability.Cost, spend: spend, reserve: Policy.TableReserve(), reserved: reserved))
+        var cost = ability.XSymbols == 0 ? ability.Cost
+            : ability.Cost with { HasX = false, Generic = ability.XSymbols * choice.X };
+        if (!Mana.Pay(cost, spend: spend, reserve: Policy.TableReserve(), reserved: reserved,
+            preserveTreasures: choice.PreserveTreasures))
         {
             return false;
         }
@@ -131,6 +210,10 @@ internal sealed partial class GoldfishPlayer
             if (helper is not null)
             {
                 Tap(helper);
+            }
+            if (ability.Sacrifice)
+            {
+                Remove(source);
             }
         }
         return true;
@@ -172,7 +255,18 @@ internal sealed partial class GoldfishPlayer
                 OrderLandCards(ability.Count);
                 break;
             case GoldfishLandAction.CreateToken:
-                MakeTokens(ability.Token!.Value, ability.Count);
+                MakeTokens(ability.Token!.Value, ability.XSymbols > 0 ? choice.X : ability.Count);
+                break;
+            case GoldfishLandAction.SearchToHand:
+                var search = CaptureLibrarySearch();
+                int result = DoctorChoice(Library.ToArray(), card => (card.Types & ability.SearchType) != 0);
+                if (result >= 0)
+                {
+                    SetAside(Library.IndexOf(result));
+                    Hand.Add(result);
+                }
+                Shuffle();
+                search?.Resolve();
                 break;
             case GoldfishLandAction.GraveyardToTop:
                 if (choice.Graveyard is not { } target || !LandTargetAvailable(choice) || !TakeFromGraveyard(target.CardId))

@@ -19,6 +19,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     private static readonly Mana UrzaMana = new(ManaColor.Blue, 1) { UrzaTap = true };
     internal const ManaColor AnyColor = ManaColor.White | ManaColor.Blue | ManaColor.Black | ManaColor.Red | ManaColor.Green;
 
+    private int _treasuresForReserve;
     private Mana[] _sources = new Mana[104];
     private GoldfishPlayer.Permanent?[] _owners = new GoldfishPlayer.Permanent?[104];
     private int[] _spent = new int[104];
@@ -115,7 +116,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default,
         int effectLife = 0, bool convoke = false, bool persistentReserve = true, bool untappedOnly = false,
         bool allowReadyConvoke = false, Span<int> manaLeft = default, GoldfishPlayer.Permanent? sacrifice = null,
-        ReservedPermanents reserved = default)
+        ReservedPermanents reserved = default, bool preserveTreasures = false)
     {
         if (spend)
         {
@@ -130,7 +131,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         int life = (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife;
         bool keepsReserveUntapped = persistentReserve && player.Driver.KeepsReserveUntapped;
         if (!TryPreparePayment(cost, tax, reserve, life, keepsReserveUntapped, unavailable, convoke, untappedOnly,
-            allowReadyConvoke, null, out int manaSources, out int pain, sacrifice, reserved))
+            allowReadyConvoke, null, out int manaSources, out int pain, sacrifice, reserved, preserveTreasures))
         {
             return false;
         }
@@ -247,18 +248,36 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     private bool TryPreparePayment(Cost cost, int tax, Cost? reserve, int life, bool keepsReserveUntapped,
         ReadOnlySpan<int> unavailable, bool convoke, bool untappedOnly, bool allowReadyConvoke,
         RitualSources? forecast, out int manaSources, out int pain, GoldfishPlayer.Permanent? sacrifice,
-        ReservedPermanents reserved = default)
+        ReservedPermanents reserved = default, bool preserveTreasures = false)
     {
         pain = 0;
         int floatingCount = forecast?.Floating.Count ?? _floating.Count;
-        bool tapTreasures = CanTapTokenMana && (forecast?.Treasure ?? Treasure) > 0;
+        // A Treasure-producing ability can tap existing Treasures for mana without sacrificing them.
+        bool tapTreasures = preserveTreasures || (CanTapTokenMana && (forecast?.Treasure ?? Treasure) > 0);
         manaSources = PreparePayment(cost, reserve, unavailable, convoke, untappedOnly, allowReadyConvoke, tapTreasures, forecast, sacrifice, reserved);
+        if (preserveTreasures && reserve is not null)
+        {
+            _treasuresForReserve = Treasure;
+            // A granted tap can pay generic mana, but an untapped Treasure also preserves any color.
+            for (int i = floatingCount + 1; i < manaSources; i++)
+            {
+                if (_owners[i]?.ResourceToken == GoldfishTokenType.Treasure)
+                {
+                    _sources[i] = _sources[i] with { SpendLastForGeneric = true };
+                }
+            }
+            if (reserved.HasTreasure || sacrifice?.ResourceToken == GoldfishTokenType.Treasure)
+            {
+                _treasuresForReserve -= player.Board.Count(piece => (reserved.Contains(piece) || piece == sacrifice)
+                    && AvailableTreasure(piece, null));
+            }
+        }
         if (CanPayWithOptions(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount)
             && SurvivesPayment(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount, out pain))
         {
             return true;
         }
-        if (!tapTreasures)
+        if (!tapTreasures || preserveTreasures)
         {
             return false;
         }
@@ -683,7 +702,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     private bool LeavesAnswer(Cost cost, int life, int manaSources, bool persistentReserve, int floatingCount,
         bool checkDamage = false)
     {
-        if (cost.Generic + cost.Symbols.Count > Total() - SpentTotal())
+        if (cost.Generic + cost.Symbols.Count > Total() - SpentTotal() + _treasuresForReserve)
         {
             return false;
         }
@@ -698,6 +717,33 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             remaining[i] = persistentReserve && (i < floatingCount || (i > floatingCount && _spent[i] > 0 && !_sources[i].ConsumesCharge))
                 ? default
                 : RemainingMana(i, conditions);
+        }
+
+        if (_treasuresForReserve > 0)
+        {
+            // A Treasure token tapped during the payment cannot pay again. An unused one
+            // can still be sacrificed for any color instead of using a granted tap ability.
+            int available = _treasuresForReserve;
+            for (int i = floatingCount + 1; i < manaSources; i++)
+            {
+                if (_owners[i] is not { } piece)
+                {
+                    continue;
+                }
+                if (AvailableTreasure(piece, null))
+                {
+                    remaining[i] = default;
+                    if (_spent[i] > 0)
+                    {
+                        available--;
+                    }
+                }
+                if (_spent[i] > 0 && AdditionalTap(piece, i) is { } helper && AvailableTreasure(helper, null))
+                {
+                    available--;
+                }
+            }
+            remaining[floatingCount] = new Mana(AnyColor, available);
         }
 
         SetLegendaryColorChoices(remaining, cost.LegendarySpell);
@@ -833,6 +879,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         ReservedPermanents reserved = default)
     {
         _sourceCount = 0;
+        _treasuresForReserve = 0;
         _additionalTaps?.Clear();
         _usesConditionalMana = false;
         _hasDamageMana = false;

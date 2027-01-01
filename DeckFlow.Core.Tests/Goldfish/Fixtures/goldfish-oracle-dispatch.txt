@@ -23,8 +23,13 @@ GoldfishCardProfiler.cs	|| subject.Equals(cardName, StringComparison.OrdinalIgno
 GoldfishCardProfiler.cs	|| subject.Equals(GoldfishOracle.ShortName(cardName), StringComparison.OrdinalIgnoreCase))
 GoldfishCardRuleReader.Abilities.cs	if (line.Contains('\n') || line.Contains('\r') || line != line.Trim() || GoldfishCardProfiler.RuleLine(line).Length == 0)
 GoldfishCardRuleReader.Abilities.cs	|| (echo ? line != $"Echo {cost}" : !line.StartsWith(cost + (tap ? ", {T}: " : ": "), StringComparison.Ordinal)))
+GoldfishCardRuleReader.LandActivation.cs	if (!upkeep && !Has(entry, "minimumArtifacts") && !(line.Contains("Activate only if", StringComparison.Ordinal)
+GoldfishCardRuleReader.LandActivation.cs	&& line.Contains("artifact", StringComparison.OrdinalIgnoreCase)))
+GoldfishCardRuleReader.LandActivation.cs	prefix += ", Sacrifice " + (line.StartsWith(prefix + ", Sacrifice this land: ", StringComparison.Ordinal) ? "this land" : card);
 GoldfishCardRuleReader.LandActivation.cs	|| !line.StartsWith(prefix, StringComparison.Ordinal) || line.Length <= prefix.Length
 GoldfishCardRuleReader.LandActivation.cs	|| line.Contains('\n') || line.Contains('\r') || line != line.Trim())
+GoldfishCardRuleReader.cs	if (!line.StartsWith("At the beginning of your upkeep, if ", StringComparison.Ordinal)
+GoldfishCardRuleReader.cs	|| line.Contains('\n') || line.Contains('\r') || line != line.Trim())
 GoldfishCardRules.cs	if (end <= 5 || !line.StartsWith("When ", StringComparison.Ordinal)
 GoldfishCardRules.cs	return line[(end + 2)..] switch
 GoldfishCardRules.cs	{

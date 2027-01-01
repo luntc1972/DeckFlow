@@ -72,11 +72,13 @@ internal static class ManaPayment
 
         if (index == symbols.Count)
         {
-            for (int flexibility = 1; flexibility <= 6 && generic > 0; flexibility++)
+            // A final pass keeps sources with a more valuable alternative available for a reserve.
+            const int Deferred = 7;
+            for (int priority = 1; priority <= Deferred && generic > 0; priority++)
             {
                 for (int i = 0; i < sources.Length && generic > 0; i++)
                 {
-                    if (Flexibility(sources[i]) == flexibility)
+                    if ((sources[i].SpendLastForGeneric ? Deferred : Flexibility(sources[i])) == priority)
                     {
                         int used = (int)Math.Min(generic, Math.Max(0, sources[i].Amount - spent[i]));
                         if (firstGeneric > 0)

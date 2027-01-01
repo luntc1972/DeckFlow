@@ -13,6 +13,7 @@ internal sealed class GoldfishDeckFacts
         HasChargeMana = Cards.Any(card => card.ChargeMana);
         HasManaModels = HasChargeMana || Cards.Any(c => c.DamageManaColors != ManaColor.None || c.Ritual is not null);
         HasFetchLands = Cards.Any(c => cardRules.LandFetch(c) is not null);
+        HasPostcombatLandActivations = Cards.Any(c => c.LandActivation?.Policy?.AfterCombat == true);
         HasLandModels = HasFetchLands || Cards.Any(c => GoldfishPlayer.LandModel(c.Name) is not null
             || cardRules.LandEntry(c.Name) is not null
             || cardRules.LandTrigger(c.Name) is not null || c.LandActivation is not null);
@@ -76,6 +77,7 @@ internal sealed class GoldfishDeckFacts
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
                 or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge or Trigger.SelfCountersAdded
                 or >= Trigger.ClueSacrificed and <= Trigger.OpponentCastsSpell
+            || effect.MinimumArtifacts > 0
             || effect.Kind is EffectKind.TargetCreatureCounter or EffectKind.Echo or EffectKind.RalCoinFlip
             || (effect.Kind is EffectKind.Discover or EffectKind.RevealLandOrDraw
                 && effect.Trigger is not (Trigger.Resolution or Trigger.Activation))));
@@ -131,6 +133,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasDiscardEvents { get; }
     internal bool HasManaModels { get; }
     internal bool HasChargeMana { get; }
+    internal bool HasPostcombatLandActivations { get; }
     internal bool HasLandModels { get; }
     internal bool HasFetchLands { get; }
     internal bool HasCombatDamageTakenRules { get; }

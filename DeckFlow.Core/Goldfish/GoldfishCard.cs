@@ -719,6 +719,7 @@ public sealed record GoldfishCard
         internal bool LegendaryColorChoice { get; init; }
         internal bool UrzaBlueAlternative { get; init; }
         internal bool UrzaTap { get; init; }
+        internal bool SpendLastForGeneric { get; init; }
     }
 
     /// <summary>One mana symbol with one or more permitted payments.</summary>
@@ -824,6 +825,9 @@ public sealed record GoldfishCard
 
         /// <summary>Mandatory life loss after drawing the cards.</summary>
         public int DrawLifeLoss { get; init; }
+
+        /// <summary>Artifact threshold checked as a triggered ability triggers and resolves.</summary>
+        internal int MinimumArtifacts { get; init; }
 
         /// <summary>Minimum life gained this turn to draw the cards.</summary>
         internal int MinimumLifeGained { get; init; }

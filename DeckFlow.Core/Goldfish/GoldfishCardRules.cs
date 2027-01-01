@@ -105,6 +105,10 @@ public sealed class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} landActivation — disable the whole card or retain its activated ability.");
                         }
+                        if (bundled.LandUpkeep is not null && replacement.LandUpkeep is null)
+                        {
+                            errors.Add($"{replacement.Path} landUpkeep — disable the whole card or retain its upkeep trigger.");
+                        }
                         if (bundled.LandFetch is not null && replacement.LandFetch is null)
                         {
                             errors.Add($"{replacement.Path} landFetch — disable the whole card or retain its fetch ability.");
@@ -255,6 +259,10 @@ public sealed class GoldfishCardRules
             && card.IsPermanent && !card.IsCreature && (card.Types & GoldfishCard.CardType.Artifact) != 0 && card.Effects.Count == 0)
         {
             return card with { Effects = abilities.Select(a => a.Effect).ToArray() };
+        }
+        if (definition.LandUpkeep is { } upkeep && card.IsLand && card.Effects.Count == 0)
+        {
+            card = card with { Effects = [upkeep.Effect] };
         }
         if (definition.LandActivation is { } activation && card.IsLand && !card.Effects.Any(effect => effect.ActivationCost is not null))
         {
@@ -420,21 +428,33 @@ public sealed class GoldfishCardRules
             return card;
         }
 
-        if (definition.LandActivation is { } activation)
+        if (definition.LandUpkeep is { } upkeep)
         {
-            int index = -1;
-            int matches = 0;
-            for (int i = 0; i < frontCount; i++)
+            int index = FindLandLine(upkeep.Line, null);
+            if (index < 0)
             {
-                if (card.Lines[i].Text == activation.Line)
+                if (definition.Local)
                 {
-                    index = i;
-                    matches++;
+                    throw new InvalidDataException($"{definition.Path} landUpkeep.line — {card.Name} requires one unclaimed land ability.");
                 }
             }
+            else
+            {
+                card = CoverLandLine(index) with
+                {
+                    Effects = [.. card.Effects, upkeep.Effect],
+                    EffectLineIndexes = [.. card.EffectLineIndexes, index],
+                };
+            }
+        }
 
-            if (!card.IsLand || matches != 1 || card.Lines[index].Status != GoldfishLineStatus.Unread
-                || card.EffectLineIndexes.Contains(index) || GoldfishRuleOwnership.HasExclusiveModel(card))
+        if (definition.LandActivation is { } activation)
+        {
+            string? prior = !definition.Local && activation.Sacrifice
+                ? activation.Line.Replace(", Sacrifice this land:", $", Sacrifice {card.Name}:", StringComparison.Ordinal)
+                : null;
+            int index = FindLandLine(activation.Line, prior);
+            if (index < 0)
             {
                 if (definition.Local)
                 {
@@ -442,18 +462,43 @@ public sealed class GoldfishCardRules
                 }
                 return card;
             }
+            return CoverLandLine(index) with { LandActivation = activation };
+        }
 
+        int FindLandLine(string line, string? prior)
+        {
+            int index = -1;
+            for (int i = 0; i < frontCount; i++)
+            {
+                if (card.Lines[i].Text != line && card.Lines[i].Text != prior)
+                {
+                    continue;
+                }
+                if (index >= 0 || card.Lines[i].Status != GoldfishLineStatus.Unread || card.EffectLineIndexes.Contains(i))
+                {
+                    return -1;
+                }
+                index = i;
+            }
+            return card.IsLand && !GoldfishRuleOwnership.HasExclusiveModel(card) ? index : -1;
+        }
+
+        GoldfishCard CoverLandLine(int index)
+        {
             var covered = card.Lines.ToArray();
             covered[index] = covered[index] with { Status = GoldfishLineStatus.Read };
             return card with
             {
                 IsModelled = true,
-                LandActivation = activation,
                 SimulationNote = definition.Note,
                 Lines = Array.AsReadOnly(covered),
             };
         }
 
+        if (definition.LandUpkeep is not null)
+        {
+            return card;
+        }
         if (definition.LandEntry is not null || definition.LandTrigger is not null || definition.LandFetch is not null)
         {
             if (!card.HasLandFace && !card.IsLand)
@@ -653,6 +698,12 @@ public sealed class GoldfishCardRules
             if (d.LandEntry is { } entry)
             {
                 result.Add($"{owner} landEntry {GoldfishCardRuleReader.RuleName(entry.Condition)}");
+            }
+
+            if (d.LandUpkeep is { } upkeep)
+            {
+                string status = card.Effects.Contains(upkeep.Effect) ? "bound" : "unmatched";
+                result.Add($"{owner} landUpkeep {status} {upkeep.Line}");
             }
 
             if (d.LandActivation is { } landAction)

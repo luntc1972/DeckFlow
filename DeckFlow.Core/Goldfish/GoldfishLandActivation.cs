@@ -11,6 +11,7 @@ internal enum GoldfishLandAction
     Pump,
     Untap,
     Animate,
+    SearchToHand,
 }
 
 internal enum GoldfishLandTarget
@@ -31,5 +32,14 @@ internal sealed record GoldfishLandActivation(string Line, Cost Cost, GoldfishLa
     CardType GraveyardType = default, GoldfishLandTarget Target = GoldfishLandTarget.None,
     int Power = 0, int Toughness = 0, GoldfishLandAnimation? Animation = null)
 {
+    internal bool Sacrifice { get; init; }
+    internal int MinimumArtifacts { get; init; }
+    internal CardType SearchType { get; init; }
+    internal int XSymbols { get; init; }
+    internal GoldfishLandActivationPolicy? Policy { get; init; }
+
     internal bool TapSource => Action != GoldfishLandAction.Animate;
 }
+
+/// <summary>Optional activation preferences apply only to the pilot, never to legal payment.</summary>
+internal sealed record GoldfishLandActivationPolicy(bool AfterCombat, int MinimumLands, int MinimumX);

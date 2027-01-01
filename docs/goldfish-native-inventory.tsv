@@ -133,8 +133,6 @@ Heroic Intervention	response	Pay to protect a threatened permanent	TableProtecti
 High Fae Trickster	response	May cast a permanent in response to an opponent's spell	GoldfishPlayer.Doctor.cs	flash permission	missing	open	2	-
 Ichormoon Gauntlet	trigger	Add loyalty or a power counter on noncreature casts	GoldfishPlayer.RalModels.cs	noncreature cast counters	GoldfishSourceCounterTests.cs	open	2	-
 Into the Void	targeting	Choose up to two creature targets	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	BounceOptional => targets.Length <= 2
-Inventors' Fair	land	Gains life at upkeep with three artifacts	GoldfishPlayer.LandModels.cs	artifact count	missing	open	4	-
-Inventors' Fair	land	Sacrifices the land to search for an artifact with three artifacts in play	GoldfishPlayer.LandModels.cs	artifact search	missing	open	-	-
 Jace, Arcane Strategist	activation	Adds loyalty and draws a card	GoldfishPlayer.RalModels.cs	loyalty draw	RalCardModelTests.cs	open	1	-
 Jace, Arcane Strategist	trigger	Grows a creature on the second draw	GoldfishPlayer.RalModels.cs	second draw	missing	open	-	-
 Jadzia Dax, Living Legacy	trigger	Adds a counter and produces green mana at the first main phase	GoldfishPlayer.Doctor.cs	first main counters and mana	missing	open	1	-
@@ -284,7 +282,7 @@ Starving Revenant	resolution	Surveil two and draw with life loss for kept cards	
 Starving Revenant	trigger	Drain on draw if descend eight holds	GoldfishOracle.cs	Graveyard threshold trigger	StarvingRevenantTests.cs	open	-	-
 Starving Revenant	policy	Choose how many cards to keep based on life and descend shortfall	GoldfishPlayer.Descend.cs	Threshold-aware library selection	StarvingRevenantTests.cs	open	0	seen == 2 && _graveyardPermanents == 7
 Starving Revenant	resolution	Surveil then draw and lose life for kept cards	GoldfishPlayer.Descend.cs	Prior-choice count	StarvingRevenantTests.cs	open	-	-
-Starving Revenant	trigger	Require descend eight when capturing the drain trigger	GoldfishPlayer.Events.cs	Intervening threshold check	StarvingRevenantTests.cs	open	0	if ((effect.RequiresDescendEight && !HasDescendEight)
+Starving Revenant	trigger	Require descend eight when capturing the drain trigger	GoldfishPlayer.Events.cs	Intervening threshold check	StarvingRevenantTests.cs	open	0	|| (effect.RequiresDescendEight && !HasDescendEight)
 Starving Revenant	combo	Allow repeated descend drains alongside life-payment draws	GoldfishTriggerQueue.cs	Explicit progressing cycle	StarvingRevenantTests.cs	open	0	bool currentDrain = current.RequiresDescendEight || (source.Card.Name == "Sheoldred, the Apocalypse"
 Stealth Mission	resolution	Two counters and unblockable this turn	GoldfishPlayer.RalModels.cs	counters and temporary evasion	missing	open	2	-
 Stella Lee, Wild Card	activation	Taps to copy an instant or sorcery after three casts	GoldfishPlayer.RalModels.cs	copy	missing	open	1	-
@@ -340,8 +338,6 @@ Tireless Provisioner	policy	Always choose Treasure for the landfall trigger	Gold
 Toxic Deluge	activation	Pays life on cast to determine the reduction	GoldfishPlayer.Counsel.cs	life payment	missing	open	3	-
 Toxic Deluge	resolution	Pays life for a creature toughness reduction	GoldfishPlayer.Counsel.cs	X toughness reduction	missing	open	-	-
 Toxic Deluge	ownership	Suppress the generic sweep before resolving the special model	GoldfishPlayer.cs	Exclusive sweep ownership	missing	open	1	-
-Treasure Vault	land	Converts available mana into Treasure by sacrificing the land	GoldfishPlayer.LandModels.cs	activated land ability	missing	open	2	-
-Treasure Vault	policy	Waits until after combat with six lands before activating	GoldfishPlayer.LandModels.cs	mana reserve	missing	open	-	-
 U.S.S. Defiant, Mirror Migrant	activation	Phases itself out until its controller's next turn	GoldfishPlayer.Spock.cs	phase out	missing	open	2	-
 U.S.S. Defiant, Tough Little Ship	trigger	Destroys an opposing artifact or enchantment on entry	GoldfishPlayer.Spock.cs	entry destruction	missing	open	3	-
 U.S.S. Defiant, Tough Little Ship	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-

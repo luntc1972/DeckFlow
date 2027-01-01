@@ -12,8 +12,6 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Describes supplemental behavior beyond native land mana and cycling.</summary>
     internal static string? LandModel(string name) => name switch
     {
-        "Inventors' Fair" => "Gains life and can search for an artifact with three artifacts in play.",
-        "Treasure Vault" => "Converts available mana into Treasure by sacrificing the land.",
         "Urza's Saga" => "Supports Construct creation and the final artifact search.",
         LandBoseiju or LandOtawara => "Channels from hand against a rival permanent using the legendary discount.",
         _ => null,
@@ -209,16 +207,9 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Checks board-dependent upkeep and Saga conditions once each turn.</summary>
     internal void UpkeepLandModels()
     {
-        foreach (var land in Board.Where(p => p.Land && p.Card.Name is "Inventors' Fair" or "Urza's Saga").ToArray())
+        foreach (var land in Board.Where(p => p.Land && p.Card.Name == "Urza's Saga").ToArray())
         {
-            if (land.Card.Name == "Inventors' Fair")
-            {
-                if (ArtifactCount >= 3)
-                {
-                    GainLife(1);
-                }
-            }
-            else if (Driver.OwnTurns - land.EnteredOnOwnerTurn >= 2)
+            if (Driver.OwnTurns - land.EnteredOnOwnerTurn >= 2)
             {
                 var search = CaptureLibrarySearch();
                 int target = DoctorChoice(Library.ToArray(), card => card.Types.HasFlag(CardType.Artifact)
@@ -258,26 +249,6 @@ internal sealed partial class GoldfishPlayer
 
             switch (land.Card.Name)
             {
-                case "Inventors' Fair" when ArtifactCount >= 3:
-                    int target = DoctorChoice(Library.ToArray(), c => c.Types.HasFlag(CardType.Artifact));
-                    if (target >= 0 && PayLandAbility(land, 4))
-                    {
-                        Remove(land);
-                        var search = CaptureLibrarySearch();
-                        SetAside(Library.IndexOf(target));
-                        Hand.Add(target);
-                        Shuffle();
-                        search?.Resolve();
-                    }
-                    break;
-                case "Treasure Vault" when AfterCombat && Board.Count(p => p.Land) >= 6:
-                    int x = (Mana.Available - 1) / 2;
-                    if (x >= 2 && PayLandAbility(land, x * 2))
-                    {
-                        Remove(land);
-                        MakeTokens(GoldfishTokenType.Treasure, x);
-                    }
-                    break;
                 case "Urza's Saga" when Driver.OwnTurns > land.EnteredOnOwnerTurn && PayLandAbility(land, 2):
                     MakeScalingToken(GoldfishScalingToken.Construct);
                     break;

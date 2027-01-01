@@ -12,7 +12,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         GoldfishCardRule[] Rules, string Digest, bool Local, GoldfishLandEntry? LandEntry = null, GoldfishLandTrigger? LandTrigger = null,
         ManaColor DamageManaColors = ManaColor.None, bool ChargeMana = false, GoldfishRitual? Ritual = null,
         GoldfishPrintedAbility[]? PrintedAbilities = null, GoldfishLandFetch? LandFetch = null, string? LandText = null,
-        GoldfishLandActivation? LandActivation = null);
+        GoldfishLandActivation? LandActivation = null, GoldfishPrintedAbility? LandUpkeep = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -43,13 +43,13 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     LandFetch: LandFetch(Get(root, "landFetch")), LandText: Text(root, "landText", ""));
             }
 
-            bool land = Has(root, "landEntry") || Has(root, "landTrigger") || Has(root, "landFetch") || Has(root, "landActivation");
+            bool land = Has(root, "landEntry") || Has(root, "landTrigger") || Has(root, "landFetch") || Has(root, "landActivation") || Has(root, "landUpkeep");
             bool mana = Has(root, "manaModes");
             bool charge = Has(root, "chargeMana");
             bool ritual = Has(root, "ritual");
             bool printed = Has(root, "abilities");
             Fields(root, "", printed ? ["card", "note", "enabled", "abilities"]
-                : land ? ["card", "note", "enabled", "landEntry", "landTrigger", "landFetch", "landActivation"]
+                : land ? ["card", "note", "enabled", "landEntry", "landTrigger", "landFetch", "landActivation", "landUpkeep"]
                 : ["card", "note", "enabled", mana ? "manaModes" : charge ? "chargeMana" : ritual ? "ritual" : "rules"]);
             string card = Text(root, "card", "");
             bool enabled = Flag(root, "enabled", "") ?? true;
@@ -94,7 +94,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     Has(root, "landEntry") ? LandEntry(Get(root, "landEntry")) : null,
                     Has(root, "landTrigger") ? LandTrigger(Get(root, "landTrigger")) : null,
                     LandFetch: Has(root, "landFetch") ? LandFetch(Get(root, "landFetch")) : null,
-                    LandActivation: Has(root, "landActivation") ? LandActivation(Get(root, "landActivation")) : null);
+                    LandActivation: Has(root, "landActivation") ? LandActivation(Get(root, "landActivation"), card) : null,
+                    LandUpkeep: Has(root, "landUpkeep") ? LandUpkeep(Get(root, "landUpkeep")) : null);
             }
 
             GoldfishCardRule[] rules = enabled || Has(root, "rules") ? Items(root, "rules", "", Rule) : [];
@@ -164,6 +165,23 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             colors |= color;
         }
         return colors;
+    }
+
+    private GoldfishPrintedAbility LandUpkeep(JsonElement entry)
+    {
+        const string At = "landUpkeep";
+        Fields(entry, At, "line", "minimumArtifacts", "action", "count");
+        string line = Text(entry, "line", At);
+        Text(entry, "action", At, "gainLife");
+        if (!line.StartsWith("At the beginning of your upkeep, if ", StringComparison.Ordinal)
+            || line.Contains('\n') || line.Contains('\r') || line != line.Trim())
+        {
+            Error(At + ".line", "expected a single conditional upkeep ability");
+        }
+        return new(line, CardType.Land, new Effect(EffectKind.LifeGain, Trigger.TurnStart, Count(entry, "count", At, 100))
+        {
+            MinimumArtifacts = ArtifactThreshold(entry, At, line, upkeep: true),
+        });
     }
 
     private GoldfishLandTrigger LandTrigger(JsonElement entry)

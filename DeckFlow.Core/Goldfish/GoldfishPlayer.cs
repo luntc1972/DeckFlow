@@ -677,6 +677,7 @@ internal sealed partial class GoldfishPlayer
             {
                 seat.GrowWalkingBallista();
             }
+            ActivatePostcombatLands();
 
             if (stack is not null)
             {
@@ -733,6 +734,7 @@ internal sealed partial class GoldfishPlayer
             if (AfterCombat)
             {
                 Policy.ActivateCreatureTaps();
+                ActivatePostcombatLands();
             }
             else
             {

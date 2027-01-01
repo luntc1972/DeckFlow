@@ -1,0 +1,18 @@
+{
+  "card": "Treasure Vault",
+  "note": "Creates Treasure using the largest affordable X after combat with six lands.",
+  "landActivation": {
+    "line": "{X}{X}, {T}, Sacrifice this land: Create X Treasure tokens.",
+    "cost": "{X}{X}",
+    "tap": true,
+    "sacrifice": true,
+    "action": "createToken",
+    "count": "X",
+    "token": "treasure",
+    "policy": {
+      "afterCombat": true,
+      "minimumLands": 6,
+      "minimumX": 2
+    }
+  }
+}

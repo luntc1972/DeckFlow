@@ -103,7 +103,8 @@ internal static class GoldfishEffects
     internal static void ApplyEffect(GoldfishPlayer player, Effect effect, GoldfishPlayer.Permanent? source, int eventAmount = 0,
         int? casterPosition = null, GoldfishPlayer.Permanent? eventTarget = null, bool deferPoisonOutcome = false)
     {
-        if (effect.RequiresDescendEight && !player.HasDescendEight)
+        if ((effect.RequiresDescendEight && !player.HasDescendEight)
+            || (effect.MinimumArtifacts > 0 && player.ArtifactCount < effect.MinimumArtifacts))
         {
             return;
         }

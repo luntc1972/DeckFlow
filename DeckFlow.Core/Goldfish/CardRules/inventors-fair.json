@@ -1,0 +1,19 @@
+{
+  "card": "Inventors' Fair",
+  "note": "Gains 1 life during upkeep and can search for an artifact with three artifacts in play.",
+  "landActivation": {
+    "line": "{4}, {T}, Sacrifice Inventors' Fair: Search your library for an artifact card, reveal it, put it into your hand, then shuffle. Activate only if you control three or more artifacts.",
+    "cost": "{4}",
+    "tap": true,
+    "sacrifice": true,
+    "minimumArtifacts": 3,
+    "action": "searchToHand",
+    "type": "artifact"
+  },
+  "landUpkeep": {
+    "line": "At the beginning of your upkeep, if you control three or more artifacts, you gain 1 life.",
+    "minimumArtifacts": 3,
+    "action": "gainLife",
+    "count": 1
+  }
+}
