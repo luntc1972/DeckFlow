@@ -283,7 +283,8 @@ internal sealed partial class TableGame
                 return paidSweep || CanSweepWith(card.TableInteraction);
             }
 
-            if (card.TableInteraction.Kind == TableRemoval.Kind.None)
+            if (card.TableInteraction.Kind == TableRemoval.Kind.None
+                || (card.TableInteraction.Kind == TableRemoval.Kind.Unsupported && Player.RitualForecast(card).Amount > 0))
             {
                 return true;
             }

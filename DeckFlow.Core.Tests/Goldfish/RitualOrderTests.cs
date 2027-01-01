@@ -12,9 +12,9 @@ public sealed class RitualOrderTests
 {
     private static readonly GoldfishCard Tower = Profile(Card("Command Tower", "Land",
         "{T}: Add one mana of any color in your commander's color identity.") with
-        {
-            ProducedMana = ["B", "R"],
-        }).Library[0];
+    {
+        ProducedMana = ["B", "R"],
+    }).Library[0];
     private static readonly GoldfishCard Pyretic = Read("Pyretic Ritual", "Instant", "Add {R}{R}{R}.", "{1}{R}", 2);
     private static readonly GoldfishCard Cabal = Read("Cabal Ritual", "Instant",
         "Add {B}{B}{B}.\nThreshold — Add {B}{B}{B}{B}{B} instead if seven or more cards are in your graveyard.", "{1}{B}", 2);
@@ -147,6 +147,24 @@ public sealed class RitualOrderTests
             Assert.Null(player.Mana.PlanRituals(player.CostToPay(1, out int tax), tax, excluded: 1));
             AssertHeld(caster);
             Assert.False(victim.Removed);
+        });
+    }
+
+    /// <summary>Uses a modal ritual without a target to fund an artifact creature.</summary>
+    [Fact]
+    public void CastNext_WithKonstrariCharm_CastsProteusMachine()
+    {
+        var machine = Read("Proteus Machine", "Artifact Creature", "", "{3}", 3, 2, 2);
+        var charm = Read("Konstrari Charm", "Instant", "Choose one —\n"
+            + "• Konstrari Charm deals 6 damage to target creature with flying.\n"
+            + "• Put two +1/+1 counters on target creature. It gains trample until end of turn.\n"
+            + "• Add {C}{C}{C}.", "{R}{G}", 2);
+        var desperate = Read("Desperate Ritual", "Instant — Arcane", "Add {R}{R}{R}.", "{1}{R}", 2);
+        RunRitualTable(machine, [BasicLand("Mountain", "R"), BasicLand("Forest", "G")], [charm, desperate], (caster, _) =>
+        {
+            Assert.Equal(GoldfishCastResult.Progress, caster.Player.Policy.CastNext());
+            Assert.Contains(caster.Player.Board, permanent => permanent.Card.Name == machine.Name);
+            Assert.Equal(new[] { 5 }, caster.Player.Hand.ToArray());
         });
     }
 
