@@ -1,0 +1,12 @@
+{
+  "card": "Altar of the Brood",
+  "note": "Each other permanent entering under your control mills each opponent once.",
+  "abilities": [
+    {
+      "line": "Whenever another permanent you control enters, each opponent mills a card.",
+      "requires": "artifact",
+      "when": "otherPermanentEnters",
+      "kind": "millOpponents"
+    }
+  ]
+}

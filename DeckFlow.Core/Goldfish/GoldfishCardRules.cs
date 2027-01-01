@@ -78,6 +78,11 @@ public sealed class GoldfishCardRules
 
                     if (replacement.Enabled)
                     {
+                        if (bundled.PrintedAbilities is { } printed
+                            && printed.Any(old => replacement.PrintedAbilities?.Any(next => next.Line == old.Line) != true))
+                        {
+                            errors.Add($"{replacement.Path} abilities — disable the whole card or retain every printed ability.");
+                        }
                         if (bundled.Ritual is not null && replacement.Ritual is null)
                         {
                             errors.Add($"{replacement.Path} ritual — disable the whole card or retain its ritual.");
@@ -280,6 +285,10 @@ public sealed class GoldfishCardRules
         _cards.TryGetValue(name, out var definition) && definition.Card == name && definition.Enabled
             ? definition.LandEntry : null;
 
+    internal IReadOnlyList<GoldfishPrintedAbility> PrintedAbilities(string name) =>
+        _cards.TryGetValue(name, out var definition) && definition.Card == name && definition.Enabled
+            && definition.PrintedAbilities is { } abilities ? abilities : [];
+
     internal GoldfishLandTrigger? LandTrigger(string name) =>
         _cards.TryGetValue(name, out var definition) && definition.Card == name && definition.Enabled
             ? definition.LandTrigger : null;
@@ -352,6 +361,16 @@ public sealed class GoldfishCardRules
                 return card;
             }
             return BindManaModes(card, definition);
+        }
+
+        if (definition.PrintedAbilities is { } declared)
+        {
+            if (definition.Local && (!card.PrintedAbilitiesBound || GoldfishRuleOwnership.HasExclusiveModel(card)
+                || declared.Any(ability => GoldfishRuleOwnership.OwnsNativeLine(card, ability.Line))))
+            {
+                throw new InvalidDataException($"{definition.Path} abilities — {card.Name} requires unique, unclaimed front lines with matching source types.");
+            }
+            return card;
         }
 
         if (definition.LandEntry is not null || definition.LandTrigger is not null)
@@ -523,6 +542,14 @@ public sealed class GoldfishCardRules
                 continue;
             }
 
+            if (d.PrintedAbilities is { } printed)
+            {
+                foreach (var ability in printed)
+                {
+                    string status = card.PrintedAbilitiesBound ? "bound" : "unmatched";
+                    result.Add($"{owner} {status} {ability.Effect.Kind} {ability.Line}");
+                }
+            }
             if (d.Ritual is not null)
             {
                 result.Add($"{owner} ritual {d.Note}");

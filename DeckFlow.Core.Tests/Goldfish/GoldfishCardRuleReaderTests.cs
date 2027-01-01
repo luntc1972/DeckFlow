@@ -449,7 +449,7 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
 
     [Theory]
     [InlineData("Gandalf the White")]
-    [InlineData("Bristly Bill, Spine Sower")]
+    [InlineData("Lightning Greaves")]
     public void Profile_NativeOrDirectHook_RejectsRule(string name)
     {
         var rules = Read(FileText.Replace("Scout", name));

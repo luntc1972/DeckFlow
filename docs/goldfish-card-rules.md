@@ -41,10 +41,52 @@ The pilot chooses to search. Both types must match the same card. An artifact th
 ## Which lines qualify?
 
 - Use an exact card name and copy the front-face Oracle line. For scaling tokens on entry, copy the entire printed line including quoted abilities and reminder text. For other actions, the profiler strips reminder text when matching. Escape any double quotes inside a JSON string as `\"`. Match one wholly unread line. The profiler supplies the current Station threshold even when the number is on a preceding line.
-- A rule cannot replace a generic effect, a native ability, a special search or a land-ramp action. Urza, Lord High Artificer and Captain Sisay reserve their activated abilities and allow rules on separate unread lines. Lieutenant Commander Data and Ral, Crackling Wit also keep their activated abilities. Their cast triggers come from JSON. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
+- The [selection and proliferate handoff](#operation-reference) is the one supported replacement of a generic spell effect. Other rules cannot replace a generic effect, a native ability, a special search or a land-ramp action. Urza, Lord High Artificer and Captain Sisay reserve their activated abilities and allow rules on separate unread lines. Lieutenant Commander Data and Ral, Crackling Wit also keep their activated abilities. Their cast triggers come from JSON. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
 - Set a short `note` describing the supported behavior. A covered line does not mean all of the card’s abilities work. Genesis Device’s activated sacrifice ability remains outside these rules.
 - The optional folder accepts top-level JSON files, one file per card, up to 64 KiB per file. A replacement of a bundled card must cover its bundled lines. To turn the card’s rules off entirely use `{"card":"The Seriema","enabled":false}`. Removing that file restores the embedded selection on the next invocation.
 - `--no-ai-cards` controls saved readings separately. `--ai-cards` imports and saves readings. `--card-rules` selects local files for the current command.
+
+## Printed permanent abilities
+
+Use `abilities` for the event and effect pairs below. Use `rules` for the separate [operation reference](#operation-reference). A file takes one form. For example, a second creature can use a different activation cost without changing the engine.
+
+```json
+{
+  "card": "Pantry",
+  "note": "Trade Food for cards.",
+  "abilities": [
+    {
+      "line": "Sacrifice two Foods: Draw a card.",
+      "requires": "creature",
+      "when": "activation",
+      "kind": "draw",
+      "sacrificeFood": 2,
+      "count": 1
+    }
+  ]
+}
+```
+
+Each `line` must match one front-face line, including any quoted grant. Omit reminder text on unquoted lines. Set `requires` to `artifact`, `creature` or `artifactCreature`. Every listed line must match before the group takes effect. A local mismatch fails validation. The report marks a mismatched bundled group as unmatched. To override a group, retain each line exactly once, or disable the entire card. Disabling a group leaves unrelated generic keyword handling intact.
+
+| `when` | `kind` | Other fields and behavior |
+|---|---|---|
+| `activation` | `draw` | Pay `sacrificeFood` Food for `count` cards. Both are positive integers through 100. The pilot reserves the full draw during payment. The numbers in JSON govern execution, so check both against the printed wording when authoring a rule. |
+| `activation` | `targetCreatureCounter` | Set `sacrifice: "artifact"` and `count` for the number of +1/+1 counters. |
+| `activation` | `doubleCreatureCounters` | Set `cost` to the printed mana cost, such as `"{3}{G}{G}"`. |
+| `turnStart` | `echo` | Set `cost` to the printed generic cost, such as `"{4}"`. |
+| `landfall` | `targetCreatureCounter` | Put `count` +1/+1 counters on a creature. |
+| `otherCreatureEnters` | `evolve` | Requires a creature. Set `count` to the number of counters. |
+| `selfCountersAdded` | `investigate` | Investigate once per added +1/+1 counter. |
+| `otherPermanentEnters` | `millOpponents` | Each opponent mills one card per entrant. |
+| `tokenSacrificed` | `otherCreatureCounter` | Use `tokens: ["clue"]` and `count` for another creature you control. |
+| `tokenSacrificed` | `explore` | Use `tokens` with `"clue"`, `"food"` or both. Set `count: 1`. |
+| `continuous` | `tokenGreenMana` or `addFoodToTokenCreation` | Grant tokens a green mana ability or add a Food to each batch of tokens. |
+| `continuous` | `noncreatureTokenPump` | A creature gets +1/+1 per noncreature token. Set `count: 1`. |
+| `enters` | `chooseClueFoodTreasure` | Create one of these tokens. Set `count: 1`. |
+| `entersOrAttacks` | `food` | Make `count` Food tokens. |
+
+See [Lonis](../DeckFlow.Core/Goldfish/CardRules/lonis-genetics-expert.json) for multiple lines and [Astrid](../DeckFlow.Core/Goldfish/CardRules/astrid-peth.json) for one line that watches two token types. The simulator still uses native strategy and combo logic for some of these cards.
 
 ## Embedded creature bonuses
 

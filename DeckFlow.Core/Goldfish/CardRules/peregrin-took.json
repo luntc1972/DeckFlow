@@ -1,0 +1,20 @@
+{
+  "card": "Peregrin Took",
+  "note": "Add one Food to each token creation event. Sacrifice three Foods to draw a card.",
+  "abilities": [
+    {
+      "line": "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead.",
+      "requires": "creature",
+      "when": "continuous",
+      "kind": "addFoodToTokenCreation"
+    },
+    {
+      "line": "Sacrifice three Foods: Draw a card.",
+      "requires": "creature",
+      "when": "activation",
+      "kind": "draw",
+      "sacrificeFood": 3,
+      "count": 1
+    }
+  ]
+}

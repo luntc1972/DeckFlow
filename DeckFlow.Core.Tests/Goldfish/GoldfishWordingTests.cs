@@ -755,7 +755,8 @@ public sealed class GoldfishWordingTests
     public void ThirdDoctor_ChoosesFoodAtLowLifeOrClueWithEmptyHand(int life, bool food)
     {
         var doctor = Read("The Third Doctor", "Legendary Creature",
-            "When The Third Doctor enters, create your choice of a Clue token, a Food token, or a Treasure token.", "{2}{G}{U}");
+            "Trample\nThe Third Doctor gets +1/+1 for each noncreature token you control.\n"
+            + "When The Third Doctor enters, create your choice of a Clue token, a Food token, or a Treasure token.", "{2}{G}{U}");
         var player = Player([doctor], []);
         player.Hand.Clear();
         player.Mana.Float(new Mana(ManaColor.Colorless, 2));

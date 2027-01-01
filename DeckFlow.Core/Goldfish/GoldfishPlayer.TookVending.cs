@@ -10,12 +10,12 @@ internal sealed partial class GoldfishPlayer
     private InvestigationSnapshot? _investigationSnapshot;
     private readonly bool _hasTookFoodReplacement;
     private bool _applyTookVendingFoodReplacement;
-    private bool _reserveTookDraw;
+    private int _reservedDraws;
 
     // This bounded line already reserves draws for Took's mandatory activations.
     /// <summary>Checks whether optional draws can be made without exhausting the remaining library.</summary>
     internal bool CanDrawOptionally(int count) => !_applyTookVendingFoodReplacement
-        && Library.Length >= count + (_reserveTookDraw ? 1 : 0);
+        && Library.Length >= count + _reservedDraws;
 
     internal int TookFoodReplacementCount => _investigationSnapshot?.ExtraFood ?? CountTookFoodReplacements();
 
@@ -95,13 +95,18 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Pays the bounded Took and Vending line's Food sacrifice cost.</summary>
-    internal bool TryPayTookVendingFood(int count) => TryPayTookFood(count, vendingProof: true);
+    internal bool TryPayTookVendingFood(int count) => TryPayFoodForDraw(count, 1, vendingProof: true);
 
-    /// <summary>Sacrifices the requested Food for Took and resolves the resulting token effects.</summary>
-    internal bool TryPayTookFood(int count, bool vendingProof = false)
+    /// <summary>Reserves the full draw while the Food sacrifice triggers resolve.</summary>
+    internal bool TryPayFoodForDraw(int count, int draws, bool vendingProof = false)
     {
+        if (count <= 0 || draws <= 0 || !CanDrawOptionally(draws))
+        {
+            return false;
+        }
+        bool previous = _applyTookVendingFoodReplacement;
         _applyTookVendingFoodReplacement = vendingProof;
-        _reserveTookDraw = true;
+        _reservedDraws += draws;
         try
         {
             bool paid = TrySacrificeTokens(GoldfishTokenType.Food, count);
@@ -114,8 +119,8 @@ internal sealed partial class GoldfishPlayer
         }
         finally
         {
-            _applyTookVendingFoodReplacement = false;
-            _reserveTookDraw = false;
+            _applyTookVendingFoodReplacement = previous;
+            _reservedDraws -= draws;
         }
     }
 }

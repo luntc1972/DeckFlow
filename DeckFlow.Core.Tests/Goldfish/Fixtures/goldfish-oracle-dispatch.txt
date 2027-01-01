@@ -21,6 +21,8 @@ GoldfishCardProfiler.cs	};
 GoldfishCardProfiler.cs	if (subject.Equals("this creature", StringComparison.OrdinalIgnoreCase)
 GoldfishCardProfiler.cs	|| subject.Equals(cardName, StringComparison.OrdinalIgnoreCase)
 GoldfishCardProfiler.cs	|| subject.Equals(GoldfishOracle.ShortName(cardName), StringComparison.OrdinalIgnoreCase))
+GoldfishCardRuleReader.Abilities.cs	if (line.Contains('\n') || line.Contains('\r') || line != line.Trim() || GoldfishCardProfiler.RuleLine(line).Length == 0)
+GoldfishCardRuleReader.Abilities.cs	|| (echo ? line != $"Echo {cost}" : !line.StartsWith(cost + ": ", StringComparison.Ordinal)))
 GoldfishCardRules.cs	if (end <= 5 || !line.StartsWith("When ", StringComparison.Ordinal)
 GoldfishCardRules.cs	return line[(end + 2)..] switch
 GoldfishCardRules.cs	{
@@ -39,7 +41,8 @@ GoldfishCastingRestrictions.cs	"During your turn, your opponents can't cast spel
 GoldfishCastingRestrictions.cs	=> Rule.OpponentsSpellsAndAbilitiesDuringYourTurn,
 GoldfishCastingRestrictions.cs	_ => Rule.None,
 GoldfishCastingRestrictions.cs	};
-GoldfishCounterEngineCards.cs	private const string JaheiraName = "Jaheira, Friend of the Forest";
+GoldfishCounterEngineCards.cs	if (index < 0 || Array.LastIndexOf(lines, text) != index || matched.AsSpan(0, i).Contains(index)
+GoldfishCounterEngineCards.cs	private static bool HasQuotes(string text) => text.Contains('"') || text.Contains('“') || text.Contains('”');
 GoldfishEffects.cs	ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack)
 GoldfishEffects.cs	|| (ability == Trigger.EntersAndUpkeep && trigger == Trigger.TurnStart);
 GoldfishOracle.cs	internal const string MarthaClueEvasion = "Martha Jones and up to one other target creature can't be blocked this turn";
@@ -88,10 +91,6 @@ GoldfishOracle.cs	if (timing == Trigger.AnyCardDiscarded && text.Equals("you may
 GoldfishOracle.cs	if (timing == Trigger.Resolution && sourceEnters && text.Equals("each opponent discards a card", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (timing == Trigger.DiscardBatch && text.Equals("Tinybones deals 1 damage to each opponent", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	&& text.Equals(MarthaClueEvasion, StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	if (timing == Trigger.EntersOrAttacks && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	if (timing == Trigger.ClueSacrificed && text.Equals("Astrid Peth explores", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	&& text.TrimEnd('.').Equals("The Third Doctor gets +1/+1 for each noncreature token you control", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	&& text.TrimEnd('.').Equals("create your choice of a Clue token, a Food token, or a Treasure token", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (timing == Trigger.Resolution && sourceEnters && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	&& text.Equals("put a +1/+1 counter on target creature you control other than Rosie Cotton", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (timing == Trigger.Landfall && text.Equals("add one mana of any color", StringComparison.OrdinalIgnoreCase))
@@ -130,7 +129,7 @@ GoldfishOracle.cs	if (condition == "a player discards one or more cards" && subj
 GoldfishOracle.cs	if (condition == "one or more tokens you control enter" && subject == "mister fantastic, reed richards")
 GoldfishOracle.cs	if (condition == "an opponent draws a card" && subject == "smothering tithe")
 GoldfishOracle.cs	if (condition == "you sacrifice a food" && subject == "nuka-cola vending machine")
-GoldfishOracle.cs	if (condition == "you sacrifice a clue" || (condition == "you sacrifice a clue or food" && subject == "astrid peth"))
+GoldfishOracle.cs	if (condition == "you sacrifice a clue")
 GoldfishOracle.cs	if (condition == "a token you control enters" && subject == "belladonna took")
 GoldfishOracle.cs	if (condition is "a commander you control enters or attacks" or "a commander you control enters the battlefield or attacks")
 GoldfishOracle.cs	if (charge.Success && (charged == subject || charged == shortName || charged.StartsWith("this ", StringComparison.Ordinal)))

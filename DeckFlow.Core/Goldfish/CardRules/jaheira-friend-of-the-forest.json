@@ -1,0 +1,12 @@
+{
+  "card": "Jaheira, Friend of the Forest",
+  "note": "Your tokens can tap for green mana.",
+  "abilities": [
+    {
+      "line": "Tokens you control have \"{T}: Add {G}.\"",
+      "requires": "creature",
+      "when": "continuous",
+      "kind": "tokenGreenMana"
+    }
+  ]
+}

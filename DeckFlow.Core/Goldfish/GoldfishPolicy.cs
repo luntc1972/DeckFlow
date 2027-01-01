@@ -726,7 +726,7 @@ internal sealed class GoldfishPolicy
 
                     if (effect.Kind == EffectKind.SacrificeFoodForDraw)
                     {
-                        if (_player.TopCard < 0 || !_player.TryPayTookFood(3))
+                        if (!_player.TryPayFoodForDraw(effect.ActivationFoodCost, effect.Amount))
                         {
                             break;
                         }

@@ -68,6 +68,8 @@ public sealed record GoldfishCard
     /// <summary>Front-face types used to match tutors.</summary>
     public CardType Types { get; init; }
 
+    internal bool PrintedAbilitiesBound { get; init; }
+
     internal bool IsInstantOrSorcerySpell => !IsPermanent && (Types & (CardType.Instant | CardType.Sorcery)) != 0;
 
     /// <summary>Whether the spell can be cast at instant speed.</summary>
@@ -771,6 +773,7 @@ public sealed record GoldfishCard
         internal GoldfishApproximation? Approximation { get; init; }
         internal GoldfishTokenType? TokenType { get; init; }
         internal bool TokensEnterTapped { get; init; }
+        internal int ActivationFoodCost { get; init; }
         internal bool OptionalDraw { get; init; }
         internal GoldfishSpellFilter SpellFilter { get; init; }
 

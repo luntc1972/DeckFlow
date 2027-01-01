@@ -1,0 +1,29 @@
+{
+  "card": "Lonis, Genetics Expert",
+  "note": "Evolve and investigate from counters. Sacrificing a Clue puts a counter on another creature you control.",
+  "abilities": [
+    {
+      "line": "Evolve",
+      "requires": "creature",
+      "when": "otherCreatureEnters",
+      "kind": "evolve",
+      "count": 1
+    },
+    {
+      "line": "Whenever one or more +1/+1 counters are put on Lonis, investigate that many times.",
+      "requires": "creature",
+      "when": "selfCountersAdded",
+      "kind": "investigate"
+    },
+    {
+      "line": "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.",
+      "requires": "creature",
+      "when": "tokenSacrificed",
+      "tokens": [
+        "clue"
+      ],
+      "kind": "otherCreatureCounter",
+      "count": 1
+    }
+  ]
+}

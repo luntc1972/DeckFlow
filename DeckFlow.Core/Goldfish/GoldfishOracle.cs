@@ -731,39 +731,6 @@ internal static class GoldfishOracle
             return text.Length;
         }
 
-        if (cardName.Equals("Astrid Peth", StringComparison.OrdinalIgnoreCase))
-        {
-            if (timing == Trigger.EntersOrAttacks && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
-            {
-                effects.Add(new Effect(EffectKind.Food, timing, 1));
-                return text.Length;
-            }
-
-            if (timing == Trigger.ClueSacrificed && text.Equals("Astrid Peth explores", StringComparison.OrdinalIgnoreCase))
-            {
-                effects.Add(new Effect(EffectKind.Explore, Trigger.ClueSacrificed, 1));
-                effects.Add(new Effect(EffectKind.Explore, Trigger.TokenSacrificed, 1) { TokenType = GoldfishTokenType.Food });
-                return text.Length;
-            }
-        }
-
-        if (cardName.Equals("The Third Doctor", StringComparison.OrdinalIgnoreCase))
-        {
-            if (timing == Trigger.Resolution && !sourceEnters
-                && text.TrimEnd('.').Equals("The Third Doctor gets +1/+1 for each noncreature token you control", StringComparison.OrdinalIgnoreCase))
-            {
-                effects.Add(new Effect(EffectKind.NoncreatureTokenPump, Trigger.Continuous, 1));
-                return text.Length;
-            }
-
-            if (timing == Trigger.Resolution && sourceEnters
-                && text.TrimEnd('.').Equals("create your choice of a Clue token, a Food token, or a Treasure token", StringComparison.OrdinalIgnoreCase))
-            {
-                effects.Add(new Effect(EffectKind.ChooseClueFoodTreasure, timing, 1));
-                return text.Length;
-            }
-        }
-
         if (cardName.Equals("Rosie Cotton of South Lane", StringComparison.OrdinalIgnoreCase))
         {
             if (timing == Trigger.Resolution && sourceEnters && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
@@ -1118,7 +1085,7 @@ internal static class GoldfishOracle
             return Trigger.TokenSacrificed;
         }
 
-        if (condition == "you sacrifice a clue" || (condition == "you sacrifice a clue or food" && subject == "astrid peth"))
+        if (condition == "you sacrifice a clue")
         {
             return Trigger.ClueSacrificed;
         }

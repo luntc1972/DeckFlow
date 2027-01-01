@@ -1,0 +1,24 @@
+{
+  "card": "Astrid Peth",
+  "note": "Creates Food on entry or attack and explores when you sacrifice a Clue or Food.",
+  "abilities": [
+    {
+      "line": "Whenever Astrid Peth enters or attacks, create a Food token.",
+      "requires": "creature",
+      "when": "entersOrAttacks",
+      "kind": "food",
+      "count": 1
+    },
+    {
+      "line": "Brand-new Sky — Whenever you sacrifice a Clue or Food, Astrid Peth explores.",
+      "requires": "creature",
+      "when": "tokenSacrificed",
+      "kind": "explore",
+      "count": 1,
+      "tokens": [
+        "clue",
+        "food"
+      ]
+    }
+  ]
+}

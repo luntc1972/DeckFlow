@@ -1,0 +1,21 @@
+{
+  "card": "Extruder",
+  "note": "Pay echo on the next upkeep. Sacrifice an artifact to put a counter on a creature.",
+  "abilities": [
+    {
+      "line": "Echo {4}",
+      "requires": "artifactCreature",
+      "when": "turnStart",
+      "kind": "echo",
+      "cost": "{4}"
+    },
+    {
+      "line": "Sacrifice an artifact: Put a +1/+1 counter on target creature.",
+      "requires": "artifactCreature",
+      "when": "activation",
+      "kind": "targetCreatureCounter",
+      "sacrifice": "artifact",
+      "count": 1
+    }
+  ]
+}

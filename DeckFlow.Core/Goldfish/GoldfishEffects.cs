@@ -257,7 +257,7 @@ internal static class GoldfishEffects
                 player.Proliferate();
                 break;
             case EffectKind.Explore:
-                if (source is { Creature: true, Removed: false })
+                if (source is not null)
                 {
                     player.Explore(source);
                 }

@@ -137,7 +137,8 @@ public static partial class GoldfishCardProfiler
         bool hasXCost = fact.ManaCost?.Contains("{X}", StringComparison.OrdinalIgnoreCase) == true;
         IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities, fact.Name, hasXCost,
             out IReadOnlyList<int> effectLineIndexes, out var reads);
-        GoldfishCounterEngineCards.Read(fact.Name, types, frontLines, fact.FrontOracleText, ref effects, ref effectLineIndexes, reads);
+        bool printedAbilitiesBound = GoldfishCounterEngineCards.Read(cardRules.PrintedAbilities(fact.Name),
+            types, frontLines, fact.FrontOracleText, ref effects, ref effectLineIndexes, reads);
         GoldfishWinota.Read(fact.Name, creature, frontLines, ref effects, ref effectLineIndexes, reads);
         bool hasRalReturn = GoldfishRal.Read(card, frontLines, ref effects, ref effectLineIndexes, reads);
         if (search is not null || toBattlefield + toHand > 0)
@@ -295,6 +296,7 @@ public static partial class GoldfishCardProfiler
             HasTapAbility = TapAbility.IsMatch(text),
             Search = search,
             Effects = effects,
+            PrintedAbilitiesBound = printedAbilitiesBound,
             EffectLineIndexes = effectLineIndexes,
         };
         var frontProfiledLines = new List<GoldfishOracleLine>(frontLines.Length);

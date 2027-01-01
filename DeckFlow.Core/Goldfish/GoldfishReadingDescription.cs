@@ -60,7 +60,7 @@ public static class GoldfishReadingDescription
         EffectKind.MillOpponents => "mill each opponent for each entering permanent",
         EffectKind.TokenGreenMana => "your tokens can tap for green mana",
         EffectKind.ReplaceTokenWithAdditionalFood => "create an additional Food with each batch of tokens",
-        EffectKind.SacrificeFoodForDraw => "sacrifice three Food tokens to draw a card",
+        EffectKind.SacrificeFoodForDraw => $"sacrifice {effect.ActivationFoodCost} Food to draw {effect.Amount}",
         EffectKind.WinotaAttack => "look at six cards and put an eligible Human onto the battlefield attacking",
         EffectKind.PoisonEachOpponent => "give a poison counter to each opponent",
         EffectKind.InvestigateFromCounters => "investigate for each counter added",

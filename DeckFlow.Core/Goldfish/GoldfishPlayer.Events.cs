@@ -234,7 +234,11 @@ internal sealed partial class GoldfishPlayer
         else
         {
             RecordSlotAccess(id);
-            GoldfishEffects.AddPowerCounters(this, creature, 1);
+            // The permanent still explores after it leaves, but only a surviving object gets a counter.
+            if (!creature.Removed)
+            {
+                GoldfishEffects.AddPowerCounters(this, creature, 1);
+            }
         }
     }
 

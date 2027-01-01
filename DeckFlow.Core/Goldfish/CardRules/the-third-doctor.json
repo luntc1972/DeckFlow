@@ -1,0 +1,20 @@
+{
+  "card": "The Third Doctor",
+  "note": "Grows with noncreature tokens and chooses a Clue, Food, or Treasure on entry.",
+  "abilities": [
+    {
+      "line": "The Third Doctor gets +1/+1 for each noncreature token you control.",
+      "requires": "creature",
+      "when": "continuous",
+      "kind": "noncreatureTokenPump",
+      "count": 1
+    },
+    {
+      "line": "When The Third Doctor enters, create your choice of a Clue token, a Food token, or a Treasure token.",
+      "requires": "creature",
+      "when": "enters",
+      "kind": "chooseClueFoodTreasure",
+      "count": 1
+    }
+  ]
+}

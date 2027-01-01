@@ -9,11 +9,9 @@ Academy Ruins	land	Puts an artifact card from the graveyard on top of the librar
 Aetherize	ownership	Reserve named interaction model	TableGame.Interactions.cs	Bounce attacking creatures	missing	open	2	-
 Aetherize	response	Pay to bounce declared attackers	TableGame.Interactions.cs	Defensive response to attack	missing	open	-	-
 Aetherize	profile	Exclude combat bounce from ordinary removal	TableRemoval.cs	Combat-only spell selection	missing	open	1	-
-Altar of the Brood	trigger	Recognize mill for each other permanent entering	GoldfishCounterEngineCards.cs	Other permanent entry and opponent mill	TableAltarTests.cs	open	1	-
 Altar of the Brood	trigger	Mill opponents for other permanent entries	GoldfishEffects.cs	Counted opponent mill	TableAltarTests.cs	open	0	case EffectKind.MillOpponents:
 Altar of the Brood	combo	Suppress duplicate mill while replaying combo entries	GoldfishPlayer.Altar.cs	Controlled event replay	TableAltarTests.cs	open	0	if (!_hasAltarEntryEvents || _manualAltarMillDepth > 0)
 Altar of the Brood	trigger	Count other permanents and resource token entries	GoldfishPlayer.Altar.cs	Batched entry events	TableAltarTests.cs	open	-	-
-Altar of the Brood	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Altar of the Brood	resolution	Mill each living opponent and track combo source	TableAltar.cs	Opponent mill with event attribution	TableAltarTests.cs	open	0	player.MillFromTop(safe
 Altar of the Brood	combo	Check mill payoff and remaining libraries for artifact loops	TableArtifactEngine.cs	Mill payoff bounds	TableArtifactEngineTests.cs	open	1	HasOracleLine(card, "Whenever another permanent you control enters, each opponent mills a card."
 Altar of the Brood	combo	Compute required doublings for opponent library depletion	TableBillLonis.cs	Bounded mill payoff	TableBillLonisTests.cs	open	0	using var altarMill = player.ReplayAltarMill(mill);
@@ -24,8 +22,6 @@ Animate Dead	resolution	Reanimates an eligible creature from the pilot's graveya
 Antagonist Incorporator	trigger	Pays one for a Borg when an artifact creature deals combat damage	GoldfishPlayer.Spock.cs	artifact creature combat damage	missing	open	2	-
 Antagonist Incorporator	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Argothian Elder	combo	Require a ready source and two lands generating at least five mana	TableRepeatableUntapFinish.cs	Repeatable land untap	TableRepeatableUntapFinishTests.cs	open	1	HasOracleLine(elder.Card, "{T}: Untap two target lands."
-Astrid Peth	trigger	Create Food on entry or attack	GoldfishOracle.cs	Multiple event sources	missing	open	2	Trigger.EntersOrAttacks && text.Equals("create a Food token"
-Astrid Peth	trigger	Explore after sacrificing Food or a Clue	GoldfishOracle.cs	Filtered resource sacrifice	GoldfishWordingTests.cs	open	-	text.Equals("Astrid Peth explores"
 Belladonna Took	resolution	Reset the ordinal each turn and apply life, draw or team counters	GoldfishEffects.cs	Per-source resolution count	GoldfishWordingTests.cs	open	0	BelladonnaTokenEntry
 Belladonna Took	trigger	Select the first three token outcomes by resolution count this turn	GoldfishOracle.cs	Per-source ordinal trigger	GoldfishWordingTests.cs	open	2	text.Equals("you gain 1 life if this is the first time this ability has resolved this turn. "
 Beseech the Mirror	resolution	Finds a card for hand without bargaining	GoldfishPlayer.Counsel.cs	library search	GoldfishOpponentObservationTests.cs	open	2	-
@@ -46,11 +42,7 @@ Bog Witch	mana	Forecast a black seed payment and three mana after discard	Goldfi
 Bog Witch	activation	Recognize paid tap and discard for black mana	GoldfishOracle.cs	Composite mana ability cost	TableBogWitchTests.cs	open	1	-
 Boseiju, Who Endures	land	Channels from hand against a rival permanent using the legendary discount	GoldfishPlayer.LandModels.cs	channel ability	GoldfishActivationAndSearchTests.cs	open	1	-
 Bristly Bill, Spine Sower	combo	Route Bill and Lonis attempts to supported payoff enumeration	GoldfishCombos.cs	Combo requirements and payoff routing	TableBillLonisTests.cs	open	0	foreach (string payoff in TableGame.BillLonisPayoffs(combo, cards))
-Bristly Bill, Spine Sower	activation	Recognize paid team counter doubling	GoldfishCounterEngineCards.cs	Paid counter multiplication	GoldfishBillTests.cs	open	1	-
-Bristly Bill, Spine Sower	targeting	Decline unresolved protection and shroud for counter targets	GoldfishCounterEngineCards.cs	Source-aware counter target legality	GoldfishBillTests.cs	open	-	-
-Bristly Bill, Spine Sower	trigger	Recognize landfall counter placement	GoldfishCounterEngineCards.cs	Land entry and targeted counters	GoldfishBillTests.cs	open	-	-
 Bristly Bill, Spine Sower	policy	Avoid unnecessary counter doubling or a forced loop	GoldfishPolicy.cs	State-based activation preference	TableBillLonisTests.cs	open	0	2x DoubleCreatureCounters
-Bristly Bill, Spine Sower	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	GoldfishCardRuleReaderTests.cs	open	1	-
 Bristly Bill, Spine Sower	activation	Commit a paid counter doubling activation	GoldfishStackPilot.Models.cs	Stackable paid activation	GoldfishStackCatalogTests.cs	open	0	_stack.Commit(seat.Position, new Item(source.Id, Source: source, Effect: effect))
 Bristly Bill, Spine Sower	activation	Plan and replay funded doublings within counter limits	TableBillLonis.cs	Bounded exponential counter growth	TableBillLonisTests.cs	open	1	-
 Bristly Bill, Spine Sower	combo	Require exact doubling activation and two supported partner pieces	TableBillLonis.cs	Combo prerequisites	TableBillLonisTests.cs	open	-	HasOracleLine(card, "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control."
@@ -111,11 +103,7 @@ Ethersworn Canonist	continuous	Stop further nonartifact spells after the first	G
 Exotic Orchard	policy	Ignore opponent-dependent mana during loop safety checks	TableRepeatableUntapFinish.cs	Zone and event applicability	TableArtifactEngineTests.cs	open	0	a land an opponent controls could produce
 Exploration Broodship	activation	At eight charge, may sacrifice a land to recast a permanent once per turn	GoldfishPlayer.Spock.cs	charge gated graveyard casting	missing	open	1	-
 Extruder	combo	Route Extruder and artifact attempts to supported payoff enumeration	GoldfishCombos.cs	Combo requirements and payoff routing	TableArtifactEngineTests.cs	open	0	|| TableGame.IsVendingExtruderLoop(combo))
-Extruder	activation	Recognize artifact sacrifice for a counter	GoldfishCounterEngineCards.cs	Sacrifice cost and targeted counters	GoldfishExtruderTests.cs	open	1	-
-Extruder	targeting	Decline unresolved protection and shroud for counter targets	GoldfishCounterEngineCards.cs	Source-aware counter target legality	missing	open	-	-
-Extruder	trigger	Recognize echo payment	GoldfishCounterEngineCards.cs	Upkeep cost with sacrifice alternative	GoldfishExtruderTests.cs	open	-	-
 Extruder	targeting	Prefer a counter-based investigator when sacrificing for a counter	GoldfishPolicy.cs	Synergy target selection	TableVendingExtruderTests.cs	open	0	SacrificeArtifactForCounter
-Extruder	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Extruder	activation	Replay bounded sacrifice and counter steps with Lonis	TableArtifactEngine.cs	Repeated cost and trigger ordering	TableArtifactEngineTests.cs	open	1	-
 Extruder	combo	Check live artifact sacrifice outlet and seed resources	TableArtifactEngine.cs	Sacrifice loop prerequisites	TableArtifactEngineTests.cs	open	-	HasOracleLine(card, "Sacrifice an artifact: Put a +1/+1 counter on target creature."
 Extruder	activation	Sacrifice Food and resolve token triggers before the counter	TableVendingExtruder.cs	Cost triggers above activated ability	TableVendingExtruderTests.cs	open	0	Permanent? extruder = player.Board.Find(IsUsableExtruder);
@@ -153,9 +141,7 @@ Inventors' Fair	land	Sacrifices the land to search for an artifact with three ar
 Jace, Arcane Strategist	activation	Adds loyalty and draws a card	GoldfishPlayer.RalModels.cs	loyalty draw	RalCardModelTests.cs	open	1	-
 Jace, Arcane Strategist	trigger	Grows a creature on the second draw	GoldfishPlayer.RalModels.cs	second draw	missing	open	-	-
 Jadzia Dax, Living Legacy	trigger	Adds a counter and produces green mana at the first main phase	GoldfishPlayer.Doctor.cs	first main counters and mana	missing	open	1	-
-Jaheira, Friend of the Forest	mana	Grant tokens a green tap ability	GoldfishCounterEngineCards.cs	Grant activated mana ability to filtered objects	GoldfishJaheiraTests.cs	open	1	-
 Jaheira, Friend of the Forest	mana	Enable tapping tokens for green while respecting other token payments	GoldfishMana.cs	Granted token mana ability	GoldfishJaheiraTests.cs	open	0	3x CanTapTokenMana
-Jaheira, Friend of the Forest	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Jaheira, Friend of the Forest	mana	Tap fresh Clues to fund the next activation	TableBillLonis.cs	Repeated token mana payment	TableBillLonisTests.cs	open	1	HasOracleLine(card, "Tokens you control have
 Jefferies Tube	activation	Can spend three mana and tap to make an attacker unblockable	GoldfishPlayer.Spock.cs	temporary evasion	missing	open	3	-
 K'Vort-Class Raider	continuous	Protects itself and creatures on its controller's turn	GoldfishPlayer.Spock.cs	conditional protection	missing	open	3	-
@@ -167,14 +153,9 @@ Lieutenant Commander Data	activation	Spends power counters to draw	GoldfishPlaye
 Light of Hope	policy	Uses the four-life mode	GoldfishPlayer.Counsel.cs	modal life gain	missing	open	2	-
 Lightning Greaves	activation	Equips a creature for haste and protection from opposing removal	GoldfishPlayer.Spock.cs	equipment	missing	open	1	-
 Lightning Greaves	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Lonis, Genetics Expert	targeting	Decline unresolved protection and shroud for counter targets	GoldfishCounterEngineCards.cs	Source-aware counter target legality	GoldfishStackCatalogTests.cs	open	1	-
-Lonis, Genetics Expert	trigger	Investigate once per added counter	GoldfishCounterEngineCards.cs	Scale token events by counter batch	GoldfishCounterEngineTests.cs	open	-	-
-Lonis, Genetics Expert	trigger	Put counter on another creature after Clue sacrifice	GoldfishCounterEngineCards.cs	Typed sacrifice event and other target	GoldfishCounterEngineTests.cs	open	-	-
-Lonis, Genetics Expert	trigger	Recognize evolve	GoldfishCounterEngineCards.cs	Intervening power or toughness comparison	GoldfishCounterEngineTests.cs	open	-	-
 Lonis, Genetics Expert	combo	Detect mandatory investigation loops without a second eligible recipient	GoldfishPlayer.Events.cs	Forced loop adjudication	GoldfishStackCatalogTests.cs	open	0	2x InvestigateFromCounters
 Lonis, Genetics Expert	targeting	Prefer the investigator while the repeat is useful	GoldfishPlayer.Events.cs	Bounded counter target preference	GoldfishStackCatalogTests.cs	open	-	-
 Lonis, Genetics Expert	combo	Reuse a replacement snapshot for repeated investigations	GoldfishPlayer.TookVending.cs	Batch equivalent token events	GoldfishCounterEngineTests.cs	open	0	3x InvestigationSnapshot
-Lonis, Genetics Expert	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Lonis, Genetics Expert	combo	Permit alternating investigation and token counter triggers	GoldfishTriggerQueue.cs	Explicit progressing cycle	GoldfishStackCatalogTests.cs	open	0	2x IsCounterInvestigation
 Lonis, Genetics Expert	combo	Require the investigation trigger for the Extruder loop	TableArtifactEngine.cs	Triggered token loop detection	TableArtifactEngineTests.cs	open	1	HasOracleLine(card, "Whenever one or more +1/+1 counters are put on Lonis, investigate that many times."
 Lonis, Genetics Expert	combo	Require the other-creature counter trigger on Clue sacrifice	TableArtifactEngine.cs	Typed sacrifice trigger predicate	TableArtifactEngineTests.cs	open	-	HasOracleLine(card, "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control."
@@ -224,17 +205,11 @@ Ominous Seas	trigger	Add a foreshadow counter on draw	GoldfishOracle.cs	Named co
 Ominous Seas	activation	Check and spend foreshadow counters for an activation	GoldfishPolicy.cs	Named counter cost	GoldfishWordingTests.cs	open	0	permanent.ForeshadowCounters -= effect.ActivationForeshadowCost;
 Otawara, Soaring City	land	Channels from hand against a rival permanent using the legendary discount	GoldfishPlayer.LandModels.cs	channel ability	missing	open	1	-
 Peregrin Took	combo	Route Took and Vending Machine attempts to supported payoff enumeration	GoldfishCombos.cs	Combo requirements and payoff routing	TableTookVendingTests.cs	open	0	foreach (string payoff in TableGame.TookVendingPayoffs(combo, cards))
-Peregrin Took	activation	Recognize draw for sacrificing three Foods	GoldfishCounterEngineCards.cs	Resource batch sacrifice cost	GoldfishPeregrinTookTests.cs	open	1	-
-Peregrin Took	replacement	Add Food to token creation	GoldfishCounterEngineCards.cs	Apply token replacement once per event	GoldfishPeregrinTookTests.cs	open	-	-
 Peregrin Took	replacement	Include extra Food in creature token creation	GoldfishEffects.cs	Token batch expansion	GoldfishPeregrinTookTests.cs	open	0	SacrificeFoodForDraw
 Peregrin Took	combo	Apply the special Food replacement while proving a Vending loop	GoldfishPlayer.Tokens.cs	Conditional loop state	TableTookVendingTests.cs	open	0	int extraFood = applyTook ? TookFoodReplacementCount : 0;
 Peregrin Took	replacement	Add Food before other resource replacements	GoldfishPlayer.Tokens.cs	Ordered token replacement	GoldfishPeregrinTookTests.cs	open	-	-
-Peregrin Took	activation	Sacrifice Food and process stack costs	GoldfishPlayer.TookVending.cs	Compound resource payment	GoldfishPeregrinTookTests.cs	open	0	TrySacrificeTokens(GoldfishTokenType.Food, count)
-Peregrin Took	combo	Enable extra Food during the Vending combo payment	GoldfishPlayer.TookVending.cs	Conditional replacement context	TableTookVendingTests.cs	open	-	-
-Peregrin Took	policy	Reserve a draw while paying for the Food ability	GoldfishPlayer.TookVending.cs	Optional draw reservation	TableTookVendingTests.cs	open	-	-
+Peregrin Took	combo	Enable extra Food during the Vending combo payment	GoldfishPlayer.TookVending.cs	Conditional replacement context	TableTookVendingTests.cs	open	0	_applyTookVendingFoodReplacement = vendingProof
 Peregrin Took	replacement	Count active extra Food sources for token batches	GoldfishPlayer.TookVending.cs	Source-counted resource addition	GoldfishPeregrinTookTests.cs	open	-	-
-Peregrin Took	activation	Pay three Food only when a draw is available	GoldfishPolicy.cs	Library-aware activation	GoldfishPeregrinTookTests.cs	open	0	SacrificeFoodForDraw
-Peregrin Took	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Peregrin Took	activation	Sacrifice three Foods per draw and respect library bounds	TableTookVending.cs	Repeated resource cost and draw limit	TableTookVendingTests.cs	open	1	-
 Peregrin Took	combo	Require draw activation and extra Food replacement	TableTookVending.cs	Linked sacrifice and replacement loop	TableTookVendingTests.cs	open	-	HasOracleLine(card, "Sacrifice three Foods: Draw a card."
 Polluted Delta	land	Sacrifices the fetch land and searches for an eligible land	GoldfishPlayer.LandModels.cs	fetch activation	missing	open	3	-
@@ -380,8 +355,6 @@ The Theorist, Jace Beleren	activation	Draws three and gives the team counters eq
 The Theorist, Jace Beleren	policy	Uses the finisher at six loyalty with a creature present	GoldfishPlayer.RalModels.cs	loyalty choice	missing	open	-	-
 The Theorist, Jace Beleren	trigger	Draws at the beginning of each opposing draw step	GoldfishPlayer.RalModels.cs	opponent draw	missing	open	-	-
 The Third Doctor	continuous	Calculate power and toughness from noncreature token count	GoldfishEffects.cs	Filtered stat scaling	GoldfishWordingTests.cs	open	0	3x NoncreatureToken
-The Third Doctor	continuous	Boost the source for noncreature tokens	GoldfishOracle.cs	Filtered permanent count	GoldfishWordingTests.cs	open	1	The Third Doctor gets +1/+1 for each noncreature token you control
-The Third Doctor	trigger	Choose a Clue, Food or Treasure on entry	GoldfishOracle.cs	Resource choice	missing	open	-	create your choice of a Clue token, a Food token, or a Treasure token
 The Third Doctor	policy	Prefer Food at low life or a Clue with an empty hand over Treasure when affordable	GoldfishPlayer.Tokens.cs	Resource choice scoring	missing	open	0	NoncreatureToken
 Thousand Moons Smithy	profile	Recognize the exact entry wording for the GnomeSoldier token template	GoldfishCardRules.cs	Validate a token template from its definition	GoldfishScalingTokenTests.cs	open	0	=> GoldfishScalingToken.GnomeSoldier,
 Tinybones, Pocket Nuisance	trigger	Damage opponents after a discard batch	GoldfishOracle.cs	Batch-triggered opponent damage	TableDiscardTests.cs	open	2	text.Equals("Tinybones deals 1 damage to each opponent"

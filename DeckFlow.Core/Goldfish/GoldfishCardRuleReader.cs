@@ -6,11 +6,12 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 namespace DeckFlow.Core.Goldfish;
 
 /// <summary>Reads one bounded document and accumulates independent field errors before compiling any rules.</summary>
-internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
+internal sealed partial class GoldfishCardRuleReader(string path, List<string> errors)
 {
     internal sealed record Definition(string Path, string Card, string Note, bool Enabled,
         GoldfishCardRule[] Rules, string Digest, bool Local, GoldfishLandEntry? LandEntry = null, GoldfishLandTrigger? LandTrigger = null,
-        ManaColor DamageManaColors = ManaColor.None, bool ChargeMana = false, GoldfishRitual? Ritual = null);
+        ManaColor DamageManaColors = ManaColor.None, bool ChargeMana = false, GoldfishRitual? Ritual = null,
+        GoldfishPrintedAbility[]? PrintedAbilities = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -37,11 +38,22 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
             bool mana = Has(root, "manaModes");
             bool charge = Has(root, "chargeMana");
             bool ritual = Has(root, "ritual");
-            Fields(root, "", land ? ["card", "note", "enabled", "landEntry", "landTrigger"]
+            bool printed = Has(root, "abilities");
+            Fields(root, "", printed ? ["card", "note", "enabled", "abilities"]
+                : land ? ["card", "note", "enabled", "landEntry", "landTrigger"]
                 : ["card", "note", "enabled", mana ? "manaModes" : charge ? "chargeMana" : ritual ? "ritual" : "rules"]);
             string card = Text(root, "card", "");
             bool enabled = Flag(root, "enabled", "") ?? true;
             string note = enabled || Has(root, "note") ? Text(root, "note", "") : "";
+            if (printed)
+            {
+                var abilities = Items(root, "abilities", "", PrintedAbility);
+                if (abilities.DistinctBy(ability => ability.Line, StringComparer.Ordinal).Count() != abilities.Length)
+                {
+                    Error("abilities", "each printed line must be unique");
+                }
+                return new(path, card, note, enabled, [], Digest(root), local, PrintedAbilities: abilities);
+            }
             if (ritual)
             {
                 return new(path, card, note, enabled, [], Digest(root), local, Ritual: ReadRitual(Get(root, "ritual")));
