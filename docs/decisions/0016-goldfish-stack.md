@@ -8,6 +8,8 @@ Build one stack per simulated game for supported spells, activated abilities and
 
 Keep the existing pilot in charge of strategy. A player who has no modeled response passes. The engine decides when that player can act, which choices are legal, what resolves next and whether it succeeded. The same stack can run solo with a synthetic rival policy. No interactive priority prompts, general Oracle parser or new public configuration format are needed.
 
+Run two architectural milestones in parallel. The stack determines when actions resolve. [Removing card-specific C#](#milestone-m-for-removing-card-specific-c) determines where their behavior is defined. S5 evaluates both before the pilot becomes the default.
+
 The immediate consequence for T15 is to establish a reliable priority window first. Jadzia Dax and Seven of Nine should eventually share a first-main-phase event. Neither card should need its own ordering code.
 
 ## Evidence and alternatives
@@ -177,6 +179,54 @@ Preserve the single-owner check for each printed ability. An adapter can change 
 - Provide an opt-in trace with game seed, turn, active player, priority holder, action, event ID, parent ID, frame ID, source incarnation, controller, target IDs, pass count, stack depth, budget and outcome. Record state changes and reasons for invalidation. Keep traces outside normal CLI and web reports.
 - Compare a native and JSON version of the same ability under the same scheduler. Then compare scheduler behavior separately. A changed winner is a prompt to inspect the first differing event. An unchanged winner can hide wrong sequencing, as the two matching winners in experiment 2 illustrate.
 
+## Milestone M for removing card-specific C#
+
+**Accepted goal, migration in progress.** A contributor can add a card that uses supported mechanics by writing JSON and tests. Adding a genuinely new mechanic may require reusable C# and a corresponding addition to the authoring guide. The milestone covers all production Goldfish paths, including solo, table, the stack pilot and any retained fallback. It extends [ADR 0013](0013-goldfish-card-rules.md) beyond selected abilities.
+
+### Ownership
+
+| Owner | Responsibility |
+|---|---|
+| Card JSON | Select the card and printed ability. Declare costs, modes, targets, conditions, events, ordered actions, durations and replacement effects. |
+| Strategy and combo data | Describe preferences, response conditions, combo requirements, repeat choices and legal exits using the same ability references. |
+| Shared C# engine | Profile cards, validate definitions, execute generic mechanics, enumerate legal choices, evaluate preferences, run priority and state checks, and enforce budgets. |
+
+Card names, IDs and printed text may identify data. They must never select a special execution path in production C#. This includes named handlers, hardcoded ability text, card-specific flags, lookup tables, scoring exceptions and single-card operations hidden behind JSON. Generic text recognition can continue where it owns an ability. Tests and examples may name cards.
+
+Compile definitions once during profiling. Give each supported ability exactly one execution owner and report conflicts with the card, line and definition path. Preserve the existing local override contract. Embedded definitions do not automatically expand what local files can do. Record the selected rules and strategy versions for replay. Keep stack order, legality, costs and safety limits under engine control. A preference can select only a legal action. A combo shortcut must preserve response windows, mandatory outcomes and legal ways to stop.
+
+### M0 inventory and regression check
+
+The [open inventory](../goldfish-native-inventory.tsv) tracks decisions by card or face and production source file. Each row identifies the behavior C# owns and the mechanic needed to migrate it. One ability can have separate rows for recognition, execution and strategy. Source paths start under `DeckFlow.Core/Goldfish`. Test paths start under `DeckFlow.Core.Tests/Goldfish`. A suite name points to relevant tests. `missing` means no test was confirmed. Verify the individual assertion before retiring a branch.
+
+The initial scan of 180 production files identified 563 rows covering 239 names or faces and three shared land patterns. Of these, 287 lacked a confirmed test reference. These are baseline counts. Filter the inventory by category for the remaining work.
+
+| Category | Initial rows | Category | Initial rows |
+|---|---:|---|---:|
+| Trigger | 84 | Land | 75 |
+| Activation | 65 | Ownership | 64 |
+| Policy | 61 | Resolution | 46 |
+| Combo | 43 | Mana | 37 |
+| Replacement | 18 | Targeting | 23 |
+| Profile | 20 | Continuous | 15 |
+| Response | 12 | **Total** | **563** |
+
+[GoldfishNativeInventoryTests](../../DeckFlow.Core.Tests/Goldfish/GoldfishNativeInventoryTests.cs) runs in the Goldfish test filter. It checks the inventory and counts quoted names in each source. The first row for a card and file records that count under `fileLiterals`. A dash refers to the same count. Zero means the behavior was identified through another route, such as a capability flag. Each zero count needs a source snippet in the anchor column. The check looks for those snippets, direct Oracle text gates and common forms of new name dispatch. Review each change in the counts. Remove rows as the corresponding code is retired and keep the count on the first remaining row.
+
+The check cannot prove completeness. Equal totals can conceal a branch swap or another use of an existing constant. Review helper calls, shared constants, exact Oracle text, flags, new single-card operations and code outside the scanned folder. Follow each from profiling through the stack and the fallback. For example, removing the name from a combo recognizer while retaining a dedicated payoff handler leaves an open row.
+
+### Delivery alongside S3 and S4
+
+| Step | Work | Exit evidence |
+|---|---|---|
+| M0 · Inventory | Start now. Trace card-specific behavior through profiling, ownership, resolution, land play, targeting, scoring, responses, combo recognition and shortcuts. Include behavior split between JSON and C#. | Check in a baseline with one row per ability or decision, source location, current owner, required mechanic, test and migration status. Add a regression check against new exceptions and review indirect dispatch manually. Report remaining rows by category. |
+| M1 · Reuse existing mechanics | Try the current vocabulary first. Move one family at a time and delete its C# branch with the migration. Start with simple effects and filtered bonuses, then separate entry triggers from activated abilities on mixed cards such as Urza. | Show each ability runs exactly once. Disable its definition and prove that only that behavior disappears. Preserve unrelated lines, including activations on the same permanent. |
+| M2 · Add missing mechanics | For a blocked row, write a failing scenario and identify the smallest reusable operation. Exercise it with a second, differently named card. Cover costs, replacements, targets and timing as the corresponding stack events become available. | Prove the operation works without checking card identity. Cast through the stack, allow responses and recheck legality on resolution. Test continuous effects through combat and removal. |
+| M3 · Move strategy and combos | Replace named play priorities, finish detection and shortcut code with data and generic decision logic. Preserve the distinction between an available action and the pilot choosing it. | Prove Walking Ballista can respond above pending hexproof and cannot target a protected player after resolution. Test a forced counter loop with no exit and a finite repeat ending on another legal creature. |
+| M4 · Retire exceptions | Remove remaining named dispatch, native ownership reservations and duplicate execution routes. Review every retained fallback. | Zero open inventory rows and zero production exceptions. Require a clean scan and an independent review of indirect dispatch. Have a second author add a supported card using JSON alone and run it under both schedulers without rebuilding Core. |
+
+**Migration controls.** Compare the old and new ability with the scheduler fixed, then vary only the scheduler. Keep decks, game seeds, card data and decisions fixed. Check traces, costs, targets, triggers and final state. Resolve discrepancies against a focused rules example. A legacy result can be wrong. An unsupported line stays visible as a gap. Dropping supported behavior, renaming a handler or counting JSON files cannot close an inventory row.
+
 ## Implementation sequence and exit checks
 
 Each step is independently reviewable. Keep changes to the author vocabulary separate from scheduling changes.
@@ -188,7 +238,7 @@ Each step is independently reviewable. Keep changes to the author vocabulary sep
 | S2 · Table vertical slice | Support a free creature cast, permanent entry, one Island payment per instant, counters with stack-frame target revalidation, Kambal, generic opponent-cast and nested life triggers, simultaneous life losses, player departure and frame cleanup. Use scripted priority. Keep T14 as a whole-game control. | All nine cases pass with terminal frame outcomes, no early entry events and zero legacy dispatches. Include countering a counter and finite versus capped drain loops. Costs and destination moves occur once. Measure time and allocation before expanding. |
 | S3 · Migrate interacting effects | Extend S2 to optional payments, copies, triggered entries, search, draw and remaining native life effects. Extend target checks to permanents, players and multiple targets. Support nonmana activations. | Test draw then gain against Sheoldred at two life, Archivist plus lethal drain, two opponents’ payments, reserved combo mana versus a scripted tax payment, an uncounterable target, a trigger surviving source removal, a search with no match, lost targets, zero targets, source reentry, Urza plus Gandalf, simultaneous deaths and the last budget slot. |
 | S4 · Finish caller integration | Cover combo sequences, protection, additional free-cast routes, alternate zones, remaining mana abilities, turn actions, stationing and solo policy. Test any remaining legacy callbacks before removing their timing scopes. | A stopped combo cannot consume the next piece. Responding to a station activation cannot undo the paid tap. A mana ability produces mana immediately. Recheck relevant Descend 8 conditions with discard, mill, sacrifice and graveyard exits. No duplicate listeners, answer prompts or cost payments. |
-| S5 · Adoption decision | Replay, profile, review compatibility, then switch the default only for verified modes. Remove superseded timing code once rollback has been demonstrated. | Meet the correctness, compatibility and performance gates below. Resume the T15 first-main event with Jadzia and Seven under the verified scheduling path. |
+| S5 · Adoption decision | Replay, profile, review compatibility, then switch the default only for verified modes. Remove superseded timing code once rollback has been demonstrated. | Require M4 and the correctness, compatibility and performance gates below. Report stack readiness and migration readiness separately. Resume the T15 first-main event with Jadzia and Seven under the verified scheduling path. |
 
 **Two additional S2 exit tests from design review**
 
