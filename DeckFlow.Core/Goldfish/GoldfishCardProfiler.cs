@@ -26,7 +26,6 @@ public static partial class GoldfishCardProfiler
         @"(?:^|\n)\s*\{(?<cost>[0-9]{1,3})\}, \{T\}: add (?<mana>(?:\{[WUBRGC]\})+)\.");
     private static readonly Regex SacrificeForMana = Pattern(
         @"(?:^|\n)\s*\{T\}, sacrifice this artifact: add one mana of any color\.");
-    private const string HalflingLegendaryMana = "{T}: Add one mana of any color. Spend this mana only to cast a legendary spell, and that spell can't be countered.";
 
     private static readonly Regex OwnTapMana = Pattern(
         @"(?:^|\n)\s*\{T\}:\s*add\b");
@@ -172,15 +171,11 @@ public static partial class GoldfishCardProfiler
         Mana permanentMana = !isLand && permanent && colors != ColorMask.None && OwnTapMana.IsMatch(text)
             ? new Mana(colors, text == fact.OracleText ? fact.ManaAmount : ManaProductionAmount.Parse(text))
             : default;
-        if (fact.Name == "Delighted Halfling" && frontLines.Contains(HalflingLegendaryMana, StringComparer.Ordinal))
+        // ProducedMana combines restricted and unrestricted modes. Bind them only after
+        // the printed abilities have passed the ordinary ownership checks.
+        if (cardRules.HasConditionalManaDefinition(fact.Name))
         {
-            permanentMana = new Mana(ColorMask.Colorless, 1) { LegendaryColorChoice = true };
-        }
-
-        ManaCondition conditionalMana = ReadConditionalMana(fact.Name, text);
-        if (conditionalMana != ManaCondition.None)
-        {
-            permanentMana = new Mana(GoldfishMana.AnyColor, 1);
+            permanentMana = default;
         }
 
         Match signet = Signet.Match(text);
@@ -246,7 +241,6 @@ public static partial class GoldfishCardProfiler
             LandMana = land is null ? default : new Mana(Mask(land.Produces)
                 | (land.ProducesColorless ? ColorMask.Colorless : ColorMask.None), land.ManaAmount),
             PermanentMana = permanentMana,
-            ConditionalMana = conditionalMana,
             RitualMana = ritualMana,
             LandsToBattlefield = toBattlefield,
             LandsToHand = toHand,
@@ -501,16 +495,6 @@ public static partial class GoldfishCardProfiler
         text.Split('\n').Select(line => pattern.Match(line.Trim()))
             .Where(match => match.Success).Select(match => GoldfishCostParser.Parse(match.Groups["cost"].Value))
             .FirstOrDefault(cost => cost.IsPayable);
-
-    /// <summary>Recognizes a mana ability whose availability depends on the battlefield.</summary>
-    private static ManaCondition ReadConditionalMana(string name, string line) => (name, line.Trim()) switch
-    {
-        ("Mox Amber", "{T}: Add one mana of any color among legendary creatures and planeswalkers you control.") =>
-            ManaCondition.LegendaryColors,
-        ("Mox Opal", "Metalcraft — {T}: Add one mana of any color. Activate only if you control three or more artifacts.") =>
-            ManaCondition.Metalcraft,
-        _ => ManaCondition.None,
-    };
 
     /// <summary>Combines the source colors into a simulator mana mask.</summary>
     private static ColorMask Mask(IEnumerable<SourceColor> colors) =>

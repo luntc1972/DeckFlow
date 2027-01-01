@@ -14,6 +14,7 @@ internal sealed partial class GoldfishMana
         internal HashSet<Permanent>? Sacrificed { get; private set; }
         internal ManaColor LandSacrificeColors { get; set; }
         internal Dictionary<Permanent, int> ChargeSpent { get; } = [];
+        internal int UntrackedTreasuresSpent { get; set; }
         internal int Treasure { get; set; } = treasure;
 
         internal RitualSources Fork()
@@ -21,6 +22,7 @@ internal sealed partial class GoldfishMana
             var copy = new RitualSources(Floating, Treasure)
             {
                 LandSacrificeColors = LandSacrificeColors,
+                UntrackedTreasuresSpent = UntrackedTreasuresSpent,
                 Sacrificed = Sacrificed is null ? null : [.. Sacrificed],
             };
             copy.Spent.UnionWith(Spent);
@@ -68,6 +70,8 @@ internal sealed partial class GoldfishMana
                         needed--;
                     }
                 }
+                // Aggregated Treasures have no battlefield objects in decks without token tracking.
+                forecast.UntrackedTreasuresSpent += needed;
             }
             else if (_owners[i] is { } owner)
             {
@@ -81,7 +85,7 @@ internal sealed partial class GoldfishMana
                 {
                     forecast.Treasure--;
                 }
-                if ((owner.Land && owner.Tapped) || (!_sources[i].UrzaTap && SacrificesForMana(owner)))
+                if (SacrificesSource(i, owner))
                 {
                     forecast.Sacrifice(owner);
                 }

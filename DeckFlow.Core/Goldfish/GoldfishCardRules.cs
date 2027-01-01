@@ -107,6 +107,10 @@ public sealed class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} chargeMana — disable the whole card or retain its charge ability.");
                         }
+                        if (bundled.ConditionalMana is not null && replacement.ConditionalMana is null)
+                        {
+                            errors.Add($"{replacement.Path} conditionalMana — disable the whole card or retain its conditional mana ability.");
+                        }
                         if (bundled.DamageManaColors != ManaColor.None && replacement.DamageManaColors == ManaColor.None)
                         {
                             errors.Add($"{replacement.Path} manaModes — disable the whole card or retain its mana modes.");
@@ -258,6 +262,11 @@ public sealed class GoldfishCardRules
             _ => null,
         };
 
+    // A disabled conditional ability still owns the restrictions on ProducedMana.
+    internal bool HasConditionalManaDefinition(string name) =>
+        _cards.TryGetValue(name, out var d) && d.Card == name
+        && (d.ConditionalMana is not null || (!d.Enabled && Default._cards.GetValueOrDefault(name)?.ConditionalMana is not null));
+
     internal bool HasSagaDefinition(string name) => _cards.TryGetValue(name, out var d) && d.Card == name && d.Saga is not null;
 
     // Preserve the former name-based abilities of hand-built fixtures without Oracle text.
@@ -349,6 +358,60 @@ public sealed class GoldfishCardRules
         };
     }
 
+    private static GoldfishCard BindConditionalMana(GoldfishCard card, Definition definition,
+        ConditionalManaAbility ability, int frontCount, string frontOracle)
+    {
+        string[] raw = frontOracle.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var covered = card.Lines.ToArray();
+        int IndexOf(string line)
+        {
+            int index = Array.FindIndex(covered, 0, frontCount, item => item.Text == line);
+            return index >= 0 && covered[index].Status == GoldfishLineStatus.Unread
+                && !card.EffectLineIndexes.Contains(index) && raw.Count(item => item == line) == 1
+                && covered.Take(frontCount).Count(item => item.Text == line) == 1 ? index : -1;
+        }
+
+        bool compatible = !card.IsLand && card.IsPermanent && !GoldfishRuleOwnership.HasExclusiveModel(card)
+            && card.PermanentMana.Amount == 0 && card.SacrificeMana.Amount == 0;
+        int index = IndexOf(ability.Line);
+        int alternative = IndexOf("{T}: Add {C}.");
+        bool active = definition.Enabled && compatible && index >= 0 && (card.Types & ability.Requires) == ability.Requires
+            && (ability.Alternative is not null) == (alternative >= 0)
+            && raw.All(line => !line.Contains("{T}: Add ", StringComparison.Ordinal)
+                || line == ability.Line || line == ability.Alternative);
+        if (!active && definition.Enabled && definition.Local)
+        {
+            throw new InvalidDataException($"{definition.Path} conditionalMana — {card.Name} requires matching source types and unique unclaimed mana lines.");
+        }
+
+        // Preserve an independently printed colorless tap even when the colored option is disabled or stale.
+        if (!active && (!compatible || alternative < 0))
+        {
+            return card;
+        }
+        if (active)
+        {
+            covered[index] = covered[index] with { Status = GoldfishLineStatus.Read };
+        }
+        if (alternative >= 0)
+        {
+            covered[alternative] = covered[alternative] with { Status = GoldfishLineStatus.Read };
+        }
+        var colors = alternative >= 0 ? ManaColor.Colorless : GoldfishMana.AnyColor;
+        return card with
+        {
+            ConditionalMana = active ? ability.Condition : default,
+            ManaArtifactThreshold = active ? ability.MinimumArtifacts : 0,
+            PermanentMana = new GoldfishCard.Mana(colors, 1)
+            {
+                LegendaryColorChoice = active && ability.Condition == GoldfishCard.ManaCondition.LegendarySpell,
+            },
+            IsModelled = true,
+            SimulationNote = active ? definition.Note : card.SimulationNote,
+            Lines = Array.AsReadOnly(covered),
+        };
+    }
+
     private static GoldfishCard BindManaModes(GoldfishCard card, Definition definition) => card with
     {
         ChargeMana = definition.ChargeMana,
@@ -433,6 +496,11 @@ public sealed class GoldfishCardRules
         if (definition.Ritual is not null || (!definition.Enabled && Default._cards.GetValueOrDefault(card.Name)?.Ritual is not null))
         {
             return BindRitual(card, definition);
+        }
+        if (HasConditionalManaDefinition(card.Name))
+        {
+            var ability = definition.ConditionalMana ?? Default._cards[card.Name].ConditionalMana!;
+            return BindConditionalMana(card, definition, ability, frontCount, frontOracle);
         }
         if (!definition.Enabled)
         {
@@ -779,6 +847,11 @@ public sealed class GoldfishCardRules
             if (d.Ritual is not null)
             {
                 result.Add($"{owner} ritual {d.Note}");
+            }
+            if (d.ConditionalMana is { } manaMode)
+            {
+                string status = card.ConditionalMana == manaMode.Condition ? "bound" : "unmatched";
+                result.Add($"{owner} conditionalMana {status} {GoldfishCardRuleReader.RuleName(manaMode.Condition)} {manaMode.Line}");
             }
             if (d.ChargeMana)
             {

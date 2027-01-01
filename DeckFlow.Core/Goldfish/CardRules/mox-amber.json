@@ -1,0 +1,11 @@
+{
+  "card": "Mox Amber",
+  "note": "Taps for one color among the legendary creatures and planeswalkers you control.",
+  "conditionalMana": {
+    "line": "{T}: Add one mana of any color among legendary creatures and planeswalkers you control.",
+    "requires": "artifact",
+    "tap": true,
+    "amount": 1,
+    "condition": "legendaryColors"
+  }
+}

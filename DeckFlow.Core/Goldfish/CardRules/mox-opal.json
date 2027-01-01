@@ -1,0 +1,12 @@
+{
+  "card": "Mox Opal",
+  "note": "Taps for any color while you control at least three artifacts.",
+  "conditionalMana": {
+    "line": "Metalcraft — {T}: Add one mana of any color. Activate only if you control three or more artifacts.",
+    "requires": "artifact",
+    "tap": true,
+    "amount": 1,
+    "condition": "minimumArtifacts",
+    "count": 3
+  }
+}

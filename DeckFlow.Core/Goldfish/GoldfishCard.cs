@@ -44,6 +44,7 @@ public sealed record GoldfishCard
     internal bool ChargeMana { get; init; }
     internal ManaColor DamageManaColors { get; init; }
     internal ManaCondition ConditionalMana { get; init; }
+    internal int ManaArtifactThreshold { get; init; }
     internal ManaColor PermanentColors { get; init; }
 
     /// <summary>Temporary mana produced by resolving the spell.</summary>
@@ -732,6 +733,8 @@ public sealed record GoldfishCard
     {
         internal bool ConsumesCharge { get; init; }
         internal bool LegendaryColorChoice { get; init; }
+        internal bool SacrificesLand { get; init; }
+        internal ManaColor MergedArtifactColors { get; init; }
         internal bool UrzaBlueAlternative { get; init; }
         internal bool UrzaTap { get; init; }
         internal bool SpendLastForGeneric { get; init; }
@@ -767,7 +770,8 @@ public sealed record GoldfishCard
     {
         None,
         LegendaryColors,
-        Metalcraft,
+        MinimumArtifacts,
+        LegendarySpell,
     }
 
     /// <summary>A supported search of the library.</summary>

@@ -1,0 +1,13 @@
+{
+  "card": "Delighted Halfling",
+  "note": "The colored mode pays only for a legendary spell and prevents that spell from being countered.",
+  "conditionalMana": {
+    "line": "{T}: Add one mana of any color. Spend this mana only to cast a legendary spell, and that spell can't be countered.",
+    "requires": "creature",
+    "tap": true,
+    "amount": 1,
+    "condition": "legendarySpell",
+    "alternative": "{T}: Add {C}.",
+    "uncounterable": true
+  }
+}

@@ -31,6 +31,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     private readonly List<Mana> _floating = [];
     private int _sourceCount;
     private bool _usesConditionalMana;
+    private RitualSources? _conditionalForecast;
+    private GoldfishPlayer.Permanent? _additionalSacrifice;
     private bool _hasLegendaryColorChoice;
     private bool _paidWithLegendaryMana;
 
@@ -219,11 +221,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                     player.Tap(helper);
                 }
 
-                if (owner.Land && owner.Tapped && player.LandSacrificeColors != ManaColor.None)
-                {
-                    player.Remove(owner);
-                }
-                else if (!_sources[i].UrzaTap && SacrificesForMana(owner))
+                if (SacrificesSource(i, owner))
                 {
                     player.Remove(owner);
                 }
@@ -308,8 +306,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         }
         for (int i = floatingCount + 1; i < manaSources; i++)
         {
-            if (_spent[i] > 0 && (_sources[i].ConsumesCharge || _owners[i] is { Land: true, Tapped: true }
-                || (!_sources[i].UrzaTap && _owners[i] is { } owner && SacrificesForMana(owner))))
+            if (_spent[i] > 0 && (_sources[i].ConsumesCharge || (_owners[i] is { } owner && SacrificesSource(i, owner))))
             {
                 return false;
             }
@@ -384,7 +381,9 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         int life = (int)Math.Ceiling(player.Driver.Life) - 1;
         int floatingCount = _floating.Count;
         bool tracksCreatures = player.Hand.Any(id => player.Card(id).Ritual?.SacrificeCreature == true);
-        RitualSources? forecast = _groups is null && !tracksCreatures ? null : new(_floating, Treasure);
+        bool tracksConditions = player.Board.Exists(source =>
+            source.Card.ConditionalMana is ManaCondition.LegendaryColors or ManaCondition.MinimumArtifacts);
+        RitualSources? forecast = _groups is null && !tracksCreatures && !tracksConditions ? null : new(_floating, Treasure);
         if (forecast is null)
         {
             Refresh(unavailable);
@@ -748,7 +747,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         }
 
         // Confirm a legal payment with at least one selected source in its colored-only mode.
-        // This distinguishes that ability from paying a colorless symbol with the same Halfling.
+        // This distinguishes that ability from paying a colorless symbol with the same source.
         for (int i = 0; i < selected.Length; i++)
         {
             Mana source = selected[i];
@@ -782,16 +781,22 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     private static bool SacrificesForMana(GoldfishPlayer.Permanent owner) =>
         owner.Card.SacrificeMana.Amount > 0 && owner.Card.PermanentMana.Amount == 0 && !owner.Land;
 
+    // A helper may become tapped during payment. Only the chosen mana mode can sacrifice it.
+    private bool SacrificesSource(int index, GoldfishPlayer.Permanent owner) =>
+        _sources[index].SacrificesLand || (!_sources[index].UrzaTap && SacrificesForMana(owner));
+
     /// <summary>Collects the modeled mana colors available from the pilot's legendary permanents.</summary>
     private ManaColor LegendaryColors(int manaSources = 0)
     {
         ManaColor colors = ManaColor.None;
         foreach (var source in player.Board)
         {
-            if (source.Card.IsLegendary && (source.Creature || source.Card.IsPlaneswalker))
+            if (!source.Removed && source.Card.IsLegendary && (source.Creature || source.Card.IsPlaneswalker)
+                && _conditionalForecast?.Sacrificed?.Contains(source) != true
+                && (manaSources == 0 || source != _additionalSacrifice))
             {
-                int index = manaSources > 0 && SacrificesForMana(source) ? Array.IndexOf(_owners, source, 0, manaSources) : -1;
-                if (index < 0 || _spent[index] == 0 || _sources[index].UrzaTap)
+                int index = manaSources > 0 ? Array.IndexOf(_owners, source, 0, manaSources) : -1;
+                if (index < 0 || _spent[index] == 0 || !SacrificesSource(index, source))
                 {
                     colors |= source.Card.PermanentColors;
                 }
@@ -801,6 +806,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         return colors;
     }
 
+    private int CurrentArtifacts() => player.ArtifactCount
+        - (_conditionalForecast?.Sacrificed?.Count(source => source.Artifact) ?? 0)
+        - (_conditionalForecast?.UntrackedTreasuresSpent ?? 0);
+
     /// <summary>Calculates remaining artifacts and legendary colors after the planned payment.</summary>
     private (int Artifacts, ManaColor Legendary) ConditionsAfterPayment(int floatingCount, int manaSources)
     {
@@ -809,10 +818,14 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             return default;
         }
 
-        int artifacts = player.ArtifactCount - _spent[floatingCount];
+        int artifacts = CurrentArtifacts() - _spent[floatingCount];
+        if (_additionalSacrifice is { Artifact: true })
+        {
+            artifacts--;
+        }
         for (int i = floatingCount + 1; i < manaSources; i++)
         {
-            if (_spent[i] > 0 && !_sources[i].UrzaTap && _owners[i] is { Artifact: true } owner && SacrificesForMana(owner))
+            if (_spent[i] > 0 && _owners[i] is { Artifact: true } owner && SacrificesSource(i, owner))
             {
                 artifacts--;
             }
@@ -824,14 +837,21 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     /// <summary>Computes the remaining mana of one source after spending and conditional-source adjustments.</summary>
     private Mana RemainingMana(int index, (int Artifacts, ManaColor Legendary) conditions)
     {
+        if (_additionalSacrifice is not null && _owners[index] == _additionalSacrifice)
+        {
+            return default;
+        }
         Mana left = _sources[index] with { Amount = _sources[index].Amount - _spent[index] };
         return (left.UrzaTap ? null : _owners[index]?.Card.ConditionalMana) switch
         {
-            ManaCondition.LegendaryColors when conditions.Legendary == ManaColor.None => default,
-            ManaCondition.LegendaryColors => left with { Colors = left.Colors & conditions.Legendary },
-            ManaCondition.Metalcraft when conditions.Artifacts < 3 => default,
+            ManaCondition.LegendaryColors => Retain(conditions.Legendary | left.MergedArtifactColors),
+            ManaCondition.MinimumArtifacts when conditions.Artifacts < _owners[index]!.Card.ManaArtifactThreshold =>
+                Retain(left.MergedArtifactColors),
             _ => left,
         };
+
+        Mana Retain(ManaColor available) => (left.Colors & available) == ManaColor.None
+            ? default : left with { Colors = left.Colors & available };
     }
 
     internal bool CanTapTokenMana => player.HasTokenGreenMana && player.Board.Exists(source =>
@@ -846,6 +866,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         _treasuresForReserve = 0;
         _additionalTaps?.Clear();
         _usesConditionalMana = false;
+        _conditionalForecast = forecast;
+        _additionalSacrifice = sacrifice;
         _hasDamageMana = false;
         _hasLegendaryColorChoice = false;
         foreach (Mana mana in forecast?.Floating ?? _floating)
@@ -893,14 +915,14 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 }
             }
 
-            if (forecast?.Spent.Contains(permanent) == true)
+            if (forecast?.Spent.Contains(permanent) == true || (permanent.Land && _additionalTaps?.ContainsValue(permanent) == true))
             {
                 continue;
             }
 
             if (permanent.Tapped && permanent.Land && landSacrifice != ManaColor.None && permanent != sacrifice)
             {
-                Add(new Mana(landSacrifice, 1), permanent);
+                Add(new Mana(landSacrifice, 1) { SacrificesLand = true }, permanent);
                 continue;
             }
 
@@ -912,7 +934,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             Mana mana = card.ConditionalMana switch
             {
                 ManaCondition.LegendaryColors => new Mana(legendary ??= LegendaryColors(), 1),
-                ManaCondition.Metalcraft => (artifacts ??= player.ArtifactCount) >= 3 ? card.PermanentMana : default,
+                ManaCondition.MinimumArtifacts => (artifacts ??= CurrentArtifacts()) >= card.ManaArtifactThreshold
+                    ? card.PermanentMana : default,
                 _ => permanent.Land ? permanent.LandMana : card.PermanentMana.Amount > 0 ? card.PermanentMana : card.SacrificeMana,
             };
             if (!permanent.Land && card.Rules.Count > 0 && NeedsCreatureTap(permanent) && player.Ready(permanent))
@@ -946,7 +969,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 {
                     Mana available = !nativeReady ? UrzaMana
                         : mana.Amount == 1 && !SacrificesForMana(permanent) && !mana.LegendaryColorChoice
-                            ? mana with { Colors = mana.Colors | ManaColor.Blue }
+                            ? mana with { Colors = mana.Colors | ManaColor.Blue, MergedArtifactColors = ManaColor.Blue }
                             : mana with { UrzaBlueAlternative = true };
                     // The independent blue tap ability is always safe, even if the printed blue mode deals damage.
                     Add(available, permanent, card.DamageManaColors & ~ManaColor.Blue);
@@ -1007,7 +1030,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 && creature.ResourceToken != GoldfishTokenType.Treasure && !NeedsCreatureTap(creature))
             {
                 helper = creature;
-                if (!canTapTokens || creature.Id != -1 || !player.Ready(creature))
+                if (!creature.Land && (!canTapTokens || creature.Id != -1 || !player.Ready(creature)))
                 {
                     break;
                 }
@@ -1019,8 +1042,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             return default;
         }
 
-        // An otherwise usable green token is the last choice. Its own slot may already have been added.
-        if (canTapTokens && helper.Id == -1)
+        // A token or animated land might already have its own tap ability in the payment plan.
+        if (helper.Land || (canTapTokens && helper.Id == -1))
         {
             int slot = Array.IndexOf(_owners, helper, 0, _sourceCount);
             if (slot >= 0)

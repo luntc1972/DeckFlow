@@ -72,9 +72,6 @@ Dawn's Truce	response	Gifts a rival a draw and protects the pilot's battlefield	
 Dawnsire, Sunstar Dreadnought	trigger	At ten charge, removes a vulnerable opposing creature or planeswalker on attack	GoldfishPlayer.Spock.cs	charge gated attack removal	missing	open	2	-
 Dawnsire, Sunstar Dreadnought	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Deafening Silence	continuous	Limit each player to a single noncreature spell in a turn	GoldfishCastingRestrictions.cs	Filtered action restrictions	TableCastingRestrictionsTests.cs	open	0	=> Rule.OneNoncreature,
-Delighted Halfling	ownership	Mark legendary mana line read only on the matching face	GoldfishCardProfiler.Lines.cs	Face-aware mana attribution	HalflingManaTests.cs	open	0	HalflingLegendaryMana
-Delighted Halfling	mana	Recognize restricted colored mana that protects legendary spells	GoldfishCardProfiler.cs	Spend restrictions and uncounterable casts	HalflingManaTests.cs	open	1	-
-Delighted Halfling	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Diabolic Intent	activation	Sacrifices a creature as an additional cost	GoldfishPlayer.Counsel.cs	additional sacrifice cost	ManaCardModelTests.cs	open	3	-
 Diabolic Intent	targeting	Chooses the cheapest creature for the cast cost	GoldfishPlayer.Counsel.cs	sacrifice choice	missing	open	-	-
 Doctor Doom, Unrivaled	activation	Taps for cards and checks the remaining library	GoldfishPlayer.Counsel.cs	draw with alternate win check	GhostCounselTests.cs	open	2	-
@@ -157,8 +154,6 @@ March of Wretched Sorrow	resolution	Pays X for creature damage and life gain	Gol
 Mind Stone	activation	Can trade itself and one mana for a card	GoldfishPlayer.Spock.cs	sacrifice to draw	missing	open	3	-
 Mind Stone	policy	Uses the draw ability only with a small hand and cards remaining	GoldfishPlayer.Spock.cs	activation heuristic	missing	open	-	-
 Mister Fantastic, Reed Richards	trigger	Bind one event for a simultaneous token entry batch	GoldfishOracle.cs	Token batch trigger	DoctorDrawEngineTests.cs	open	1	Trigger.TokenBatchEntered && text.Equals("you may draw a card."
-Mox Amber	mana	Match colors among legendary creatures and planeswalkers	GoldfishCardProfiler.cs	Dynamic mana color set	ConditionalManaTests.cs	open	1	-
-Mox Opal	mana	Require metalcraft before enabling mana	GoldfishCardProfiler.cs	Board threshold	ConditionalManaTests.cs	open	1	-
 Nature's Rhythm	resolution	Pays X from spare mana to recruit a creature from the library	GoldfishPlayer.Doctor.cs	X creature search	missing	open	2	-
 Niv-Mizzet, Ghost Counsel	combo	Resolve pair with Starving Revenant or Sheoldred through native abilities	GoldfishCombos.cs	Data-selected native combo route	missing	open	1	-
 Niv-Mizzet, Ghost Counsel	policy	Pay life to draw only if life and library are sufficient	GoldfishEffects.cs	Conditional life payment	GhostCounselTests.cs	open	0	DrawWithGainedLife
@@ -340,7 +335,7 @@ Untimely Malfunction	ownership	Reserve named interaction model	TableGame.Interac
 Untimely Malfunction	policy	Use only the destroy artifact mode	TableRemoval.cs	Modal target selection	missing	open	1	-
 Urza, Lord High Artificer	ownership	Attribute granted blue mana to its exact printed line	GoldfishCardProfiler.Lines.cs	Line-level ability ownership	UrzaArtifactManaTests.cs	open	0	line.Equals(GoldfishOracle.ArtifactBlueManaLine
 Urza, Lord High Artificer	profile	Recognize the exact entry wording for the Construct token template	GoldfishCardRules.cs	Validate a token template from its definition	GoldfishScalingTokenTests.cs	open	0	=> GoldfishScalingToken.Construct,
-Urza, Lord High Artificer	mana	Avoid charging the native activation when using granted blue mana	GoldfishMana.cs	Exclusive payment path	UrzaArtifactManaTests.cs	open	0	!_sources[i].UrzaTap && SacrificesForMana(owner)
+Urza, Lord High Artificer	mana	Avoid charging the native activation when using granted blue mana	GoldfishMana.cs	Exclusive payment path	UrzaArtifactManaTests.cs	open	0	!_sources[index].UrzaTap && SacrificesForMana(owner)
 Urza, Lord High Artificer	mana	Offer artifact tap for blue as an alternative to native mana	GoldfishMana.cs	Granted mana ability	UrzaArtifactManaTests.cs	open	-	-
 Urza, Lord High Artificer	mana	Recognize tapping an untapped artifact for blue mana	GoldfishOracle.cs	Granted mana ability	UrzaArtifactManaTests.cs	open	0	text.Equals(ArtifactBlueManaLine
 Urza, Lord High Artificer	activation	Pays five to shuffle and gain top card access	GoldfishPlayer.Doctor.cs	library access	GoldfishActivationAndSearchTests.cs	open	1	-

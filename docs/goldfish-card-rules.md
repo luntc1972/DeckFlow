@@ -382,6 +382,16 @@ The table pilot chooses an opposing permanent during its main phase and channels
 
 Use at most one grant of each kind. The first lore counter arrives on entry. Another arrives as the controller’s first main phase starts. Proliferation can also advance lore. Each chapter crossed creates a separate trigger. Grants apply on resolution to that battlefield object. The final chapter can still search if the Saga leaves. The controller sacrifices a Saga at or above its final chapter once no chapter abilities from it remain pending.
 
+## Conditional mana
+
+Use `conditionalMana` with the exact front-face `line`, `requires` set to `artifact` or `creature`, `tap: true` and `amount: 1`. The `condition` selects the available colors and when they can be spent.
+
+| Condition | How to configure it |
+|---|---|
+| `legendaryColors` | [Mox Amber](../DeckFlow.Core/Goldfish/CardRules/mox-amber.json) uses the current colors of your legendary creatures and planeswalkers. |
+| `minimumArtifacts` | Set `count` to match the printed threshold. [Mox Opal](../DeckFlow.Core/Goldfish/CardRules/mox-opal.json) needs three artifacts, including itself. |
+| `legendarySpell` | Include the printed colorless `alternative` and set `uncounterable: true`. Only the colored mode protects a legendary spell. See [Delighted Halfling](../DeckFlow.Core/Goldfish/CardRules/delighted-halfling.json). |
+
 ## Mana with a damage cost
 
 Use `manaModes` for a nonland artifact that taps for one colorless mana safely or one colored mana with one damage. See [Talisman of Progress](../DeckFlow.Core/Goldfish/CardRules/talisman-of-progress.json).

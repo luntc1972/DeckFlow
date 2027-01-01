@@ -14,7 +14,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         GoldfishPrintedAbility[]? PrintedAbilities = null, GoldfishLandFetch? LandFetch = null, string? LandText = null,
         OracleClause? Clause = null,
         GoldfishLandChannel? LandChannel = null,
-        GoldfishLandActivation? LandActivation = null, GoldfishPrintedAbility? LandUpkeep = null, GoldfishSaga? Saga = null);
+        GoldfishLandActivation? LandActivation = null, GoldfishPrintedAbility? LandUpkeep = null, GoldfishSaga? Saga = null,
+        ConditionalManaAbility? ConditionalMana = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -47,13 +48,15 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
 
             bool channel = Has(root, "landChannel");
             bool land = Has(root, "landEntry") || Has(root, "landTrigger") || Has(root, "landFetch") || Has(root, "landActivation") || Has(root, "landUpkeep");
+            bool conditionalMana = Has(root, "conditionalMana");
             bool mana = Has(root, "manaModes");
             bool charge = Has(root, "chargeMana");
             bool ritual = Has(root, "ritual");
             bool saga = Has(root, "saga");
             bool printed = Has(root, "abilities");
             bool clause = Has(root, "clause");
-            Fields(root, "", saga ? ["card", "note", "enabled", "saga"]
+            Fields(root, "", conditionalMana ? ["card", "note", "enabled", "conditionalMana"]
+                : saga ? ["card", "note", "enabled", "saga"]
                 : clause || printed ? ["card", "note", "enabled", "clause", "abilities"]
                 : channel ? ["card", "note", "enabled", "landChannel"]
                 : land ? ["card", "note", "enabled", "landEntry", "landTrigger", "landFetch", "landActivation", "landUpkeep"]
@@ -65,6 +68,11 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             if (clause && !printed)
             {
                 return new(path, card, note, enabled, [], Digest(root), local, Clause: instruction);
+            }
+            if (conditionalMana)
+            {
+                return new(path, card, note, enabled, [], Digest(root), local,
+                    ConditionalMana: ReadConditionalMana(Get(root, "conditionalMana")));
             }
             if (saga)
             {
