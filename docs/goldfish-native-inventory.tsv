@@ -23,8 +23,6 @@ Cyberdrive Awakener	resolution	Animate noncreature artifacts as 4/4 until turn e
 Cyberdrive Awakener	continuous	Grant flying to other artifact creatures	GoldfishOracle.cs	Filtered keyword grant	CyberdriveAwakenerTests.cs	open	0	text.Equals("Other artifact creatures you control have flying."
 Cyberdrive Awakener	trigger	Animate noncreature artifacts as 4/4 creatures until turn end	GoldfishOracle.cs	Temporary type and stat replacement	CyberdriveAwakenerTests.cs	open	-	"Each noncreature artifact you control becomes a 4/4 artifact creature until end of turn."
 Dawn's Truce	response	Gifts a rival a draw and protects the pilot's battlefield	GoldfishPlayer.Counsel.cs	gift and team protection	missing	open	2	-
-Dawnsire, Sunstar Dreadnought	trigger	At ten charge, removes a vulnerable opposing creature or planeswalker on attack	GoldfishPlayer.Spock.cs	charge gated attack removal	missing	open	2	-
-Dawnsire, Sunstar Dreadnought	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Diabolic Intent	activation	Sacrifices a creature as an additional cost	GoldfishPlayer.Counsel.cs	additional sacrifice cost	ManaCardModelTests.cs	open	3	-
 Diabolic Intent	targeting	Chooses the cheapest creature for the cast cost	GoldfishPlayer.Counsel.cs	sacrifice choice	missing	open	-	-
 Doctor Doom, Unrivaled	activation	Taps for cards and checks the remaining library	GoldfishPlayer.Counsel.cs	draw with alternate win check	GhostCounselTests.cs	open	2	-
@@ -87,14 +85,6 @@ The Ozolith	ownership	Reserves the entire card for its direct hook	GoldfishRuleO
 The Soul Stone	activation	Pays mana and exiles a creature to harness	GoldfishPlayer.Counsel.cs	harness cost	missing	open	2	-
 The Soul Stone	trigger	Returns a creature during upkeep while harnessed	GoldfishPlayer.Counsel.cs	upkeep reanimation	missing	open	-	-
 The Soul Stone	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-U.S.S. Defiant, Tough Little Ship	trigger	Destroys an opposing artifact or enchantment on entry	GoldfishPlayer.Spock.cs	entry destruction	missing	open	3	-
-U.S.S. Defiant, Tough Little Ship	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-U.S.S. Enterprise-C, Time-Tossed	policy	Keeps hands containing combo pieces	GoldfishPlayer.Spock.cs	hand evaluation	missing	open	1	-
-U.S.S. Enterprise-C, Time-Tossed	trigger	May exchange the hand on death	GoldfishPlayer.Spock.cs	death hand exchange	missing	open	-	-
-U.S.S. Enterprise-C, Time-Tossed	trigger	May exchange the hand on entry	GoldfishPlayer.Spock.cs	entry hand exchange	missing	open	-	-
-U.S.S. Enterprise-E, Sovereign	trigger	Destroys tapped creatures without indestructible on entry	GoldfishPlayer.Spock.cs	entry sweep	SpockCardModelTests.cs	open	2	-
-U.S.S. Prometheus, Prototype	trigger	At eight charge, repeats player damage to the other table opponents	GoldfishPlayer.Spock.cs	charge gated combat damage	missing	open	2	-
-U.S.S. Prometheus, Prototype	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Veyran, Voice of Duality	replacement	Adds a modeled magecraft trigger	GoldfishPlayer.RalModels.cs	trigger multiplier	GoldfishMagecraftRuleTests.cs	open	1	-
 Veyran, Voice of Duality	trigger	Grows temporarily on instant or sorcery casts and copies	GoldfishPlayer.RalModels.cs	magecraft growth	missing	open	-	-
 Vivi Ornitier	mana	Produce blue or red mana once per own turn	GoldfishPlayer.RalModels.cs	power based mana	missing	open	2	-

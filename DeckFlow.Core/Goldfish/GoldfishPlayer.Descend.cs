@@ -223,6 +223,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Moves a destroyed or sacrificed permanent off the battlefield and records its original card.</summary>
     internal void PutInGraveyard(Permanent permanent)
     {
+        using var deaths = _models.HasSelfDeathTriggers ? _triggers?.DeferUntilRuleCompletes() : null;
         RemoveFromBoard(permanent);
         RecordGraveyardCard(permanent.Id, endOfBatch: false);
         LeaveCardModels(permanent);
@@ -232,6 +233,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Records a single simultaneous group of deaths before resolving graveyard triggers.</summary>
     internal void PutInGraveyard(IReadOnlyList<Permanent> dying)
     {
+        using var deaths = _models.HasSelfDeathTriggers ? _triggers?.DeferUntilRuleCompletes() : null;
         DetachDepartingPairs(dying);
         for (int i = 0; i < dying.Count; i++)
         {

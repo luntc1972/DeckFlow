@@ -512,7 +512,8 @@ internal sealed class GoldfishGame : IGoldfishDriver
                             player.GainLife(power);
                         }
 
-                        GoldfishEffects.Apply(player, creature.Card, Trigger.CombatDamage, creature, power);
+                        GoldfishEffects.Apply(player, creature.Card, Trigger.CombatDamage, creature, power,
+                            defendingSeat: Array.IndexOf(Rivals, target));
                     }
 
                     if (player.IsCommander(creature.Id))

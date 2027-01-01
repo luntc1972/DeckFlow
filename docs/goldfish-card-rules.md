@@ -701,6 +701,15 @@ Use a complete `targetedSpell` template for these instants. A renamed printing c
 
 [Lurrus of the Dream-Den](../DeckFlow.Core/Goldfish/CardRules/lurrus-of-the-dream-den.json) uses a creature ability with `when: "yourTurn"`, `kind: "castFromGraveyard"`, `spell: "permanent"`, `maximumManaValue: 2` and `limit: 1`. Each active source grants a single cast on each of its controller’s turns. For a spell with {X}{X}, count the chosen X twice toward the limit before applying cost reductions. Reserve life for modeled entry loss during payment. Successful announcement consumes it even if the spell is countered. This rule does not supply a companion setup or waive mana costs.
 
+## Spacecraft triggers
+
+Use `abilities` for printed Spacecraft instructions. A charge threshold only activates the abilities at or below that threshold.
+
+- Dawnsire, Sunstar Dreadnought uses `teamAttack` to deal damage once per attack. U.S.S. Defiant, Tough Little Ship uses `selfEnters` to destroy an artifact or enchantment. The table policy `largestVulnerableOpponent` chooses a legal opposing permanent if available. Solo play has no opposing battlefield.
+- U.S.S. Enterprise-C, Time-Tossed uses `selfEntersOrDies` with `discardHand`. The pilot declines the exchange if it would discard a combo piece.
+- U.S.S. Enterprise-E, Sovereign uses `selfEnters` with `destroy` to affect tapped creatures, including the pilot’s creatures.
+- U.S.S. Prometheus, Prototype uses `combatDamageToOpponent` to apply matching damage to other opponents.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

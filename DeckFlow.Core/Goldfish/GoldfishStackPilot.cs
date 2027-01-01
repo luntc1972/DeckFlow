@@ -582,6 +582,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     bool IGoldfishStackHost<Item>.PrepareTrigger(StackFrame<Item> frame, out Item payload)
     {
         payload = frame.Payload;
+        if (payload.Effect is { OptionalTarget: not TableRemoval.Victims.None } optional)
+        {
+            payload = payload with { Subject = _game.Seats[frame.Controller].Player.ChoosePermanentTarget(optional) };
+            return true;
+        }
         if (payload.Effect is { Kind: EffectKind.PhaseOutWithAlly } phase && payload.Source is { } ship)
         {
             payload = payload with { Subject = _game.Seats[frame.Controller].Player.ChoosePhaseAlly(ship, phase) };
@@ -760,6 +765,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             if (effect.Kind == EffectKind.GraveyardToHand && item.GraveyardTarget is { } recovery)
             {
                 return player.ResolveRecovery(effect, recovery) ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
+            }
+            if (effect.OptionalTarget != TableRemoval.Victims.None && item.Subject is { } victim
+                && player.LegalPermanentTarget(effect, victim) is null)
+            {
+                return StackOutcome.AllTargetsIllegal;
             }
             if (effect.Kind == EffectKind.PhaseOutWithAlly && item.Subject is { } phaseTarget && !player.CanPhaseAlly(item.Source!, phaseTarget))
             {

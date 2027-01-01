@@ -5,139 +5,21 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Models the crew, equipment and Spacecraft actions not shared with generic Station rules.</summary>
 internal sealed partial class GoldfishPlayer
 {
-    private const string EnterpriseC = "U.S.S. Enterprise-C, Time-Tossed";
     private const string Resupply = "Federation Resupply";
     private static readonly Cost OneManaForCrew = new() { Generic = 1 };
     private static readonly Cost BeamMeUp = new() { Generic = 3, Symbols = [new Symbol(ManaColor.White)] };
 
-    private int _dawnsireAttack = -1;
     private int _lastTubeTurn = -1;
 
     /// <summary>Describes the additional supported mechanics, without marking other abilities as read.</summary>
     internal static string? SpockModel(string name) => name switch
     {
         "Antagonist Incorporator" => "Pays one for a Borg when an artifact creature deals combat damage.",
-        "Dawnsire, Sunstar Dreadnought" => "At ten charge, removes a vulnerable opposing creature or planeswalker on attack.",
         Resupply => "Can pay the graveyard cost and return a creature to reuse the tutor.",
         "Jefferies Tube" => "Can spend three mana and tap to make an attacker unblockable.",
-        "U.S.S. Defiant, Tough Little Ship" => "Destroys an opposing artifact or enchantment on entry.",
-        EnterpriseC => "Can exchange the hand for new cards on entry or death.",
-        "U.S.S. Enterprise-E, Sovereign" => "Destroys tapped creatures without indestructible on entry.",
-        "U.S.S. Prometheus, Prototype" => "At eight charge, repeats player damage to the other table opponents.",
         "Zefram Cochrane, Warp Pioneer" => "Casts an affordable artifact from the library once per turn.",
         _ => null,
     };
-
-    /// <summary>Handles printed enter abilities once the permanent has entered.</summary>
-    internal void ResolveSpock(int id, Permanent? source)
-    {
-        if (source is null || source.Removed || Driver.Finished)
-        {
-            return;
-        }
-
-        switch (source.Card.Name)
-        {
-            case "U.S.S. Defiant, Tough Little Ship":
-                RemoveFleetTarget(damage: false);
-                break;
-            case EnterpriseC:
-                ExchangeCrewHand();
-                break;
-            case "U.S.S. Enterprise-E, Sovereign":
-                if (Driver is TableGame.Seat seat)
-                {
-                    foreach (var target in seat.Game.Seats)
-                    {
-                        if (target.Loss is null)
-                        {
-                            target.Player.SweepTappedCrew();
-                        }
-                    }
-                }
-                else
-                {
-                    SweepTappedCrew();
-                }
-                break;
-        }
-    }
-
-    /// <summary>Selects a legal table target for Defiant or the 100 damage of Dawnsire.</summary>
-    private void RemoveFleetTarget(bool damage)
-    {
-        if (Driver is not TableGame.Seat seat)
-        {
-            return;
-        }
-
-        GoldfishPlayer? owner = null;
-        Permanent? best = null;
-        foreach (var rival in seat.Game.Seats)
-        {
-            if (rival == seat || rival.Loss is not null)
-            {
-                continue;
-            }
-
-            foreach (var item in rival.Player.Board)
-            {
-                bool eligible = damage
-                    ? (item.Creature && GoldfishEffects.Toughness(rival.Player, item) <= 100)
-                        || (item.Planeswalker && item.LoyaltyCounters <= 100)
-                    : item.Artifact || (item.Card.Types & CardType.Enchantment) != 0;
-                if (eligible && !TableProtection.IsActive(rival.Player, item)
-                    && !TableProtection.IsIndestructible(rival.Player, item)
-                    && (best is null || item.Card.ManaValue > best.Card.ManaValue))
-                {
-                    owner = rival.Player;
-                    best = item;
-                }
-            }
-        }
-
-        if (best is not null)
-        {
-            owner!.Remove(best);
-        }
-    }
-
-    /// <summary>Destroys eligible tapped creatures as one group per controller.</summary>
-    private void SweepTappedCrew()
-    {
-        var dying = Board.Where(p => p.Creature && p.Tapped && !TableProtection.IsIndestructible(this, p)).ToArray();
-        if (dying.Length > 0)
-        {
-            RemoveCreatures(dying);
-        }
-    }
-
-    /// <summary>Declines Enterprise-C's optional exchange if a combo piece would be lost.</summary>
-    private void ExchangeCrewHand()
-    {
-        if (Hand.Count > 0 && Hand.Count <= _remaining && !Hand.Exists(Policy.IsPiece))
-        {
-            int discarded = Hand.Count;
-            DiscardCards(discarded);
-            if (!Driver.Finished)
-            {
-                Draw(discarded);
-            }
-        }
-    }
-
-    /// <summary>Death, unlike exile or a return to hand, enables the optional exchange.</summary>
-    internal void LeaveSpock(Permanent permanent)
-    {
-        if (permanent.Card.Name == EnterpriseC && !Driver.Finished)
-        {
-            ExchangeCrewHand();
-        }
-    }
-
-    /// <summary>Applies opposing targeted-removal restrictions during the relevant turns.</summary>
-    internal bool SpockProtected(Permanent permanent) =>
-        permanent.Card.Name == "U.S.S. Defiant, Tough Little Ship" && permanent.Charge >= 5;
 
     /// <summary>Chooses legal actions in a main phase with payment and tap checks.</summary>
     internal void ActivateSpock()
@@ -192,30 +74,12 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Fires Dawnsire once for declaring attackers, even when several creatures attack.</summary>
-    internal void AttackSpock(Permanent attacker)
-    {
-        if (_dawnsireAttack != Driver.Turn && Board.Exists(static p => p.Card.Name == "Dawnsire, Sunstar Dreadnought" && p.Charge >= 10))
-        {
-            _dawnsireAttack = Driver.Turn;
-            RemoveFleetTarget(damage: true);
-        }
-    }
-
-    /// <summary>Applies Prometheus to opponents other than its defender and pays for optional Borg tokens.</summary>
-    internal void CombatSpock(Permanent attacker, int damage, int? defendingPosition)
+    /// <summary>Pays for optional Borg tokens after artifact combat damage.</summary>
+    internal void CombatSpock(Permanent attacker, int damage)
     {
         if (damage <= 0)
         {
             return;
-        }
-
-        if (attacker.Card.Name == "U.S.S. Prometheus, Prototype" && attacker.Charge >= 8
-            && defendingPosition is int defended && Driver is TableGame.Seat seat)
-        {
-            var changes = seat.Game.Seats.Where(rival => rival.Loss is null && rival != seat && rival.Position != defended)
-                .Select(rival => new TableGame.LifeChange(rival.Position, -damage, seat.Position, TableLossCause.Combat)).ToArray();
-            seat.Game.ApplyLifeBatch(changes);
         }
 
         if (!Driver.Finished && attacker.Artifact && Board.Exists(static p => p.Card.Name == "Antagonist Incorporator")

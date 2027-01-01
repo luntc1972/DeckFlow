@@ -240,6 +240,7 @@ public sealed record GoldfishCard
 
     internal bool IsEntryTrigger(int index) =>
         Effects[index].Trigger == Trigger.EntersOrAttacks || Effects[index].Kind == EffectKind.Fabricate
+        || Effects[index] is { Trigger: Trigger.Resolution, Kind: EffectKind.DestroyPermanents or EffectKind.ExchangeHand }
         || (index < EffectLineIndexes.Count && EntryTriggerLines.Contains(EffectLineIndexes[index]));
 
     /// <summary>Oracle lines and their reading status.</summary>
@@ -693,6 +694,21 @@ public sealed record GoldfishCard
 
         /// <summary>Return all attacking creatures to hand.</summary>
         ReturnAttackers,
+
+        /// <summary>Prevent opponents from targeting this permanent.</summary>
+        SelfHexproof,
+
+        /// <summary>Destroy an optional targeted permanent or a defined group.</summary>
+        DestroyPermanents,
+
+        /// <summary>Deal a fixed amount of damage to an optional targeted permanent.</summary>
+        DamagePermanent,
+
+        /// <summary>May discard the hand, then draw a card for each card discarded.</summary>
+        ExchangeHand,
+
+        /// <summary>Deal the combat damage amount to the other opponents.</summary>
+        DamageOtherOpponents,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -833,6 +849,9 @@ public sealed record GoldfishCard
 
         /// <summary>When any player casts their second spell of the turn.</summary>
         PlayerSecondSpell,
+
+        /// <summary>When this permanent moves from the battlefield to its owner's graveyard.</summary>
+        SelfDies,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>
@@ -913,6 +932,9 @@ public sealed record GoldfishCard
     /// <param name="UntilEndOfTurn">Whether a team pump expires at end of turn.</param>
     public sealed record Effect(EffectKind Kind, Trigger Trigger, int Amount, int TokenPower = 0, bool UntilEndOfTurn = false)
     {
+        internal TableRemoval.Victims OptionalTarget { get; init; }
+        internal bool TappedCreaturesOnly { get; init; }
+
         internal GoldfishApproximation? Approximation { get; init; }
         internal GoldfishTokenType? TokenType { get; init; }
         internal string? ExileLine { get; init; }

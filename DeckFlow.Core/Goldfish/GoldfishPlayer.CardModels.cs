@@ -261,9 +261,9 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Records specialized death events after all cards in the batch have moved.</summary>
     private void LeaveCardModels(Permanent permanent)
     {
-        if (_models.HasSpockModels)
+        if (_models.HasSelfDeathTriggers)
         {
-            LeaveSpock(permanent);
+            FireSourceEvent(permanent, Trigger.SelfDies);
         }
         if (_models.HasCounselModels)
         {
@@ -286,10 +286,6 @@ internal sealed partial class GoldfishPlayer
         if (HasManaModels)
         {
             ResolveManaModel(id);
-        }
-        if (_models.HasSpockModels)
-        {
-            ResolveSpock(id, source);
         }
         if (_models.HasCounselModels)
         {

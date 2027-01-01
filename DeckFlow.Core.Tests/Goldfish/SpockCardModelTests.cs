@@ -124,7 +124,7 @@ public sealed class SpockCardModelTests
     [Fact]
     public void Resolve_EnterpriseE_OnlySweepsTappedCreatures()
     {
-        Play(Artifact("U.S.S. Enterprise-E, Sovereign"), Land, (game, pilot) =>
+        Play(GoldfishStarshipTests.TappedSweep(), Land, (game, pilot) =>
         {
             Assert.Equal("Untapped", Assert.Single(game.Seats[0].Player.Board).Card.Name);
         });

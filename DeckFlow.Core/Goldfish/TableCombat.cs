@@ -117,6 +117,11 @@ internal static class TableCombat
         }
 
         var entries = attacker.Player.AttackEntries(declared);
+        // Declaration triggers even if an individual attack effect eliminates the defender.
+        if (declared.Count != 0)
+        {
+            attacker.Player.Fire(Trigger.TeamAttack);
+        }
         foreach (Permanent creature in declared)
         {
             attacker.Player.FireAttackTriggers(creature, defender.Position);
@@ -131,11 +136,6 @@ internal static class TableCombat
         {
             stack?.PassPriority(GoldfishStackPilot.TurnStep.DeclareAttackers);
             return;
-        }
-
-        if (defender.Loss is null)
-        {
-            attacker.Player.Fire(Trigger.TeamAttack);
         }
 
         var stillAttacking = declared.ToHashSet();
@@ -809,8 +809,8 @@ internal static class TableCombat
             }
             damage += fighter.LifeDamage(playerDamage);
             defender.Poison += fighter.Poison(playerDamage);
-            attacker.Player.QueueCombatDamage(fighter.Permanent, playerDamage);
-            attacker.Player.CombatSpock(fighter.Permanent, playerDamage, defender.Position);
+            attacker.Player.QueueCombatDamage(fighter.Permanent, playerDamage, defender.Position);
+            attacker.Player.CombatSpock(fighter.Permanent, playerDamage);
             defender.Player.QueueCombatDamageTaken();
             if (IsCommander(attacker, fighter))
             {
@@ -883,6 +883,57 @@ internal static class TableCombat
         {
             driver.ResolvePoisonOutcome();
         }
+    }
+
+    internal static void DamagePermanent(GoldfishPlayer controller, Permanent source, GoldfishPlayer owner, Permanent victim, int damage)
+    {
+        var dealer = ReadFighter(controller, new GoldfishEffects.BoardStats(controller), source);
+        bool walker = victim.Card.IsPlaneswalker && !victim.AnimatedByCounterEquipment;
+        if (walker)
+        {
+            victim.LoyaltyCounters = Math.Max(0, victim.LoyaltyCounters - damage);
+        }
+        bool lethal = victim.Creature && ReceiveDamage(owner, dealer,
+            ReadFighter(owner, new GoldfishEffects.BoardStats(owner), victim), damage, (controller.Driver as Seat)?.Game.StackPilot);
+        if (dealer.Lifelink)
+        {
+            controller.GainLife(damage);
+        }
+        if (!victim.Removed && (lethal || walker && victim.LoyaltyCounters == 0))
+        {
+            owner.Remove(victim);
+        }
+    }
+
+    internal static void DamageOtherOpponents(Seat seat, Permanent source, int amount, int defender)
+    {
+        var dealer = ReadFighter(seat.Player, new GoldfishEffects.BoardStats(seat.Player), source);
+        List<TableGame.LifeChange> changes = [];
+        int gain = 0;
+        foreach (var rival in seat.Game.Seats)
+        {
+            if (rival == seat || rival.Position == defender || rival.Loss is not null || rival.ProtectedUntilUntap)
+            {
+                continue;
+            }
+            if (dealer.Infect)
+            {
+                rival.Poison += amount;
+            }
+            else
+            {
+                changes.Add(new(rival.Position, -amount, seat.Position, TableLossCause.Drain));
+            }
+            if (dealer.Lifelink)
+            {
+                gain += amount;
+            }
+        }
+        if (gain > 0)
+        {
+            changes.Add(new(seat.Position, gain, seat.Position, TableLossCause.Drain));
+        }
+        seat.Game.ApplyLifeBatch(changes.ToArray());
     }
 
     internal static bool HasLethalDamage(GoldfishPlayer player, Permanent permanent, int damage)

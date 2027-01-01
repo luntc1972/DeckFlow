@@ -1,0 +1,22 @@
+{
+  "card": "U.S.S. Defiant, Tough Little Ship",
+  "note": "Destroys an optional opposing artifact or enchantment on entry and gains hexproof at five charge.",
+  "abilities": [
+    {
+      "line": "When U.S.S. Defiant enters, destroy up to one target artifact or enchantment.",
+      "requires": "spacecraft",
+      "when": "selfEnters",
+      "kind": "destroy",
+      "target": "artifactOrEnchantment",
+      "upTo": 1,
+      "policy": "largestVulnerableOpponent"
+    },
+    {
+      "line": "5+ | Flying, hexproof",
+      "requires": "spacecraft",
+      "when": "continuous",
+      "kind": "hexproof",
+      "minimumCharge": 5
+    }
+  ]
+}

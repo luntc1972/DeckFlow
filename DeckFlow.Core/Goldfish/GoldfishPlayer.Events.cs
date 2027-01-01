@@ -143,7 +143,16 @@ internal sealed partial class GoldfishPlayer
 
                 if (effect.Kind != EffectKind.Evolve || GoldfishCounterEngineCards.CanEvolve(this, source, subject))
                 {
-                    int? targetPosition = casterPosition;
+                    int? targetPosition = trigger == Trigger.CombatDamage && effect.Kind != EffectKind.DamageOtherOpponents
+                        ? null : casterPosition;
+                    if (effect.OptionalTarget != TableRemoval.Victims.None && Driver is not TableGame.Seat { Game.StackPilot: not null })
+                    {
+                        target = ChoosePermanentTarget(effect);
+                        if (target is null)
+                        {
+                            continue;
+                        }
+                    }
                     // The stack chooses in APNAP order at placement. Legacy listeners lock
                     // their choices now, before the first trigger in this batch can resolve.
                     if (effect.Kind == EffectKind.DamageAnyTarget && Driver is not TableGame.Seat { Game.StackPilot: not null })
@@ -266,10 +275,6 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Fires the declared attacker's supported effects and commander attack events.</summary>
     internal void FireAttackTriggers(Permanent creature, int? defendingSeat = null)
     {
-        if (_models.HasSpockModels)
-        {
-            AttackSpock(creature);
-        }
         if (_models.HasRalModels)
         {
             AttackRal(creature);
@@ -757,11 +762,11 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Queues the supported effects of a creature dealing combat damage.</summary>
-    internal void QueueCombatDamage(Permanent source, int amount)
+    internal void QueueCombatDamage(Permanent source, int amount, int? defender = null)
     {
         if (_triggers?.BeginEvent() == true)
         {
-            QueueListener(source, Trigger.CombatDamage, source, amount);
+            QueueListener(source, Trigger.CombatDamage, source, amount, casterPosition: defender);
         }
     }
 

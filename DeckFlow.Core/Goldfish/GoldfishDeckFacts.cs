@@ -84,8 +84,9 @@ internal sealed class GoldfishDeckFacts
         HasTokenBatchEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.TokenBatchEntered));
         HasAttackEntries = Cards.Any(card => card.Rules.Any(rule => rule.AttackEntry));
         HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
+        HasSelfDeathTriggers = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.SelfDies));
         HasReanimation = Cards.Any(card => card.Reanimation is not null);
-        NeedsTriggerQueue = HasReanimation || HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents
+        NeedsTriggerQueue = HasSelfDeathTriggers || HasReanimation || HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents
             || HasArtifactEntryRules || HasCreatureOrArtifactEntry || HasSecondSpellEvents || HasDeathReturn
             || HasOpponentDrawEvents || HasOtherPermanentEntryEvents || HasLegendaryCastEvents || HasTokenBatchEvents || HasCreatureEntryRules
             || Cards.Any(card => card.Effects.Any(effect =>
@@ -145,6 +146,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasMilledCardPermission { get; }
     internal bool HasChargeOutput { get; }
     internal bool HasTurnHexproof { get; }
+    internal bool HasSelfDeathTriggers { get; }
     internal bool HasGraveyardRecovery { get; }
     internal bool HasReanimation { get; }
     internal bool HasActivatedSacrifice { get; }

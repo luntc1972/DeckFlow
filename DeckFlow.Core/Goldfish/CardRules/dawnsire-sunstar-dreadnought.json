@@ -1,0 +1,17 @@
+{
+  "card": "Dawnsire, Sunstar Dreadnought",
+  "note": "At ten charge, deals 100 damage to an optional opposing creature or planeswalker when you attack.",
+  "abilities": [
+    {
+      "line": "10+ | Whenever you attack, Dawnsire deals 100 damage to up to one target creature or planeswalker.",
+      "requires": "spacecraft",
+      "when": "teamAttack",
+      "kind": "damage",
+      "target": "creatureOrPlaneswalker",
+      "upTo": 1,
+      "count": 100,
+      "minimumCharge": 10,
+      "policy": "largestVulnerableOpponent"
+    }
+  ]
+}

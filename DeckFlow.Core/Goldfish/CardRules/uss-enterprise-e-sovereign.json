@@ -1,0 +1,13 @@
+{
+  "card": "U.S.S. Enterprise-E, Sovereign",
+  "note": "Destroys all tapped creatures on entry.",
+  "abilities": [
+    {
+      "line": "When U.S.S. Enterprise-E enters, destroy all tapped creatures.",
+      "requires": "spacecraft",
+      "when": "selfEnters",
+      "kind": "destroy",
+      "all": "tappedCreatures"
+    }
+  ]
+}

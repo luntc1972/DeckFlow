@@ -95,7 +95,7 @@ internal static class GoldfishEffects
                 continue;
             }
 
-            int? defender = effect.Kind == EffectKind.Annihilator ? defendingSeat : null;
+            int? defender = effect.Kind is EffectKind.Annihilator or EffectKind.DamageOtherOpponents ? defendingSeat : null;
             bool entry = trigger == Trigger.Resolution && source is not null && card.IsEntryTrigger(index);
             int count = entry ? entryCount : 1;
             for (int i = 0; i < count && !player.Driver.Finished; i++)
@@ -103,7 +103,7 @@ internal static class GoldfishEffects
                 if ((entry || defender is not null) && source is not null
                     && player.Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot })
                 {
-                    pilot.CaptureEffect(player, source, index, null, 0, defender);
+                    pilot.CaptureEffect(player, source, index, null, damage, defender);
                     continue;
                 }
                 ApplyEffect(player, effect, source, damage, casterPosition: defender, deferPoisonOutcome: true);
@@ -234,6 +234,36 @@ internal static class GoldfishEffects
                 if (player.Driver is TableGame.Seat defender)
                 {
                     defender.Game.ReturnAttackers();
+                }
+                break;
+            case EffectKind.ExchangeHand:
+                player.ExchangeHand();
+                break;
+            case EffectKind.DestroyPermanents when effect.TappedCreaturesOnly:
+                player.DestroyTappedCreatures();
+                break;
+            case EffectKind.DestroyPermanents:
+            case EffectKind.DamagePermanent:
+                if (eventTarget is null && player.Driver is not TableGame.Seat { Game.StackPilot: { UseCardModels: true } })
+                {
+                    eventTarget = player.ChoosePermanentTarget(effect);
+                }
+                if (eventTarget is not null && player.LegalPermanentTarget(effect, eventTarget) is { } victim)
+                {
+                    if (effect.Kind == EffectKind.DamagePermanent && source is not null)
+                    {
+                        TableCombat.DamagePermanent(player, source, victim.Controller!.Player, eventTarget, effect.Amount);
+                    }
+                    else if (effect.Kind == EffectKind.DestroyPermanents)
+                    {
+                        victim.Resolve();
+                    }
+                }
+                break;
+            case EffectKind.DamageOtherOpponents:
+                if (casterPosition is int damagedSeat && source is not null)
+                {
+                    player.DamageOtherOpponents(source, eventAmount, damagedSeat);
                 }
                 break;
             case EffectKind.PhaseOutWithAlly:

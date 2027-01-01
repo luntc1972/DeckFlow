@@ -1,0 +1,16 @@
+{
+  "card": "U.S.S. Prometheus, Prototype",
+  "note": "At eight charge, deals matching damage to each opponent other than the one hit in combat.",
+  "abilities": [
+    {
+      "line": "8+ | Multivector Assault Mode — Whenever U.S.S. Prometheus deals combat damage to an opponent, it deals that much damage to each other opponent.",
+      "requires": "spacecraft",
+      "when": "combatDamageToOpponent",
+      "kind": "damage",
+      "amount": "eventDamage",
+      "each": "otherOpponent",
+      "minimumCharge": 8,
+      "abilityWord": "Multivector Assault Mode"
+    }
+  ]
+}

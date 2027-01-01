@@ -23,9 +23,73 @@ internal sealed partial class GoldfishCardRuleReader
             body = text;
         }
 
+        void Expect(string printed)
+        {
+            if (body != printed)
+            {
+                Error(at + ".line", "expected the corresponding printed ability");
+            }
+        }
+
+        void Optional(string victim)
+        {
+            Text(item, "target", at, victim);
+            _ = Count(item, "upTo", at, 1);
+            Text(item, "policy", at, "largestVulnerableOpponent");
+        }
+
         EffectKind effect;
         switch (when, kind)
         {
+            case ("continuous", "hexproof"):
+                Fields(item, at, "line", "requires", "when", "kind", "minimumCharge");
+                if (minimum <= 0 || !body.Split(", ").Contains("hexproof", StringComparer.OrdinalIgnoreCase))
+                {
+                    Error(at + ".line", "expected printed hexproof with a charge threshold");
+                }
+                effect = EffectKind.SelfHexproof;
+                break;
+            case ("selfEnters", "destroy") when item.TryGetProperty("all", out _):
+                Fields(item, at, "line", "requires", "when", "kind", "all");
+                Text(item, "all", at, "tappedCreatures");
+                Expect($"When {GoldfishOracle.ShortName(card)} enters, destroy all tapped creatures.");
+                return new(line, required, new Effect(EffectKind.DestroyPermanents, Trigger.Resolution, 1) { TappedCreaturesOnly = true });
+            case ("selfEnters", "destroy"):
+                Fields(item, at, "line", "requires", "when", "kind", "target", "upTo", "policy");
+                Optional("artifactOrEnchantment");
+                Expect($"When {GoldfishOracle.ShortName(card)} enters, destroy up to one target artifact or enchantment.");
+                return new(line, required, new Effect(EffectKind.DestroyPermanents, Trigger.Resolution, 1)
+                {
+                    OptionalTarget = TableRemoval.Victims.Artifact | TableRemoval.Victims.Enchantment,
+                });
+            case ("selfEntersOrDies", "discardHand"):
+                Fields(item, at, "line", "requires", "when", "kind", "optional", "draw", "policy");
+                Text(item, "draw", at, "discardedCount");
+                Text(item, "policy", at, "keepComboPieces");
+                if (Flag(item, "optional", at) != true)
+                {
+                    Error(at + ".optional", "expected an optional exchange");
+                }
+                Expect($"When {GoldfishOracle.ShortName(card)} enters or dies, you may discard your hand. If you do, draw a card for each card discarded this way.");
+                return new(line, required, new Effect(EffectKind.ExchangeHand, Trigger.Resolution, 1),
+                    new Effect(EffectKind.ExchangeHand, Trigger.SelfDies, 1));
+            case ("teamAttack", "damage"):
+                Fields(item, at, "line", "requires", "when", "kind", "target", "upTo", "policy", "count", "minimumCharge");
+                Optional("creatureOrPlaneswalker");
+                int damage = Count(item, "count", at, 100);
+                Expect($"Whenever you attack, {GoldfishOracle.ShortName(card)} deals {damage} damage to up to one target creature or planeswalker.");
+                return new(line, required, new Effect(EffectKind.DamagePermanent, Trigger.TeamAttack, damage)
+                {
+                    OptionalTarget = TableRemoval.Victims.Creature | TableRemoval.Victims.Planeswalker,
+                    MinimumCharge = minimum,
+                });
+            case ("combatDamageToOpponent", "damage"):
+                Fields(item, at, "line", "requires", "when", "kind", "amount", "each", "minimumCharge", "abilityWord");
+                Text(item, "amount", at, "eventDamage");
+                Text(item, "each", at, "otherOpponent");
+                string prefix = item.TryGetProperty("abilityWord", out _) ? Text(item, "abilityWord", at) + " — " : "";
+                Expect($"{prefix}Whenever {GoldfishOracle.ShortName(card)} deals combat damage to an opponent, it deals that much damage to each other opponent.");
+                return new(line, required, new Effect(EffectKind.DamageOtherOpponents, Trigger.CombatDamage, 1) { MinimumCharge = minimum });
             case ("selfEnters", "phaseOut"):
                 Fields(item, at, "line", "requires", "when", "kind", "includeSource", "target", "upTo", "policy");
                 Text(item, "target", at, "yourCreature");

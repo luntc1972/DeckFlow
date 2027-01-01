@@ -24,7 +24,7 @@ internal static class TableProtection
 
     /// <summary>Checks whether the permanent still has temporary protection this turn.</summary>
     internal static bool IsActive(GoldfishPlayer player, Permanent permanent) =>
-        permanent.HasProtectiveEquipment || player.SpockProtected(permanent) || player.HasTurnHexproof(permanent) || HasGrant(player, permanent);
+        permanent.HasProtectiveEquipment || permanent.HasSelfHexproof || player.HasTurnHexproof(permanent) || HasGrant(player, permanent);
 
     /// <summary>Only protection that grants indestructible can prevent a sweeper.</summary>
     private static bool HasGrant(GoldfishPlayer player, Permanent permanent) =>

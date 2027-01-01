@@ -43,12 +43,11 @@ internal static class GoldfishRuleOwnership
     private static bool HasDirectHook(GoldfishCard card) =>
         card.CasalBackFace is not null || card.RalBackFace is not null || card.Name is
             "Antagonist Incorporator" or
-            "Dawnsire, Sunstar Dreadnought" or "Dreamtide Whale" or
+            "Dreamtide Whale" or
             "Doctor Doom, Unrivaled" or
             "Harmonic Prodigy" or
             "Proft's Eidetic Memory" or
             "The Lord Master of Hell" or
-            "The Mind Stone" or "The Ozolith" or "The Soul Stone" or "U.S.S. Defiant, Tough Little Ship" or
-            "U.S.S. Prometheus, Prototype" or
+            "The Mind Stone" or "The Ozolith" or "The Soul Stone" or
             "Wizard Class";
 }

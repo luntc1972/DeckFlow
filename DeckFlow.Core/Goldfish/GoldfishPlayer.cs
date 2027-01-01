@@ -1497,7 +1497,7 @@ internal sealed partial class GoldfishPlayer
         Permanent? best = null;
         foreach (Permanent permanent in Board)
         {
-            if (permanent.HasProtectiveEquipment || permanent.Land || (!permanent.Creature && permanent.Card.PermanentMana.Amount == 0
+            if (permanent.HasProtectiveEquipment || permanent.HasSelfHexproof || permanent.Land || (!permanent.Creature && permanent.Card.PermanentMana.Amount == 0
                 && permanent.Card.Effects.Count == 0 && permanent.Card.Station is null
                 && permanent.Card.CounterMultiplier <= 1 && !Policy.IsPiece(permanent.Id)))
             {

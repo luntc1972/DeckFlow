@@ -1,0 +1,15 @@
+{
+  "card": "U.S.S. Enterprise-C, Time-Tossed",
+  "note": "May discard its hand and draw that many cards on entry or death, keeping combo pieces.",
+  "abilities": [
+    {
+      "line": "When U.S.S. Enterprise-C enters or dies, you may discard your hand. If you do, draw a card for each card discarded this way.",
+      "requires": "spacecraft",
+      "when": "selfEntersOrDies",
+      "kind": "discardHand",
+      "optional": true,
+      "draw": "discardedCount",
+      "policy": "keepComboPieces"
+    }
+  ]
+}
