@@ -199,21 +199,28 @@ Compile definitions once during profiling. Give each supported ability exactly o
 
 The [open inventory](../goldfish-native-inventory.tsv) tracks decisions by card or face and production source file. Each row identifies the behavior C# owns and the mechanic needed to migrate it. One ability can have separate rows for recognition, execution and strategy. Source paths start under `DeckFlow.Core/Goldfish`. Test paths start under `DeckFlow.Core.Tests/Goldfish`. A suite name points to relevant tests. `missing` means no test was confirmed. Verify the individual assertion before retiring a branch.
 
-The initial scan of 180 production files identified 563 rows covering 239 names or faces and three shared land patterns. Of these, 287 lacked a confirmed test reference. These are baseline counts. Filter the inventory by category for the remaining work.
+The reviewed baseline spans 180 production files. It contains 597 decisions across 250 card names or faces and 12 shared patterns. Of these, 288 lacked a confirmed test reference. Filter the inventory by category for the remaining work.
 
 | Category | Initial rows | Category | Initial rows |
 |---|---:|---|---:|
-| Trigger | 84 | Land | 75 |
+| Trigger | 87 | Land | 77 |
 | Activation | 65 | Ownership | 64 |
-| Policy | 61 | Resolution | 46 |
-| Combo | 43 | Mana | 37 |
-| Replacement | 18 | Targeting | 23 |
-| Profile | 20 | Continuous | 15 |
-| Response | 12 | **Total** | **563** |
+| Policy | 63 | Resolution | 47 |
+| Combo | 45 | Mana | 37 |
+| Replacement | 21 | Targeting | 25 |
+| Profile | 30 | Continuous | 23 |
+| Response | 13 | **Total** | **597** |
 
-[GoldfishNativeInventoryTests](../../DeckFlow.Core.Tests/Goldfish/GoldfishNativeInventoryTests.cs) runs in the Goldfish test filter. It checks the inventory and counts quoted names in each source. The first row for a card and file records that count under `fileLiterals`. A dash refers to the same count. Zero means the behavior was identified through another route, such as a capability flag. Each zero count needs a source snippet in the anchor column. The check looks for those snippets, direct Oracle text gates and common forms of new name dispatch. Review each change in the counts. Remove rows as the corresponding code is retired and keep the count on the first remaining row.
+The Goldfish test filter runs two complementary checks.
 
-The check cannot prove completeness. Equal totals can conceal a branch swap or another use of an existing constant. Review helper calls, shared constants, exact Oracle text, flags, new single-card operations and code outside the scanned folder. Follow each from profiling through the stack and the fallback. For example, removing the name from a combo recognizer while retaining a dedicated payoff handler leaves an open row.
+- [GoldfishNativeInventoryTests](../../DeckFlow.Core.Tests/Goldfish/GoldfishNativeInventoryTests.cs) checks the rows, counts quoted names and flags common forms of new name dispatch. The first row for a card and file records the count under `fileLiterals`. A dash refers to the same count. Zero denotes indirect behavior such as a capability flag. Supply a source expression in the anchor column for those rows. The anchor must match one source line unless it has a count prefix such as `2x ` for two matching lines. String constant declarations do not count.
+- [GoldfishOracleDispatchTests](../../DeckFlow.Core.Tests/Goldfish/GoldfishOracleDispatchTests.cs) compares exact wording checks, switch arms, selected helpers and referenced constants with a [reviewed snapshot](../../DeckFlow.Core.Tests/Goldfish/Fixtures/goldfish-oracle-dispatch.txt). This catches edits to comparisons such as the life payment and drain options for Niv-Mizzet, Ghost Counsel, even when the card name count stays fixed. The snapshot includes shared grammar encountered in these checks. Only the inventory tracks migration work.
+
+For each changed expression, check which ability, policy or special restriction it selects. Keep shared exceptions such as the pilot’s limited combat keyword support visible until the restriction is removed or proved generally applicable. Ordinary operations such as investigate, proliferate and explore can remain in the shared parser. A special rule doubling proliferations still needs its own migration row.
+
+When retiring behavior, remove the corresponding rows and leave the literal count on the first remaining row. To update the snapshot, set `GOLDFISH_RECORD_DISPATCH=1` for the `Production_OracleDispatch_MatchesReviewedExpressions` test only. Recording deliberately fails the test. Review the diff against the inventory and run the filter again with the variable unset.
+
+The checks use source text. They cannot prove completeness. Review indirect calls, flags, aliases, alternate syntax, equal-count branch swaps and code outside the scanned folder. Follow each from profiling through the stack and the fallback. Removing the name from a combo recognizer while retaining a dedicated payoff handler leaves an open row.
 
 ### Delivery alongside S3 and S4
 

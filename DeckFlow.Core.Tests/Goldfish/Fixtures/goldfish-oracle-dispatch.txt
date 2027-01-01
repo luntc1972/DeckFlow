@@ -1,0 +1,317 @@
+GoldfishCardProfiler.Lines.cs	if (!backFace && ((card.PermanentMana.LegendaryColorChoice && line == HalflingLegendaryMana)
+GoldfishCardProfiler.Lines.cs	if (!backFace && line.Equals(GoldfishOracle.ArtifactBlueManaLine, StringComparison.OrdinalIgnoreCase)
+GoldfishCardProfiler.Lines.cs	if (!backFace && line.StartsWith("Whenever an opponent draws a card,", StringComparison.OrdinalIgnoreCase)
+GoldfishCardProfiler.Lines.cs	if (!backFace && !clause.Contains(':'))
+GoldfishCardProfiler.Lines.cs	sentence.Equals("You may look at the top card of your library any time", StringComparison.OrdinalIgnoreCase)
+GoldfishCardProfiler.cs	internal const string TappedEntryLine = "Creatures your opponents control enter tapped.";
+GoldfishCardProfiler.cs	private const string HalflingLegendaryMana = "{T}: Add one mana of any color. Spend this mana only to cast a legendary spell, and that spell can't be countered.";
+GoldfishCardProfiler.cs	.Where(line => !line.Contains('.') && !line.Contains(':') && line.Length <= 80));
+GoldfishCardProfiler.cs	if (text.Contains("Transmute", StringComparison.Ordinal)
+GoldfishCardProfiler.cs	if (permanent && !isLand && text.Contains(TappedEntryLine, StringComparison.Ordinal))
+GoldfishCardProfiler.cs	if (!line.Text.StartsWith(prefix, StringComparison.Ordinal))
+GoldfishCardProfiler.cs	if (line.TrimEnd('.').Split(',').Any(keyword => keyword.Trim().Equals("trample", StringComparison.OrdinalIgnoreCase)))
+GoldfishCardProfiler.cs	private static ManaCondition ReadConditionalMana(string name, string line) => (name, line.Trim()) switch
+GoldfishCardProfiler.cs	{
+GoldfishCardProfiler.cs	("Mox Amber", "{T}: Add one mana of any color among legendary creatures and planeswalkers you control.") =>
+GoldfishCardProfiler.cs	ManaCondition.LegendaryColors,
+GoldfishCardProfiler.cs	("Mox Opal", "Metalcraft — {T}: Add one mana of any color. Activate only if you control three or more artifacts.") =>
+GoldfishCardProfiler.cs	ManaCondition.Metalcraft,
+GoldfishCardProfiler.cs	_ => ManaCondition.None,
+GoldfishCardProfiler.cs	};
+GoldfishCardProfiler.cs	if (subject.Equals("this creature", StringComparison.OrdinalIgnoreCase)
+GoldfishCardProfiler.cs	|| subject.Equals(cardName, StringComparison.OrdinalIgnoreCase)
+GoldfishCardProfiler.cs	|| subject.Equals(GoldfishOracle.ShortName(cardName), StringComparison.OrdinalIgnoreCase))
+GoldfishCardRules.cs	if (end <= 5 || !line.StartsWith("When ", StringComparison.Ordinal)
+GoldfishCardRules.cs	return line[(end + 2)..] switch
+GoldfishCardRules.cs	{
+GoldfishCardRules.cs	"create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\"" => GoldfishScalingToken.Construct,
+GoldfishCardRules.cs	"create a white Gnome Soldier artifact creature token with \"This token's power and toughness are each equal to the number of artifacts and/or creatures you control.\"" => GoldfishScalingToken.GnomeSoldier,
+GoldfishCardRules.cs	_ => null,
+GoldfishCardRules.cs	};
+GoldfishCastingRestrictions.cs	internal static Rule ReadLine(string line) => line.Trim().TrimEnd('.').Replace('’', '\'') switch
+GoldfishCastingRestrictions.cs	{
+GoldfishCastingRestrictions.cs	"Each player can't cast more than one spell each turn" => Rule.OneSpell,
+GoldfishCastingRestrictions.cs	"Each player can't cast more than one noncreature spell each turn" => Rule.OneNoncreature,
+GoldfishCastingRestrictions.cs	"Each player who has cast a nonartifact spell this turn can't cast additional nonartifact spells" => Rule.OneNonartifact,
+GoldfishCastingRestrictions.cs	"Your opponents can't cast spells from anywhere other than their hands" => Rule.OpponentsFromHand,
+GoldfishCastingRestrictions.cs	"Your opponents can't cast spells during your turn" => Rule.OpponentsDuringYourTurn,
+GoldfishCastingRestrictions.cs	"During your turn, your opponents can't cast spells or activate abilities of artifacts, creatures, or enchantments"
+GoldfishCastingRestrictions.cs	=> Rule.OpponentsSpellsAndAbilitiesDuringYourTurn,
+GoldfishCastingRestrictions.cs	_ => Rule.None,
+GoldfishCastingRestrictions.cs	};
+GoldfishCounterEngineCards.cs	private const string JaheiraName = "Jaheira, Friend of the Forest";
+GoldfishEffects.cs	ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack)
+GoldfishEffects.cs	|| (ability == Trigger.EntersAndUpkeep && trigger == Trigger.TurnStart);
+GoldfishOracle.cs	internal const string MarthaClueEvasion = "Martha Jones and up to one other target creature can't be blocked this turn";
+GoldfishOracle.cs	private const string GhostCounsel = "Niv-Mizzet, Ghost Counsel";
+GoldfishOracle.cs	private const string GhostCounselDrain = "{T}: Each opponent loses 1 life and you gain 1 life.";
+GoldfishOracle.cs	private const string GhostCounselDraw = "you may pay that much life. If you do, draw that many cards.";
+GoldfishOracle.cs	internal const string ArtifactBlueManaLine = "Tap an untapped artifact you control: Add {U}.";
+GoldfishOracle.cs	private const string TithePaymentLine = "that player may pay {2}. If the player doesn't, you create a Treasure token.";
+GoldfishOracle.cs	&& text.TrimStart('•', ' ').Equals("Each player may discard their hand and draw five cards.", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	&& text == "target opponent loses that much life.")
+GoldfishOracle.cs	Effect? revenant = (timing, text) switch
+GoldfishOracle.cs	{
+GoldfishOracle.cs	(Trigger.CardDrawn, "if there are eight or more permanent cards in your graveyard, target opponent loses 1 life and you gain 1 life.")
+GoldfishOracle.cs	=> new Effect(EffectKind.TargetOpponentLifeLoss, timing, 1) { DrainLifeGain = 1, RequiresDescendEight = true },
+GoldfishOracle.cs	(Trigger.Resolution, "surveil 2. Then for each card you put on top of your library, you draw a card and you lose 3 life.")
+GoldfishOracle.cs	=> new Effect(EffectKind.RevenantSurveil, timing, 2),
+GoldfishOracle.cs	_ => null,
+GoldfishOracle.cs	};
+GoldfishOracle.cs	Effect? counsel = (timing, text) switch
+GoldfishOracle.cs	{
+GoldfishOracle.cs	(Trigger.LifeGained, GhostCounselDraw) => new Effect(EffectKind.DrawWithGainedLife, timing, 0) { AmountFromLifeEvent = true },
+GoldfishOracle.cs	(Trigger.Activation, GhostCounselDrain) => new Effect(EffectKind.OpponentLifeLoss, timing, 1)
+GoldfishOracle.cs	{
+GoldfishOracle.cs	DrainLifeGain = 1,
+GoldfishOracle.cs	ActivationTaps = true,
+GoldfishOracle.cs	ActivationCost = new Cost(),
+GoldfishOracle.cs	},
+GoldfishOracle.cs	_ => null,
+GoldfishOracle.cs	};
+GoldfishOracle.cs	&& text.Equals("you gain 1 life if this is the first time this ability has resolved this turn. "
+GoldfishOracle.cs	+ "If it's the second time, draw a card. If it's the third time, put a +1/+1 counter on each creature you control.",
+GoldfishOracle.cs	StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (timing == Trigger.TokenBatchEntered && text.Equals("you may draw a card.", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (timing == Trigger.OpponentDrawsCard && text.Equals(TithePaymentLine, StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	bool grantFlying = text.Equals("Other artifact creatures you control have flying.", StringComparison.OrdinalIgnoreCase);
+GoldfishOracle.cs	bool animateArtifacts = text.Equals(
+GoldfishOracle.cs	"Each noncreature artifact you control becomes a 4/4 artifact creature until end of turn.", StringComparison.OrdinalIgnoreCase);
+GoldfishOracle.cs	if (text.Equals(ArtifactBlueManaLine, StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	|| LegendaryCreatureMana.IsMatch(ability) || ability.Equals(ArtifactBlueManaLine, StringComparison.OrdinalIgnoreCase)
+GoldfishOracle.cs	|| IsForeshadowActivation(cardName, ability) || (cardName == GhostCounsel && ability == GhostCounselDrain)))
+GoldfishOracle.cs	text.TrimEnd('.').Equals("Instant and sorcery spells you cast cost {1} less to cast", StringComparison.OrdinalIgnoreCase);
+GoldfishOracle.cs	&& ability.Equals("Discard a card: Add {B}", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	&& ability.Equals("{B}, {T}, Discard a card: Add {B}{B}{B}", StringComparison.OrdinalIgnoreCase)
+GoldfishOracle.cs	&& text.Equals("this enchantment deals 1 damage to any target and you gain 1 life", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (timing == Trigger.AnyCardDiscarded && text.Equals("you may gain 1 life", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (timing == Trigger.Resolution && sourceEnters && text.Equals("each opponent discards a card", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (timing == Trigger.DiscardBatch && text.Equals("Tinybones deals 1 damage to each opponent", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	&& text.Equals(MarthaClueEvasion, StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (timing == Trigger.EntersOrAttacks && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (timing == Trigger.ClueSacrificed && text.Equals("Astrid Peth explores", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	&& text.TrimEnd('.').Equals("The Third Doctor gets +1/+1 for each noncreature token you control", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	&& text.TrimEnd('.').Equals("create your choice of a Clue token, a Food token, or a Treasure token", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (timing == Trigger.Resolution && sourceEnters && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	&& text.Equals("put a +1/+1 counter on target creature you control other than Rosie Cotton", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (timing == Trigger.Landfall && text.Equals("add one mana of any color", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (timing == Trigger.Activation && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (timing == Trigger.TokenSacrificed && text.Equals("create a tapped Treasure token", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	&& text.Equals("If you would create a Clue, Food, or Treasure token, instead create one of each", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	&& text.Equals("If you would create a Food token, instead create a Food token and a Treasure token", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (timing == Trigger.OtherNontokenCreatureEnters && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (timing == Trigger.Landfall && text.Equals("create a Food token or a Treasure token", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (timing == Trigger.Resolution && text.Equals("Lands you control enter untapped", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (text.Equals("each opponent gets a poison counter", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
+GoldfishOracle.cs	|| text.Equals("proliferate", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	EffectKind kind = text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
+GoldfishOracle.cs	if (timing == Trigger.Resolution && text.Equals("If you would proliferate, proliferate twice instead", StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	if (text.Equals("this creature explores", StringComparison.OrdinalIgnoreCase)
+GoldfishOracle.cs	|| text.Equals(explorerName + " explores", StringComparison.OrdinalIgnoreCase)
+GoldfishOracle.cs	|| (sourceEnters && text.Equals("it explores", StringComparison.OrdinalIgnoreCase)))
+GoldfishOracle.cs	if (countIsX && text.AsSpan(counters.Length).StartsWith(powerClause, StringComparison.OrdinalIgnoreCase))
+GoldfishOracle.cs	return subject.Equals(name, StringComparison.OrdinalIgnoreCase)
+GoldfishOracle.cs	|| subject.Equals(ShortName(name), StringComparison.OrdinalIgnoreCase)
+GoldfishOracle.cs	|| subject.StartsWith("this ", StringComparison.OrdinalIgnoreCase);
+GoldfishOracle.cs	return condition switch
+GoldfishOracle.cs	{
+GoldfishOracle.cs	"the beginning of your upkeep" or "the beginning of each upkeep" => Trigger.TurnStart,
+GoldfishOracle.cs	"the beginning of combat on your turn" or "the beginning of each combat" => Trigger.CombatStart,
+GoldfishOracle.cs	"the beginning of your end step" or "the beginning of each end step" => Trigger.EndStep,
+GoldfishOracle.cs	_ => null,
+GoldfishOracle.cs	};
+GoldfishOracle.cs	bool self = condition.StartsWith(subject + " ", StringComparison.Ordinal)
+GoldfishOracle.cs	|| condition.StartsWith(shortName + " ", StringComparison.Ordinal)
+GoldfishOracle.cs	|| condition.StartsWith("this ", StringComparison.Ordinal);
+GoldfishOracle.cs	if (condition == "you discard a card" && subject == "feast of sanity")
+GoldfishOracle.cs	if (condition == "a player discards a card" && subject == "confessor")
+GoldfishOracle.cs	if (condition == "a player discards one or more cards" && subject == "tinybones, pocket nuisance")
+GoldfishOracle.cs	if (condition == "one or more tokens you control enter" && subject == "mister fantastic, reed richards")
+GoldfishOracle.cs	if (condition == "an opponent draws a card" && subject == "smothering tithe")
+GoldfishOracle.cs	if (condition == "you sacrifice a food" && subject == "nuka-cola vending machine")
+GoldfishOracle.cs	if (condition == "you sacrifice a clue" || (condition == "you sacrifice a clue or food" && subject == "astrid peth"))
+GoldfishOracle.cs	if (condition == "a token you control enters" && subject == "belladonna took")
+GoldfishOracle.cs	if (condition is "a commander you control enters or attacks" or "a commander you control enters the battlefield or attacks")
+GoldfishOracle.cs	if (charge.Success && (charged == subject || charged == shortName || charged.StartsWith("this ", StringComparison.Ordinal)))
+GoldfishOracle.cs	if (self && (condition.EndsWith(" enters and at the beginning of your upkeep", StringComparison.Ordinal)
+GoldfishOracle.cs	|| condition.EndsWith(" enters the battlefield and at the beginning of your upkeep", StringComparison.Ordinal)))
+GoldfishOracle.cs	if (self && (condition.EndsWith(" enters or attacks", StringComparison.Ordinal)
+GoldfishOracle.cs	|| condition.EndsWith(" enters the battlefield or attacks", StringComparison.Ordinal)))
+GoldfishOracle.cs	if (self && condition.EndsWith(" or another creature you control dies", StringComparison.Ordinal))
+GoldfishOracle.cs	if (condition == "rosie cotton enters")
+GoldfishOracle.cs	if (condition == "you create a token")
+GoldfishOracle.cs	if (self && condition.EndsWith(" deals combat damage to a player", StringComparison.Ordinal))
+GoldfishOracle.cs	return condition switch
+GoldfishOracle.cs	{
+GoldfishOracle.cs	"you attack" or "one or more creatures you control attack" or "a creature you control attacks" => Trigger.TeamAttack,
+GoldfishOracle.cs	"a creature you control dies" => Trigger.CreatureDies,
+GoldfishOracle.cs	"another creature you control dies" => Trigger.OtherCreatureDies,
+GoldfishOracle.cs	"a creature you control enters" or "a creature enters" or "a creature enters the battlefield"
+GoldfishOracle.cs	or "a creature enters under your control" or "a creature enters the battlefield under your control" => Trigger.CreatureEnters,
+GoldfishOracle.cs	"another creature you control enters" or "another creature enters" or "another creature enters the battlefield"
+GoldfishOracle.cs	or "another creature enters under your control" or "another creature enters the battlefield under your control" => Trigger.OtherCreatureEnters,
+GoldfishOracle.cs	"another nontoken creature you control enters" => Trigger.OtherNontokenCreatureEnters,
+GoldfishOracle.cs	"you draw a card" => Trigger.CardDrawn,
+GoldfishOracle.cs	"you draw your second card each turn" => Trigger.SecondCardDrawn,
+GoldfishOracle.cs	"you gain life" => Trigger.LifeGained,
+GoldfishOracle.cs	"you cast a creature spell" => Trigger.CreatureCast,
+GoldfishOracle.cs	"you cast a creature or spacecraft spell" => Trigger.CreatureOrSpacecraftCast,
+GoldfishOracle.cs	"you cast a spell" => Trigger.SpellCast,
+GoldfishOracle.cs	"you cast a legendary spell" => Trigger.LegendarySpellCast,
+GoldfishOracle.cs	"you cast an instant or sorcery spell" => Trigger.InstantOrSorceryCast,
+GoldfishOracle.cs	"you cast a noncreature spell" => Trigger.NoncreatureCast,
+GoldfishOracle.cs	"a land enters the battlefield under your control" or "a land you control enters" => Trigger.Landfall,
+GoldfishOracle.cs	_ => null,
+GoldfishOracle.cs	};
+GoldfishOracle.cs	internal static int Count(string text) => text.ToLowerInvariant() switch
+GoldfishOracle.cs	{
+GoldfishOracle.cs	"a" or "an" or "one" => 1,
+GoldfishOracle.cs	"two" or "x" => 2,
+GoldfishOracle.cs	"three" => 3,
+GoldfishOracle.cs	"four" => 4,
+GoldfishOracle.cs	"five" => 5,
+GoldfishOracle.cs	"six" => 6,
+GoldfishOracle.cs	"seven" => 7,
+GoldfishOracle.cs	"eight" => 8,
+GoldfishOracle.cs	"nine" => 9,
+GoldfishOracle.cs	"ten" => 10,
+GoldfishOracle.cs	_ => int.Parse(text, CultureInfo.InvariantCulture),
+GoldfishOracle.cs	};
+GoldfishPlayer.Counsel.cs	if (cost.Symbols.Count > 0 && ControlsCounsel("K'rrik, Son of Yawgmoth"))
+GoldfishPlayer.Counsel.cs	if (ControlsCounsel("Sheoldred, the Apocalypse"))
+GoldfishPlayer.Counsel.cs	if (ControlsCounsel("Lotho, Corrupt Shirriff"))
+GoldfishPlayer.Counsel.cs	if (ControlsCounsel("Blind Obedience") && Mana.Pay(new Cost { Symbols = [new(ManaColor.White | ManaColor.Black)] }))
+GoldfishPlayer.Counsel.cs	if (Driver.Life > 4 && ControlsCounsel("Black Market Connections"))
+GoldfishPlayer.Counsel.cs	if (_lurrusTurn != Driver.Turn && ControlsCounsel("Lurrus of the Dream-Den"))
+GoldfishPlayer.Counsel.cs	if (_orbTurn != Driver.Turn && (Driver.Life <= 8 || ControlsCounsel("Niv-Mizzet, Ghost Counsel"))
+GoldfishPlayer.Counsel.cs	&& ControlsCounsel("Zuran Orb") && Board.Find(p => p.Land && p.Tapped) is { } land)
+GoldfishPlayer.Doctor.cs	private const string GandalfWhite = "Gandalf the White";
+GoldfishPlayer.Doctor.cs	private const string DoctorFoodEngine = "The Cabbage Merchant";
+GoldfishPlayer.Doctor.cs	private const string DoctorSpot = "Spot, Felis catus";
+GoldfishPlayer.Doctor.cs	if (legend && permanent.Id >= 0 && ControlsDoctorCard(DoctorSpot))
+GoldfishPlayer.Doctor.cs	if (!Card(id).IsHistoric || !ControlsDoctorCard("Teshar, Ancestor's Apostle"))
+GoldfishPlayer.Doctor.cs	if (ControlsDoctorCard("Sylvan Library"))
+GoldfishPlayer.Doctor.cs	if (!card.IsCreature && ControlsDoctorCard(DoctorFoodEngine))
+GoldfishPlayer.Doctor.cs	bool anyPermanent = ControlsDoctorCard("High Fae Trickster");
+GoldfishPlayer.Doctor.cs	if (_doctorFlashTurn == Driver.Turn || (!anyPermanent && !ControlsDoctorCard(GandalfWhite)) || Driver.Finished)
+GoldfishPlayer.Doctor.cs	if (ControlsDoctorCard(DoctorFoodEngine))
+GoldfishPlayer.Events.cs	Board.Any(permanent => !permanent.Removed && (permanent.Card.OracleText.Contains("shroud", StringComparison.OrdinalIgnoreCase)
+GoldfishPlayer.Events.cs	|| permanent.Card.OracleText.Contains("protection from blue", StringComparison.OrdinalIgnoreCase)
+GoldfishPlayer.Events.cs	|| permanent.Card.OracleText.Contains("protection from everything", StringComparison.OrdinalIgnoreCase)
+GoldfishPlayer.Events.cs	|| permanent.Card.OracleText.Contains("can't be the target", StringComparison.OrdinalIgnoreCase)));
+GoldfishPlayer.LandModels.cs	&& card.OracleText.AsSpan().Trim().Equals("{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+GoldfishPlayer.LandModels.cs	StringComparison.OrdinalIgnoreCase);
+GoldfishStackPilot.Events.cs	&& card.OracleText == "Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life."
+GoldfishStackPilot.Events.cs	if (line == "Flash" || card.Station is not null && (line.StartsWith("Station (", StringComparison.Ordinal)
+GoldfishStackPilot.Events.cs	|| line.EndsWith("+ | Flying", StringComparison.Ordinal)))
+GoldfishStackPilot.Payments.cs	&& card.OracleText == "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."
+GoldfishStackPilot.Payments.cs	&& card.OracleText == "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power."
+GoldfishStackPilot.Targets.cs	private const string BounceOne = "Return target creature to its owner's hand.";
+GoldfishStackPilot.Targets.cs	private const string BounceAndDraw = BounceOne + "\nDraw a card.";
+GoldfishStackPilot.Targets.cs	private const string BounceTwo = "Return two target creatures to their owners' hands.";
+GoldfishStackPilot.Targets.cs	private const string BounceOptional = "Return up to two target creatures to their owners' hands.";
+GoldfishStackPilot.Targets.cs	private const string BouncePlayer = "Return all nonland permanents target player controls to their owner's hand.";
+GoldfishStackPilot.Targets.cs	private const string Blink = "Exile target creature you control, then return that card to the battlefield under your control.";
+GoldfishStackPilot.Targets.cs	if (card.OracleText == BounceAndDraw)
+GoldfishStackPilot.Targets.cs	return card.OracleText switch
+GoldfishStackPilot.Targets.cs	{
+GoldfishStackPilot.Targets.cs	BounceOne => SimpleInstant(card, ManaColor.Blue),
+GoldfishStackPilot.Targets.cs	Blink => SimpleInstant(card, ManaColor.White),
+GoldfishStackPilot.Targets.cs	BouncePlayer => card.Types == CardType.Sorcery && card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce,
+GoldfishStackPilot.Targets.cs	BounceTwo or BounceOptional => card.Types == CardType.Sorcery,
+GoldfishStackPilot.Targets.cs	_ => false,
+GoldfishStackPilot.Targets.cs	};
+GoldfishStackPilot.Targets.cs	if (player.Card(id).OracleText != BounceOne || !player.MayCast(id))
+GoldfishStackPilot.Targets.cs	if (!CanAnnounce(caster, id, chosen) || player.Card(id).OracleText is not (Blink or BounceOne)
+GoldfishStackPilot.Targets.cs	bool countValid = card.OracleText switch
+GoldfishStackPilot.Targets.cs	{
+GoldfishStackPilot.Targets.cs	BounceTwo => targets.Length == 2,
+GoldfishStackPilot.Targets.cs	BounceOptional => targets.Length <= 2,
+GoldfishStackPilot.Targets.cs	BouncePlayer or BounceOne or BounceAndDraw or Blink => targets.Length == 1,
+GoldfishStackPilot.Targets.cs	_ => false,
+GoldfishStackPilot.Targets.cs	};
+GoldfishStackPilot.Targets.cs	if (card.OracleText == BouncePlayer)
+GoldfishStackPilot.Targets.cs	&& (card.OracleText != Blink || owner == caster)
+GoldfishStackPilot.Targets.cs	else if (card.OracleText == Blink)
+GoldfishStackPilot.Targets.cs	if (card.OracleText == BounceAndDraw)
+GoldfishStackPilot.cs	&& card.OracleText == "Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life.";
+GoldfishStackPilot.cs	return card.Types == CardType.Creature && card.OracleText switch
+GoldfishStackPilot.cs	{
+GoldfishStackPilot.cs	"First strike" => card.Effects.Count == 0,
+GoldfishStackPilot.cs	"Double strike" => card.Effects is [var strike] && strike == new Effect(EffectKind.DoubleStrike, Trigger.Continuous, 1),
+GoldfishStackPilot.cs	"" => card.Effects.All(SupportedTrigger) || card.Effects is [var ability]
+GoldfishStackPilot.cs	&& ability == new Effect(EffectKind.Infect, Trigger.Continuous, 1),
+GoldfishStackPilot.cs	_ => false,
+GoldfishStackPilot.cs	};
+GoldfishStackPilot.cs	&& card.OracleText.StartsWith("Counter target ", StringComparison.OrdinalIgnoreCase)
+GoldfishStackPilot.cs	&& !card.OracleText.Contains(" unless ", StringComparison.OrdinalIgnoreCase)
+GoldfishStackPilot.cs	spell.OracleText.Split('\n', StringSplitOptions.TrimEntries).Contains(
+GoldfishStackPilot.cs	spell.IsPermanent ? "You have hexproof." : "You gain hexproof until end of turn.", StringComparer.Ordinal);
+GoldfishStation.cs	internal static int Multiplier(string text) => Boost.Match(text).Groups["factor"].Value.ToLowerInvariant() switch
+GoldfishStation.cs	{
+GoldfishStation.cs	"doubled" => 2,
+GoldfishStation.cs	"tripled" => 3,
+GoldfishStation.cs	_ => 1,
+GoldfishStation.cs	};
+GoldfishWinota.cs	line.Equals("Changeling", StringComparison.OrdinalIgnoreCase)
+GoldfishWinota.cs	|| line.StartsWith("Changeling (", StringComparison.OrdinalIgnoreCase));
+Swaps/InteractionReader.cs	private const string Count = @"(?:(?:up to )?(?:one|two|three|four|five|X) |any number of )?";
+Swaps/InteractionReader.cs	overload |= clause.StartsWith("Overload ", StringComparison.OrdinalIgnoreCase);
+Swaps/InteractionReader.cs	&& !clause.Contains("only as a sorcery", StringComparison.OrdinalIgnoreCase);
+TableArtifactEngine.cs	&& HasOracleLine(card, "Whenever one or more +1/+1 counters are put on Lonis, investigate that many times.")
+TableArtifactEngine.cs	&& HasOracleLine(card, "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.");
+TableArtifactEngine.cs	&& card.Types.HasFlag(CardType.Artifact) && HasOracleLine(card, "Sacrifice an artifact: Put a +1/+1 counter on target creature.");
+TableArtifactEngine.cs	&& HasOracleLine(card, "Whenever another permanent you control enters, each opponent mills a card.");
+TableArtifactEngine.cs	if (line is "Whenever you sacrifice a Clue, " + GoldfishOracle.MarthaClueEvasion + ".")
+TableArtifactEngine.cs	&& line is "{4}{U}: This land becomes a copy of target creature you control until end of turn, except it isn't legendary and it's a Robot artifact in addition to its other types."
+TableBillLonis.cs	private const string JaheiraName = "Jaheira, Friend of the Forest";
+TableBillLonis.cs	&& HasOracleLine(card, "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.");
+TableBillLonis.cs	&& HasOracleLine(card, "If you would create a Clue, Food, or Treasure token, instead create one of each.")
+TableBillLonis.cs	: card.Name == JaheiraName && HasOracleLine(card, "Tokens you control have \"{T}: Add {G}.\""));
+TableCounterspell.cs	private const string SwanBird = "Its controller creates a 2/2 blue Bird creature token with flying";
+TableCounterspell.cs	private const string FlareAlternative = "You may sacrifice a nontoken blue creature rather than pay this spell's mana cost";
+TableCounterspell.cs	&& (HandlesStackSpell(card) || card.Answers.HasFlag(Answer.Counterspell) || card.OracleText.Contains("counter target", StringComparison.OrdinalIgnoreCase));
+TableCounterspell.cs	.Any(line => line.StartsWith("this spell can't be countered", StringComparison.OrdinalIgnoreCase)
+TableCounterspell.cs	|| line.StartsWith(card.Name + " can't be countered", StringComparison.OrdinalIgnoreCase));
+TableCounterspell.cs	"Reverse the Polarity" => card.OracleText.Contains("Counter all other spells", StringComparison.OrdinalIgnoreCase),
+TableCounterspell.cs	"Bilbo's Gambit" => card.OracleText.Contains("Return target spell", StringComparison.OrdinalIgnoreCase),
+TableCounterspell.cs	_ => false,
+TableCounterspell.cs	};
+TableCounterspell.cs	&& card.OracleText.Contains(SwanBird, StringComparison.OrdinalIgnoreCase);
+TableCounterspell.cs	&& card.OracleText.Contains(FlareAlternative, StringComparison.OrdinalIgnoreCase);
+TableCounterspell.cs	internal static bool ReadsAnswerRider(GoldfishCard card, string clause) => card.Name switch
+TableCounterspell.cs	{
+TableCounterspell.cs	"Dovin's Veto" => clause.Equals("This spell can't be countered", StringComparison.OrdinalIgnoreCase),
+TableCounterspell.cs	"Swan Song" => clause.Equals(SwanBird, StringComparison.OrdinalIgnoreCase),
+TableCounterspell.cs	"Flare of Denial" => clause.Equals(FlareAlternative, StringComparison.OrdinalIgnoreCase),
+TableCounterspell.cs	_ => false,
+TableCounterspell.cs	};
+TableRemoval.cs	private const string ExileWithLifeGain = "Exile target creature. Its controller gains life equal to its power.";
+TableRemoval.cs	private const string PlayerBounce = "Return all nonland permanents target player controls to their owner's hand";
+TableRemoval.cs	private const string RiftOracle = "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U}";
+TableRemoval.cs	line.Equals(ExileWithLifeGain, StringComparison.OrdinalIgnoreCase);
+TableRemoval.cs	text.Trim().TrimEnd('.').Replace('’', '\'').Equals(PlayerBounce, StringComparison.OrdinalIgnoreCase);
+TableRemoval.cs	if (spell && text.Trim().Replace('’', '\'').ReplaceLineEndings("\n").Equals(RiftOracle, StringComparison.OrdinalIgnoreCase))
+TableRemoval.cs	case "Chaos Warp" when text.Contains("shuffles it into", StringComparison.OrdinalIgnoreCase):
+TableRemoval.cs	case "Rapid Hybridization" when text.Contains("Frog Lizard", StringComparison.OrdinalIgnoreCase):
+TableRemoval.cs	case "Slip Out the Back" when text.Contains("phases out", StringComparison.OrdinalIgnoreCase):
+TableRemoval.cs	case "Serum Snare" when text.Contains("proliferate", StringComparison.OrdinalIgnoreCase):
+TableRemoval.cs	case "Untimely Malfunction" when text.Contains("Destroy target artifact", StringComparison.OrdinalIgnoreCase):
+TableRepeatableUntapFinish.cs	|| !HasOracleLine(elder.Card, "{T}: Untap two target lands.")
+TableRepeatableUntapFinish.cs	|| !HasOracleLine(staff.Card, "{1}: Untap this artifact.")
+TableRepeatableUntapFinish.cs	|| !HasOracleLine(staff.Card, "{3}, {T}: Untap target creature.")
+TableRepeatableUntapFinish.cs	|| !HasOracleLine(shooter.Card, "{T}: This creature deals 1 damage to any target.")
+TableRepeatableUntapFinish.cs	card.OracleText.Split('\n', StringSplitOptions.TrimEntries).Contains(line, StringComparer.Ordinal);
+TableRepeatableUntapFinish.cs	line is "{T}: Add one mana of any color that a land an opponent controls could produce."
+TableRepeatableUntapFinish.cs	or "This land enters tapped unless you have two or more opponents."
+TableRepeatableUntapFinish.cs	or "When this land enters, you gain 1 life."
+TableRepeatableUntapFinish.cs	or "Cycling {2} ({2}, Discard this card: Draw a card.)";
+TableTookVending.cs	&& card.OracleText.Contains("If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead.", StringComparison.Ordinal)
+TableTookVending.cs	&& HasOracleLine(card, "Sacrifice three Foods: Draw a card.");
+TableTookVending.cs	&& card.OracleText.Contains("Whenever you sacrifice a Food, create a tapped Treasure token.", StringComparison.Ordinal);
+TableWalkingBallista.cs	private const string BallistaCounterAbility = "{4}: Put a +1/+1 counter on this creature.";
+TableWalkingBallista.cs	&& HasOracleLine(card, "This creature enters with X +1/+1 counters on it.")
+TableWalkingBallista.cs	&& HasOracleLine(card, "Remove a +1/+1 counter from this creature: It deals 1 damage to any target.");
+TableWalkingBallista.cs	&& HasOracleLine(piece.Card, BallistaCounterAbility));
+TableWalkingBallista.cs	&& !target.Player.Board.Exists(piece => !piece.Removed && HasOracleLine(piece.Card, "You have hexproof."));

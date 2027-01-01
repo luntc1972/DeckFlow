@@ -10,6 +10,7 @@ public sealed class GoldfishNativeInventoryTests
     [InlineData("if (card.Name == \"New Card\")")]
     [InlineData("ControlsCounsel(\"New Card\")")]
     [InlineData("ControlsDoctorCard(\"New Card\")")]
+    [InlineData("payoff == \"New Card\"")]
     [InlineData("case \"New Card\":")]
     [InlineData("\"New Card\" => true,")]
     [InlineData("const string Key = \"New Card\";")]
@@ -44,13 +45,20 @@ public sealed class GoldfishNativeInventoryTests
         Assert.Equal(["new card", "Known Card"], FindReferences(line, cards));
     }
 
-    [Theory]
-    [InlineData("card.OracleText == Blink")]
-    [InlineData("card.OracleText is not (Blink or BounceOne)")]
-    [InlineData("line is \"When this land enters, you gain 1 life.\"")]
-    public void OracleGate_IndirectComparison_RequiresInventory(string line)
+    [Fact]
+    public void HasAnchor_OnlyConstantDeclarationRemains_Fails()
     {
-        Assert.Matches(OracleGate, line);
+        Assert.False(HasAnchor(["private const string Blink = \"Blink text.\";"], "Blink"));
+        Assert.True(HasAnchor(["if (card.OracleText == Blink)"], "Blink"));
+    }
+
+    [Fact]
+    public void HasAnchor_RepeatedBranch_RequiresExactLineCount()
+    {
+        const string check = "if (card.OracleText == Blink)";
+        Assert.True(HasAnchor([check, check], "2x Blink"));
+        Assert.False(HasAnchor([check], "2x Blink"));
+        Assert.False(HasAnchor([check, check], "Blink"));
     }
 
     [Fact]
@@ -109,26 +117,10 @@ public sealed class GoldfishNativeInventoryTests
             string[] code = File.ReadAllLines(file).Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)).ToArray();
             foreach (string snippet in snippets)
             {
-                Assert.True(code.Any(line => line.Contains(snippet, StringComparison.Ordinal)), $"{source} no longer contains {snippet}");
+                Assert.True(HasAnchor(code, snippet), $"{source} has a different number of matching lines for {snippet}");
             }
             foreach (string line in code)
             {
-                var gate = OracleGate.Match(line);
-                if (gate.Success)
-                {
-                    string operand = gate.Groups[1].Value;
-                    if (operand.StartsWith('"'))
-                    {
-                        Assert.True(snippets.Any(anchor => operand.Contains(anchor, StringComparison.Ordinal)), $"{source} untracked gate {line}");
-                    }
-                    else
-                    {
-                        foreach (string symbol in operand.TrimStart('(').Split(')')[0].Split(" or "))
-                        {
-                            Assert.Contains(symbol.Split(' ')[0], snippets);
-                        }
-                    }
-                }
                 foreach (string card in FindReferences(line, cards))
                 {
                     var key = (source, card);
@@ -145,14 +137,26 @@ public sealed class GoldfishNativeInventoryTests
 
     private static string TestFolder([CallerFilePath] string file = "") => Path.GetDirectoryName(file)!;
 
-    private static readonly Regex OracleGate = new(
-        @"\b(?:OracleText\s*(?:==|!=|is(?: not)?|\.Equals\()\s*(?=[""(A-Z])|line is (?=""))(.+)");
+    private static bool HasAnchor(IEnumerable<string> code, string snippet)
+    {
+        int expected = 1;
+        int separator = snippet.IndexOf("x ", StringComparison.Ordinal);
+        if (separator > 0 && int.TryParse(snippet.AsSpan(0, separator), out int count))
+        {
+            expected = count;
+            snippet = snippet[(separator + 2)..];
+        }
+
+        return expected > 0 && snippet.Length > 0 && code.Count(line => !line.Contains("const string ", StringComparison.Ordinal)
+            && line.Contains(snippet, StringComparison.Ordinal)) == expected;
+    }
+
     private static readonly Regex Literal = new("\"([^\"\\\\]+)\"");
 
     // Approximate unregistered names in common forms of dispatch. A source review still
     // has to follow aliases, helpers, flags and comparisons against ability text.
     private static readonly Regex Identity = new(
-        @"\b(?:subject\s*==|(?:[cC]ard[Nn]ame|[Nn]ame)\s*(?:==|!=|is(?: not)?|\.Equals\())\s*$");
+        @"\b(?:(?:subject|payoff)\s*==|(?:[cC]ard[Nn]ame|[Nn]ame)\s*(?:==|!=|is(?: not)?|\.Equals\())\s*$");
     private static readonly Regex Title = new(
         @"^\p{Lu}[\p{L}\d’'.,!-]+(?: (?:of|in|on|and|at|to|the|a|from|for|//|&|\p{Lu}[\p{L}\d’'.,!-]*))*(?<!\.)$");
     private static readonly Regex Before = new(
