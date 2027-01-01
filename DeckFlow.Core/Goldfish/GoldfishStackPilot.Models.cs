@@ -11,6 +11,25 @@ internal sealed partial class GoldfishStackPilot
         BoardCombo,
         BallistaShot,
         DoctorDoom,
+        LandFetch,
+    }
+
+    internal bool ActivateLandFetch(TableGame.Seat seat, GoldfishPlayer.Permanent source)
+    {
+        if (!UseCardModels || _advancing || _stack.Depth != 0 || _stack.Stopped
+            || seat.Position != _active || !seat.MainPhase || seat.Loss is not null)
+        {
+            return false;
+        }
+        return AdvanceRoot(() =>
+        {
+            int id = _stack.Commit(seat.Position, new Item(source.Id, Source: source, Ability: ModelAbility.LandFetch));
+            if (id != 0)
+            {
+                seat.Player.PayLandFetch(source);
+            }
+            return id;
+        });
     }
 
     internal bool ActivateCounterDoubling(TableGame.Seat seat, Permanent source, Effect effect, Cost cost, Cost? reserve)
@@ -97,6 +116,11 @@ internal sealed partial class GoldfishStackPilot
         finally
         {
             _advancing = false;
+        }
+
+        if (Exit == StackExit.Decision && _game.Seats[_active].MainPhase)
+        {
+            _game.Seats[_active].Player.ActivateFetchLands();
         }
     }
 

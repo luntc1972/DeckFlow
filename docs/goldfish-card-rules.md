@@ -263,6 +263,29 @@ Use `landTrigger` alone or alongside `landEntry`. The simulator checks `when` af
 
 An optional `onDescendShortfall` selects the alternate action only when the pilot is short of Descend 8 and life is strictly above `lifeAbove`. See [Federation Outpost](../DeckFlow.Core/Goldfish/CardRules/federation-outpost.json). Ni’Var Science Academy and Q Continuum always choose surveil. Their creature-targeting modes remain unsupported. A local override must keep both parts of a bundled land definition, or disable the whole definition.
 
+## Fetch lands
+
+Use `landFetch` for an ability that taps and sacrifices the source to search for a land. It can share a file with `landEntry` or `landTrigger`. For example, [Polluted Delta](../DeckFlow.Core/Goldfish/CardRules/polluted-delta.json) can fetch a nonbasic land with either listed subtype.
+
+```json
+{
+  "card": "Polluted Delta",
+  "note": "Find an Island or Swamp.",
+  "landFetch": {
+    "basicOnly": false,
+    "types": ["Island", "Swamp"],
+    "payLife": 1,
+    "entersTapped": false
+  }
+}
+```
+
+- Supply both booleans. When `basicOnly` is false, list at least one of Plains, Island, Swamp, Mountain or Forest. A land that produces blue mana without the Island subtype cannot qualify as an Island. With `basicOnly: true`, omitting `types` allows any basic land.
+- `payLife` is optional. The pilot keeps the land if the cost would use its last life or if there is no eligible land in the library. A land may still have a printed mana ability.
+- `entersTapped: false` leaves the fetched land’s own entry conditions in force. With `entersTapped: true`, an optional `untapAtLands` checks the land count after entry. [Fabled Passage](../DeckFlow.Core/Goldfish/CardRules/fabled-passage.json) uses four. A later untap cannot trigger an ability that required untapped entry.
+- The stack pilot pays all costs before priority. It searches the current library on resolution and shuffles even if the eligible cards have left it.
+- For other names, the bundled [basic fetch template](../DeckFlow.Core/Goldfish/CardRules/basic-fetch.json) matches the entire land text. Named definitions take precedence. A local rule must use an exact card name. It cannot change the shared template.
+
 ## Mana with a damage cost
 
 Use `manaModes` for a nonland artifact that taps for one colorless mana safely or one colored mana with one damage. See [Talisman of Progress](../DeckFlow.Core/Goldfish/CardRules/talisman-of-progress.json).

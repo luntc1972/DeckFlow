@@ -834,6 +834,7 @@ internal sealed partial class GoldfishPlayer
         EnterCardModels(land);
         QueueAltarEntries(land);
         Fire(Trigger.Landfall);
+        OfferLandFetch(land);
     }
 
     /// <summary>Commits a cast from its permitted origin and resolves it if the table does not stop it.</summary>
@@ -992,8 +993,27 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Resolves a spell, including battlefield entry and the applicable native effects.</summary>
-    internal void Resolve(int id, bool entersTapped = false, bool free = false, int charge = 0, int powerCounters = 0) =>
-        ResolvePlacement(id, entersTapped, free, charge, powerCounters);
+    internal void Resolve(int id, bool entersTapped = false, bool free = false, int charge = 0, int powerCounters = 0)
+    {
+        // A search can put several lands onto the battlefield. Let the entire instruction
+        // finish before the legacy pilot considers sacrificing any of them.
+        bool defer = _models.HasFetchLands && !_deferFetch && Driver is not TableGame.Seat { Game.StackPilot: not null };
+        if (!defer)
+        {
+            ResolvePlacement(id, entersTapped, free, charge, powerCounters);
+            return;
+        }
+        _deferFetch = true;
+        try
+        {
+            ResolvePlacement(id, entersTapped, free, charge, powerCounters);
+        }
+        finally
+        {
+            _deferFetch = false;
+        }
+        ActivateFetchLands();
+    }
 
     /// <summary>Places a resolving or directly deployed card and applies its supported entry state and effects.</summary>
     private Permanent? ResolvePlacement(int id, bool entersTapped = false, bool free = false, int charge = 0,

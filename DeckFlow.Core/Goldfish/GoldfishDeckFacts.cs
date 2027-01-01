@@ -12,8 +12,9 @@ internal sealed class GoldfishDeckFacts
         Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).Select(cardRules.BindSparseRules).ToArray());
         HasChargeMana = Cards.Any(card => card.ChargeMana);
         HasManaModels = HasChargeMana || Cards.Any(c => c.DamageManaColors != ManaColor.None || c.Ritual is not null);
-        HasLandModels = Cards.Any(c => GoldfishPlayer.LandModel(c.Name) is not null
-            || GoldfishPlayer.IsBasicFetchLand(c) || cardRules.LandEntry(c.Name) is not null
+        HasFetchLands = Cards.Any(c => cardRules.LandFetch(c) is not null);
+        HasLandModels = HasFetchLands || Cards.Any(c => GoldfishPlayer.LandModel(c.Name) is not null
+            || cardRules.LandEntry(c.Name) is not null
             || cardRules.LandTrigger(c.Name) is not null);
         HasCombatDamageTakenRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CreatureDealsCombatDamageToYou));
         HasCreatureEntryRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OtherCreatureEnters));
@@ -130,6 +131,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasManaModels { get; }
     internal bool HasChargeMana { get; }
     internal bool HasLandModels { get; }
+    internal bool HasFetchLands { get; }
     internal bool HasCombatDamageTakenRules { get; }
     internal bool HasCreatureEntryRules { get; }
     internal bool HasEntryReplacements { get; }

@@ -1,0 +1,13 @@
+{
+  "card": "Scalding Tarn",
+  "note": "Pay one life to find an Island or Mountain.",
+  "landFetch": {
+    "basicOnly": false,
+    "entersTapped": false,
+    "types": [
+      "Island",
+      "Mountain"
+    ],
+    "payLife": 1
+  }
+}

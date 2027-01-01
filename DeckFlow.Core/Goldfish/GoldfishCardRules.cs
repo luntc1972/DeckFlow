@@ -10,13 +10,18 @@ namespace DeckFlow.Core.Goldfish;
 public sealed class GoldfishCardRules
 {
     private readonly Dictionary<string, Definition> _cards;
+    private readonly Dictionary<string, Definition> _fetchTemplates;
 
-    private GoldfishCardRules(Dictionary<string, Definition> cards)
+    private GoldfishCardRules(Dictionary<string, Definition> cards, Dictionary<string, Definition> fetchTemplates)
     {
         _cards = cards;
+        _fetchTemplates = fetchTemplates;
         var ordered = cards.Values.OrderBy(d => d.Card, StringComparer.Ordinal).ToArray();
         LocalCardNames = Array.AsReadOnly(ordered.Where(d => d.Local).Select(d => d.Card).ToArray());
-        string digests = GoldfishRuleOwnership.PrefixDigest + string.Concat(ordered.Select(d => d.Digest));
+        // Unnamed documents sort before named ones. Use the matching text to order multiple templates.
+        string digests = GoldfishRuleOwnership.PrefixDigest
+            + string.Concat(fetchTemplates.Values.OrderBy(d => d.LandText, StringComparer.Ordinal).Select(d => d.Digest))
+            + string.Concat(ordered.Select(d => d.Digest));
         Hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(digests)));
     }
 
@@ -44,6 +49,7 @@ public sealed class GoldfishCardRules
     private static GoldfishCardRules Read(string? folder)
     {
         var cards = new Dictionary<string, Definition>(StringComparer.OrdinalIgnoreCase);
+        var templates = folder is null ? new Dictionary<string, Definition>(StringComparer.OrdinalIgnoreCase) : Default._fetchTemplates;
         var errors = new List<string>();
         if (folder is null)
         {
@@ -95,6 +101,10 @@ public sealed class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} manaModes — disable the whole card or retain its mana modes.");
                         }
+                        if (bundled.LandFetch is not null && replacement.LandFetch is null)
+                        {
+                            errors.Add($"{replacement.Path} landFetch — disable the whole card or retain its fetch ability.");
+                        }
                         if (bundled.LandTrigger is not null && replacement.LandTrigger is null)
                         {
                             errors.Add($"{replacement.Path} landTrigger — disable the whole card or retain its land trigger.");
@@ -117,11 +127,19 @@ public sealed class GoldfishCardRules
             throw new InvalidDataException(string.Join(Environment.NewLine, errors));
         }
 
-        return new GoldfishCardRules(cards);
+        return new GoldfishCardRules(cards, templates);
 
         void Add(string path, Stream stream)
         {
             var definition = new GoldfishCardRuleReader(path, errors).Read(stream, folder is not null);
+            if (definition?.LandText is { } text)
+            {
+                if (!templates.TryAdd(text, definition))
+                {
+                    errors.Add($"{path} landText — duplicate fetch template in {templates[text].Path}.");
+                }
+                return;
+            }
             if (definition is not null && !cards.TryAdd(definition.Card, definition))
             {
                 errors.Add($"{path} card — duplicate card {definition.Card} in {cards[definition.Card].Path}.");
@@ -289,6 +307,22 @@ public sealed class GoldfishCardRules
         _cards.TryGetValue(name, out var definition) && definition.Card == name && definition.Enabled
             && definition.PrintedAbilities is { } abilities ? abilities : [];
 
+    internal GoldfishLandFetch? LandFetch(GoldfishCard card)
+    {
+        if (!card.IsLand && !card.HasLandFace)
+        {
+            return null;
+        }
+        if (_cards.TryGetValue(card.Name, out var definition) && definition.Card == card.Name)
+        {
+            return definition.Enabled ? definition.LandFetch : null;
+        }
+        return FetchTemplate(card)?.LandFetch;
+    }
+
+    private Definition? FetchTemplate(GoldfishCard card) =>
+        card.IsLand && card.OracleText.Length > 0 ? _fetchTemplates.GetValueOrDefault(card.OracleText.Trim()) : null;
+
     internal GoldfishLandTrigger? LandTrigger(string name) =>
         _cards.TryGetValue(name, out var definition) && definition.Card == name && definition.Enabled
             ? definition.LandTrigger : null;
@@ -373,13 +407,13 @@ public sealed class GoldfishCardRules
             return card;
         }
 
-        if (definition.LandEntry is not null || definition.LandTrigger is not null)
+        if (definition.LandEntry is not null || definition.LandTrigger is not null || definition.LandFetch is not null)
         {
             if (!card.HasLandFace && !card.IsLand)
             {
                 if (definition.Local)
                 {
-                    string field = definition.LandEntry is null ? "landTrigger" : "landEntry";
+                    string field = definition.LandEntry is not null ? "landEntry" : definition.LandFetch is not null ? "landFetch" : "landTrigger";
                     throw new InvalidDataException($"{definition.Path} {field} — {card.Name} has no land face.");
                 }
                 return card;
@@ -519,6 +553,13 @@ public sealed class GoldfishCardRules
     {
         var result = new List<string>();
         var cards = deck.Commanders.Concat(deck.Library).DistinctBy(c => c.Name).ToDictionary(c => c.Name);
+        foreach (var land in cards.Values.Where(c => c.IsLand).OrderBy(c => c.Name, StringComparer.Ordinal))
+        {
+            if (!_cards.ContainsKey(land.Name) && FetchTemplate(land) is { } template)
+            {
+                result.Add($"{land.Name} (bundled {template.Path}) landFetch {template.Note}");
+            }
+        }
         foreach (var d in _cards.Values.OrderBy(d => d.Card, StringComparer.Ordinal))
         {
             bool replaces = d.Local && Default._cards.ContainsKey(d.Card);
@@ -567,6 +608,11 @@ public sealed class GoldfishCardRules
                 result.Add($"{owner} landEntry {GoldfishCardRuleReader.RuleName(entry.Condition)}");
             }
 
+            if (d.LandFetch is { } fetch)
+            {
+                result.Add($"{owner} landFetch basicOnly={fetch.BasicOnly} types={fetch.Types} payLife={fetch.PayLife}"
+                    + $" entersTapped={fetch.EntersTapped} untapAtLands={fetch.UntapAtLands}");
+            }
             if (d.LandTrigger is { } trigger)
             {
                 string when = trigger.UntappedOnly ? "entersUntapped" : "enters";

@@ -1,0 +1,9 @@
+{
+  "card": "Fabled Passage",
+  "note": "Find a basic land tapped, then untap it with four or more lands.",
+  "landFetch": {
+    "basicOnly": true,
+    "entersTapped": true,
+    "untapAtLands": 4
+  }
+}

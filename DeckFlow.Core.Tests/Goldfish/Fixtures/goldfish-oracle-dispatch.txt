@@ -189,8 +189,6 @@ GoldfishPlayer.Events.cs	Board.Any(permanent => !permanent.Removed && (permanent
 GoldfishPlayer.Events.cs	|| permanent.Card.OracleText.Contains("protection from blue", StringComparison.OrdinalIgnoreCase)
 GoldfishPlayer.Events.cs	|| permanent.Card.OracleText.Contains("protection from everything", StringComparison.OrdinalIgnoreCase)
 GoldfishPlayer.Events.cs	|| permanent.Card.OracleText.Contains("can't be the target", StringComparison.OrdinalIgnoreCase)));
-GoldfishPlayer.LandModels.cs	&& card.OracleText.AsSpan().Trim().Equals("{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
-GoldfishPlayer.LandModels.cs	StringComparison.OrdinalIgnoreCase);
 GoldfishStackPilot.Events.cs	&& card.OracleText == "Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life."
 GoldfishStackPilot.Events.cs	if (line == "Flash" || card.Station is not null && (line.StartsWith("Station (", StringComparison.Ordinal)
 GoldfishStackPilot.Events.cs	|| line.EndsWith("+ | Flying", StringComparison.Ordinal)))

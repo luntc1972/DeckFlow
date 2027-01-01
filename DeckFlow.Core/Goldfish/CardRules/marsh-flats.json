@@ -1,0 +1,13 @@
+{
+  "card": "Marsh Flats",
+  "note": "Pay one life to find a Plains or Swamp.",
+  "landFetch": {
+    "basicOnly": false,
+    "entersTapped": false,
+    "types": [
+      "Plains",
+      "Swamp"
+    ],
+    "payLife": 1
+  }
+}

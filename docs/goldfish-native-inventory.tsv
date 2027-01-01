@@ -108,7 +108,6 @@ Extruder	activation	Replay bounded sacrifice and counter steps with Lonis	TableA
 Extruder	combo	Check live artifact sacrifice outlet and seed resources	TableArtifactEngine.cs	Sacrifice loop prerequisites	TableArtifactEngineTests.cs	open	-	HasOracleLine(card, "Sacrifice an artifact: Put a +1/+1 counter on target creature."
 Extruder	activation	Sacrifice Food and resolve token triggers before the counter	TableVendingExtruder.cs	Cost triggers above activated ability	TableVendingExtruderTests.cs	open	0	Permanent? extruder = player.Board.Find(IsUsableExtruder);
 Extruder	combo	Require Extruder as the artifact sacrifice outlet	TableVendingExtruder.cs	Repeatable sacrifice prerequisites	TableVendingExtruderTests.cs	open	-	-
-Fabled Passage	land	Sacrifices the fetch land and searches for an eligible land	GoldfishPlayer.LandModels.cs	fetch activation	BasicFetchLandTests.cs	open	4	-
 Feast of Sanity	trigger	Bind the controller discard event	GoldfishOracle.cs	Self discard trigger	TableDiscardTests.cs	open	1	text.Equals("this enchantment deals 1 damage to any target and you gain 1 life"
 Federation Resupply	activation	Can pay the graveyard cost and return a creature to reuse the tutor	GoldfishPlayer.Spock.cs	graveyard recast cost	missing	open	1	-
 Finale of Devastation	resolution	Pays X from spare mana to recruit a creature, with the team bonus at ten	GoldfishPlayer.Doctor.cs	X creature search and team bonus	missing	open	2	-
@@ -167,7 +166,6 @@ Luxior, Giada's Gift	activation	Equip an available planeswalker and animate it u
 Malakir Rebirth // Malakir Mire	response	Protects a creature against death for the current turn	GoldfishPlayer.Counsel.cs	delayed death return	missing	open	2	-
 March of Wretched Sorrow	policy	Sets X for damage and life gain	GoldfishPlayer.Counsel.cs	X selection	missing	open	3	-
 March of Wretched Sorrow	resolution	Pays X for creature damage and life gain	GoldfishPlayer.Counsel.cs	X damage and life gain	missing	open	-	-
-Marsh Flats	land	Sacrifices the fetch land and searches for an eligible land	GoldfishPlayer.LandModels.cs	fetch activation	missing	open	3	-
 Martha Jones	resolution	Apply evasion to the Clue trigger target	GoldfishEffects.cs	Temporary combat keyword	TableMarthaJonesTests.cs	open	0	MarthaClueEvasion
 Martha Jones	targeting	Recheck eligibility for evasion on resolution	GoldfishEffects.cs	Target revalidation	TableMarthaJonesTests.cs	open	-	-
 Martha Jones	trigger	Grant evasion on Clue sacrifice	GoldfishOracle.cs	Filtered sacrifice trigger	TableMarthaJonesTests.cs	open	1	text.Equals(MarthaClueEvasion
@@ -209,7 +207,6 @@ Peregrin Took	combo	Enable extra Food during the Vending combo payment	GoldfishP
 Peregrin Took	replacement	Count active extra Food sources for token batches	GoldfishPlayer.TookVending.cs	Source-counted resource addition	GoldfishPeregrinTookTests.cs	open	-	-
 Peregrin Took	activation	Sacrifice three Foods per draw and respect library bounds	TableTookVending.cs	Repeated resource cost and draw limit	TableTookVendingTests.cs	open	1	-
 Peregrin Took	combo	Require draw activation and extra Food replacement	TableTookVending.cs	Linked sacrifice and replacement loop	TableTookVendingTests.cs	open	-	ActivationFoodCost: TookFoodCost, Amount: 1
-Polluted Delta	land	Sacrifices the fetch land and searches for an eligible land	GoldfishPlayer.LandModels.cs	fetch activation	missing	open	3	-
 Proft's Eidetic Memory	continuous	Removes the cleanup hand limit	GoldfishPlayer.RalModels.cs	hand size	missing	open	3	-
 Proft's Eidetic Memory	trigger	Grants counters for extra draws before combat	GoldfishPlayer.RalModels.cs	combat counters	missing	open	-	-
 Proft's Eidetic Memory	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
@@ -255,7 +252,6 @@ Rosie Cotton of South Lane	policy	Choose a different recipient to stop repeating
 Rosie Cotton of South Lane	targeting	Require counter placement on Ballista from token entries	TableTookVending.cs	Payoff-specific target legality	TableTookVendingTests.cs	open	1	-
 Samwise Gamgee	trigger	Create Food when another friendly nontoken creature enters	GoldfishOracle.cs	Filtered token creation	DoctorFoodEngineTests.cs	open	0	Trigger.OtherNontokenCreatureEnters && text.Equals("create a Food token"
 Samwise Gamgee	activation	Trades three Foods to recover a historic card	GoldfishPlayer.Doctor.cs	sacrifice for historic return	missing	open	2	-
-Scalding Tarn	land	Sacrifices the fetch land and searches for an eligible land	GoldfishPlayer.LandModels.cs	fetch activation	missing	open	3	-
 Sensei's Divining Top	activation	Exchanges itself for a draw	GoldfishPlayer.Doctor.cs	library exchange	missing	open	1	-
 Sensei's Divining Top	activation	Orders the best of the top three first	GoldfishPlayer.Doctor.cs	library ordering	missing	open	-	-
 Serum Snare	ownership	Reserve named interaction model	TableGame.Interactions.cs	Conditional proliferate	InteractionCardModelTests.cs	open	1	-
@@ -357,7 +353,6 @@ Tireless Provisioner	policy	Always choose Treasure for the landfall trigger	Gold
 Toxic Deluge	activation	Pays life on cast to determine the reduction	GoldfishPlayer.Counsel.cs	life payment	missing	open	3	-
 Toxic Deluge	resolution	Pays life for a creature toughness reduction	GoldfishPlayer.Counsel.cs	X toughness reduction	missing	open	-	-
 Toxic Deluge	ownership	Suppress the generic sweep before resolving the special model	GoldfishPlayer.cs	Exclusive sweep ownership	missing	open	1	-
-Tranquil Landscape	land	Sacrifices the fetch land and searches for an eligible land	GoldfishPlayer.LandModels.cs	fetch activation	missing	open	4	-
 Treasure Vault	land	Converts available mana into Treasure by sacrificing the land	GoldfishPlayer.LandModels.cs	activated land ability	missing	open	2	-
 Treasure Vault	policy	Waits until after combat with six lands before activating	GoldfishPlayer.LandModels.cs	mana reserve	missing	open	-	-
 U.S.S. Defiant, Mirror Migrant	activation	Phases itself out until its controller's next turn	GoldfishPlayer.Spock.cs	phase out	missing	open	2	-
@@ -450,7 +445,6 @@ Wizard Class	ownership	Reserves the entire card for its direct hook	GoldfishRule
 Zefram Cochrane, Warp Pioneer	continuous	Casts an affordable artifact from the library once per turn	GoldfishPlayer.Spock.cs	library casting permission	missing	open	3	-
 Zuran Orb	activation	Trades a land for life when low or driving a draw engine	GoldfishPlayer.Counsel.cs	sacrifice land for life	missing	open	2	-
 Zuran Orb	policy	Sacrifices a tapped land once per turn when low on life or controlling Niv-Mizzet	GoldfishPlayer.Counsel.cs	activation heuristic	missing	open	-	-
-[shared basic fetch]	land	Recognize an untapped sacrifice for a tapped basic by full Oracle text	GoldfishPlayer.LandModels.cs	Land cost and search destination	BasicFetchLandTests.cs	open	0	Sacrifice this land: Search your library for a basic land card
 [shared cycling]	policy	Ignore cycling from hand during loop safety checks	TableRepeatableUntapFinish.cs	Zone and event applicability	TableArtifactEngineTests.cs	open	0	Cycling {2}
 [shared double strike]	profile	Admit standalone double strike under the restricted pilot	GoldfishStackPilot.cs	Combat keyword capability check	GoldfishStackCombatTests.cs	open	0	Double strike" => card.Effects is [var strike]
 [shared first strike]	profile	Admit standalone first strike under the restricted pilot	GoldfishStackPilot.cs	Combat keyword capability check	GoldfishStackCombatTests.cs	open	0	First strike" => card.Effects.Count == 0

@@ -1,0 +1,8 @@
+{
+  "landText": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+  "note": "Tap and sacrifice this land to find a tapped basic land.",
+  "landFetch": {
+    "basicOnly": true,
+    "entersTapped": true
+  }
+}

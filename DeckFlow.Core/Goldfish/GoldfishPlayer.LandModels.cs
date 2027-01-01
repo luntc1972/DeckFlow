@@ -24,8 +24,6 @@ internal sealed partial class GoldfishPlayer
         "Treasure Vault" => "Converts available mana into Treasure by sacrificing the land.",
         "Mutavault" or "Inkmoth Nexus" => "Pays one to animate the land for combat.",
         "Urza's Saga" => "Supports Construct creation and the final artifact search.",
-        "Fabled Passage" or "Marsh Flats" or "Polluted Delta" or "Scalding Tarn" or "Tranquil Landscape"
-            => "Sacrifices the fetch land and searches for an eligible land.",
         LandBoseiju or LandOtawara => "Channels from hand against a rival permanent using the legendary discount.",
         _ => null,
     };
@@ -78,17 +76,8 @@ internal sealed partial class GoldfishPlayer
             case "Mystic Sanctuary" when !land.Tapped:
                 ReturnLandTarget(c => c.IsInstantOrSorcerySpell);
                 break;
-            case var _ when !land.Tapped && IsBasicFetchLand(land.Card):
-            case "Fabled Passage" or "Tranquil Landscape" or "Marsh Flats" or "Polluted Delta" or "Scalding Tarn" when !land.Tapped:
-                UseFetchLand(land);
-                break;
         }
     }
-
-    /// <summary>Recognizes lands that sacrifice themselves to fetch any tapped basic.</summary>
-    internal static bool IsBasicFetchLand(GoldfishCard card) => card.IsLand
-        && card.OracleText.AsSpan().Trim().Equals("{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
-            StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Inspects top cards, keeping combo pieces and sending expendable cards to the indicated zone.</summary>
     private void OrderLandCards(int count, bool surveil = false)
@@ -116,46 +105,121 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Activates a fetch only when a legal land remains, accounting for life, sacrifice and shuffle.</summary>
-    private void UseFetchLand(Permanent land)
+    private bool _hasFetchLand;
+    private bool _deferFetch;
+
+    // A special action and its landfall triggers finish before an activation gets priority.
+    private void OfferLandFetch(Permanent land)
     {
-        ManaColor colors = land.Card.Name switch
-        {
-            "Polluted Delta" => ManaColor.Blue | ManaColor.Black,
-            "Marsh Flats" => ManaColor.White | ManaColor.Black,
-            "Scalding Tarn" => ManaColor.Blue | ManaColor.Red,
-            "Tranquil Landscape" => ManaColor.White | ManaColor.Green | ManaColor.Blue,
-            _ => ManaColor.None,
-        };
-        bool basic = land.Card.Name is "Fabled Passage" or "Tranquil Landscape" || IsBasicFetchLand(land.Card);
-        if (!basic && Driver.Life <= 1)
+        if (!_models.HasFetchLands || _models.CardRules.LandFetch(land.Card) is null)
         {
             return;
         }
-
-        for (int i = 0; i < _remaining; i++)
+        _hasFetchLand = true;
+        if (Driver is not TableGame.Seat { Game.StackPilot: not null })
         {
-            var target = Card(_library[i]);
-            if (!target.IsLand || (basic && !target.IsBasicLand) || (colors != ManaColor.None && (target.LandTypes & colors) == 0))
+            ActivateFetchLands();
+        }
+    }
+
+    /// <summary>Use eligible fetch lands only at a decision, never inside another stack item's resolution.</summary>
+    internal void ActivateFetchLands()
+    {
+        if (!_hasFetchLand || _deferFetch || Driver.Finished)
+        {
+            return;
+        }
+        _deferFetch = true;
+        try
+        {
+            while (!Driver.Finished && NextFetchLand() is { } land)
+            {
+                if (Driver is TableGame.Seat { Game.StackPilot: { } pilot } seat)
+                {
+                    if (!pilot.ActivateLandFetch(seat, land))
+                    {
+                        break;
+                    }
+                }
+                else
+                {
+                    PayLandFetch(land);
+                    ResolveLandFetch(land);
+                }
+            }
+        }
+        finally
+        {
+            _deferFetch = false;
+        }
+    }
+
+    private Permanent? NextFetchLand()
+    {
+        _hasFetchLand = false;
+        foreach (var source in Board)
+        {
+            if (!source.Land || source.Removed || _models.CardRules.LandFetch(source.Card) is not { } fetch)
             {
                 continue;
             }
-
-            Tap(land);
-            if (!basic)
+            _hasFetchLand = true;
+            if (!source.Tapped && Ready(source) && Driver.Life > fetch.PayLife && FindFetchLand(fetch) >= 0)
             {
-                Driver.ChangeLife(-1, checkForLoss: true);
+                return source;
             }
-            Remove(land);
-            var search = CaptureLibrarySearch();
-            int id = _library[i];
-            SetAside(i);
-            Shuffle();
-            bool tapped = basic && (land.Card.Name != "Fabled Passage" || Board.Count(p => p.Land) < 3);
-            EnterLand(id, forceTapped: tapped);
-            search?.Resolve();
-            return;
         }
+        return null;
+    }
+
+    private int FindFetchLand(GoldfishLandFetch fetch)
+    {
+        for (int i = 0; i < _remaining; i++)
+        {
+            if (fetch.Matches(Card(_library[i])))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>Pay the tap, life and sacrifice costs once the action is accepted.</summary>
+    internal void PayLandFetch(Permanent land)
+    {
+        int life = _models.CardRules.LandFetch(land.Card)!.PayLife;
+        Tap(land);
+        if (life > 0)
+        {
+            Driver.ChangeLife(-life, checkForLoss: true);
+        }
+        Remove(land);
+    }
+
+    /// <summary>Search the current library, shuffle even on a miss, then perform any conditional untap.</summary>
+    internal void ResolveLandFetch(Permanent source)
+    {
+        var fetch = _models.CardRules.LandFetch(source.Card)!;
+        var search = CaptureLibrarySearch();
+        int index = FindFetchLand(fetch);
+        int id = -1;
+        if (index >= 0)
+        {
+            id = _library[index];
+            SetAside(index);
+        }
+        // EnterLand can resolve triggers inline. They must see the library after the search is complete.
+        Shuffle();
+        if (id >= 0)
+        {
+            EnterLand(id, forceTapped: fetch.EntersTapped);
+        }
+        if (id >= 0 && fetch.UntapAtLands > 0 && Board.Count(p => p.Land) >= fetch.UntapAtLands
+            && Board.Find(p => p.Land && p.Id == id) is { } fetched)
+        {
+            fetched.Tapped = false;
+        }
+        search?.Resolve();
     }
 
     /// <summary>Moves an eligible original card onto the library, preserving its identity.</summary>
@@ -200,6 +264,10 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Uses spare mana for utility lands without letting the same land fund its tap cost.</summary>
     internal void ActivateLandModels()
     {
+        if (Driver is not TableGame.Seat { Game.StackPilot: not null })
+        {
+            ActivateFetchLands();
+        }
         ChannelLand();
         foreach (var land in Board.Where(p => p.Land && LandModel(p.Card.Name) is not null).ToArray())
         {

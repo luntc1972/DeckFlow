@@ -1,0 +1,13 @@
+{
+  "card": "Tranquil Landscape",
+  "note": "Find a basic Forest, Plains or Island and put it onto the battlefield tapped.",
+  "landFetch": {
+    "basicOnly": true,
+    "entersTapped": true,
+    "types": [
+      "Forest",
+      "Plains",
+      "Island"
+    ]
+  }
+}

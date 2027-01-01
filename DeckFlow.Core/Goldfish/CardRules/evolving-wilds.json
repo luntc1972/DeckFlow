@@ -1,0 +1,8 @@
+{
+  "card": "Evolving Wilds",
+  "note": "Find a basic land and put it onto the battlefield tapped.",
+  "landFetch": {
+    "basicOnly": true,
+    "entersTapped": true
+  }
+}

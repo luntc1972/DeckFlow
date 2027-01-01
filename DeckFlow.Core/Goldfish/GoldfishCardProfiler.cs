@@ -371,6 +371,19 @@ public static partial class GoldfishCardProfiler
             IsModelled = profile.HasModelledRole || effects.Count > 0 || simulationNote is not null,
             OracleText = string.Join("\n", fact.FaceOracleTexts.Count > 1 ? fact.FaceOracleTexts : [fact.FrontOracleText]),
         };
+        // Manabase estimates include colors a fetch can find. Only its own printed ability taps for mana.
+        if (isLand && (cardRules.LandFetch(profile) is not null || GoldfishCardRules.Default.LandFetch(profile) is not null))
+        {
+            var direct = fact.ProducedMana.Aggregate(ColorMask.None, (mask, symbol) => mask | GoldfishCostParser.Color(symbol));
+            if (direct == ColorMask.None && frontLines.Contains("{T}: Add {C}.", StringComparer.Ordinal))
+            {
+                direct = ColorMask.Colorless;
+            }
+            profile = profile with
+            {
+                LandMana = OwnTapMana.IsMatch(text) && direct != ColorMask.None ? new Mana(direct, fact.ManaAmount) : default,
+            };
+        }
         profile = cardRules.Bind(profile, frontLines.Length, fact.FrontOracleText);
         return profile with { Counterspell = TableCounterspell.ReadProfile(profile) };
 

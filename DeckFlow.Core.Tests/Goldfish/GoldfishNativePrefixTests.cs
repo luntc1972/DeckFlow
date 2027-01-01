@@ -44,7 +44,7 @@ public sealed class GoldfishNativePrefixTests
         {
             using var stream = assembly.GetManifestResourceStream(path)!;
             var definition = new GoldfishCardRuleReader(path, []).Read(stream, local: false)!;
-            cards.Add(definition.Card, definition.Digest);
+            cards.Add(definition.LandText is { } text ? "\0" + text : definition.Card, definition.Digest);
         }
 
         using var prefixes = assembly.GetManifestResourceStream("DeckFlow.Core.Goldfish.NativeLinePrefixes.json")!;

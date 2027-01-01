@@ -1,0 +1,13 @@
+{
+  "card": "Polluted Delta",
+  "note": "Pay one life to find an Island or Swamp.",
+  "landFetch": {
+    "basicOnly": false,
+    "entersTapped": false,
+    "types": [
+      "Island",
+      "Swamp"
+    ],
+    "payLife": 1
+  }
+}

@@ -90,7 +90,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
                     continue;
                 }
                 previous = card;
-                if (!Supports(card))
+                if (!Supports(card) || deck.CardRules.LandFetch(card) is not null)
                 {
                     throw new NotSupportedException($"The stack pilot cannot schedule {card.Name}.");
                 }
@@ -478,6 +478,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
                 return StackOutcome.AllTargetsIllegal;
             }
             _game.ResolveBallistaDamage(frame.Controller, target);
+            return StackOutcome.Resolved;
+        }
+        if (item.Ability == ModelAbility.LandFetch)
+        {
+            player.ResolveLandFetch(item.Source!);
             return StackOutcome.Resolved;
         }
         if (item.Ability == ModelAbility.DoctorDoom)

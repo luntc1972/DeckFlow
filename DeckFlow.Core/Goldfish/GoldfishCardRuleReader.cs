@@ -11,7 +11,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
     internal sealed record Definition(string Path, string Card, string Note, bool Enabled,
         GoldfishCardRule[] Rules, string Digest, bool Local, GoldfishLandEntry? LandEntry = null, GoldfishLandTrigger? LandTrigger = null,
         ManaColor DamageManaColors = ManaColor.None, bool ChargeMana = false, GoldfishRitual? Ritual = null,
-        GoldfishPrintedAbility[]? PrintedAbilities = null);
+        GoldfishPrintedAbility[]? PrintedAbilities = null, GoldfishLandFetch? LandFetch = null, string? LandText = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -34,13 +34,21 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 return ReadShipped(root);
             }
 
-            bool land = Has(root, "landEntry") || Has(root, "landTrigger");
+            // Only bundled templates may apply across names. A local override always selects one card.
+            if (!local && Has(root, "landText"))
+            {
+                Fields(root, "", "landText", "note", "landFetch");
+                return new(path, "", Text(root, "note", ""), true, [], Digest(root), false,
+                    LandFetch: LandFetch(Get(root, "landFetch")), LandText: Text(root, "landText", ""));
+            }
+
+            bool land = Has(root, "landEntry") || Has(root, "landTrigger") || Has(root, "landFetch");
             bool mana = Has(root, "manaModes");
             bool charge = Has(root, "chargeMana");
             bool ritual = Has(root, "ritual");
             bool printed = Has(root, "abilities");
             Fields(root, "", printed ? ["card", "note", "enabled", "abilities"]
-                : land ? ["card", "note", "enabled", "landEntry", "landTrigger"]
+                : land ? ["card", "note", "enabled", "landEntry", "landTrigger", "landFetch"]
                 : ["card", "note", "enabled", mana ? "manaModes" : charge ? "chargeMana" : ritual ? "ritual" : "rules"]);
             string card = Text(root, "card", "");
             bool enabled = Flag(root, "enabled", "") ?? true;
@@ -77,7 +85,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             {
                 return new(path, card, note, enabled, [], Digest(root), local,
                     Has(root, "landEntry") ? LandEntry(Get(root, "landEntry")) : null,
-                    Has(root, "landTrigger") ? LandTrigger(Get(root, "landTrigger")) : null);
+                    Has(root, "landTrigger") ? LandTrigger(Get(root, "landTrigger")) : null,
+                    LandFetch: Has(root, "landFetch") ? LandFetch(Get(root, "landFetch")) : null);
             }
 
             GoldfishCardRule[] rules = enabled || Has(root, "rules") ? Items(root, "rules", "", Rule) : [];
