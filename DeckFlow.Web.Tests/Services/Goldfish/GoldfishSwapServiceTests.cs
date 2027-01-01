@@ -496,6 +496,32 @@ public sealed class GoldfishSwapServiceTests
         Assert.Equal(requested, Assert.Single(fixture.FallbackRequests));
     }
 
+    [Fact]
+    public async Task PrepareAsync_SingleFaceIncomingWithRepeatedFaceCollectionAnswer_PreparesSwap()
+    {
+        var fixture = new Fixture { ExtraCollectionCard = Fixture.Card("X // X") };
+
+        var prepared = await fixture.PrepareAsync("Pièce", "X");
+
+        var variant = Assert.Single(prepared.Variants);
+        Assert.Equal("X // X", Assert.Single(variant.Swaps).In);
+        Assert.Contains(variant.Deck.Library, card => card.Name == "X // X");
+        Assert.Empty(fixture.FallbackRequests);
+    }
+
+    [Fact]
+    public async Task PrepareAsync_SingleFaceIncomingWithUnrelatedCollectionAnswer_RejectsSwap()
+    {
+        var fixture = new Fixture { ExtraCollectionCard = Fixture.Card("Unrelated Card") };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.PrepareAsync("Pièce", "Firstface"));
+
+        Assert.Contains("Could not resolve incoming card 'Firstface'", error.Message);
+        Assert.Equal("Firstface", Assert.Single(fixture.FallbackRequests));
+        Assert.Empty(fixture.ComboRequests);
+    }
+
     /// <summary>Rejects a full-name request when the provider answer does not match all its faces.</summary>
     [Theory]
     [InlineData("Unlisted // Requested", "Unlisted // Other")]
@@ -618,6 +644,7 @@ public sealed class GoldfishSwapServiceTests
         public string? DeckFallbackName { get; init; }
         public string? FallbackRequestName { get; init; }
         public ScryfallCard? FallbackCard { get; init; }
+        public ScryfallCard? ExtraCollectionCard { get; init; }
         public string? CandidateCommanderStatus { get; init; }
         public List<string> FallbackRequests { get; } = [];
         public List<string[]> CollectionRequests { get; } = [];
@@ -677,6 +704,11 @@ public sealed class GoldfishSwapServiceTests
                     ? card with { Legalities = new Dictionary<string, string> { ["commander"] = status } }
                     : card)
                 .ToList();
+            if (ExtraCollectionCard is { } extraCard)
+            {
+                cards.Add(extraCard);
+            }
+
             return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
             {
                 StatusCode = HttpStatusCode.OK,

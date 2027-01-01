@@ -162,6 +162,7 @@ public sealed class AgentSwapTestPreflightTests
     }
 
     [Theory]
+    [InlineData("Épée // Epee", null, "'Épée' is swapped for itself.")]
     [InlineData("Epee", null, "'Épée' is swapped for itself.")]
     [InlineData("Arcane Signet", "Epee", "'Epee' is removed twice in one variant.")]
     public void Check_AccentEquivalentNames_RefusesSelfSwapOrDuplicateCut(
@@ -183,6 +184,31 @@ public sealed class AgentSwapTestPreflightTests
 
         var swap = Assert.Single(Assert.Single(plan.Variants));
         Assert.Equal("Cut", swap.Out);
+    }
+
+    [Theory]
+    [InlineData("Fire // Ice", "Fire // Fire")]
+    [InlineData("A", "A // A // B")]
+    public void Check_OutgoingNameWithDifferentFaces_IsNotInDeck(string storedName, string outgoing)
+    {
+        var input = new AgentSwapTestInput([new([new(outgoing, "Island")])]);
+
+        var error = Assert.Throws<AgentCommandException>(() =>
+            AgentSwapTestPreflight.Check(input, PinnedState(AgentMode.Analyze), Deck, CatalogWithSwordName(storedName)));
+
+        Assert.Equal(AgentErrorCode.InvalidRunInput, error.Code);
+        Assert.Equal($"'{outgoing}' is not in the deck.", error.Message);
+    }
+
+    [Fact]
+    public void Check_AnalyzeIncomingWithRepeatedFace_KeepsTypedNameWhenDeckBackFaceDiffers()
+    {
+        var input = new AgentSwapTestInput([new([new("Old Idol", "Fire // Fire")])]);
+
+        var plan = AgentSwapTestPreflight.Check(input, PinnedState(AgentMode.Analyze), Deck,
+            CatalogWithSwordName("Fire // Ice"));
+
+        Assert.Equal("Fire // Fire", Assert.Single(Assert.Single(plan.Variants)).In);
     }
 
     [Fact]
@@ -389,17 +415,7 @@ public sealed class AgentSwapTestPreflightTests
     [InlineData("Unapproved Card", false)]
     public void Check_ApprovedCardMissingFromCatalog_EnforcesRemainingApprovedList(string incoming, bool approved)
     {
-        var state = PinnedState();
-        state = state with
-        {
-            RunSpec = state.RunSpec with
-            {
-                Pool = state.RunSpec.Pool with
-                {
-                    Entries = [.. state.RunSpec.Pool.Entries, new() { CardId = Id(10), Quantity = 1 }],
-                },
-            },
-        };
+        var state = StateWithMissingApprovedCard();
         var input = new AgentSwapTestInput([new([new("Old Idol", incoming)])]);
 
         if (approved)
@@ -417,6 +433,52 @@ public sealed class AgentSwapTestPreflightTests
             Assert.Equal("'Unapproved Card' is not in the run's allowed cards.", error.Message);
         }
     }
+
+    [Theory]
+    [InlineData("Split // Missing Side")]
+    [InlineData("Split")]
+    public void Check_ApprovedCardMissingFromCatalog_RefusesFrontFaceOnlyMatch(string incoming)
+    {
+        var input = new AgentSwapTestInput([new([new("Old Idol", incoming)])]);
+        var catalog = new AgentCommandCardCatalog(PinnedCatalog.Cards.ToDictionary(pair => pair.Key,
+            pair => pair.Key == Signet ? pair.Value with { Name = "Split // First Side" } : pair.Value));
+
+        var error = Assert.Throws<AgentCommandException>(() =>
+            AgentSwapTestPreflight.Check(input, StateWithMissingApprovedCard(), Deck, catalog));
+
+        Assert.Equal(AgentErrorCode.InvalidRunInput, error.Code);
+        Assert.Equal($"'{incoming}' may be an allowed card whose details this run does not have. Use the complete card name.",
+            error.Message);
+    }
+
+    [Fact]
+    public void Check_ApprovedCardMissingFromCatalog_AcceptsCompleteStoredName()
+    {
+        var input = new AgentSwapTestInput([new([new("Old Idol", "Split // First Side")])]);
+
+        var plan = AgentSwapTestPreflight.Check(input, StateWithMissingApprovedCard(), Deck, SplitCatalog());
+
+        Assert.Equal("Split // First Side", Assert.Single(Assert.Single(plan.Variants)).In);
+    }
+
+    private static AgentRunState StateWithMissingApprovedCard()
+    {
+        var state = PinnedState();
+        return state with
+        {
+            RunSpec = state.RunSpec with
+            {
+                Pool = state.RunSpec.Pool with
+                {
+                    Entries = [.. state.RunSpec.Pool.Entries, new() { CardId = Id(10), Quantity = 1 }],
+                },
+            },
+        };
+    }
+
+    private static AgentCommandCardCatalog CatalogWithSwordName(string name) =>
+        new(PinnedCatalog.Cards.ToDictionary(pair => pair.Key,
+            pair => pair.Key == Sword ? pair.Value with { Name = name } : pair.Value));
 
     private static AgentCommandCardCatalog SplitCatalog() => new(new Dictionary<Guid, AgentRunCatalogCard>
     {

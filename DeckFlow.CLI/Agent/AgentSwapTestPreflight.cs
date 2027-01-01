@@ -78,18 +78,28 @@ internal static class AgentSwapTestPreflight
         Refuse(swaps.Select(swap => swap.Out).FirstOrDefault(name => keptIds.Contains(outgoing[name][0].CardId)),
             "is on the keep list");
 
-        var approvedNames = spec.Mode == AgentMode.Tune && spec.Pool.Mode == AgentPoolMode.ApprovedList
+        bool useApprovedList = spec.Mode == AgentMode.Tune && spec.Pool.Mode == AgentPoolMode.ApprovedList;
+        bool approvedCardMissing = useApprovedList && spec.Pool.Entries.Any(entry => !catalog.Names.ContainsKey(entry.CardId));
+        var approvedNames = useApprovedList
             ? spec.Pool.Entries.Select(entry => catalog.Names.GetValueOrDefault(entry.CardId)).OfType<string>()
                 .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToLookup(CardNormalizer.Normalize, NameComparer)
+                .ToLookup(ApprovedKey, NameComparer)
             : null;
         var incoming = swaps.Select(swap => swap.In).Distinct(StringComparer.Ordinal).ToDictionary(name => name, name =>
         {
-            string[] approvedMatches = approvedNames?[CardNormalizer.Normalize(name)].ToArray() ?? [];
+            string[] approvedMatches = approvedNames?[ApprovedKey(name)].ToArray() ?? [];
+            bool approvedFrontFaceOnly = false;
+            if (approvedCardMissing && approvedMatches.Length > 0)
+            {
+                // A missing approved card could share this front face.
+                approvedMatches = approvedMatches.Where(approved => SameName(name, approved)).ToArray();
+                approvedFrontFaceOnly = approvedMatches.Length == 0;
+            }
             string? approvedName = ApprovedName(name, approvedMatches);
             var deck = DeckMatches(approvedName ?? name, permitAlias: approvedName is null);
             string officialName = approvedName ?? (deck.Length == 1 ? catalog.Names[deck[0].CardId] : name);
-            return (ApprovedMatchCount: approvedMatches.Length, ApprovedName: approvedName, Deck: deck, Name: officialName);
+            return (ApprovedMatchCount: approvedMatches.Length, ApprovedFrontFaceOnly: approvedFrontFaceOnly,
+                ApprovedName: approvedName, Deck: deck, Name: officialName);
         }, StringComparer.Ordinal);
 
         Refuse(swaps.FirstOrDefault(swap => SameName(
@@ -129,6 +139,8 @@ internal static class AgentSwapTestPreflight
             foreach (var swap in swaps)
             {
                 var match = incoming[swap.In];
+                Refuse(match.ApprovedFrontFaceOnly ? swap.In : null,
+                    "may be an allowed card whose details this run does not have. Use the complete card name");
                 Refuse(match.ApprovedMatchCount == 0 ? swap.In : null, "is not in the run's allowed cards");
                 Refuse(match.ApprovedName is null && match.ApprovedMatchCount > 1 ? swap.In : null,
                     "matches multiple allowed cards. Use the complete card name");
@@ -148,6 +160,10 @@ internal static class AgentSwapTestPreflight
 
         return new AgentSwapTestPlan(officialVariants, keep, spec.ToolSettings.Bracket ?? 4, spec.ToolSettings.Bracket is null);
 
+        string ApprovedKey(string name) => CardNormalizer.Normalize(approvedCardMissing
+            ? CardNormalizer.SplitNameFaces(name, CardNormalizer.EqualsIgnoringAccents)[0]
+            : name);
+
         AgentCardQuantity[] DeckMatches(string name, bool permitAlias = true) =>
             NameMatches(revision.Entries, name, entry => catalog.Names[entry.CardId], permitAlias);
     }
@@ -156,7 +172,8 @@ internal static class AgentSwapTestPreflight
     {
         string fullKey = FullKey(name);
         var exact = candidates.Where(candidate => NameComparer.Equals(FullKey(nameFor(candidate)), fullKey)).ToArray();
-        if (exact.Length != 0 || !permitAlias || !NameComparer.Equals(fullKey, CardNormalizer.Normalize(name)))
+        if (exact.Length != 0 || !permitAlias || name.Contains("//", StringComparison.Ordinal) ||
+            name.Contains(" / ", StringComparison.Ordinal))
         {
             return exact;
         }
