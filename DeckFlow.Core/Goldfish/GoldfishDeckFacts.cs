@@ -68,8 +68,25 @@ internal sealed class GoldfishDeckFacts
         HasTokenBatchEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.TokenBatchEntered));
         HasWinotaAttack = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.WinotaAttack));
         HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
-        HasForecastEntryLifePayments = Cards.Any(card => card.IsPermanent && card.Effects.Any(effect =>
-            effect.Kind is EffectKind.LifeLoss or EffectKind.DrawWithGainedLife));
+        foreach (var card in Cards)
+        {
+            if (!card.IsPermanent)
+            {
+                continue;
+            }
+
+            foreach (var effect in card.Effects)
+            {
+                HasForecastEntryLifePayments |= effect.Kind is EffectKind.LifeLoss or EffectKind.DrawWithGainedLife
+                    || effect.DrawLifeLoss > 0;
+                HasForecastEntryDiscards |= effect.Kind == EffectKind.OpponentsDiscard;
+            }
+
+            if (HasForecastEntryLifePayments && HasForecastEntryDiscards)
+            {
+                break;
+            }
+        }
         HasForecastLandfall = Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger == Trigger.Landfall && ForecastsOwnLifeDrawOrTokens(effect)));
         HasForecastCastEvents = Cards.Any(card => card.Effects.Any(effect =>
@@ -278,6 +295,9 @@ internal sealed class GoldfishDeckFacts
 
     /// <summary>Flags decks whose fetched permanents can cost life even without a listener.</summary>
     internal bool HasForecastEntryLifePayments { get; }
+
+    /// <summary>Flags decks whose fetched permanents can trigger discard drains on entry.</summary>
+    internal bool HasForecastEntryDiscards { get; }
 
     /// <summary>Whether a creature death can create tokens in this deck.</summary>
     internal bool HasForecastDeathTokens { get; }

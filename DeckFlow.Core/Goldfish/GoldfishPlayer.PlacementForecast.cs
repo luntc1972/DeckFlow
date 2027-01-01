@@ -36,9 +36,10 @@ internal sealed partial class GoldfishPlayer
         var seat = Driver as TableGame.Seat;
         bool entries = ForecastsTokenPlacements || seat?.Game.HasForecastLifeGainReactions == true;
         bool landfall = _models.HasForecastLandfall;
+        bool discardDrains = _models.HasForecastEntryDiscards && seat?.Game.HasForecastDiscardDrains == true;
         int? entryCharge = null;
         GoldfishCastForecast.Events events = includeSearches
-            && (entries || countDraws || ForecastsDeaths || _models.HasForecastEntryLifePayments)
+            && (entries || countDraws || ForecastsDeaths || _models.HasForecastEntryLifePayments || discardDrains)
             ? ForecastFetchedPermanents(card, additionalCasts, countDraws, priorDraws, ref entryCharge) : default;
         if (!entries && !landfall)
         {
@@ -137,7 +138,7 @@ internal sealed partial class GoldfishPlayer
             ? ForecastQueuedEvent(Trigger.Landfall, own: true, additionalCasts, countDraws) : default);
     }
 
-    /// <summary>Counts a directly placed permanent's entry and Walking Ballista's immediate death at zero toughness.</summary>
+    /// <summary>Counts a directly placed permanent's entry, forced discards, and Walking Ballista's immediate death.</summary>
     internal GoldfishCastForecast.Events ForecastPutPermanent(int id, int additionalCasts, bool countDraws,
         TableRemoval.Interaction swept = default, Permanent? excluded = null)
     {
@@ -147,6 +148,9 @@ internal sealed partial class GoldfishPlayer
         return GoldfishCastForecast.ResolutionEvents(this, card, commander, removalMode: false, countDraws)
             + ForecastPlacement(card, commander, copies: 0, id, additionalCasts, countDraws, priorDraws: 0,
                 includeSearches: false, swept: swept, excluded: excluded)
+            + (_models.HasForecastEntryDiscards
+                ? ForecastForcedDiscards(card, commander, copies: 0, id, additionalCasts, countDraws, priorCastDraws: 0)
+                : default)
             + ForecastBallistaDeath(card, countDraws, additionalCasts, walkingBallistaX: 0, swept, excluded);
     }
 

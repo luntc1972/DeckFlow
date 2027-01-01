@@ -14,6 +14,11 @@ public sealed class CastForecastPlacementTests
         "Whenever a creature enters, you lose 1 life and add {B}.", "{1}{B}", 2);
     private static readonly GoldfishCard Visionary = Read("Elvish Visionary", "Creature — Elf Shaman",
         "When this creature enters, draw a card.", "{1}{G}", 2, 1, 1);
+    private static readonly GoldfishCard Rager = Read("Phyrexian Rager", "Creature — Phyrexian Horror",
+        "When this creature enters, you draw a card and you lose 1 life.", "{2}{B}", 3, 2, 2);
+    private static readonly GoldfishCard Tinybones = Read("Tinybones, Pocket Nuisance", "Legendary Creature",
+        "When Tinybones enters, each opponent discards a card.\n"
+        + "Whenever a player discards one or more cards, Tinybones deals 1 damage to each opponent.", "{B}", 1, 1, 1);
     private static readonly GoldfishCard Bear = Read("Grizzly Bears", "Creature — Bear", "", "{1}{G}", 2, 2, 2);
     private static readonly GoldfishCard Ornithopter = Read("Ornithopter", "Artifact Creature — Thopter",
         "Flying", "{0}", 0, 0, 2);
@@ -72,6 +77,26 @@ public sealed class CastForecastPlacementTests
         });
     }
 
+    /// <summary>Reserves one life for Phyrexian Rager's own entry trigger from either zone Finale searches.</summary>
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    public void CastNext_WithFinalePuttingRagerOntoBattlefield_BudgetsRagerLifeLoss(bool fromGraveyard, int life)
+    {
+        RunScenario(Finale, BasicLand("Forest", "G"), [], [], [Rager], (_, caster) =>
+        {
+            if (fromGraveyard)
+            {
+                PutInGraveyard(caster.Player, 10);
+            }
+
+            AssertBoundary(caster, life, loss: 1);
+            Assert.Equal(life > 1, caster.Player.Board.Exists(p => p.Id == 10));
+        });
+    }
+
     /// <summary>Reserves life for entry and immediate death triggers caused by Animate Dead.</summary>
     [Theory]
     [InlineData(false, 1)]
@@ -98,6 +123,37 @@ public sealed class CastForecastPlacementTests
             AssertBoundary(caster, life, loss: 1);
             Assert.Equal(life > 1 && !returnsBallista, caster.Player.Board.Exists(p => p.Id == 10));
             Assert.Equal(librarySize - (life > 1 && returnsBallista ? 1 : 0), caster.Player.Library.Length);
+        });
+    }
+
+    /// <summary>Reserves one life for the rival Tinybones when the pilot's copy causes one discard.</summary>
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    public void CastNext_WithTinybonesEnteringAgainstRivalTinybones_BudgetsDiscardDamage(bool animateDead, int life)
+    {
+        var spell = animateDead ? AnimateDead : Finale;
+        var land = animateDead ? BasicLand("Swamp", "B") : BasicLand("Forest", "G");
+        RunScenario(spell, land, [], [Tinybones], [Tinybones], (game, caster) =>
+        {
+            // The rival's own entry made the pilot discard the spell under test.
+            caster.Player.TakeFromGraveyard(1);
+            caster.Player.Hand.Add(1);
+            if (animateDead)
+            {
+                PutInGraveyard(caster.Player, 10);
+            }
+
+            var rival = game.Seats[0];
+            // Only this rival discards, so their Tinybones deals exactly one damage to the pilot.
+            game.Seats[1].Player.Hand.Clear();
+            game.Seats[3].Player.Hand.Clear();
+            Assert.NotEmpty(rival.Player.Hand);
+
+            AssertBoundary(caster, life, loss: 1);
+            Assert.Equal(life > 1, caster.Player.Board.Exists(p => p.Id == 10));
         });
     }
 
