@@ -58,7 +58,8 @@ internal sealed partial class GoldfishCardRuleReader
         {
             return SpacecraftAbility(item, at, card, line, required, when, kind);
         }
-        if ((required & CardType.Equipment) != 0 || kind is "equippedHaste" or "equip")
+        if ((required & CardType.Equipment) != 0 || kind is "equippedHaste" or "equip"
+            or "equippedCounterBonus" or "equippedCreature" or "equipPlaneswalker")
         {
             return EquipmentAbility(item, at, line, required, when, kind);
         }
@@ -313,15 +314,31 @@ internal sealed partial class GoldfishCardRuleReader
             var grant = protection == "shroud" ? EffectKind.EquippedHasteShroud : EffectKind.EquippedHasteHexproof;
             return new(line, required, new Effect(grant, Trigger.Continuous, 1));
         }
-        if (when == "activation" && kind == "equip")
+        if (when == "continuous" && kind is "equippedCounterBonus" or "equippedCreature")
+        {
+            Fields(item, at, "line", "requires", "when", "kind");
+            bool bonus = kind == "equippedCounterBonus";
+            string expected = bonus
+                ? "Equipped creature gets +1/+1 for each counter on it."
+                : "Equipped permanent isn't a planeswalker and is a creature in addition to its other types.";
+            if (line != expected)
+            {
+                Error(at + ".line", "expected the matching printed equipment ability");
+            }
+            var grant = bonus ? EffectKind.EquippedCounterBonus : EffectKind.EquippedCreature;
+            return new(line, required, new Effect(grant, Trigger.Continuous, 1));
+        }
+        if (when == "activation" && kind is "equip" or "equipPlaneswalker")
         {
             Fields(item, at, "line", "requires", "when", "kind", "cost");
             string cost = Text(item, "cost", at);
-            if (line != $"Equip {cost}" || !Regex.IsMatch(cost, @"\A\{(?:0|[1-9][0-9]?)\}\z"))
+            bool walker = kind == "equipPlaneswalker";
+            string prefix = walker ? "Equip planeswalker" : "Equip";
+            if (line != $"{prefix} {cost}" || !Regex.IsMatch(cost, @"\A\{(?:0|[1-9][0-9]?)\}\z"))
             {
                 Error(at + ".cost", "expected the printed braced generic equip cost");
             }
-            return new(line, required, new Effect(EffectKind.Equip, Trigger.Activation, 0)
+            return new(line, required, new Effect(walker ? EffectKind.EquipPlaneswalker : EffectKind.Equip, Trigger.Activation, 0)
             {
                 ActivationCost = GoldfishCostParser.Parse(cost),
             });

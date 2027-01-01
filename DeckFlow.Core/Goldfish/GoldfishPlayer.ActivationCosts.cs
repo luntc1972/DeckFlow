@@ -178,16 +178,16 @@ internal sealed partial class GoldfishPlayer
         // Net negative power counters are -1/-1 counters. Spending one restores a point of power.
         int power = Math.Clamp(donor.PowerCounters, -needed, 0);
         needed += power;
-        bool animated = donor.AnimatedByCounterEquipment;
+        int bonuses = donor.CounterEquipmentCount;
         // A +1/+1 counter also contributes to the bonus from counter-based equipment.
         int room = Math.Max(0, GoldfishEffects.Toughness(this, donor) - 1);
-        int keepLoyalty = preserve && donor.Card.IsPlaneswalker && !animated ? 1 : 0;
+        int keepLoyalty = preserve && donor.Planeswalker ? 1 : 0;
         int keepCharge = preserve ? donor.Card.Station?.CreatureTier ?? 0 : 0;
-        int foreshadow = Take(donor.ForeshadowCounters, animated ? 1 : 0);
-        int loyalty = Take(donor.LoyaltyCounters - keepLoyalty, animated ? 1 : 0);
-        int lore = Take(donor.Saga?.Lore ?? 0, animated ? 1 : 0);
-        int charge = Take(donor.Charge - keepCharge, animated ? 1 : 0);
-        power += Take(donor.PowerCounters, animated ? 2 : 1);
+        int foreshadow = Take(donor.ForeshadowCounters, bonuses);
+        int loyalty = Take(donor.LoyaltyCounters - keepLoyalty, bonuses);
+        int lore = Take(donor.Saga?.Lore ?? 0, bonuses);
+        int charge = Take(donor.Charge - keepCharge, bonuses);
+        power += Take(donor.PowerCounters, bonuses + 1);
         return new(donor, power, foreshadow, loyalty, lore, charge);
 
         int Take(int available, int toughnessLoss)

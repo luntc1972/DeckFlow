@@ -256,7 +256,17 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 {
                     Error("abilities", "a clause may be paired with exactly one graveyardToHand ability");
                 }
-                if (abilities.Any(ability => ability.Effect.Kind is EffectKind.Equip or EffectKind.EquippedHasteHexproof or EffectKind.EquippedHasteShroud)
+                if (abilities.Any(a => a.Effect.Kind is EffectKind.EquipPlaneswalker or EffectKind.EquippedCounterBonus or EffectKind.EquippedCreature))
+                {
+                    if (abilities.Length != 4 || !abilities.Any(a => a.Effect.Kind == EffectKind.EquippedCounterBonus)
+                        || !abilities.Any(a => a.Effect.Kind == EffectKind.EquippedCreature)
+                        || !abilities.Any(a => a.Effect.Kind == EffectKind.EquipPlaneswalker)
+                        || !abilities.Any(a => a.Effect.Kind == EffectKind.Equip))
+                    {
+                        Error("abilities", "expected the counter bonus, creature grant and both printed equip costs");
+                    }
+                }
+                else if (abilities.Any(ability => ability.Effect.Kind is EffectKind.Equip or EffectKind.EquippedHasteHexproof or EffectKind.EquippedHasteShroud)
                     && (abilities.Length != 2 || abilities.Count(a => a.Effect.Kind == EffectKind.Equip) != 1
                         || abilities.Count(a => a.Effect.Kind is EffectKind.EquippedHasteShroud or EffectKind.EquippedHasteHexproof) != 1))
                 {

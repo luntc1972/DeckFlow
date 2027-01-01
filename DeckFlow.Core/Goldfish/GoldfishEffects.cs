@@ -170,11 +170,24 @@ internal static class GoldfishEffects
                 player.ResolveAnnihilator(amount, casterPosition);
                 break;
             case EffectKind.AnimateArtifacts:
+                List<GoldfishPlayer.Permanent>? detached = null;
                 foreach (var artifact in player.Board)
                 {
                     if (artifact.Artifact && !artifact.Creature)
                     {
+                        if (artifact.EquippedCreature is { AnimatedByCounterEquipment: true } host)
+                        {
+                            (detached ??= []).Add(host);
+                        }
                         artifact.AnimatedBasePower = fixedAmount;
+                    }
+                }
+                // Apply animation to every artifact before checking any former wearers.
+                if (detached is not null)
+                {
+                    foreach (var host in detached)
+                    {
+                        player.CheckDetachedWearer(host);
                     }
                 }
                 break;

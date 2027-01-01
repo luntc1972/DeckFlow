@@ -69,7 +69,7 @@ internal sealed partial class GoldfishPlayer
             + Math.Max(0, Charge) + Math.Max(0, LoyaltyCounters) + Math.Max(0, Saga?.Lore ?? 0);
         private int ScalingBonus => (ScalingController is { } owner && Card.ScalingToken is { } kind
             ? owner.ScalingTokenBonus(kind)
-            : 0) + (AnimatedByCounterEquipment ? (int)Math.Min(CounterCount, int.MaxValue) : 0);
+            : 0) + CounterEquipmentBonus;
         private int _power = power;
         private readonly int _startingPower = power;
         // SetFace already adjusts _power by the difference in printed power. Animation
@@ -1517,6 +1517,15 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    internal void CheckDetachedWearer(Permanent? host)
+    {
+        if (host is { Removed: false } && ((host.Planeswalker && host.LoyaltyCounters <= 0)
+            || (host.Creature && GoldfishEffects.Toughness(this, host) <= 0)))
+        {
+            Remove(host);
+        }
+    }
+
     /// <summary>Removes the battlefield object and updates commander presence and removal totals.</summary>
     internal void RemoveFromBoard(Permanent permanent)
     {
@@ -1532,17 +1541,15 @@ internal sealed partial class GoldfishPlayer
 
         // Equipment can temporarily remove the planeswalker type. When it leaves,
         // a zero-loyalty host must be checked even if other counters kept it alive.
-        var host = permanent.EquippedCreature is { AnimatedByCounterEquipment: true } wearer ? wearer : null;
+        var host = permanent.LeavesWithWearer || permanent.EquippedCreature is not { AnimatedByCounterEquipment: true }
+            ? null : permanent.EquippedCreature;
         Board.Remove(permanent);
         permanent.Removed = true;
         if (_models.HasReanimation)
         {
             DetachReanimation(permanent);
         }
-        if (host is { Removed: false, Card.IsPlaneswalker: true, AnimatedByCounterEquipment: false, LoyaltyCounters: <= 0 })
-        {
-            Remove(host);
-        }
+        CheckDetachedWearer(host);
         if (IsCommander(permanent.Id))
         {
             CommanderInPlay[permanent.Id] = false;

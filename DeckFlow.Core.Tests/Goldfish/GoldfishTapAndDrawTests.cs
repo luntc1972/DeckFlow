@@ -192,7 +192,7 @@ public sealed class GoldfishTapAndDrawTests
     public void Activate_CounterAnimatedWalker_RecomputesStatsAndDiesBeforeResponses(bool stack, int loyalty)
     {
         var card = Read(Data, "Legendary Artifact Creature — Android Officer", Counters);
-        var equipment = new GoldfishCard { Name = "Luxior, Giada's Gift", IsPermanent = true, Types = CardType.Artifact };
+        var equipment = GoldfishLuxiorTests.ReadEquipment();
         GoldfishPlayer.Permanent? walker = null;
         bool activating = false;
         Run(card, stack, player => activating && player.Mana.Available == 0, player =>

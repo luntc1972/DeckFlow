@@ -84,7 +84,7 @@ internal sealed partial class GoldfishPlayer
             {
                 bool eligible = damage
                     ? (item.Creature && GoldfishEffects.Toughness(rival.Player, item) <= 100)
-                        || (item.Card.IsPlaneswalker && item.LoyaltyCounters <= 100)
+                        || (item.Planeswalker && item.LoyaltyCounters <= 100)
                     : item.Artifact || (item.Card.Types & CardType.Enchantment) != 0;
                 if (eligible && !TableProtection.IsActive(rival.Player, item)
                     && !TableProtection.IsIndestructible(rival.Player, item)

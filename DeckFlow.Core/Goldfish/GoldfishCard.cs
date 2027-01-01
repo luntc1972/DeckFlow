@@ -631,6 +631,12 @@ public sealed record GoldfishCard
         EquippedHasteShroud,
         /// <summary>Grants haste and hexproof to the equipped creature.</summary>
         EquippedHasteHexproof,
+        /// <summary>Grants the equipped creature +1/+1 for each counter on it.</summary>
+        EquippedCounterBonus,
+        /// <summary>Makes the wearer a creature and removes the planeswalker type.</summary>
+        EquippedCreature,
+        /// <summary>Attaches this Equipment to a planeswalker its controller controls.</summary>
+        EquipPlaneswalker,
         /// <summary>Attaches this Equipment to a creature its controller controls.</summary>
         Equip,
 

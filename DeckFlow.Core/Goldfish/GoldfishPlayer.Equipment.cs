@@ -11,6 +11,17 @@ internal sealed partial class GoldfishPlayer
         internal Permanent? EquippedCreature { get; private set; }
         private bool AnimatesWithCounters { get; set; }
         internal bool AnimatedByCounterEquipment => _equippedBy?.Exists(static gear => gear.AnimatesWithCounters) == true;
+        internal int CounterEquipmentCount => _equippedBy?.Count(static gear => gear.AnimatesWithCounters) ?? 0;
+        private int CounterEquipmentBonus
+        {
+            get
+            {
+                int count = CounterEquipmentCount;
+                return count == 0 ? 0 : (int)Math.Min(CounterCount * count, int.MaxValue);
+            }
+        }
+        internal bool LeavesWithWearer { get; set; }
+        internal bool Planeswalker => Card.IsPlaneswalker && !AnimatedByCounterEquipment;
         internal bool HasProtectiveEquipment => _equippedBy?.Exists(static gear => !gear.AnimatesWithCounters) == true
             && Creature && !Removed;
         internal bool HasEquipmentShroud => HasProtectiveEquipment
@@ -64,6 +75,19 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
+        if (source.Card.Effects.FirstOrDefault(e => e.Kind == EffectKind.EquipPlaneswalker)?.ActivationCost is { } walkerCost)
+        {
+            if (source.EquippedCreature is not null)
+            {
+                return false;
+            }
+            bool Eligible(Permanent p) => !p.Removed && p != source && GoldfishCounterEngineCards.CanTargetForCounter(source, p);
+            var walker = Board.Find(p => p.Planeswalker && p.LoyaltyCounters > 0 && Eligible(p));
+            var wearer = walker ?? Board.Where(p => p.Creature && p.CounterCount > 0 && Eligible(p))
+                .OrderByDescending(p => p.CounterCount).FirstOrDefault();
+            return wearer is not null && PayEquip(source, wearer, walker is null ? cost : walkerCost, reserve, walker is not null);
+        }
+
         // Rank the current wearer too, even if it now has shroud. Moving away and
         // back solely because the grant made it untargetable is a free equip loop.
         var target = Board.Where(p => p.Creature && !p.Removed
@@ -73,21 +97,24 @@ internal sealed partial class GoldfishPlayer
         {
             return false;
         }
-        return stack is not null
-            ? stack.ActivateEquip(seat!, source, target, cost, reserve)
-            : Mana.Pay(cost, reserve: reserve) && ResolveEquip(source, target);
+        return PayEquip(source, target, cost, reserve, planeswalker: false);
     }
 
-    internal bool ResolveEquip(Permanent source, Permanent target)
+    private bool PayEquip(Permanent source, Permanent target, Cost cost, Cost? reserve, bool planeswalker) =>
+        Driver is TableGame.Seat { Game.StackPilot: { } stack } seat
+            ? stack.ActivateEquip(seat, source, target, cost, reserve, planeswalker)
+            : Mana.Pay(cost, reserve: reserve) && ResolveEquip(source, target, planeswalker);
+
+    internal bool ResolveEquip(Permanent source, Permanent target, bool planeswalker)
     {
-        if (target.Removed || !target.Creature || !Board.Contains(target)
+        if (target.Removed || !(planeswalker ? target.Planeswalker : target.Creature) || !Board.Contains(target)
             || !GoldfishCounterEngineCards.CanTargetForCounter(source, target))
         {
             return false;
         }
         if (!source.Removed && !source.Creature && Board.Contains(source))
         {
-            source.AttachTo(target);
+            source.AttachTo(target, animateWithCounters: source.Card.Effects.Any(e => e.Kind == EffectKind.EquippedCreature));
         }
         return true;
     }

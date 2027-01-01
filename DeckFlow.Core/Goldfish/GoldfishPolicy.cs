@@ -694,7 +694,15 @@ internal sealed class GoldfishPolicy
         }
 
         Cost? reserve = Reserve(_player.Mana.Available);
-        foreach (var permanent in _player.Board.ToArray())
+        // Attach counter equipment before deciding which counters can safely pay another activation.
+        var activators = _player.Board.ToArray();
+        static bool CounterEquipment(GoldfishPlayer.Permanent p) =>
+            (p.Card.Types & CardType.Equipment) != 0 && p.Card.Effects.Any(e => e.Kind == EffectKind.EquipPlaneswalker);
+        if (Array.Exists(activators, CounterEquipment))
+        {
+            activators = activators.OrderByDescending(CounterEquipment).ToArray();
+        }
+        foreach (var permanent in activators)
         {
             // A returned priority window resumes the same turn and the same battlefield objects.
             int used = _activationCounts?.GetValueOrDefault(permanent) ?? 0;
@@ -706,6 +714,11 @@ internal sealed class GoldfishPolicy
                     continue;
                 }
 
+                if (effect.Kind == EffectKind.EquipPlaneswalker)
+                {
+                    // The ordinary equip action chooses one legal mode and its corresponding cost.
+                    continue;
+                }
                 if (effect.Kind == EffectKind.Equip)
                 {
                     if (used == 0 && !Driver.Finished && !PassOnOptionalActions && _player.TryEquip(permanent, cost, reserve))

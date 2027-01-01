@@ -704,9 +704,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             player.SacrificeEnchantedCreature(item.Subject!);
             return StackOutcome.Resolved;
         }
-        if (item.Ability == ModelAbility.Equip)
+        if (item.Ability is ModelAbility.Equip or ModelAbility.EquipPlaneswalker)
         {
-            return player.ResolveEquip(item.Source!, item.Subject!) ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
+            return player.ResolveEquip(item.Source!, item.Subject!, item.Ability == ModelAbility.EquipPlaneswalker)
+                ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
         }
         if (item.Ability == ModelAbility.LandFetch)
         {

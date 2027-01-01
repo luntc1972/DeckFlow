@@ -488,7 +488,8 @@ public sealed class GoldfishCardRules
         {
             return card;
         }
-        if (definition.PrintedAbilities is { } abilities && abilities.Any(a => a.Effect.Kind == GoldfishCard.EffectKind.Equip)
+        if (definition.PrintedAbilities is { } abilities
+            && abilities.Any(a => a.Effect.Kind is GoldfishCard.EffectKind.EquippedHasteShroud or GoldfishCard.EffectKind.EquippedHasteHexproof)
             && card.IsPermanent && !card.IsCreature && (card.Types & GoldfishCard.CardType.Artifact) != 0 && card.Effects.Count == 0)
         {
             return card with { Effects = abilities.Select(a => a.Effect).ToArray() };

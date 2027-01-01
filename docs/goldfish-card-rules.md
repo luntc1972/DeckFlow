@@ -151,12 +151,17 @@ See [Lonis](../DeckFlow.Core/Goldfish/CardRules/lonis-genetics-expert.json) for 
 
 ### Equipment
 
-Pair the two printed lines in the same `abilities` list. Both require `artifactEquipment`.
+Group the printed grants and their equip costs in the same `abilities` list. Each requires `artifactEquipment`.
 
 | `when` | `kind` | Fields |
 |---|---|---|
 | `continuous` | `equippedHaste` | Set `protection` to `shroud` or `hexproof` as printed. |
 | `activation` | `equip` | Use the printed `cost`, including `"{0}"` for a free activation. |
+| `continuous` | `equippedCounterBonus` | Add +1/+1 per tracked counter on the equipped creature. |
+| `continuous` | `equippedCreature` | Make the equipped permanent a creature and remove the planeswalker type while attached. |
+| `activation` | `equipPlaneswalker` | Pay the printed planeswalker equip `cost`, separate from ordinary equip. |
+
+[Luxior, Giada’s Gift](../DeckFlow.Core/Goldfish/CardRules/luxior-giadas-gift.json) uses the two continuous counter and creature grants with both equip actions. The pilot prefers a planeswalker with loyalty, then a creature with counters. Each equip checks the selected permanent again on resolution. An animated planeswalker retains its loyalty abilities. Its power and toughness change as counters change.
 
 [Lightning Greaves](../DeckFlow.Core/Goldfish/CardRules/lightning-greaves.json) grants shroud, which blocks your own targeted abilities too. [Swiftfoot Boots](../DeckFlow.Core/Goldfish/CardRules/swiftfoot-boots.json) grants hexproof, so your own abilities can still target the creature. The pilot prefers a newly entered creature and keeps the current attachment when moving it would accomplish nothing. The grant starts on resolution, and ends if either object leaves or the attachment becomes illegal.
 

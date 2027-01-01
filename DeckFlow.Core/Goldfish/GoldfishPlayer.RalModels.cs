@@ -23,7 +23,6 @@ internal sealed partial class GoldfishPlayer
         Whale => "Time counters and second-spell proliferation.",
         "Harmonic Prodigy" => "Additional magecraft triggers from Shamans and other Wizards.",
         "Ichormoon Gauntlet" => "Add loyalty or a power counter on noncreature casts.",
-        "Luxior, Giada's Gift" => "Equip a planeswalker and give it +1/+1 for each counter on it.",
         "Proft's Eidetic Memory" => "No cleanup limit and beginning-of-combat counters.",
         Stella => "Playable exile on the second spell for this turn and tap for copies.",
         "Tablet of Discovery" => "Play the top card during the turn of entry via temporary exile.",
@@ -385,16 +384,6 @@ internal sealed partial class GoldfishPlayer
                         continue;
                     }
                     Mana.Float(new Mana(ManaColor.Blue | ManaColor.Red, amount));
-                    break;
-                case "Luxior, Giada's Gift":
-                    if (p.Creature || p.EquippedCreature is not null
-                        || Board.Find(w => w.Card.IsPlaneswalker && w.LoyaltyCounters > 0 && !w.Creature) is not { } equipped
-                        || !Mana.Pay(new Cost { Generic = 1 }))
-                    {
-                        continue;
-                    }
-
-                    p.AttachTo(equipped, animateWithCounters: true);
                     break;
                 case "Ral, Leyline Prodigy":
                     if (p.LoyaltyCounters >= 2 && Board.Exists(c => c != p && (c.Card.PermanentColors & ManaColor.Blue) != 0))

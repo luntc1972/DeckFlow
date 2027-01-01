@@ -1,0 +1,32 @@
+{
+  "card": "Luxior, Giada's Gift",
+  "note": "Equip a planeswalker or creature and give it +1/+1 for each counter on it.",
+  "abilities": [
+    {
+      "line": "Equipped creature gets +1/+1 for each counter on it.",
+      "requires": "artifactEquipment",
+      "when": "continuous",
+      "kind": "equippedCounterBonus"
+    },
+    {
+      "line": "Equipped permanent isn't a planeswalker and is a creature in addition to its other types.",
+      "requires": "artifactEquipment",
+      "when": "continuous",
+      "kind": "equippedCreature"
+    },
+    {
+      "line": "Equip planeswalker {1}",
+      "requires": "artifactEquipment",
+      "when": "activation",
+      "kind": "equipPlaneswalker",
+      "cost": "{1}"
+    },
+    {
+      "line": "Equip {3}",
+      "requires": "artifactEquipment",
+      "when": "activation",
+      "kind": "equip",
+      "cost": "{3}"
+    }
+  ]
+}

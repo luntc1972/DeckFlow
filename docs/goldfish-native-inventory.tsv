@@ -44,7 +44,6 @@ Jadzia Dax, Living Legacy	trigger	Adds a counter and produces green mana at the 
 Jefferies Tube	activation	Can spend three mana and tap to make an attacker unblockable	GoldfishPlayer.Spock.cs	temporary evasion	missing	open	3	-
 K'rrik, Son of Yawgmoth	mana	Can pay life for black mana symbols on spells	GoldfishPlayer.Counsel.cs	alternate life payment	missing	open	2	-
 Lurrus of the Dream-Den	continuous	Casts a low-cost permanent from the graveyard once per turn	GoldfishPlayer.Counsel.cs	graveyard casting permission	missing	open	2	-
-Luxior, Giada's Gift	activation	Equip an available planeswalker and animate it using loyalty	GoldfishPlayer.RalModels.cs	equipment animation	missing	open	2	-
 Malakir Rebirth // Malakir Mire	response	Protects a creature against death for the current turn	GoldfishPlayer.Counsel.cs	delayed death return	missing	open	2	-
 March of Wretched Sorrow	policy	Sets X for damage and life gain	GoldfishPlayer.Counsel.cs	X selection	missing	open	3	-
 March of Wretched Sorrow	resolution	Pays X for creature damage and life gain	GoldfishPlayer.Counsel.cs	X damage and life gain	missing	open	-	-

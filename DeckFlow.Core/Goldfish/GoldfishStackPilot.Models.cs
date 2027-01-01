@@ -13,6 +13,7 @@ internal sealed partial class GoldfishStackPilot
         DoctorDoom,
         LandFetch,
         Equip,
+        EquipPlaneswalker,
         ReturnEnchantedCard,
         SacrificeEnchantedCreature,
         CombatExile,
@@ -43,7 +44,7 @@ internal sealed partial class GoldfishStackPilot
         Capture(owner, new Item(aura.Id, Source: aura, Subject: sacrifice,
             Ability: sacrifice is null ? ModelAbility.ReturnEnchantedCard : ModelAbility.SacrificeEnchantedCreature));
 
-    internal bool ActivateEquip(TableGame.Seat seat, Permanent source, Permanent target, Cost cost, Cost? reserve)
+    internal bool ActivateEquip(TableGame.Seat seat, Permanent source, Permanent target, Cost cost, Cost? reserve, bool planeswalker)
     {
         if (!CanActivateAtDecision(seat) || !seat.Player.Mana.Pay(cost, spend: false, reserve: reserve))
         {
@@ -51,7 +52,8 @@ internal sealed partial class GoldfishStackPilot
         }
         return AdvanceRoot(() =>
         {
-            int id = _stack.Commit(seat.Position, new Item(source.Id, Source: source, Subject: target, Ability: ModelAbility.Equip));
+            var mode = planeswalker ? ModelAbility.EquipPlaneswalker : ModelAbility.Equip;
+            int id = _stack.Commit(seat.Position, new Item(source.Id, Source: source, Subject: target, Ability: mode));
             if (id != 0 && !seat.Player.Mana.Pay(cost, reserve: reserve))
             {
                 throw new InvalidOperationException("A preflighted equip payment became unavailable.");

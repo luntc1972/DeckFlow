@@ -95,16 +95,21 @@ internal sealed partial class GoldfishPlayer
         return false;
     }
 
-    /// <summary>Prevent a departing host and Aura from sending each other to a second zone mid-batch.</summary>
+    /// <summary>Prevent departing attachments and wearers from sending each other to a second zone mid-batch.</summary>
     internal void DetachDepartingPairs(IReadOnlyList<Permanent> leaving)
     {
-        if (!_models.HasReanimation || leaving.Count < 2)
+        if (leaving.Count < 2)
         {
             return;
         }
         foreach (var aura in leaving)
         {
-            if (aura.EnchantedCreature is not { } host || !leaving.Contains(host))
+            // Equipment leaves in the same event as its wearer. No zero-loyalty check occurs between them.
+            if (aura.EquippedCreature is { } wearer && leaving.Contains(wearer))
+            {
+                aura.LeavesWithWearer = true;
+            }
+            if (!_models.HasReanimation || aura.EnchantedCreature is not { } host || !leaving.Contains(host))
             {
                 continue;
             }
