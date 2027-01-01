@@ -43,7 +43,7 @@ internal sealed class GoldfishDeckFacts
         HasPrecombatEvasion = Cards.Any(card => card.Effects.Any(effect => effect.Evasion?.BeforeCombat == true));
         HasCommanderEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CommanderEntersOrAttacks));
         HasFirstChargeEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.FirstCharge));
-        HasPlayableExile = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.PlayExiledTop)
+        HasPlayableExile = Cards.Any(card => card.Effects.Any(effect => effect.Kind is EffectKind.PlayExiledTop or EffectKind.ShuffleExile)
             || card.Rules.Any(rule => rule.Actions.Any(action => action.ExileToPlay)));
         HasFirstTapUntap = Cards.Any(card => card.UntapsFirstTap);
         HasCounterRules = Cards.Any(card => card.CounterMultiplier > 1 || card.TapCounterBonus > 0);

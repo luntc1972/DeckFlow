@@ -114,15 +114,19 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             return false;
         }
-        // Sparse fixtures exercise only Gandalf's entry multiplier and Urza's Construct.
+        // Sparse fixtures exercise only Gandalf's entry multiplier and a single Construct entry rule.
         if (card is { IsLegendary: true, IsCreature: true, IsPermanent: true, OracleText: "", Effects.Count: 0 })
         {
             if (card.Name == "Gandalf the White" && card.Rules.Count == 0)
             {
                 return true;
             }
-            if (card.Name == "Urza, Lord High Artificer" && card.Rules is
-                [{ When: GoldfishRuleEvent.Enters, Actions: [{ Token: GoldfishScalingToken.Construct, Effect: null }] }])
+            if (card.Types == CardType.Creature && !GoldfishRuleOwnership.HasExclusiveModel(card)
+                && GoldfishPlayer.ModelFor(card.Name) is null
+                && card.Rules is [var entry] && entry.When == GoldfishRuleEvent.Enters
+                && entry.Spell is null && entry.Controller is null && entry.Scope is null && entry.MinimumCharge == 0
+                && entry.Actions is [var action]
+                && action == new GoldfishRuleAction(GoldfishOperation.CreateToken) { Token = GoldfishScalingToken.Construct })
             {
                 return true;
             }

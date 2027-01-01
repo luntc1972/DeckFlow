@@ -38,6 +38,7 @@ internal sealed partial class GoldfishPlayer
             _chargeEventTurn++;
         }
         _playableExile?.Clear();
+        _freeExile?.Clear();
         _cardsDrawn = 0;
         SpellsCastThisTurn = 0;
         NoncreatureSpellsCastThisTurn = 0;
@@ -349,16 +350,21 @@ internal sealed partial class GoldfishPlayer
         var exile = _playableExile!;
         int id = exile[index];
         exile.RemoveAt(index);
+        _freeExile?.Remove(id);
         EnterLand(id);
         return true;
     }
 
     /// <summary>Exiles the top card with permission to play it during the current turn.</summary>
-    internal void ExilePlayableTop()
+    internal void ExilePlayableTop(bool playFree = false)
     {
         if (TopCard >= 0)
         {
             _playableExile!.Add(TopCard);
+            if (playFree)
+            {
+                (_freeExile ??= new()).Add(TopCard);
+            }
             _health?.SeeCard();
             RemoveTop();
         }

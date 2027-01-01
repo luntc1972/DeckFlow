@@ -68,6 +68,7 @@ public static class GoldfishReadingDescription
         EffectKind.PoisonEachOpponent => "give a poison counter to each opponent",
         EffectKind.InvestigateFromCounters => "investigate for each counter added",
         EffectKind.SourceCounter => $"this card gets {Amount(effect, estimate, "+1/+1 counters")}",
+        EffectKind.ShuffleExile => "shuffle your library, then exile the top card to play without paying its mana cost this turn",
         EffectKind.Investigate => $"you create {Amount(effect, estimate, "Clue")}",
         EffectKind.NoncreatureTokenPump => "this creature gets +1/+1 for each noncreature token you control",
         EffectKind.DiscardMana => "you can "

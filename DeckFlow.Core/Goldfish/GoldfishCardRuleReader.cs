@@ -14,6 +14,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         GoldfishPrintedAbility[]? PrintedAbilities = null, GoldfishLandFetch? LandFetch = null, string? LandText = null,
         OracleClause? Clause = null,
         ArtifactManaGrant? ArtifactMana = null,
+        GoldfishPrintedAbility? ShuffleExile = null,
         GoldfishLandChannel? LandChannel = null,
         GoldfishLandActivation? LandActivation = null, GoldfishPrintedAbility? LandUpkeep = null, GoldfishSaga? Saga = null,
         ConditionalManaAbility? ConditionalMana = null);
@@ -47,6 +48,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     LandFetch: LandFetch(Get(root, "landFetch")), LandText: Text(root, "landText", ""));
             }
 
+            bool shuffleExile = Has(root, "shuffleExile");
             bool artifactMana = Has(root, "artifactMana");
             bool channel = Has(root, "landChannel");
             bool land = Has(root, "landEntry") || Has(root, "landTrigger") || Has(root, "landFetch") || Has(root, "landActivation") || Has(root, "landUpkeep");
@@ -60,7 +62,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             Fields(root, "", conditionalMana ? ["card", "note", "enabled", "conditionalMana"]
                 : saga ? ["card", "note", "enabled", "saga"]
                 : clause || printed ? ["card", "note", "enabled", "clause", "abilities"]
-                : artifactMana ? ["card", "note", "enabled", "artifactMana", "rules"]
+                : artifactMana || shuffleExile ? ["card", "note", "enabled", "artifactMana", "shuffleExile", "rules"]
                 : channel ? ["card", "note", "enabled", "landChannel"]
                 : land ? ["card", "note", "enabled", "landEntry", "landTrigger", "landFetch", "landActivation", "landUpkeep"]
                 : ["card", "note", "enabled", mana ? "manaModes" : charge ? "chargeMana" : ritual ? "ritual" : "rules"]);
@@ -134,11 +136,17 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             }
 
             var grant = artifactMana ? ReadArtifactMana(Get(root, "artifactMana"), local) : null;
-            GoldfishCardRule[] rules = (enabled && grant is null) || Has(root, "rules") ? Items(root, "rules", "", Rule) : [];
+            var exile = shuffleExile ? ShuffleExile(Get(root, "shuffleExile")) : null;
+            GoldfishCardRule[] rules = (enabled && grant is null && exile is null) || Has(root, "rules")
+                ? Items(root, "rules", "", Rule) : [];
             var lines = new HashSet<string>(StringComparer.Ordinal);
             if (grant is not null)
             {
                 lines.Add(grant.Line);
+            }
+            if (exile is not null && !lines.Add(exile.Line))
+            {
+                Error("shuffleExile.line", "duplicate Oracle line");
             }
             for (int i = 0; i < rules.Length; i++)
             {
@@ -148,7 +156,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 }
             }
 
-            return new(path, card, note, enabled, rules, Digest(root), local, ArtifactMana: grant);
+            return new(path, card, note, enabled, rules, Digest(root), local, ArtifactMana: grant, ShuffleExile: exile);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
         {
@@ -205,6 +213,34 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             colors |= color;
         }
         return colors;
+    }
+
+    private GoldfishPrintedAbility ShuffleExile(JsonElement entry)
+    {
+        const string At = "shuffleExile";
+        Fields(entry, At, "line", "cost", "duration", "playFree");
+        string line = Text(entry, "line", At);
+        string cost = Text(entry, "cost", At);
+        Text(entry, "duration", At, "untilEndOfTurn");
+        if (Flag(entry, "playFree", At) != true)
+        {
+            Error(At + ".playFree", "expected true");
+        }
+        if (cost.Length is < 3 or > 4 || !int.TryParse(cost.AsSpan(1, cost.Length - 2), out int amount)
+            || amount <= 0 || cost != $"{{{amount}}}")
+        {
+            Error(At + ".cost", "expected a generic mana cost from {1} to {99}");
+            amount = 0;
+        }
+        if (line != cost + ": Shuffle your library, then exile the top card. Until end of turn, you may play that card without paying its mana cost.")
+        {
+            Error(At + ".line", "expected the complete matching shuffle and free play ability");
+        }
+
+        return new(line, default, new Effect(EffectKind.ShuffleExile, Trigger.Activation, 1)
+        {
+            ActivationCost = new Cost { Generic = amount },
+        });
     }
 
     private GoldfishPrintedAbility LandUpkeep(JsonElement entry)

@@ -322,7 +322,7 @@ internal sealed class GoldfishPolicy
         TableRemoval.Target target = default;
         Cost? castReserve = Driver.KeepsReserveUntapped ? ReserveForCast(best, spell, reserve) : null;
         int ballistaX = Driver is TableGame.Seat && TableGame.IsWalkingBallista(spell)
-            ? LargestWalkingBallistaX(best, castReserve)
+            ? _player.PlaysFreeFromExile(best) ? 0 : LargestWalkingBallistaX(best, castReserve)
             : 1;
         Cost cost = _player.CostToPay(best, out int tax, out _, walkingBallistaX: ballistaX);
         if (PlanOverload(best, spell, castReserve) is { } alternate)
@@ -570,7 +570,8 @@ internal sealed class GoldfishPolicy
     /// <summary>Finds a legal overload target and tests the alternative casting cost.</summary>
     private (TableRemoval.Target Target, Cost Cost, int Tax)? PlanOverload(int id, GoldfishCard card, Cost? reserve)
     {
-        if (card.TableInteraction.OverloadCost is not { } overload || Driver.FindOverload(card) is not { Caster: not null } target)
+        if (_player.PlaysFreeFromExile(id) || card.TableInteraction.OverloadCost is not { } overload
+            || Driver.FindOverload(card) is not { Caster: not null } target)
         {
             return null;
         }
@@ -730,6 +731,11 @@ internal sealed class GoldfishPolicy
                         break;
                     }
 
+                    if (effect.Kind == EffectKind.ShuffleExile && _player.TopCard < 0)
+                    {
+                        break;
+                    }
+
                     if (effect.Kind == EffectKind.Proliferate && !_player.WouldProliferateChangeAnything())
                     {
                         break;
@@ -794,12 +800,12 @@ internal sealed class GoldfishPolicy
 
                     reserve = Driver.KeepsReserveUntapped ? TableReserve() : reserve ?? Reserve(_player.Mana.Available);
                     bool doubling = effect.Kind == EffectKind.DoubleCreatureCounters;
-                    if ((doubling || effect.Kind == EffectKind.Proliferate)
+                    if ((doubling || effect.Kind is EffectKind.Proliferate or EffectKind.ShuffleExile)
                         && Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } models } seat)
                     {
                         bool finish = false;
                         if ((doubling && !ShouldDoubleCounters(seat, out finish))
-                            || !models.ActivateCounterEffect(seat, permanent, effect, cost, reserve))
+                            || !models.ActivatePaidEffect(seat, permanent, effect, cost, reserve))
                         {
                             break;
                         }

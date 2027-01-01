@@ -93,6 +93,10 @@ public sealed class GoldfishCardRules
 
                     if (replacement.Enabled)
                     {
+                        if (bundled.ShuffleExile is { } priorExile && replacement.ShuffleExile?.Line != priorExile.Line)
+                        {
+                            errors.Add($"{replacement.Path} shuffleExile — keep the complete printed ability or disable the card.");
+                        }
                         if (bundled.PrintedAbilities is { } printed
                             && printed.Any(old => replacement.PrintedAbilities?.Any(next => next.Line == old.Line) != true))
                         {
@@ -770,6 +774,36 @@ public sealed class GoldfishCardRules
         bool emittedEffect = false;
         var lines = card.Lines.ToArray();
         var baseline = card.WithoutNewRemoval?.FrontLines.ToArray();
+        if (definition.ShuffleExile is { } exile)
+        {
+            int[] matches = Enumerable.Range(0, frontCount)
+                .Where(i => GoldfishReadingReader.NormalizeLine(lines[i].Text) == exile.Line).ToArray();
+            // The profiler strips quoted abilities from lines. Check the intact instruction too.
+            bool complete = frontOracle.Split('\n', StringSplitOptions.TrimEntries).Count(raw => raw == exile.Line) == 1;
+            if (complete && matches is [int index] && card.IsPermanent && !card.IsLand
+                && lines[index].Status == GoldfishLineStatus.Unread
+                && (baseline is null || baseline[index].Status == GoldfishLineStatus.Unread)
+                && !card.EffectLineIndexes.Contains(index) && !GoldfishRuleOwnership.HasExclusiveModel(card)
+                && !GoldfishRuleOwnership.OwnsNativeLine(card, exile.Line))
+            {
+                card = card with
+                {
+                    Effects = [.. card.Effects, exile.Effect with { MinimumCharge = lines[index].MinimumCharge }],
+                    EffectLineIndexes = [.. card.EffectLineIndexes, index],
+                };
+                lines[index] = lines[index] with { Status = GoldfishLineStatus.Read };
+                if (baseline is not null)
+                {
+                    baseline[index] = baseline[index] with { Status = GoldfishLineStatus.Read };
+                }
+                emittedEffect = true;
+            }
+            else if (definition.Local)
+            {
+                throw new InvalidDataException($"{definition.Path} shuffleExile.line — expected one unclaimed printed ability on a nonland permanent.");
+            }
+        }
+
         for (int i = 0; i < definition.Rules.Length; i++)
         {
             var rule = definition.Rules[i];
@@ -972,6 +1006,12 @@ public sealed class GoldfishCardRules
                     string status = card.Saga is null ? "unmatched" : "bound";
                     result.Add($"{owner} saga chapter {chapter.Number} {status} {chapter.Line}");
                 }
+            }
+
+            if (d.ShuffleExile is { } exile)
+            {
+                string status = card.Effects.Any(e => e.Kind == GoldfishCard.EffectKind.ShuffleExile) ? "bound" : "unmatched";
+                result.Add($"{owner} shuffleExile {status} {exile.Line}");
             }
 
             if (d.LandUpkeep is { } upkeep)

@@ -41,7 +41,7 @@ The pilot chooses to search. Both types must match the same card. An artifact th
 ## Which lines qualify?
 
 - Use an exact card name and copy the front-face Oracle line. For scaling tokens on entry, copy the entire printed line including quoted abilities and reminder text. For other actions, the profiler strips reminder text when matching. Escape any double quotes inside a JSON string as `\"`. Match one wholly unread line. The profiler supplies the current Station threshold even when the number is on a preceding line.
-- The [selection and proliferate handoff](#operation-reference) is the one supported replacement of a generic spell effect. Other rules cannot replace a generic effect, a native ability, a special search or a land-ramp action. Urza, Lord High Artificer and Captain Sisay reserve their library activations and allow rules on separate unread lines. Lieutenant Commander Data and Ral, Crackling Wit also keep their activated abilities. Their cast triggers come from JSON. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
+- The [selection and proliferate handoff](#operation-reference) is the one supported replacement of a generic spell effect. Other rules cannot replace a generic effect, a native ability, a special search or a land-ramp action. Captain Sisay reserves her library activation and allows rules on separate unread lines. Lieutenant Commander Data and Ral, Crackling Wit also keep their activated abilities. Their cast triggers come from JSON. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
 - Set a short `note` describing the supported behavior. A covered line does not mean all of the card’s abilities work. Genesis Device’s activated sacrifice ability remains outside these rules.
 - The optional folder accepts top-level JSON files, one file per card, up to 64 KiB per file. A replacement of a bundled card must cover its bundled lines. To turn the card’s rules off entirely use `{"card":"The Seriema","enabled":false}`. Removing that file restores the embedded selection on the next invocation.
 - `--no-ai-cards` controls saved readings separately. `--ai-cards` imports and saves readings. `--card-rules` selects local files for the current command.
@@ -77,7 +77,7 @@ Bundled definitions can set `share: true` to recognize identical instructions on
 
 ## Printed permanent abilities
 
-Use `abilities` for the event and effect pairs below. Use `rules` for the separate [operation reference](#operation-reference). You can combine a single `clause` with a printed graveyard recovery ability, as in [Samwise Gamgee](../DeckFlow.Core/Goldfish/CardRules/samwise-gamgee.json). Include both sections when overriding that file. Other forms are separate. For example, a second creature can use a different activation cost without changing the engine.
+Use `abilities` for the event and effect pairs below. Use `rules` for the separate [operation reference](#operation-reference). You can combine a single `clause` with a printed graveyard recovery ability, as in [Samwise Gamgee](../DeckFlow.Core/Goldfish/CardRules/samwise-gamgee.json). Include both sections when overriding that file. Keep `abilities` separate from `rules`. The [Urza example](../DeckFlow.Core/Goldfish/CardRules/urza-lord-high-artificer.json) shows how to pair an entry rule with artifact mana and a library activation.
 
 ```json
 {
@@ -207,7 +207,9 @@ Each token counts itself. Both sizes update when permanents enter or leave. A se
 
 For a new card, copy the complete Oracle line, escaping quotation marks as `\"`. An unread line can use either supported template. If the parser already recognizes the 0/0 prefix, the complete token body must match the supported sizing ability. The subject can be the full name, short name or `this creature` as printed. A shortened prefix cannot replace a quoted ability. Saved readings covering the same line conflict with the rule, including older readings that retained only the prefix.
 
-[Urza’s definition](../DeckFlow.Core/Goldfish/CardRules/urza-lord-high-artificer.json) pairs the Construct trigger with an `artifactMana` grant. Disabling the file removes both. The five-mana library activation remains separate.
+[Urza’s definition](../DeckFlow.Core/Goldfish/CardRules/urza-lord-high-artificer.json) includes the Construct trigger, an `artifactMana` grant and a `shuffleExile` activation. Keep all three in a local replacement. Disabling the file turns off all three.
+
+Use `shuffleExile` on a nonland permanent. Set `line` to the full ability, `cost` to the printed generic cost from `"{1}"` to `"{99}"`, `duration` to `"untilEndOfTurn"` and `playFree` to `true`. The ability shuffles and exiles on resolution. The pilot can then play that card this turn, using a land play for a land or casting a spell without paying its mana cost. Timing restrictions still apply.
 
 To grant artifact mana, use an exact `line` such as `"Tap an untapped artifact you control: Add {U}."` and a matching `color` such as `"blue"`. The source can tap an untapped artifact that entered this turn. Only bundled files can set `shared: true` to recognize the same line on other cards. Omit `shared` in local overrides. When several artifacts have alternative mana abilities, the pilot tests individual choices and up to 64 combinations per group size. It can miss payments that require more combinations.
 
@@ -520,7 +522,7 @@ For example, [Darksteel Forge](examples/goldfish/darksteel-forge.json) protects 
 
 Entry actions run when the permanent enters, including attacking creature copies and permanents put onto the battlefield without casting. The simulator checks Station charge at entry and runs the actions in order before later spell resolution effects. Gandalf the White repeats each eligible entry trigger for a legendary nonland or artifact. For example, The Seriema searches twice when its controller has Gandalf.
 
-The catalog does not support activated abilities, back-face bindings or the separate agent simulator. A new type of action needs a shared engine change. The loader validates structure and ownership. Authors still need a positive and a negative case to check the meaning of a valid rule.
+The catalog supports the specific activations described in this guide. It does not support arbitrary activated abilities, back-face bindings or the separate agent simulator. A new type of action needs a shared engine change. The loader validates structure and ownership. Authors still need a positive and a negative case to check the meaning of a valid rule.
 
 ## Compare results
 

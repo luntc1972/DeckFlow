@@ -30,7 +30,7 @@ public sealed class GoldfishArtifactManaTests
         Assert.Equal(disabled ? 1 : 2, player.Board.Count);
         player.MakeTokens(GoldfishTokenType.Food, 1);
         Assert.Equal(!disabled, player.Mana.Pay(Colors(ManaColor.Blue)));
-        Assert.NotNull(player.Card(1).SimulationNote);
+        Assert.Equal(!disabled, player.Card(1).SimulationNote is not null);
     }
 
     [Fact]

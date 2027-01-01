@@ -177,6 +177,8 @@ internal sealed partial class GoldfishPlayer
     private readonly bool _hasCommanderEvents;
     private readonly bool _hasFirstChargeEvents;
     private readonly List<int>? _playableExile;
+    private HashSet<int>? _freeExile;
+    internal bool PlaysFreeFromExile(int id) => _freeExile?.Contains(id) == true;
     private List<int>? _warpedExile;
     private readonly int[] _casts;
     private readonly Random _shuffle;
@@ -372,7 +374,7 @@ internal sealed partial class GoldfishPlayer
             return cost with { IsPayable = false };
         }
 
-        if (alternativeCost is null && CastsFreeWithCommander(card))
+        if (alternativeCost is null && (CastsFreeWithCommander(card) || PlaysFreeFromExile(id)))
         {
             discounted = true;
             return FreeCost;
@@ -608,6 +610,12 @@ internal sealed partial class GoldfishPlayer
             }
 
             Policy.Activate();
+            // Play the exiled card at a main-phase decision after the ability has resolved.
+            // A new permanent can still participate in stationing and combat this turn.
+            while (_freeExile is { Count: > 0 } && !Driver.Finished && Policy.CastNext(exileOnly: true) == GoldfishCastResult.Progress)
+            {
+                PlayAdditionalLands(ref landPlays);
+            }
         }
 
         if (!Driver.Finished)
@@ -787,6 +795,7 @@ internal sealed partial class GoldfishPlayer
 
         _inOwnTurn = false;
         _playableExile?.Clear();
+        _freeExile?.Clear();
         AfterCombat = false;
         for (int i = Board.Count - 1; i >= 0; i--)
         {
@@ -935,6 +944,7 @@ internal sealed partial class GoldfishPlayer
     internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false,
         bool fromTop = false, Permanent? historicPermission = null, int walkingBallistaX = 1)
     {
+        free |= PlaysFreeFromExile(id);
         if (Driver.Finished || !MayCast(id, fromTop || historicPermission is not null) || Driver.Life <= GoldfishPolicy.LifeLoss(this, id)
             || ((fromTop || historicPermission is not null) && id != TopCard)
             || (historicPermission is not null && HistoricTopSource(id) != historicPermission)
@@ -1018,6 +1028,7 @@ internal sealed partial class GoldfishPlayer
         {
             Hand.Remove(id);
             _playableExile?.Remove(id);
+            _freeExile?.Remove(id);
             _warpedExile?.Remove(id);
         }
 

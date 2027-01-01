@@ -55,7 +55,6 @@ public sealed class GoldfishNativePrefixTests
     }
 
     [Theory]
-    [InlineData("Urza, Lord High Artificer", "{5}: Shuffle your library.")]
     [InlineData("Captain Sisay", "{T}: Search your library for a legendary card.")]
     [InlineData("Lieutenant Commander Data", "{1}, Remove three counters from this creature: Draw a card.")]
     [InlineData("Ral, Crackling Wit", "+1:")]

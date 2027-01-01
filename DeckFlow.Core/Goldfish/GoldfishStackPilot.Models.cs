@@ -120,7 +120,7 @@ internal sealed partial class GoldfishStackPilot
         });
     }
 
-    internal bool ActivateCounterEffect(TableGame.Seat seat, Permanent source, Effect effect, Cost cost, Cost? reserve)
+    internal bool ActivatePaidEffect(TableGame.Seat seat, Permanent source, Effect effect, Cost cost, Cost? reserve)
     {
         GoldfishMana.ReservedPermanents reserved = effect.ActivationTaps ? new(source) : default;
         if (!CanActivateAtDecision(seat)

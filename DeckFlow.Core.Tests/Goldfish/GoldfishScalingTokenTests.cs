@@ -145,9 +145,10 @@ public sealed class GoldfishScalingTokenTests
 
         int before = player.Library.Length;
         player.Mana.Float(new Mana(ManaColor.Colorless, 5));
-        player.ActivateDoctor();
+        player.Policy.Activate();
 
         Assert.Equal(before - 1, player.Library.Length);
+        Assert.Single(player.PlayableExile);
     }
 
     /// <summary>A new local definition uses the same scaling behavior with pooled artifacts.</summary>
@@ -207,9 +208,9 @@ public sealed class GoldfishScalingTokenTests
         AssertSize(player, Assert.Single(player.Board, p => p.Card.Name == "Construct"), 2);
     }
 
-    /// <summary>Disabling just the entry rule never restores the generic zero-power token.</summary>
+    /// <summary>Disabling the bundle removes the library activation and never restores the generic zero-power token.</summary>
     [Fact]
-    public void Resolve_DisabledUrza_KeepsNativeLibraryActivationWithoutToken()
+    public void Resolve_DisabledUrza_HasNoLibraryActivationOrToken()
     {
         var folder = Directory.CreateTempSubdirectory();
         try
@@ -224,9 +225,13 @@ public sealed class GoldfishScalingTokenTests
             var card = deck.Library.Single(c => c.Name == Urza.Name);
             Assert.Empty(card.Rules);
             Assert.DoesNotContain(card.Effects, effect => effect.Kind == EffectKind.Tokens);
-            Assert.NotNull(card.SimulationNote);
+            Assert.Null(card.SimulationNote);
             var player = Open(card).Player!;
             Deploy(player, 1);
+            player.Mana.Float(new Mana(ManaColor.Blue, 5));
+            player.Policy.Activate();
+            Assert.Empty(player.PlayableExile);
+            Assert.Equal(5, player.Mana.Available);
             Assert.Single(player.Board);
         }
         finally

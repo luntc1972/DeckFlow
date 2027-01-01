@@ -605,6 +605,9 @@ public sealed record GoldfishCard
 
         /// <summary>Shuffle the owner's current graveyard into their library.</summary>
         ShuffleGraveyard,
+
+        /// <summary>Shuffles, then exiles the top card to play without paying its mana cost this turn.</summary>
+        ShuffleExile,
     }
 
     /// <summary>When an effect applies.</summary>

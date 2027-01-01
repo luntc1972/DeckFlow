@@ -1,10 +1,16 @@
 {
   "card": "Urza, Lord High Artificer",
-  "note": "Creates a Construct on entry that counts each artifact you control.",
+  "note": "Creates a Construct on entry that counts each artifact you control. Taps untapped artifacts for blue mana. For five mana, shuffles and exiles the top card to play without paying its mana cost this turn.",
   "artifactMana": {
     "line": "Tap an untapped artifact you control: Add {U}.",
     "color": "blue",
     "shared": true
+  },
+  "shuffleExile": {
+    "line": "{5}: Shuffle your library, then exile the top card. Until end of turn, you may play that card without paying its mana cost.",
+    "cost": "{5}",
+    "duration": "untilEndOfTurn",
+    "playFree": true
   },
   "rules": [
     {

@@ -317,8 +317,6 @@ Unsummon	response	Restrict scripted creature responses to blink and single-targe
 Untimely Malfunction	ownership	Reserve named interaction model	TableGame.Interactions.cs	Modal artifact destruction	missing	open	1	-
 Untimely Malfunction	policy	Use only the destroy artifact mode	TableRemoval.cs	Modal target selection	missing	open	1	-
 Urza, Lord High Artificer	profile	Recognize the exact entry wording for the Construct token template	GoldfishCardRules.cs	Validate a token template from its definition	GoldfishScalingTokenTests.cs	open	0	=> GoldfishScalingToken.Construct,
-Urza, Lord High Artificer	activation	Pays five to shuffle and gain top card access	GoldfishPlayer.Doctor.cs	library access	GoldfishActivationAndSearchTests.cs	open	1	-
-Urza, Lord High Artificer	profile	Allow a named model on the restricted stack path	GoldfishStackPilot.cs	Scheduling capability check	GoldfishStackEventTests.cs	open	1	-
 Valakut Awakening // Valakut Stoneforge	resolution	Bottom spare lands and draw replacements plus one	GoldfishPlayer.RalModels.cs	hand exchange	missing	open	2	-
 Veyran, Voice of Duality	replacement	Adds a modeled magecraft trigger	GoldfishPlayer.RalModels.cs	trigger multiplier	GoldfishMagecraftRuleTests.cs	open	1	-
 Veyran, Voice of Duality	trigger	Grows temporarily on instant or sorcery casts and copies	GoldfishPlayer.RalModels.cs	magecraft growth	missing	open	-	-

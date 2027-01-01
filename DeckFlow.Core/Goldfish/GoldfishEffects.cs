@@ -164,6 +164,10 @@ internal static class GoldfishEffects
             case EffectKind.ExilePermanents:
                 player.ExilePermanents(amount);
                 break;
+            case EffectKind.ShuffleExile:
+                player.Shuffle();
+                player.ExilePlayableTop(playFree: true);
+                break;
             case EffectKind.PlayExiledTop:
                 player.ExilePlayableTop();
                 break;

@@ -6,7 +6,6 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed partial class GoldfishPlayer
 {
     private const string GandalfWhite = "Gandalf the White";
-    private const string DoctorUrza = "Urza, Lord High Artificer";
     private const string DoctorSpot = "Spot, Felis catus";
     private const string DoctorTop = "Sensei's Divining Top";
     private const string DoctorSeven = "Seven of Nine, Unassimilated";
@@ -29,7 +28,6 @@ internal sealed partial class GoldfishPlayer
         DoctorSpot => "Creates Food for nontoken legendary entries, including itself.",
         "Sylvan Library" => "Buys up to two extra cards above the pilot's life reserve.",
         "Teshar, Ancestor's Apostle" => "Returns a small creature on a historic cast.",
-        DoctorUrza => "Can spend five mana for top-library access.",
         "Walking Ballista" => "Table play supports paid counters and lethal counter damage.",
         _ => null,
     };
@@ -264,18 +262,6 @@ internal sealed partial class GoldfishPlayer
                     break;
                 case DoctorTop:
                     UseDoctorTop(source);
-                    break;
-                case DoctorUrza when TopCard >= 0 && Mana.Pay(new Cost { Generic = 5 }):
-                    Shuffle();
-                    int id = TopCard;
-                    if (id >= 0 && !Card(id).IsLand && Policy.WantsFreeCast(id, Card(id)))
-                    {
-                        Cast(id, free: true, fromTop: true);
-                    }
-                    if (id >= 0 && TopCard == id)
-                    {
-                        RemoveTop();
-                    }
                     break;
             }
         }

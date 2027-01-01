@@ -30,7 +30,14 @@ public sealed class GoldfishBindingRevisionTests
         try
         {
             var json = name == Urza
-                ? JsonSerializer.Serialize(new { card = name, note = "Test.", rules, artifactMana = new { line = UrzaMana, color = "blue" } })
+                ? JsonSerializer.Serialize(new
+                {
+                    card = name,
+                    note = "Test.",
+                    rules,
+                    artifactMana = new { line = UrzaMana, color = "blue" },
+                    shuffleExile = new { line = UrzaPlay, cost = "{5}", duration = "untilEndOfTurn", playFree = true },
+                })
                 : JsonSerializer.Serialize(new { card = name, note = "Test.", rules });
             File.WriteAllText(Path.Combine(folder.FullName, "test.json"), json);
             var deck = GoldfishCardProfiler.Profile([
@@ -99,7 +106,21 @@ public sealed class GoldfishBindingRevisionTests
     }
 
     [Fact]
-    public void Profile_UrzaWithUnrelatedLine_ReservesBothActivations()
+    public void Load_UrzaOverrideMissingLibraryAbility_RejectsPartialReplacement()
+    {
+        var json = JsonSerializer.Serialize(new
+        {
+            card = Urza,
+            note = "Missing activation.",
+            rules = new[] { Token(Construct("Urza")) },
+            artifactMana = new { line = UrzaMana, color = "blue" },
+        });
+        var error = Assert.Throws<InvalidDataException>(() => GoldfishMerchantTests.LocalRules(json));
+        Assert.Contains("shuffleExile", error.Message);
+    }
+
+    [Fact]
+    public void Profile_UrzaWithUnrelatedLine_BindsBothActivationsOnce()
     {
         string token = Construct("Urza");
         const string other = "When Urza enters, consult the stars.";
@@ -109,7 +130,7 @@ public sealed class GoldfishBindingRevisionTests
         Assert.Equal(2, card.Rules.Count);
         foreach (string line in new[] { UrzaMana, UrzaPlay })
         {
-            Assert.Equal(line == UrzaPlay, GoldfishRuleOwnership.OwnsNativeLine(card, line));
+            Assert.False(GoldfishRuleOwnership.OwnsNativeLine(card, line));
             Assert.Throws<InvalidDataException>(() => Profile(Urza, oracle, Token(token), Search(line)));
         }
 

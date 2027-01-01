@@ -191,7 +191,7 @@ public sealed class GoldfishActivationAndSearchTests
 
     /// <summary>Urza's paid shuffle and exile ability does not reward an opposing Archivist.</summary>
     [Fact]
-    public void ActivateDoctor_UrzaShufflesWithoutSearching_DoesNotTriggerArchivist()
+    public void Activate_UrzaShufflesWithoutSearching_DoesNotTriggerArchivist()
     {
         GoldfishCard urza = Profile(Card("Urza, Lord High Artificer", "Legendary Creature — Human Artificer",
             "{5}: Shuffle your library, then exile the top card. Until end of turn, you may play that card without paying its mana cost.",
@@ -215,10 +215,11 @@ public sealed class GoldfishActivationAndSearchTests
         Assert.True(top >= 0);
         var before = ArchivistTotals(archivist);
 
-        player.ActivateDoctor();
+        player.Policy.Activate();
 
         Assert.Equal(0, player.Mana.Available);
         Assert.DoesNotContain(top, player.Library.ToArray());
+        Assert.Equal(top, Assert.Single(player.PlayableExile));
         Assert.Equal(before, ArchivistTotals(archivist));
     }
 

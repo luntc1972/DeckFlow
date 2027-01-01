@@ -171,6 +171,22 @@ public sealed class GoldfishStackEventTests
         });
     }
 
+    [Fact]
+    public void Cast_SparseConstructRule_RequiresOnlyTheSupportedEntryAction()
+    {
+        var token = new GoldfishRuleAction(GoldfishOperation.CreateToken) { Token = GoldfishScalingToken.Construct };
+        var entry = new GoldfishCardRule("When this creature enters, create a Construct.", GoldfishRuleEvent.Enters, null, [token]);
+        var maker = Creature("Clockwork Maker", 1) with { IsLegendary = true, Rules = [entry] };
+        Run([maker], [], (active, _, pilot) =>
+        {
+            Assert.True(active.Player.Cast(1, free: true));
+            Assert.Single(active.Player.Board, source => source.Card.Name == "Construct");
+            Assert.Equal(0, pilot.LegacyDispatchAttempts);
+        });
+        var modified = maker with { Rules = [entry with { MinimumCharge = 1 }] };
+        Assert.Throws<NotSupportedException>(() => Run([modified], [], (_, _, _) => { }));
+    }
+
     private static void Run(GoldfishCard[] cards, GoldfishCard[] opposing,
         Action<TableGame.Seat, TableGame.Seat, GoldfishStackPilot> test, int triggerLimit = GoldfishTriggerQueue.Limit)
     {
