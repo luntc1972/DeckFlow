@@ -41,7 +41,7 @@ internal sealed partial class GoldfishPlayer
         GoldfishCastForecast.Events events = includeSearches
             && (entries || countDraws || ForecastsDeaths || _models.HasForecastEntryLifePayments || discardDrains)
             ? ForecastFetchedPermanents(card, additionalCasts, countDraws, priorDraws, ref entryCharge) : default;
-        if (!entries && !landfall)
+        if (!entries && !landfall && !(countDraws && _models.HasForecastRevealTop))
         {
             return events;
         }
@@ -86,8 +86,9 @@ internal sealed partial class GoldfishPlayer
         int landBudget = Library.Length;
         int handLands = -1;
         int possibleDraws = priorDraws;
-        foreach (Effect effect in card.Effects)
+        for (int i = 0; i < card.Effects.Count; i++)
         {
+            Effect effect = card.Effects[i];
             if ((!includeSearches && effect.Kind == EffectKind.ExilePermanents)
                 || !ForecastEffectApplies(card, effect, commander, ref entryCharge))
             {
@@ -104,6 +105,14 @@ internal sealed partial class GoldfishPlayer
                     int maximum = resolutions * MaximumEventAmount(null, effect, additionalCasts);
                     events += ForecastRevealedCreatureEntries(maximum, additionalCasts, countDraws);
                 }
+            }
+            if (effect.Kind == EffectKind.RevealTop)
+            {
+                int placed = landfall ? Policy.Search.ForecastLands(Math.Min(landBudget, 1), basicsOnly: false) : 0;
+                var reveal = ForecastRevealTop(placed, additionalCasts, countDraws, swept, excluded);
+                events += reveal;
+                possibleDraws += Math.Max(reveal.Draws, reveal.Reveal.Draws);
+                continue;
             }
             if (!landfall)
             {
@@ -143,20 +152,48 @@ internal sealed partial class GoldfishPlayer
             ? ForecastQueuedEvent(Trigger.Landfall, own: true, additionalCasts, countDraws) : default);
     }
 
+    /// <summary>Counts a reveal's landfall or draw outcome without inspecting the top card.</summary>
+    private GoldfishCastForecast.Events ForecastRevealTop(int lands, int additionalCasts, bool countDraws,
+        TableRemoval.Interaction swept, Permanent? excluded, IReadOnlyList<Permanent>? excludedBatch = null)
+    {
+        var draw = new GoldfishCastForecast.Events(0, countDraws ? 1 : 0);
+        if (lands == 0)
+        {
+            return draw;
+        }
+
+        var land = ForecastQueuedEvent(Trigger.Landfall, own: true, additionalCasts, countDraws, swept, excluded,
+            excludedBatch: excludedBatch);
+        if (!countDraws)
+        {
+            return land;
+        }
+
+        return land == default ? draw : draw with { Reveal = new(1, land.Loss, land.Draws, land.TokenEntries) };
+    }
+
     /// <summary>Counts a directly placed permanent's entry, forced discards, and Walking Ballista's immediate death.</summary>
     internal GoldfishCastForecast.Events ForecastPutPermanent(int id, int additionalCasts, bool countDraws,
-        TableRemoval.Interaction swept = default, Permanent? excluded = null)
+        TableRemoval.Interaction swept = default, Permanent? excluded = null, int priorDraws = 0)
     {
         GoldfishCard card = Card(id);
         bool commander = IsCommander(id);
         // Stop at the fetched card's own entry. Do not follow its searches or further permanent reveals.
-        return GoldfishCastForecast.ResolutionEvents(this, card, commander, removalMode: false, countDraws)
-            + ForecastPlacement(card, commander, copies: 0, id, additionalCasts, countDraws, priorDraws: 0,
+        var entry = GoldfishCastForecast.ResolutionEvents(this, card, commander, removalMode: false, countDraws)
+            + ForecastPlacement(card, commander, copies: 0, id, additionalCasts, countDraws, priorDraws,
                 includeSearches: false, swept: swept, excluded: excluded)
             + (_models.HasForecastEntryDiscards
                 ? ForecastForcedDiscards(card, commander, copies: 0, id, additionalCasts, countDraws, priorCastDraws: 0)
-                : default)
-            + ForecastBallistaDeath(card, countDraws, additionalCasts, walkingBallistaX: 0, swept, excluded);
+                : default);
+        if (countDraws && ForecastsOwnDrawReaction)
+        {
+            int tokenDraws = entry.TokenEntries > 0 ? ForecastBelladonna(entry.TokenEntries, earlierTokens: 0, swept, enteringBelladonnaTokens: 0).Draws : 0;
+            int draws = Math.Min(entry.Draws + tokenDraws, Library.Length - priorDraws);
+            int loss = ForecastEnteringDrawLoss(card, draws, priorDraws, additionalCasts, swept, excluded);
+            entry = entry with { Loss = entry.Loss + loss };
+        }
+
+        return entry + ForecastBallistaDeath(card, countDraws, additionalCasts, walkingBallistaX: 0, swept, excluded);
     }
 
     private GoldfishCastForecast.Events ForecastFetchedPermanents(GoldfishCard card, int additionalCasts,
@@ -168,7 +205,7 @@ internal sealed partial class GoldfishPlayer
             int target = TesharTarget();
             if (target >= 0)
             {
-                events = ForecastPutPermanent(target, additionalCasts, countDraws);
+                events = ForecastPutPermanent(target, additionalCasts, countDraws, priorDraws: priorDraws);
             }
         }
 
@@ -176,12 +213,12 @@ internal sealed partial class GoldfishPlayer
         if (IsDoctorBattlefieldTutor(card.Name))
         {
             // Payment and earlier resolutions can change the remaining mana before the engine chooses X.
-            var worst = ForecastTutorOptions(Library, null, additionalCasts, countDraws);
+            var worst = ForecastTutorOptions(Library, null, additionalCasts, countDraws, priorDraws);
             if (card.Name == "Finale of Devastation")
             {
                 for (int i = 0; i < Graveyard.Count; i++)
                 {
-                    worst = BoundTutorOption(worst, Graveyard[i], null, additionalCasts, countDraws);
+                    worst = BoundTutorOption(worst, Graveyard[i], null, additionalCasts, countDraws, priorDraws);
                 }
             }
 
@@ -197,28 +234,28 @@ internal sealed partial class GoldfishPlayer
 
         if (!search.BasicLand && search.CardName is null && (priorDraws > 0 || Policy.Situation is not null))
         {
-            return events + ForecastTutorOptions(Library, search, additionalCasts, countDraws);
+            return events + ForecastTutorOptions(Library, search, additionalCasts, countDraws, priorDraws + events.Draws);
         }
 
         int index = Policy.Search.ForecastTutorIndex(search);
         return index >= 0 && !Card(Library[index]).IsLand
-            ? events + ForecastPutPermanent(Library[index], additionalCasts, countDraws) : events;
+            ? events + ForecastPutPermanent(Library[index], additionalCasts, countDraws, priorDraws: priorDraws + events.Draws) : events;
     }
 
     private GoldfishCastForecast.Events ForecastTutorOptions(ReadOnlySpan<int> candidates, Tutor? search,
-        int additionalCasts, bool countDraws)
+        int additionalCasts, bool countDraws, int priorDraws)
     {
         GoldfishCastForecast.Events worst = default;
         foreach (int id in candidates)
         {
-            worst = BoundTutorOption(worst, id, search, additionalCasts, countDraws);
+            worst = BoundTutorOption(worst, id, search, additionalCasts, countDraws, priorDraws);
         }
 
         return worst;
     }
 
     private GoldfishCastForecast.Events BoundTutorOption(GoldfishCastForecast.Events worst, int id, Tutor? search,
-        int additionalCasts, bool countDraws)
+        int additionalCasts, bool countDraws, int priorDraws)
     {
         GoldfishCard card = Card(id);
         if (card.IsLand || (search is null ? !card.IsCreature || card.ManaValue > DoctorSearchMaxX
@@ -227,9 +264,10 @@ internal sealed partial class GoldfishPlayer
             return worst;
         }
 
-        var entry = ForecastPutPermanent(id, additionalCasts, countDraws);
+        var entry = ForecastPutPermanent(id, additionalCasts, countDraws, priorDraws: priorDraws);
         return new(Math.Max(worst.Loss, entry.Loss), Math.Max(worst.Draws, entry.Draws),
-            Math.Max(worst.TokenEntries, entry.TokenEntries));
+            Math.Max(worst.TokenEntries, entry.TokenEntries),
+            worst.Reveal.WithCount(Math.Max(worst.Reveal.Count, entry.Reveal.Count), entry.Reveal));
     }
 
     /// <summary>Counts rival Counsel life-gain reactions to one nontoken creature entry.</summary>
@@ -266,7 +304,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Checks whether a listener effect can put lands onto the battlefield.</summary>
     internal static bool ForecastsListenerLands(Effect effect) => effect.LandFollowup is not null
-        || effect.Kind is EffectKind.LandsFromHand or EffectKind.RevealLands or EffectKind.RevealLandOrDraw or EffectKind.ExilePermanents;
+        || effect.Kind is EffectKind.LandsFromHand or EffectKind.RevealLands or EffectKind.RevealTop or EffectKind.RevealLandOrDraw or EffectKind.ExilePermanents;
 
     /// <summary>Estimates how many lands a listener effect can put onto the battlefield.</summary>
     private int ForecastListenerLands(Permanent source, Effect effect, int additionalCasts)
@@ -276,7 +314,7 @@ internal sealed partial class GoldfishPlayer
             return Math.Min(Hand.Count + Library.Length, MaximumEventAmount(source, effect.LandFollowup ?? effect, additionalCasts));
         }
 
-        int maximum = effect.Kind == EffectKind.RevealLandOrDraw ? 1 : MaximumEventAmount(source, effect, additionalCasts);
+        int maximum = effect.Kind is EffectKind.RevealTop or EffectKind.RevealLandOrDraw ? 1 : MaximumEventAmount(source, effect, additionalCasts);
         return Policy.Search.ForecastLands(maximum, basicsOnly: false);
     }
 

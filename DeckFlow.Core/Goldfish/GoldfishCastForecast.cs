@@ -6,16 +6,26 @@ namespace DeckFlow.Core.Goldfish;
 /// <remarks>Counts worst-case losses and one step of draw reactions. Belladonna's gain can offset her own draw.</remarks>
 internal static class GoldfishCastForecast
 {
+    /// <summary>Tracks possible land replacements for reveal draws and bounds the reactions to each land entry.</summary>
+    internal readonly record struct RevealLands(int Count, int Loss, int Draws, int TokenEntries)
+    {
+        /// <summary>Combines reveal bounds across independent events or alternative tutor targets.</summary>
+        internal RevealLands WithCount(int count, RevealLands other) =>
+            new(count, Math.Max(Loss, other.Loss), Math.Max(Draws, other.Draws), Math.Max(TokenEntries, other.TokenEntries));
+    }
+
     /// <summary>Tracks life loss, draws, and token entries before applying draw reactions.</summary>
-    internal readonly record struct Events(int Loss, int Draws, int TokenEntries = 0)
+    internal readonly record struct Events(int Loss, int Draws, int TokenEntries = 0, RevealLands Reveal = default)
     {
         /// <summary>Combines independent event totals.</summary>
         public static Events operator +(Events left, Events right) =>
-            new(left.Loss + right.Loss, left.Draws + right.Draws, left.TokenEntries + right.TokenEntries);
+            new(left.Loss + right.Loss, left.Draws + right.Draws, left.TokenEntries + right.TokenEntries,
+                right.Reveal.Count == 0 ? left.Reveal : left.Reveal.WithCount(left.Reveal.Count + right.Reveal.Count, right.Reveal));
 
         /// <summary>Repeats an event without resolving it.</summary>
         public static Events operator *(int count, Events events) =>
-            new(count * events.Loss, count * events.Draws, count * events.TokenEntries);
+            new(count * events.Loss, count * events.Draws, count * events.TokenEntries,
+                events.Reveal.Count == 0 || count == 0 ? default : events.Reveal with { Count = count * events.Reveal.Count });
     }
 
     /// <summary>Forecasts an actual cast and the resolution its caller will perform.</summary>
@@ -103,7 +113,7 @@ internal static class GoldfishCastForecast
 
         resolution += HandExchangeEvents(player, spell, id, earlierDraws + castFromTop, events.Draws + resolution.Draws,
             additionalCasts, countDraws);
-        resolution += CounselEvents(player, spell, additionalCasts, countDraws);
+        resolution += CounselEvents(player, spell, additionalCasts, countDraws, earlierDraws + events.Draws + resolution.Draws);
 
         if (caster is null || removal.Kind != TableRemoval.Kind.Sweep || removal.Bounces)
         {
@@ -239,9 +249,41 @@ internal static class GoldfishCastForecast
     }
 
     /// <summary>Counts one round of draw reactions, limited to the cards available to draw.</summary>
-    private static Events IncludeDrawLoss(GoldfishPlayer player, Events events, int earlierDraws,
+    internal static Events IncludeDrawLoss(GoldfishPlayer player, Events events, int earlierDraws,
         TableRemoval.Interaction swept = default, int additionalCasts = 0, int libraryAdjustment = 0, int earlierTokens = 0,
         bool creditPairedGains = true, int enteringBelladonnaTokens = 0, GoldfishCard? enteringCard = null, int drawsBeforeEntry = 0)
+    {
+        RevealLands reveal = events.Reveal;
+        if (reveal.Count == 0)
+        {
+            return ApplyDrawLoss(player, events, earlierDraws, swept, additionalCasts, libraryAdjustment, earlierTokens,
+                creditPairedGains, enteringBelladonnaTokens, enteringCard, drawsBeforeEntry);
+        }
+
+        events = events with { Reveal = default };
+        Events worst = ApplyDrawLoss(player, events, earlierDraws, swept, additionalCasts, libraryAdjustment, earlierTokens,
+            creditPairedGains, enteringBelladonnaTokens, enteringCard, drawsBeforeEntry);
+        int maxLands = Math.Min(reveal.Count, player.Library.Length + libraryAdjustment - earlierDraws - drawsBeforeEntry);
+        for (int lands = 1; lands <= maxLands; lands++)
+        {
+            // A reveal that puts in a land replaces its draw and uses a library card before landfall can draw.
+            Events branch = new(events.Loss + lands * reveal.Loss, events.Draws + lands * (reveal.Draws - 1),
+                events.TokenEntries + lands * reveal.TokenEntries);
+            branch = ApplyDrawLoss(player, branch, earlierDraws, swept, additionalCasts, libraryAdjustment - lands,
+                earlierTokens, creditPairedGains, enteringBelladonnaTokens, enteringCard, drawsBeforeEntry);
+            if (branch.Loss > worst.Loss || (branch.Loss == worst.Loss && branch.Draws > worst.Draws))
+            {
+                worst = branch;
+            }
+        }
+
+        return worst;
+    }
+
+    /// <summary>Counts draw reactions for one outcome of the forecast events.</summary>
+    private static Events ApplyDrawLoss(GoldfishPlayer player, Events events, int earlierDraws, TableRemoval.Interaction swept,
+        int additionalCasts, int libraryAdjustment, int earlierTokens, bool creditPairedGains, int enteringBelladonnaTokens,
+        GoldfishCard? enteringCard, int drawsBeforeEntry)
     {
         var (belladonnaDraws, pairedGains) = events.TokenEntries > 0
             ? player.ForecastBelladonna(events.TokenEntries, earlierTokens, swept, enteringBelladonnaTokens) : default;
@@ -304,7 +346,9 @@ internal static class GoldfishCastForecast
             {
                 int loss = effect.Kind == EffectKind.DrawWithGainedLife
                     ? player.DrawWithLifeCost(effect.Amount) : EffectLifeLoss(effect);
-                events += new Events(loss, countDraws ? player.ForecastDrawAmount(effect) : 0);
+                // Placement keeps the reveal's draw and landfall outcomes together until draw reactions are counted.
+                int draws = countDraws && effect.Kind != EffectKind.RevealTop ? player.ForecastDrawAmount(effect) : 0;
+                events += new Events(loss, draws);
             }
         }
 
@@ -346,7 +390,7 @@ internal static class GoldfishCastForecast
     }
 
     /// <summary>Counts Counsel's fallback payment and a returned creature's entry.</summary>
-    private static Events CounselEvents(GoldfishPlayer player, GoldfishCard card, int additionalCasts, bool countDraws)
+    private static Events CounselEvents(GoldfishPlayer player, GoldfishCard card, int additionalCasts, bool countDraws, int priorDraws)
     {
         if (card.Name is not (GoldfishPlayer.Reanimate or GoldfishPlayer.AnimateDead))
         {
@@ -360,7 +404,7 @@ internal static class GoldfishCastForecast
         }
 
         int loss = card.Name == GoldfishPlayer.Reanimate ? (int)player.Card(id).ManaValue : 0;
-        return new Events(loss, 0) + player.ForecastPutPermanent(id, additionalCasts, countDraws);
+        return new Events(loss, 0) + player.ForecastPutPermanent(id, additionalCasts, countDraws, priorDraws: priorDraws);
     }
 
     /// <summary>Bounds Valakut's draws by treating every card drawn as a land.</summary>

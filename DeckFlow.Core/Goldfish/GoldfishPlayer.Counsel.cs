@@ -85,6 +85,9 @@ internal sealed partial class GoldfishPlayer
         };
     }
 
+    /// <summary>Whether an active K'rrik can substitute life for black mana.</summary>
+    internal bool ControlsKrrik => _models.HasCounselModels && ControlsCounsel("K'rrik, Son of Yawgmoth");
+
     /// <summary>Chooses Revenge and substitutes life for payable black symbols.</summary>
     private Cost CounselCost(GoldfishCard card, Cost cost, double? forecastLife)
     {
@@ -96,7 +99,7 @@ internal sealed partial class GoldfishPlayer
         {
             cost = cost with { Generic = 2, HasX = false, IsPayable = true };
         }
-        if (cost.Symbols.Count > 0 && ControlsCounsel("K'rrik, Son of Yawgmoth"))
+        if (cost.Symbols.Count > 0 && ControlsKrrik)
         {
             int black = cost.Symbols.Count(s => s.Colors == ManaColor.Black);
             if (black > 0 && (forecastLife ?? Driver.Life) > cost.Life + 2 * black + 4)
@@ -356,7 +359,8 @@ internal sealed partial class GoldfishPlayer
                     Driver.DamageSelf(rebirthLoss);
                 }
                 break;
-            case "Starscape Cleric" when source is not null && Mana.Pay(new Cost { Generic = 2, Symbols = [new(ManaColor.Black)] }):
+            case "Starscape Cleric" when source is not null && Mana.Pay(new Cost { Generic = 2, Symbols = [new(ManaColor.Black)] },
+                effectLife: OffspringEntryLifeLoss(source)):
                 var offspring = new Permanent(spell, -1, Driver.Turn, false, false, 1) { BaseToughness = 1 };
                 Board.Add(offspring);
                 CreatureEntered(offspring, isToken: true);
@@ -370,6 +374,18 @@ internal sealed partial class GoldfishPlayer
                 }
                 break;
         }
+    }
+
+    /// <summary>Budgets offspring entry and any pending entry reactions for the original Cleric.</summary>
+    private int OffspringEntryLifeLoss(Permanent source)
+    {
+        var entry = ForecastTokenBatch(1, additionalCasts: 0, countDraws: true);
+        if (source.Creature && (_triggers?.IsResolving == true || Driver is TableGame.Seat { DefersSweepTriggers: true }))
+        {
+            entry += ForecastCreatureEntries(1, token: false, additionalCasts: 0, countDraws: true);
+        }
+
+        return GoldfishCastForecast.IncludeDrawLoss(this, entry, earlierDraws: 0).Loss;
     }
 
     /// <summary>Handles upkeep reanimation and the first-main resource choice.</summary>

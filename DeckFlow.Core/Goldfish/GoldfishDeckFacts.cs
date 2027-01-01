@@ -103,6 +103,7 @@ internal sealed class GoldfishDeckFacts
                 or Trigger.HistoricCastOnceEachTurn or Trigger.LegendarySpellCast or Trigger.Magecraft));
         HasForecastStellaCopies = Cards.Any(card => card.Name == GoldfishPlayer.Stella);
         HasForecastResearchCraft = Cards.Any(card => card.Name == GoldfishPlayer.ResearchCraft);
+        HasForecastRevealTop = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.RevealTop));
         HasForecastCommanderLandEntries = HasForecastLandfall && Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger == Trigger.CommanderEntersOrAttacks && GoldfishPlayer.ForecastsListenerLands(effect)));
         HasForecastCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect =>
@@ -139,7 +140,7 @@ internal sealed class GoldfishDeckFacts
                 or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge or Trigger.SelfCountersAdded
                 or >= Trigger.ClueSacrificed and <= Trigger.OpponentCastsSpell
             || effect.Kind is EffectKind.TargetCreatureCounter or EffectKind.Echo or EffectKind.RalCoinFlip
-            || (effect.Kind is EffectKind.Discover or EffectKind.RevealLandOrDraw
+            || (effect.Kind is EffectKind.Discover or EffectKind.RevealTop or EffectKind.RevealLandOrDraw
                 && effect.Trigger is not (Trigger.Resolution or Trigger.Activation))));
         HasAdditionalLands = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.AdditionalLand));
         HasUntappedLands = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.UntappedLands));
@@ -272,7 +273,7 @@ internal sealed class GoldfishDeckFacts
     /// <summary>Recognizes effects that can cost life or start a draw reaction.</summary>
     private static bool ForecastsOwnLifeOrDraw(Effect effect) => effect.DrawLifeLoss > 0
         || effect.Kind is EffectKind.LifeLoss or EffectKind.RalCoinFlip or EffectKind.Draw or EffectKind.SacrificeFoodForDraw
-            or EffectKind.DrawWithGainedLife or EffectKind.RevealLandOrDraw or EffectKind.Explore;
+            or EffectKind.DrawWithGainedLife or EffectKind.RevealTop or EffectKind.RevealLandOrDraw or EffectKind.Explore;
 
     /// <summary>Recognizes an own listener that affects the forecast directly or via token entries.</summary>
     private static bool ForecastsOwnLifeDrawOrTokens(Effect effect) =>
@@ -286,6 +287,9 @@ internal sealed class GoldfishDeckFacts
 
     /// <summary>Whether commander entry listeners can place lands that trigger landfall.</summary>
     internal bool HasForecastCommanderLandEntries { get; }
+
+    /// <summary>Whether the deck can reveal a card that becomes a land entry or a draw.</summary>
+    internal bool HasForecastRevealTop { get; }
 
     /// <summary>Whether this deck can drain the pilot when a rival creature enters.</summary>
     internal bool HasForecastRivalEntryReaction { get; }

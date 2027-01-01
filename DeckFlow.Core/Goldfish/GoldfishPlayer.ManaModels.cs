@@ -21,9 +21,42 @@ internal sealed partial class GoldfishPlayer
         _ => null,
     };
 
-    /// <summary>Chooses a sacrifice without consuming an in-progress combo piece when possible.</summary>
-    private Permanent? CullingVictim() => Board.Where(p => p.Creature && !p.Removed)
-        .OrderBy(p => IsCommander(p.Id)).ThenBy(p => Policy.IsPiece(p.Id)).ThenBy(p => p.Power).FirstOrDefault();
+    /// <summary>Chooses the next sacrifice, favoring lower-power creatures outside the commander and combo pieces.</summary>
+    internal Permanent? CullingVictim(ReadOnlySpan<Permanent> sacrificed = default)
+    {
+        Permanent? victim = null;
+        (bool Commander, bool Piece, int Power) best = default;
+        foreach (Permanent creature in Board)
+        {
+            if (!creature.Creature || creature.Removed || WasSacrificed(creature, sacrificed))
+            {
+                continue;
+            }
+
+            var rank = (IsCommander(creature.Id), Policy.IsPiece(creature.Id), creature.Power);
+            if (victim is null || rank.CompareTo(best) < 0)
+            {
+                victim = creature;
+                best = rank;
+            }
+        }
+
+        return victim;
+    }
+
+    /// <summary>Matches a forecast sacrifice by battlefield object, including tokens that share an ID.</summary>
+    private static bool WasSacrificed(Permanent creature, ReadOnlySpan<Permanent> sacrificed)
+    {
+        foreach (Permanent victim in sacrificed)
+        {
+            if (victim == creature)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Requires a creature before paying for Culling the Weak.</summary>
     internal bool CanCastManaModel(int id) => Card(id).Name != "Culling the Weak" || CullingVictim() is not null;
@@ -38,14 +71,27 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Computes ritual amounts at forecast and resolution from the live board and graveyard.</summary>
-    internal Mana RitualOutput(GoldfishCard card) => card.Name switch
+    internal Mana RitualOutput(GoldfishCard card, int addedCards = 0, int addedCreatures = 0) => card.Name switch
     {
-        "Songs of the Damned" => new Mana(ManaColor.Black, Graveyard.Count(id => Card(id).IsCreature)),
-        "Cabal Ritual" => new Mana(ManaColor.Black, Graveyard.Count >= 7 ? 5 : 3),
+        "Songs of the Damned" => new Mana(ManaColor.Black, CreatureCardsInGraveyard() + addedCreatures),
+        "Cabal Ritual" => new Mana(ManaColor.Black, Graveyard.Count + addedCards >= 7 ? 5 : 3),
         "Culling the Weak" => new Mana(ManaColor.Black, 4),
         "Rain of Filth" => default,
         _ => card.RitualMana,
     };
+
+    /// <summary>Counts original creature cards in the graveyard.</summary>
+    private int CreatureCardsInGraveyard()
+    {
+        var graveyard = Graveyard;
+        int creatures = 0;
+        for (int i = 0; i < graveyard.Count; i++)
+        {
+            creatures += Card(graveyard[i]).IsCreature ? 1 : 0;
+        }
+
+        return creatures;
+    }
 
     /// <summary>Forecasts additional black mana only for lands already tapped at the time of planning.</summary>
     internal Mana RitualForecast(GoldfishCard card) => card.Name == "Rain of Filth"

@@ -9,10 +9,10 @@ namespace DeckFlow.Core.Tests.Goldfish;
 public sealed class ForecastGapTests
 {
     private static readonly GoldfishCard Plains = BasicLand("Plains", "W");
-    private static readonly GoldfishCard Island = BasicLand("Island", "U");
-    private static readonly GoldfishCard Swamp = BasicLand("Swamp", "B");
-    private static readonly GoldfishCard Mountain = BasicLand("Mountain", "R");
-    private static readonly GoldfishCard Forest = BasicLand("Forest", "G");
+    internal static readonly GoldfishCard Island = BasicLand("Island", "U");
+    internal static readonly GoldfishCard Swamp = BasicLand("Swamp", "B");
+    internal static readonly GoldfishCard Mountain = BasicLand("Mountain", "R");
+    internal static readonly GoldfishCard Forest = BasicLand("Forest", "G");
     private static readonly GoldfishCard Cutthroat = Read("Zulaport Cutthroat", "Creature — Human Rogue Ally",
         "Whenever this creature or another creature you control dies, each opponent loses 1 life and you gain 1 life.",
         "{1}{B}", 2, 2, 2);
@@ -24,9 +24,9 @@ public sealed class ForecastGapTests
         "Whenever a token you control enters, you gain 1 life if this is the first time this ability has resolved this turn. "
         + "If it's the second time, draw a card. If it's the third time, put a +1/+1 counter on each creature you control.",
         "{1}{W}", 2, 2, 2);
-    private static readonly GoldfishCard Carnival = Read("Carnival of Souls", "Enchantment",
+    internal static readonly GoldfishCard Carnival = Read("Carnival of Souls", "Enchantment",
         "Whenever a creature enters, you lose 1 life and add {B}.", "{1}{B}", 2);
-    private static readonly GoldfishCard DarkRitual = Read("Dark Ritual", "Instant", "Add {B}{B}{B}.", "{B}", 1);
+    internal static readonly GoldfishCard DarkRitual = Read("Dark Ritual", "Instant", "Add {B}{B}{B}.", "{B}", 1);
 
     /// <summary>Budgets the rival Cutthroat death only when Enterprise-E will sweep it.</summary>
     [Theory]
@@ -291,7 +291,7 @@ public sealed class ForecastGapTests
         });
     }
 
-    private static void RunScenario(GoldfishCard[] hand, GoldfishCard[] lands, GoldfishCard[] ownBoard,
+    internal static void RunScenario(GoldfishCard[] hand, GoldfishCard[] lands, GoldfishCard[] ownBoard,
         GoldfishCard? rivalCard, Action<TableGame.Seat, TableGame.Seat> verify, GoldfishCard? commander = null,
         GoldfishCard? libraryTop = null)
     {
@@ -352,7 +352,7 @@ public sealed class ForecastGapTests
         Assert.True(verified);
     }
 
-    private static void AssertCastBoundary(TableGame.Seat pilot, Func<bool> atOrigin, int life, bool shouldCast,
+    internal static void AssertCastBoundary(TableGame.Seat pilot, Func<bool> atOrigin, int life, bool shouldCast,
         int finalLife)
     {
         var player = pilot.Player;

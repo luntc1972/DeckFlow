@@ -157,6 +157,7 @@ internal sealed partial class TableGame
             return false;
         }
 
+        bool preserveAnswer = !pending.IsEmpty && player.Driver.ShouldHoldAnswers && HasComboDrawTax(caster, pending);
         for (int i = 0; i < pending.Length; i++)
         {
             int id = pending[i];
@@ -169,8 +170,13 @@ internal sealed partial class TableGame
             Cost cost = player.CostToPay(id, out int tax);
             // Draw taxes must preserve the same mana and tap pieces as the spell payment.
             Cost? pendingCost = RemainingCost(player, pending[(i + 1)..]);
-            if (!player.Mana.Pay(cost, tax, reserve: pendingCost, unavailable: tapPieces,
-                effectLife: GoldfishCombos.ForecastPieceLoss(player, pending[i..]), persistentReserve: false))
+            int effectLife = GoldfishCombos.ForecastPieceLoss(player, pending[i..]);
+            Cost? answer = preserveAnswer ? player.Policy.TableReserve(excluded: id) : null;
+            bool paidKeepingAnswer = answer is not null
+                && player.Mana.PayKeepingComboAnswer(cost, answer, pendingCost, tapPieces, tax, effectLife);
+            if (!paidKeepingAnswer
+                && !player.Mana.Pay(cost, tax, reserve: pendingCost, unavailable: tapPieces,
+                    effectLife: effectLife, persistentReserve: false))
             {
                 return false;
             }
@@ -226,6 +232,35 @@ internal sealed partial class TableGame
         }
 
         return true;
+    }
+
+    /// <summary>Checks whether a rival can tax any of the remaining combo casts.</summary>
+    private bool HasComboDrawTax(Seat caster, ReadOnlySpan<int> pending)
+    {
+        bool sentinelCanTrigger = false;
+        if (caster.Player.NoncreatureSpellsCastThisTurn == 0)
+        {
+            foreach (int id in pending)
+            {
+                if (!caster.Player.Card(id).IsCreature)
+                {
+                    sentinelCanTrigger = true;
+                    break;
+                }
+            }
+        }
+
+        foreach (Seat rival in AnsweringSeats(caster))
+        {
+            if (rival.Player.Board.Exists(piece => !piece.Removed && !piece.Land
+                && (piece.Card.Name == "Rhystic Study" || (sentinelCanTrigger && piece.Card.Name == "Esper Sentinel"
+                    && GoldfishEffects.Power(rival.Player, piece) > 0))))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Checks whether the next combo piece is still available in a permitted source zone.</summary>

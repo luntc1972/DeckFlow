@@ -277,6 +277,13 @@ internal sealed partial class GoldfishPlayer
                 Effect effect = effects[index];
                 if (MatchesQueuedEffect(source, effect, trigger, watchesEveryPlayerOnly: watchesEveryPlayerOnly))
                 {
+                    if (forecastLands && effect.Kind == EffectKind.RevealTop)
+                    {
+                        int placed = ForecastListenerLands(source, effect, additionalCasts);
+                        events += ForecastRevealTop(placed, additionalCasts, countDraws, swept, excluded, excludedBatch);
+                        continue;
+                    }
+
                     events += ForecastEffect(source, effect, own, additionalCasts, countDraws, swept, excluded, excludedBatch);
                     if (forecastTokens)
                     {
@@ -360,7 +367,8 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Counts Treasure made by active cast listeners, before the next ritual is paid for.</summary>
-    internal int ForecastRitualTreasure(GoldfishCard spell, int additionalCasts, bool includeMagecraft = true)
+    internal int ForecastRitualTreasure(GoldfishCard spell, int additionalCasts, bool includeMagecraft = true,
+        ReadOnlySpan<Permanent> sacrificed = default)
     {
         if (!_models.HasForecastCastTreasure)
         {
@@ -371,11 +379,24 @@ internal sealed partial class GoldfishPlayer
         int copies = magecraft ? ForecastRalCopies(spell, additionalCasts) : 0;
         int veyrans = magecraft ? Board.Count(source => source.Card.Name == Veyran) : 0;
         int prodigies = magecraft ? Board.Count(source => source.Card.Name == "Harmonic Prodigy") : 0;
+        if (magecraft && !sacrificed.IsEmpty)
+        {
+            foreach (Permanent source in sacrificed)
+            {
+                veyrans -= source.Card.Name == Veyran ? 1 : 0;
+                prodigies -= source.Card.Name == "Harmonic Prodigy" ? 1 : 0;
+                if (_models.HasRalModels && SpellsCastThisTurn + additionalCasts >= 3 && CanStellaCopy(source)
+                    && (_models.HasForecastStellaCopies || _models.HasForecastCastEvents))
+                {
+                    copies--;
+                }
+            }
+        }
         Trigger trigger = QueuedCastTrigger(spell);
         int treasure = 0;
         foreach (Permanent source in Board)
         {
-            if (source.Removed)
+            if (source.Removed || WasSacrificed(source, sacrificed))
             {
                 continue;
             }
@@ -503,21 +524,34 @@ internal sealed partial class GoldfishPlayer
         int loss = secondDraw
             ? (draws - 1) * perDraw + ForecastQueuedEvent(Trigger.SecondCardDrawn, own: true, additionalCasts, swept: swept).Loss
             : draws * perDraw;
-        int entryDraws = draws - drawsBeforeEntry;
-        if (entryDraws > 0 && enteringCard is not null)
+        return loss + (enteringCard is null ? 0
+            : ForecastEnteringDrawLoss(enteringCard, draws - drawsBeforeEntry, earlierDraws + drawsBeforeEntry, additionalCasts, swept));
+    }
+
+    /// <summary>Counts life loss from tokens the entering card makes in response to draws after it enters.</summary>
+    private int ForecastEnteringDrawLoss(GoldfishCard card, int draws, int earlierDraws, int additionalCasts,
+        TableRemoval.Interaction swept, Permanent? excluded = null)
+    {
+        if (draws <= 0)
         {
-            // The new listener sees entry draws. Assume any optional token payment can be made.
-            foreach (Effect effect in enteringCard.Effects)
+            return 0;
+        }
+
+        int before = _cardsDrawn + earlierDraws;
+        bool secondDraw = before < 2 && before + draws >= 2;
+        int loss = 0;
+        for (int i = 0; i < card.Effects.Count; i++)
+        {
+            Effect effect = card.Effects[i];
+            if (effect.Kind == EffectKind.Tokens)
             {
-                if (effect.Kind == EffectKind.Tokens)
+                // Assume any optional token payment can be made.
+                int triggers = effect.Trigger == Trigger.CardDrawn ? draws
+                    : effect.Trigger == Trigger.SecondCardDrawn && secondDraw ? 1 : 0;
+                if (triggers > 0)
                 {
-                    int triggers = effect.Trigger == Trigger.CardDrawn ? entryDraws
-                        : effect.Trigger == Trigger.SecondCardDrawn && secondDraw && before + drawsBeforeEntry < 2 ? 1 : 0;
-                    if (triggers > 0)
-                    {
-                        loss += triggers * ForecastEffectTokenBatch(effect, null, additionalCasts, countDraws: false,
-                            swept: swept, countListenerTokens: false).Loss;
-                    }
+                    loss += triggers * ForecastEffectTokenBatch(effect, null, additionalCasts, countDraws: false,
+                        swept: swept, excluded: excluded, countListenerTokens: false).Loss;
                 }
             }
         }
@@ -542,7 +576,7 @@ internal sealed partial class GoldfishPlayer
             when (effect.MinimumLifeGained == 0 || LifeGainedThisTurn >= effect.MinimumLifeGained)
                 && (!effect.OptionalDraw || CanDrawOptionally(amount ?? effect.Amount)) => amount ?? effect.Amount,
         EffectKind.DrawWithGainedLife when CanDrawWithLife(amount ?? effect.Amount) => amount ?? effect.Amount,
-        EffectKind.RevealLandOrDraw or EffectKind.Explore => 1,
+        EffectKind.RevealTop or EffectKind.RevealLandOrDraw or EffectKind.Explore => 1,
         _ => 0,
     };
 
