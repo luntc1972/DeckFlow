@@ -13,9 +13,9 @@ internal sealed class GoldfishDeckFacts
         HasChargeMana = Cards.Any(card => card.ChargeMana);
         HasManaModels = HasChargeMana || Cards.Any(c => c.DamageManaColors != ManaColor.None || c.Ritual is not null);
         HasFetchLands = Cards.Any(c => cardRules.LandFetch(c) is not null);
+        HasLandSagas = Cards.Any(card => card.Saga is not null);
         HasPostcombatLandActivations = Cards.Any(c => c.LandActivation?.Policy?.AfterCombat == true);
-        HasLandModels = HasFetchLands || Cards.Any(c => GoldfishPlayer.LandModel(c.Name) is not null
-            || cardRules.LandEntry(c.Name) is not null
+        HasLandModels = HasLandSagas || HasFetchLands || Cards.Any(c => cardRules.LandEntry(c.Name) is not null
             || cardRules.LandTrigger(c.Name) is not null || c.LandActivation is not null || c.LandChannel is not null);
         HasCombatDamageTakenRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CreatureDealsCombatDamageToYou));
         HasCreatureEntryRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OtherCreatureEnters));
@@ -71,7 +71,7 @@ internal sealed class GoldfishDeckFacts
         HasTokenBatchEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.TokenBatchEntered));
         HasWinotaAttack = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.WinotaAttack));
         HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
-        NeedsTriggerQueue = HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents
+        NeedsTriggerQueue = HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents
             || HasOpponentDrawEvents || HasAltarEntryEvents || HasLegendaryCastEvents || HasTokenBatchEvents || HasCreatureEntryRules
             || Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
@@ -133,6 +133,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasDiscardEvents { get; }
     internal bool HasManaModels { get; }
     internal bool HasChargeMana { get; }
+    internal bool HasLandSagas { get; }
     internal bool HasPostcombatLandActivations { get; }
     internal bool HasLandModels { get; }
     internal bool HasFetchLands { get; }

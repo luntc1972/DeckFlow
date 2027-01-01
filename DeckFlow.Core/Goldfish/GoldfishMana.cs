@@ -7,9 +7,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 {
     // Tokens share a card ID. A tap cost or combat target reserves only the chosen permanent.
     internal readonly record struct ReservedPermanents(GoldfishPlayer.Permanent? Source,
-        GoldfishPlayer.Permanent? Helper = null, GoldfishPlayer.Permanent? Target = null)
+        GoldfishPlayer.Permanent? Helper = null, GoldfishPlayer.Permanent? Target = null, bool PreferGrantedActivation = false)
     {
-        internal bool Contains(GoldfishPlayer.Permanent piece) => piece == Source || piece == Helper || piece == Target;
+        internal bool Contains(GoldfishPlayer.Permanent piece) => piece == Source || piece == Helper || piece == Target
+            || (PreferGrantedActivation && piece.Saga?.GrantedActivation is not null);
 
         internal bool HasTreasure => Source?.ResourceToken == GoldfishTokenType.Treasure
             || Helper?.ResourceToken == GoldfishTokenType.Treasure || Target?.ResourceToken == GoldfishTokenType.Treasure;
@@ -130,8 +131,17 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 
         int life = (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife;
         bool keepsReserveUntapped = persistentReserve && player.Driver.KeepsReserveUntapped;
-        if (!TryPreparePayment(cost, tax, reserve, life, keepsReserveUntapped, unavailable, convoke, untappedOnly,
-            allowReadyConvoke, null, out int manaSources, out int pain, sacrifice, reserved, preserveTreasures))
+        // Compare available mana against every eligible source. For actual payment,
+        // keep a granted tap ability available only if doing so has no extra resource cost.
+        bool preferActivation = player.HasLandSagas && manaLeft.IsEmpty
+            && player.Board.Exists(static piece => !piece.Tapped && piece.Saga?.GrantedActivation is not null);
+        int manaSources;
+        int pain;
+        if ((!preferActivation || !TryPreparePayment(cost, tax, reserve, life, keepsReserveUntapped, unavailable,
+                convoke, untappedOnly, allowReadyConvoke, null, out manaSources, out pain, sacrifice,
+                reserved with { PreferGrantedActivation = true }, preserveTreasures))
+            && !TryPreparePayment(cost, tax, reserve, life, keepsReserveUntapped, unavailable, convoke, untappedOnly,
+                allowReadyConvoke, null, out manaSources, out pain, sacrifice, reserved, preserveTreasures))
         {
             return false;
         }
@@ -275,9 +285,9 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         if (CanPayWithOptions(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount)
             && SurvivesPayment(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount, out pain))
         {
-            return true;
+            return !reserved.PreferGrantedActivation || PreservesResources(floatingCount, manaSources, pain);
         }
-        if (!tapTreasures || preserveTreasures)
+        if (!tapTreasures || preserveTreasures || reserved.PreferGrantedActivation)
         {
             return false;
         }
@@ -286,6 +296,23 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         manaSources = PreparePayment(cost, reserve, unavailable, convoke, untappedOnly, allowReadyConvoke, tapTreasures: false, forecast, sacrifice, reserved);
         return CanPayWithOptions(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount)
             && SurvivesPayment(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount, out pain);
+    }
+
+    private bool PreservesResources(int floatingCount, int manaSources, int pain)
+    {
+        if (pain > 0 || _spent[floatingCount] > 0)
+        {
+            return false;
+        }
+        for (int i = floatingCount + 1; i < manaSources; i++)
+        {
+            if (_spent[i] > 0 && (_sources[i].ConsumesCharge || _owners[i] is { Land: true, Tapped: true }
+                || (!_sources[i].UrzaTap && _owners[i] is { } owner && SacrificesForMana(owner))))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// <summary>Collects sources eligible for the contemplated payment and adds supported alternatives.</summary>
@@ -949,7 +976,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             {
                 ManaCondition.LegendaryColors => new Mana(legendary ??= LegendaryColors(), 1),
                 ManaCondition.Metalcraft => (artifacts ??= player.ArtifactCount) >= 3 ? card.PermanentMana : default,
-                _ => permanent.Land ? card.LandMana : card.PermanentMana.Amount > 0 ? card.PermanentMana : card.SacrificeMana,
+                _ => permanent.Land ? permanent.LandMana : card.PermanentMana.Amount > 0 ? card.PermanentMana : card.SacrificeMana,
             };
             if (!permanent.Land && card.Rules.Count > 0 && NeedsCreatureTap(permanent) && player.Ready(permanent))
             {

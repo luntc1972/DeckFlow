@@ -367,6 +367,18 @@ Use `landChannel` on the land. Copy the complete Oracle `line`, including its di
 
 The table pilot chooses an opposing permanent during its main phase and channels at most once per turn. It pays mana and discards the card before priority. Discard triggers can resolve above the ability. Effects that copy or counter spells cannot select channel. If the target becomes illegal, the cost stays paid and the ability has no effect.
 
+## Land Sagas
+
+[Urza’s Saga](../DeckFlow.Core/Goldfish/CardRules/urzas-saga.json) uses a `saga.chapters` array on an enchantment land. Give each chapter its consecutive `number`, complete printed `line` including quoted abilities, and `action`. The loader supports one to five individual chapters starting at I. Grouped chapters and read ahead are outside this model.
+
+| Action | Supported fields |
+|---|---|
+| `grantTapMana` | Set `colors` to a single printed option, such as `["colorless"]` or `["green"]`, and `amount` to 1. |
+| `grantLandActivation` | Set `kind` to `construct`, `tap` to true and `cost` to a positive generic mana cost such as `"{2}"`. |
+| `searchToBattlefield` | Set `type` to `artifact`, `printedCosts` to one or both of `"{0}"` and `"{1}"`, and `shuffle` to true. |
+
+Use at most one grant of each kind. The first lore counter arrives on entry. Another arrives as the controller’s first main phase starts. Proliferation can also advance lore. Each chapter crossed creates a separate trigger. Grants apply on resolution to that battlefield object. The final chapter can still search if the Saga leaves. The controller sacrifices a Saga at or above its final chapter once no chapter abilities from it remain pending.
+
 ## Mana with a damage cost
 
 Use `manaModes` for a nonland artifact that taps for one colorless mana safely or one colored mana with one damage. See [Talisman of Progress](../DeckFlow.Core/Goldfish/CardRules/talisman-of-progress.json).

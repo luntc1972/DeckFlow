@@ -157,6 +157,11 @@ public sealed record GoldfishCard
     /// <summary>Whether the permanent has the legendary supertype.</summary>
     public bool IsLegendary { get; init; }
 
+    internal string? PrintedManaCost { get; init; }
+    internal GoldfishSaga? Saga { get; init; }
+    internal Mana ExpectedLandMana => Saga?.Chapters[0] is { Action: GoldfishChapterAction.GrantTapMana } chapter
+        ? chapter.Mana : LandMana;
+
     internal bool IsSaga { get; init; }
     internal GoldfishCastingRestrictions.Rule CastingRestriction { get; init; }
 

@@ -5,13 +5,6 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Handles land choices that depend on the current board or cards in hand.</summary>
 internal sealed partial class GoldfishPlayer
 {
-    /// <summary>Describes supplemental behavior beyond native land mana and cycling.</summary>
-    internal static string? LandModel(string name) => name switch
-    {
-        "Urza's Saga" => "Supports Construct creation and the final artifact search.",
-        _ => null,
-    };
-
     /// <summary>Checks entry conditions against the board before adding the new land.</summary>
     internal bool LandEntersTapped(GoldfishCard card)
     {
@@ -199,28 +192,6 @@ internal sealed partial class GoldfishPlayer
         search?.Resolve();
     }
 
-    /// <summary>Checks board-dependent upkeep and Saga conditions once each turn.</summary>
-    internal void UpkeepLandModels()
-    {
-        foreach (var land in Board.Where(p => p.Land && p.Card.Name == "Urza's Saga").ToArray())
-        {
-            if (Driver.OwnTurns - land.EnteredOnOwnerTurn >= 2)
-            {
-                var search = CaptureLibrarySearch();
-                int target = DoctorChoice(Library.ToArray(), card => card.Types.HasFlag(CardType.Artifact)
-                    && card.CastingCost.Generic <= 1 && !card.CastingCost.HasX && card.CastingCost.Symbols.Count == 0);
-                if (target >= 0)
-                {
-                    SetAside(Library.IndexOf(target));
-                    Resolve(target);
-                }
-                Shuffle();
-                Remove(land);
-                search?.Resolve();
-            }
-        }
-    }
-
     /// <summary>Uses spare mana for utility lands without letting the same land fund its tap cost.</summary>
     internal void ActivateLandModels()
     {
@@ -229,37 +200,17 @@ internal sealed partial class GoldfishPlayer
             ActivateFetchLands();
         }
         ChannelLand();
-        foreach (var land in Board.Where(p => p.Land && (p.Card.LandActivation is not null || LandModel(p.Card.Name) is not null)).ToArray())
+        foreach (var land in Board.Where(p => p.Land && p.LandActivation is not null).ToArray())
         {
             if (Driver.Finished || land.Removed || land.Tapped)
             {
                 continue;
             }
 
-            if (land.Card.LandActivation is { } activation)
+            if (land.LandActivation is { } activation)
             {
                 OfferLandActivation(land, activation);
-                continue;
-            }
-
-            switch (land.Card.Name)
-            {
-                case "Urza's Saga" when Driver.OwnTurns > land.EnteredOnOwnerTurn && PayLandAbility(land, 2):
-                    MakeScalingToken(GoldfishScalingToken.Construct);
-                    break;
             }
         }
-    }
-
-    /// <summary>Reserves the source while paying a generic activation cost.</summary>
-    private bool PayLandAbility(Permanent land, int generic)
-    {
-        if (!Mana.Pay(new Cost { Generic = generic }, unavailable: [land.Id]))
-        {
-            return false;
-        }
-
-        Tap(land);
-        return true;
     }
 }

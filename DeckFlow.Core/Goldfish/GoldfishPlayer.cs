@@ -574,6 +574,11 @@ internal sealed partial class GoldfishPlayer
             }
         }
         Driver.SetMainPhase(true);
+        AdvanceSagaChapters();
+        if (Driver.Finished)
+        {
+            return;
+        }
         Driver.AfterDraw();
         if (_models.HasCounselModels && !Driver.Finished)
         {
@@ -1108,7 +1113,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Places a resolving or directly deployed card and applies its supported entry state and effects.</summary>
     private Permanent? ResolvePlacement(int id, bool entersTapped = false, bool free = false, int charge = 0,
-        int powerCounters = 0, bool indestructible = false)
+        int powerCounters = 0, bool indestructible = false, bool queueEntryEffects = false)
     {
         GoldfishCard card = Card(id);
         Permanent? permanent = null;
@@ -1147,10 +1152,29 @@ internal sealed partial class GoldfishPlayer
         }
 
         Mana.Float(HasManaModels ? RitualOutput(card) : card.RitualMana);
-        GoldfishEffects.Apply(this, card, Trigger.Resolution, permanent, free: free);
-        if (!_models.HasDoctorModels || !TryDoctorSearch(id, free))
+        if (queueEntryEffects && permanent is not null)
         {
-            Policy.Search.Resolve(card, charge: permanent?.Charge ?? 0, free: free);
+            for (int i = 0; i < card.Effects.Count; i++)
+            {
+                var effect = card.Effects[i];
+                if (GoldfishEffects.Matches(effect.Trigger, Trigger.Resolution) && permanent.IsActive(effect)
+                    && _triggers!.BeginEvent())
+                {
+                    _triggers.Enqueue(this, permanent, i, null, 0);
+                }
+            }
+            if (GoldfishSearch.HasEntrySearch(card, permanent.Charge, free))
+            {
+                _triggers!.EnqueueEntrySearch(this, permanent, new GoldfishSearch.EntryTrigger(card, permanent.Charge, free));
+            }
+        }
+        else
+        {
+            GoldfishEffects.Apply(this, card, Trigger.Resolution, permanent, free: free);
+            if (!_models.HasDoctorModels || !TryDoctorSearch(id, free))
+            {
+                Policy.Search.Resolve(card, charge: permanent?.Charge ?? 0, free: free);
+            }
         }
         if (permanent is not null)
         {

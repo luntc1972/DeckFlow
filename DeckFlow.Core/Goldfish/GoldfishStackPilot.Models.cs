@@ -55,15 +55,19 @@ internal sealed partial class GoldfishStackPilot
         {
             return false;
         }
-        return AdvanceRoot(() =>
+        return AdvanceRoot(() => CommitLandAbility(seat, choice));
+    }
+
+    // Also used after a legal preflight at priority. The outer priority loop
+    // retains ownership of advancing and resolving the new stack object.
+    internal int CommitLandAbility(TableGame.Seat seat, GoldfishPlayer.LandActivationChoice choice)
+    {
+        int id = _stack.Commit(seat.Position, new Item(choice.Source.Id, Source: choice.Source, LandActivation: choice));
+        if (id != 0 && !seat.Player.PayLandActivation(choice, spend: true))
         {
-            int id = _stack.Commit(seat.Position, new Item(choice.Source.Id, Source: choice.Source, LandActivation: choice));
-            if (id != 0 && !seat.Player.PayLandActivation(choice, spend: true))
-            {
-                throw new InvalidOperationException("A preflighted land activation payment became unavailable.");
-            }
-            return id;
-        });
+            throw new InvalidOperationException("A preflighted land activation payment became unavailable.");
+        }
+        return id;
     }
 
     internal bool CanActivateAtDecision(TableGame.Seat seat) => UseCardModels && !_advancing && _stack.Depth == 0

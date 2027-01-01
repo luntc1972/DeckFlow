@@ -18,7 +18,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Describes specialized behavior separately from text recognized by the line parser.</summary>
     internal static string? ModelFor(string name) => SpockModel(name) ?? DoctorModel(name) ?? RalModel(name)
-        ?? CounselModel(name) ?? LandModel(name) ?? TableGame.InteractionModel(name);
+        ?? CounselModel(name) ?? TableGame.InteractionModel(name);
 
     /// <summary>Visits opponents still in the game, using seat order for deterministic choices.</summary>
     private IEnumerable<TableGame.Seat> LiveRivals()
@@ -38,10 +38,6 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Processes upkeep and opposing turn triggers before the draw step.</summary>
     private void StartCardModels()
     {
-        if (_models.HasLandModels)
-        {
-            UpkeepLandModels();
-        }
         if (_models.HasDoctorModels)
         {
             UpkeepDoctor();
@@ -214,6 +210,10 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Processes one battlefield entry, including land plays.</summary>
     private void EnterCardModels(Permanent permanent)
     {
+        if (permanent.Card.Saga is { } saga)
+        {
+            StartSaga(permanent, saga);
+        }
         ApplyEntryReplacements(permanent);
         if (permanent.Land && _models.HasLandModels)
         {

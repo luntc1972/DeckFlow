@@ -1,0 +1,98 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+
+namespace DeckFlow.Core.Goldfish;
+
+internal sealed partial class GoldfishCardRuleReader
+{
+    private GoldfishSaga Saga(JsonElement value)
+    {
+        Fields(value, "saga", "chapters");
+        var chapters = Items(value, "chapters", "saga", SagaChapter);
+        string[] numerals = ["I", "II", "III", "IV", "V"];
+        for (int i = 0; i < chapters.Length; i++)
+        {
+            if (i >= numerals.Length || chapters[i].Number != i + 1
+                || !chapters[i].Line.StartsWith(numerals[i] + " — ", StringComparison.Ordinal))
+            {
+                Error($"saga.chapters[{i}]", "expected consecutive single chapter lines starting with I");
+            }
+        }
+        foreach (var action in new[] { GoldfishChapterAction.GrantTapMana, GoldfishChapterAction.GrantLandActivation })
+        {
+            if (chapters.Count(chapter => chapter.Action == action) > 1)
+            {
+                Error("saga.chapters", "only one grant of each kind is supported");
+            }
+        }
+        return new(Array.AsReadOnly(chapters));
+    }
+
+    private GoldfishSagaChapter SagaChapter(JsonElement item, string at)
+    {
+        int number = Count(item, "number", at, 5);
+        string line = Text(item, "line", at);
+        if (line != line.Trim() || line.Contains('\r') || line.Contains('\n'))
+        {
+            Error(at + ".line", "expected one printed chapter");
+        }
+        string instruction = line.Split(" — ", 2).Last();
+        var action = TypedChoice(item, "action", at, Enum.GetValues<GoldfishChapterAction>());
+        switch (action)
+        {
+            case GoldfishChapterAction.GrantTapMana:
+                Fields(item, at, "number", "line", "action", "colors", "amount");
+                var colors = Items(item, "colors", at, (value, field) =>
+                    Choice(value, field, ["white", "blue", "black", "red", "green", "colorless"]));
+                var grant = Regex.Match(instruction, @"\AThis Saga gains ""\{T\}: Add \{([WUBRGC])\}\.""\z");
+                var color = grant.Success ? GoldfishCostParser.Color(grant.Groups[1].Value) : ManaColor.None;
+                if (color == ManaColor.None || colors.Length != 1 || colors[0] != RuleName(color))
+                {
+                    Error(at + ".colors", "expected one color matching the printed tap ability");
+                }
+                return new(number, line, action, new Mana(color, Count(item, "amount", at, 1)));
+            case GoldfishChapterAction.GrantLandActivation:
+                Fields(item, at, "number", "line", "action", "cost", "tap", "kind");
+                if (Flag(item, "tap", at) != true)
+                {
+                    Error(at + ".tap", "expected true");
+                }
+                Text(item, "kind", at, "construct");
+                string cost = Text(item, "cost", at);
+                if (!Regex.IsMatch(cost, @"\A\{[1-9][0-9]?\}\z"))
+                {
+                    Error(at + ".cost", "expected a positive generic mana cost");
+                }
+                string prefix = "This Saga gains \"" + cost + ", {T}: Create ";
+                if (!instruction.StartsWith(prefix, StringComparison.Ordinal) || !instruction.EndsWith('"')
+                    || GoldfishCardRules.ScalingTokenInstruction("create " + instruction[prefix.Length..^1].Replace('\'', '"'))
+                        != GoldfishScalingToken.Construct)
+                {
+                    Error(at + ".line", "expected the configured mana cost, tap cost, and token instruction");
+                }
+                return new(number, line, action, Activation: new GoldfishLandActivation(line, GoldfishCostParser.Parse(cost),
+                    GoldfishLandAction.CreateToken, false, false, Count: 1)
+                { ScalingToken = GoldfishScalingToken.Construct });
+            default:
+                Fields(item, at, "number", "line", "action", "type", "printedCosts", "shuffle");
+                Text(item, "type", at, "artifact");
+                if (Flag(item, "shuffle", at) != true)
+                {
+                    Error(at + ".shuffle", "expected true");
+                }
+                string[] costs = Items(item, "printedCosts", at, (value, field) => Choice(value, field, ["{0}", "{1}"]));
+                if (costs.Distinct(StringComparer.Ordinal).Count() != costs.Length)
+                {
+                    Error(at + ".printedCosts", "expected unique printed costs");
+                }
+                string match = "Search your library for an artifact card with mana cost " + string.Join(" or ", costs)
+                    + ", put it onto the battlefield, then shuffle.";
+                if (instruction != match)
+                {
+                    Error(at + ".line", "expected the configured card type, printed costs, destination, and shuffle");
+                }
+                return new(number, line, action, SearchType: CardType.Artifact, PrintedCosts: Array.AsReadOnly(costs));
+        }
+    }
+}

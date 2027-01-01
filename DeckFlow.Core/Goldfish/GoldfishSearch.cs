@@ -8,6 +8,18 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
 {
     private IGoldfishDriver Driver => _player.Driver;
 
+    // Only entries placed by an effect that defers its entry triggers take this path.
+    // Capture the printed search and its charge now, but choose from the library on resolution.
+    internal sealed record EntryTrigger(GoldfishCard Card, int Charge, bool Free)
+    {
+        internal void Resolve(GoldfishPlayer controller) =>
+            controller.Policy.Search.Resolve(Card, charge: Charge, free: Free);
+    }
+
+    internal static bool HasEntrySearch(GoldfishCard card, int charge, bool free) =>
+        card.Search is { } tutor ? GoldfishEffects.Matches(tutor.Trigger, Trigger.Resolution) && tutor.MinimumCharge <= charge
+            : (!free || !card.SearchesXLands) && card.LandsToBattlefield + card.LandsToHand > 0;
+
     /// <summary>Dispatches the search according to its target requirements.</summary>
     internal void Resolve(GoldfishCard spell, Trigger trigger = Trigger.Resolution, int charge = 0, bool free = false)
     {
@@ -65,7 +77,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
             int id = _player.Library[index];
             _player.SetAside(index);
             chosen[found++] = id;
-            colors |= _player.Card(id).LandMana.Colors;
+            colors |= _player.Card(id).ExpectedLandMana.Colors;
         }
 
         _player.Shuffle();
@@ -155,7 +167,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
                 continue;
             }
 
-            int score = (land.IsBasicLand ? 64 : 0) + BitOperations.PopCount((uint)(land.LandMana.Colors & ~colors));
+            int score = (land.IsBasicLand ? 64 : 0) + BitOperations.PopCount((uint)(land.ExpectedLandMana.Colors & ~colors));
             if (score > bestScore || (score == bestScore && _policy.Compare(id, bestId) < 0))
             {
                 bestIndex = i;

@@ -353,8 +353,6 @@ Unsummon	policy	Count affordable single-target bounce spells for combat	Goldfish
 Unsummon	response	Restrict scripted creature responses to blink and single-target bounce	GoldfishStackPilot.Targets.cs	Response eligibility	GoldfishStackTargetTests.cs	open	-	player.Card(id).OracleText is not (Blink or BounceOne)
 Untimely Malfunction	ownership	Reserve named interaction model	TableGame.Interactions.cs	Modal artifact destruction	missing	open	1	-
 Untimely Malfunction	policy	Use only the destroy artifact mode	TableRemoval.cs	Modal target selection	missing	open	1	-
-Urza's Saga	land	Pays two to create a Construct	GoldfishPlayer.LandModels.cs	saga token creation	missing	open	3	-
-Urza's Saga	land	Searches for an artifact in the final chapter	GoldfishPlayer.LandModels.cs	saga artifact search	missing	open	-	-
 Urza, Lord High Artificer	ownership	Attribute granted blue mana to its exact printed line	GoldfishCardProfiler.Lines.cs	Line-level ability ownership	UrzaArtifactManaTests.cs	open	0	line.Equals(GoldfishOracle.ArtifactBlueManaLine
 Urza, Lord High Artificer	profile	Recognize the exact entry wording for the Construct token template	GoldfishCardRules.cs	Validate a token template from its definition	GoldfishScalingTokenTests.cs	open	0	=> GoldfishScalingToken.Construct,
 Urza, Lord High Artificer	mana	Avoid charging the native activation when using granted blue mana	GoldfishMana.cs	Exclusive payment path	UrzaArtifactManaTests.cs	open	0	!_sources[i].UrzaTap && SacrificesForMana(owner)

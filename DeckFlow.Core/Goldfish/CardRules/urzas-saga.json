@@ -1,0 +1,31 @@
+{
+  "card": "Urza's Saga",
+  "note": "Gains a colorless mana ability, then Construct production, then searches for an artifact with printed cost {0} or {1}.",
+  "saga": {
+    "chapters": [
+      {
+        "number": 1,
+        "line": "I — This Saga gains \"{T}: Add {C}.\"",
+        "action": "grantTapMana",
+        "colors": ["colorless"],
+        "amount": 1
+      },
+      {
+        "number": 2,
+        "line": "II — This Saga gains \"{2}, {T}: Create a 0/0 colorless Construct artifact creature token with 'This token gets +1/+1 for each artifact you control.'\"",
+        "action": "grantLandActivation",
+        "cost": "{2}",
+        "tap": true,
+        "kind": "construct"
+      },
+      {
+        "number": 3,
+        "line": "III — Search your library for an artifact card with mana cost {0} or {1}, put it onto the battlefield, then shuffle.",
+        "action": "searchToBattlefield",
+        "type": "artifact",
+        "printedCosts": ["{0}", "{1}"],
+        "shuffle": true
+      }
+    ]
+  }
+}

@@ -7,7 +7,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     /// <summary>Stores a pending effect, its source and controller, and the details of the triggering event.</summary>
     private readonly record struct Entry(
         GoldfishPlayer Controller, GoldfishPlayer.Permanent Source, int EffectIndex, GoldfishPlayer.Permanent? Subject, int Amount,
-        int Parent, int? CasterPosition);
+        int Parent, int? CasterPosition, GoldfishSagaChapter? Chapter = null, GoldfishSearch.EntryTrigger? EntrySearch = null);
 
     private readonly Queue<Entry> _pending = new();
     private Queue<Entry>? _deferredCasts;
@@ -174,6 +174,36 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
         }
     }
 
+    // A crossed chapter is an immutable trigger, independent of the permanent's
+    // current face or zone. Count it as pending only after scheduling succeeds.
+    internal bool EnqueueChapter(GoldfishPlayer controller, GoldfishPlayer.Permanent source, GoldfishSagaChapter chapter) =>
+        stackPilot is not null ? stackPilot.CaptureChapter(controller, source, chapter)
+            : EnqueueCaptured(new Entry(controller, source, int.MinValue, null, 0, _path, null, Chapter: chapter));
+
+    internal void EnqueueEntrySearch(GoldfishPlayer controller, GoldfishPlayer.Permanent source, GoldfishSearch.EntryTrigger search)
+    {
+        if (stackPilot is not null)
+        {
+            stackPilot.CaptureEntrySearch(controller, source, search);
+            return;
+        }
+        EnqueueCaptured(new Entry(controller, source, int.MinValue, null, 0, _path, null, EntrySearch: search));
+    }
+
+    private bool EnqueueCaptured(Entry entry)
+    {
+        if (!BeginEvent())
+        {
+            return false;
+        }
+        _pending.Enqueue(entry);
+        if (shared)
+        {
+            _used++;
+        }
+        return true;
+    }
+
     /// <summary>Queues a single-action rule with the same budget and cycle protection as native listeners.</summary>
     internal void EnqueueRule(GoldfishPlayer controller, GoldfishPlayer.Permanent source, int ruleIndex)
     {
@@ -204,11 +234,28 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
         {
             if (entry.Controller.Driver.Finished)
             {
+                if (entry.Chapter is not null)
+                {
+                    entry.Source.Saga!.Complete(entry.Chapter);
+                }
                 continue;
             }
 
             _path = _paths.Count;
             _paths.Add(entry);
+            if (entry.Chapter is { } chapter)
+            {
+                entry.Controller.RespondBeforeSagaExpires(entry.Source);
+                entry.Controller.ResolveChapter(entry.Source, chapter);
+                entry.Source.Saga!.Complete(entry.Chapter);
+                entry.Controller.SacrificeCompletedSagas();
+                continue;
+            }
+            if (entry.EntrySearch is { } search)
+            {
+                search.Resolve(entry.Controller);
+                continue;
+            }
             if (entry.EffectIndex < 0)
             {
                 var rule = entry.Source.Card.Rules[~entry.EffectIndex];

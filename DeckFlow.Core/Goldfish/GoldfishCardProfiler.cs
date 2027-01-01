@@ -234,6 +234,7 @@ public static partial class GoldfishCardProfiler
             Name = fact.Name,
             CastingRestriction = GoldfishCastingRestrictions.Read(fact.FrontOracleText),
             ManaValue = fact.ManaValue,
+            PrintedManaCost = fact.ManaCost,
             CastingCost = castingCost,
             HasConvoke = HasWord(keywordLines, "Convoke"),
             CreatureColors = creature ? permanentColors : ColorMask.None,
@@ -269,7 +270,7 @@ public static partial class GoldfishCardProfiler
             HasBoardProtection = boardProtection,
             IsCreature = creature,
             IsLegendary = HasWord(type, "Legendary"),
-            IsSaga = HasWord(type, "Saga"),
+            IsSaga = subtypes.Contains("Saga", StringComparer.OrdinalIgnoreCase),
             CyclingCost = cyclingCost,
             Subtypes = subtypes,
             CreatureSubtypes = creature ? subtypes : [],
@@ -384,6 +385,12 @@ public static partial class GoldfishCardProfiler
             {
                 LandMana = OwnTapMana.IsMatch(text) && direct != ColorMask.None ? new Mana(direct, fact.ManaAmount) : default,
             };
+        }
+        if (isLand && (cardRules.HasSagaDefinition(profile.Name) || GoldfishCardRules.Default.HasSagaDefinition(profile.Name)
+            || (profile.IsSaga && fact.FrontOracleText.Contains("{T}: Add ", StringComparison.Ordinal))))
+        {
+            // ProducedMana includes quoted chapter grants, even before the chapter resolves.
+            profile = profile with { LandMana = IndependentSagaMana(frontLines) };
         }
         profile = cardRules.Bind(profile, frontLines.Length, fact.FrontOracleText);
         return profile with { Counterspell = TableCounterspell.ReadProfile(profile) };

@@ -115,6 +115,10 @@ public sealed class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} landChannel — disable the whole card or retain its channel ability.");
                         }
+                        if (bundled.Saga is not null && replacement.Saga is null)
+                        {
+                            errors.Add($"{replacement.Path} saga — disable the whole card or retain its chapters.");
+                        }
                         if (bundled.LandActivation is not null && replacement.LandActivation is null)
                         {
                             errors.Add($"{replacement.Path} landActivation — disable the whole card or retain its activated ability.");
@@ -243,13 +247,18 @@ public sealed class GoldfishCardRules
             return null;
         }
 
-        return line[(end + 2)..] switch
+        return ScalingTokenInstruction(line[(end + 2)..]);
+    }
+
+    internal static GoldfishScalingToken? ScalingTokenInstruction(string instruction) =>
+        instruction switch
         {
             "create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\"" => GoldfishScalingToken.Construct,
             "create a white Gnome Soldier artifact creature token with \"This token's power and toughness are each equal to the number of artifacts and/or creatures you control.\"" => GoldfishScalingToken.GnomeSoldier,
             _ => null,
         };
-    }
+
+    internal bool HasSagaDefinition(string name) => _cards.TryGetValue(name, out var d) && d.Card == name && d.Saga is not null;
 
     // Preserve the former name-based abilities of hand-built fixtures without Oracle text.
     // Printed cards and local definitions always require the exact ability line.
@@ -264,6 +273,11 @@ public sealed class GoldfishCardRules
         if (definition.Ritual is not null || (!definition.Enabled && Default._cards.GetValueOrDefault(card.Name)?.Ritual is not null))
         {
             return BindRitual(card, definition, sparse: true);
+        }
+        if (card.IsLand && (definition.Saga is not null || Default.HasSagaDefinition(card.Name)))
+        {
+            var saga = !definition.Local && definition.Enabled ? definition.Saga : null;
+            return card with { LandMana = default, Saga = saga, IsSaga = saga is not null || card.IsSaga };
         }
         if (definition.Local || !definition.Enabled)
         {
@@ -474,6 +488,10 @@ public sealed class GoldfishCardRules
             return card;
         }
 
+        if (definition.Saga is not null)
+        {
+            return GoldfishCardProfiler.BindSaga(card, definition, frontOracle, frontCount);
+        }
         if (definition.LandUpkeep is { } upkeep)
         {
             int index = FindLandLine(upkeep.Line, null);
@@ -765,6 +783,15 @@ public sealed class GoldfishCardRules
             if (d.LandEntry is { } entry)
             {
                 result.Add($"{owner} landEntry {GoldfishCardRuleReader.RuleName(entry.Condition)}");
+            }
+
+            if (d.Saga is { } saga)
+            {
+                foreach (var chapter in saga.Chapters)
+                {
+                    string status = card.Saga is null ? "unmatched" : "bound";
+                    result.Add($"{owner} saga chapter {chapter.Number} {status} {chapter.Line}");
+                }
             }
 
             if (d.LandUpkeep is { } upkeep)

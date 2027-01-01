@@ -32,6 +32,7 @@ internal sealed record GoldfishLandActivation(string Line, Cost Cost, GoldfishLa
     CardType GraveyardType = default, GoldfishLandTarget Target = GoldfishLandTarget.None,
     int Power = 0, int Toughness = 0, GoldfishLandAnimation? Animation = null)
 {
+    internal GoldfishScalingToken? ScalingToken { get; init; }
     internal bool Sacrifice { get; init; }
     internal int MinimumArtifacts { get; init; }
     internal CardType SearchType { get; init; }

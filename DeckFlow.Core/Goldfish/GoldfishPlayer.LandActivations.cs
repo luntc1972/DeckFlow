@@ -178,7 +178,7 @@ internal sealed partial class GoldfishPlayer
         var (source, ability, helper, _, target) = choice;
         if (Driver.Finished || !source.Land || source.Removed || !Board.Contains(source)
             || (ability.TapSource && (source.Tapped || !Ready(source)))
-            || source.Card.LandActivation != ability
+            || source.LandActivation != ability
             || (ability.MinimumArtifacts > 0 && ArtifactCount < ability.MinimumArtifacts)
             || choice.X < 0 || (ability.XSymbols == 0 ? choice.X != 0 : choice.X > int.MaxValue / ability.XSymbols)
             || (ability.RequiresLegendaryCreature && !Board.Exists(piece => !piece.Removed && piece.Creature && piece.Card.IsLegendary))
@@ -254,19 +254,14 @@ internal sealed partial class GoldfishPlayer
             case GoldfishLandAction.Scry:
                 OrderLandCards(ability.Count);
                 break;
+            case GoldfishLandAction.CreateToken when ability.ScalingToken is { } kind:
+                MakeScalingToken(kind);
+                break;
             case GoldfishLandAction.CreateToken:
                 MakeTokens(ability.Token!.Value, ability.XSymbols > 0 ? choice.X : ability.Count);
                 break;
             case GoldfishLandAction.SearchToHand:
-                var search = CaptureLibrarySearch();
-                int result = DoctorChoice(Library.ToArray(), card => (card.Types & ability.SearchType) != 0);
-                if (result >= 0)
-                {
-                    SetAside(Library.IndexOf(result));
-                    Hand.Add(result);
-                }
-                Shuffle();
-                search?.Resolve();
+                SearchFromLand(card => (card.Types & ability.SearchType) != 0, battlefield: false);
                 break;
             case GoldfishLandAction.GraveyardToTop:
                 if (choice.Graveyard is not { } target || !LandTargetAvailable(choice) || !TakeFromGraveyard(target.CardId))

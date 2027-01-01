@@ -165,7 +165,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Checks whether a paid proliferation can increase any supported counter.</summary>
     internal bool WouldProliferateChangeAnything() => Board.Exists(permanent => !permanent.Removed
-        && (permanent.LoyaltyCounters > 0 || permanent.ForeshadowCounters > 0
+        && (permanent.Saga is { Lore: > 0 } || permanent.LoyaltyCounters > 0 || permanent.ForeshadowCounters > 0
             || ((permanent.Card.Types & CardType.Spacecraft) != 0 && permanent.Charge > 0)
             || (permanent.Creature && permanent.PowerCounters > 0)))
         || Driver.HasPoisonedOpponent;
@@ -173,6 +173,8 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Adds to existing supported counter types on the pilot's permanents and to modeled poison.</summary>
     internal void Proliferate()
     {
+        // A copied proliferation can cross several chapter boundaries during a single effect.
+        using var chapterScope = HasLandSagas ? _triggers!.DeferUntilRuleCompletes() : default;
         var permanents = Board.ToArray();
         int repetitions = 1;
         foreach (var source in permanents)
@@ -193,6 +195,11 @@ internal sealed partial class GoldfishPlayer
                 if (!Board.Contains(permanent))
                 {
                     continue;
+                }
+
+                if (permanent.Saga is { Lore: > 0 })
+                {
+                    AddLore(permanent);
                 }
 
                 if (permanent.LoyaltyCounters > 0)

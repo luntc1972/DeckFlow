@@ -152,7 +152,7 @@ internal sealed class GoldfishPolicy
         {
             _player.RecordSlotAccess(top);
             var topCard = _player.Card(top);
-            if (topCard.IsLand && (best < 0 || (_player.Card(best).LandMana.Colors & ~(colors | topCard.LandMana.Colors)) == 0))
+            if (topCard.IsLand && (best < 0 || (_player.Card(best).ExpectedLandMana.Colors & ~(colors | topCard.ExpectedLandMana.Colors)) == 0))
             {
                 _player.PlayLandFromTop(top, historicPermission);
                 return true;
@@ -181,15 +181,15 @@ internal sealed class GoldfishPolicy
                 continue;
             }
 
-            if (card.EntersUntapped && card.LandMana != previous)
+            if (card.EntersUntapped && card.ExpectedLandMana != previous)
             {
-                previous = card.LandMana;
+                previous = card.ExpectedLandMana;
                 enables = EnablesSpell(previous);
             }
 
             int value = (card.IsLand ? 100 : 0)
                 + (card.EntersUntapped && enables ? 40 : 0)
-                + 2 * BitOperations.PopCount((uint)(card.LandMana.Colors & ~colors))
+                + 2 * BitOperations.PopCount((uint)(card.ExpectedLandMana.Colors & ~colors))
                 + (card.EntersUntapped ? 1 : 0);
             if (value > score || (value == score && Compare(id, best) < 0))
             {
@@ -1049,7 +1049,7 @@ internal sealed class GoldfishPolicy
             if (source.Land)
             {
                 lands++;
-                nextMana += source.Card.LandMana.Amount;
+                nextMana += source.LandMana.Amount;
             }
             else
             {
@@ -1251,7 +1251,7 @@ internal sealed class GoldfishPolicy
         {
             if (permanent.Land)
             {
-                colors |= permanent.Card.LandMana.Colors;
+                colors |= permanent.LandMana.Colors;
             }
         }
 

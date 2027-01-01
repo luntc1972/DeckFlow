@@ -14,7 +14,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         TargetedSpell? Targeted = null, bool Free = false, ModelSpell? Model = null,
         GoldfishPlayer.Permanent? Subject = null, ModelAbility Ability = ModelAbility.None,
         GoldfishPlayer.LandActivationChoice? LandActivation = null,
-        GoldfishPlayer.GraveyardTarget? GraveyardTarget = null, GoldfishPlayer.ChannelChoice? Channel = null)
+        GoldfishPlayer.GraveyardTarget? GraveyardTarget = null, GoldfishPlayer.ChannelChoice? Channel = null,
+        GoldfishSagaChapter? Chapter = null, GoldfishSearch.EntryTrigger? EntrySearch = null)
     {
         // Channel has no battlefield source. It is never a spell or a second card to move on completion.
         internal bool IsAbility => Source is not null || Station is not null || Ability != ModelAbility.None || Channel is not null;
@@ -280,6 +281,13 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             return true;
         }
+        if (UseCardModels && !_stack.Stopped && _game.Seats[seat].Player.HasLandSagas
+            && _stack.TryGet(_stack.TopId, out var chapter) && chapter.Controller == seat
+            && chapter.Payload.Chapter is not null
+            && _game.Seats[seat].Player.RespondBeforeSagaExpires(chapter.Payload.Source!, this))
+        {
+            return true;
+        }
         if (_useTablePolicy && !_stack.Stopped)
         {
             return TryCounterThreat(_game.Seats[seat]) || TryDefendCombat(_game.Seats[seat]);
@@ -459,7 +467,13 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     internal void CaptureRule(GoldfishPlayer owner, GoldfishPlayer.Permanent source, GoldfishRuleAction action, GoldfishPlayer caster) =>
         Capture(owner, new Item(source.Id, Source: source, Action: action, Caster: ((TableGame.Seat)caster.Driver).Position));
 
-    private void Capture(GoldfishPlayer owner, Item item)
+    internal bool CaptureChapter(GoldfishPlayer owner, GoldfishPlayer.Permanent source, GoldfishSagaChapter chapter) =>
+        Capture(owner, new Item(source.Id, Source: source, Chapter: chapter));
+
+    internal void CaptureEntrySearch(GoldfishPlayer owner, GoldfishPlayer.Permanent source, GoldfishSearch.EntryTrigger search) =>
+        Capture(owner, new Item(source.Id, Source: source, EntrySearch: search));
+
+    private bool Capture(GoldfishPlayer owner, Item item)
     {
         RequireActiveAction();
         int seat = ((TableGame.Seat)owner.Driver).Position;
@@ -468,9 +482,12 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             _trace.Add($"Trigger {frame.Id} parent={frame.CauseId} seat={seat} source={item.CardId} caster={item.Caster}");
         }
+        return frame.Id != 0;
     }
 
-    int IGoldfishStackHost<Item>.PlacementOrder(StackFrame<Item> frame) => TriggerRank?.Invoke(frame) ?? frame.Id;
+    // Place later chapters below earlier ones when one event crosses several thresholds.
+    int IGoldfishStackHost<Item>.PlacementOrder(StackFrame<Item> frame) =>
+        TriggerRank?.Invoke(frame) ?? (frame.Payload.Chapter is { } chapter ? -chapter.Number : frame.Id);
 
     bool IGoldfishStackHost<Item>.PrepareTrigger(StackFrame<Item> frame, out Item payload)
     {
@@ -493,6 +510,16 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     {
         var player = _game.Seats[frame.Controller].Player;
         var item = frame.Payload;
+        if (item.EntrySearch is { } search)
+        {
+            search.Resolve(player);
+            return StackOutcome.Resolved;
+        }
+        if (item.Chapter is { } chapter)
+        {
+            player.ResolveChapter(item.Source!, chapter);
+            return StackOutcome.Resolved;
+        }
         if (item.Ability == ModelAbility.BallistaShot)
         {
             int target = item.Caster!.Value;
@@ -605,6 +632,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         if (RecordTrace)
         {
             _trace.Add($"Complete {frame.Id} {outcome}");
+        }
+        if (frame.Payload.Chapter is not null)
+        {
+            // Countering or removing a chapter finishes its pending lifetime too.
+            frame.Payload.Source!.Saga!.Complete(frame.Payload.Chapter);
         }
         if (frame.Payload.IsAbility || frame.Payload.CopyOf is not null
             || outcome is StackOutcome.RemovedWithPlayer or StackOutcome.Stopped or StackOutcome.GameEnded)
@@ -799,13 +831,21 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
 
     bool IGoldfishStackHost<Item>.ApplyStateBasedActions()
     {
+        bool sacrificed = false;
+        foreach (var seat in _game.Seats)
+        {
+            if (seat.Loss is null && seat.Player.HasLandSagas)
+            {
+                sacrificed |= seat.Player.SacrificeCompletedSagas();
+            }
+        }
         bool creaturesDied = CheckCreatureDamage();
         bool changed = _game.CheckStackLosses(_causes, _emptyDraws);
         if (RecordTrace && changed)
         {
             _trace.Add("Loss wave");
         }
-        return creaturesDied || changed;
+        return sacrificed || creaturesDied || changed;
     }
 
     bool IGoldfishStackHost<Item>.IsAlive(int seat) => _game.Seats[seat].Loss is null;

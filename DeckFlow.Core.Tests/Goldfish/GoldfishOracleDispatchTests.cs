@@ -13,6 +13,7 @@ public sealed class GoldfishOracleDispatchTests
     [InlineData("text.Equals(\"Lands you control enter untapped\", StringComparison.OrdinalIgnoreCase)")]
     [InlineData("if (HasOracleLine(card, Ability))")]
     [InlineData("return card.OracleText switch")]
+    [InlineData("instruction switch")]
     [InlineData("ControlsDoctorCard(DoctorName)")]
     [InlineData("ability.Equals(\"Discard a card: Add {B}\", StringComparison.OrdinalIgnoreCase)")]
     [InlineData("clause.Equals(SwanBird, StringComparison.OrdinalIgnoreCase)")]
@@ -131,7 +132,7 @@ public sealed class GoldfishOracleDispatchTests
     // Keep whole expressions, including alternatives and duplicate calls. A matching
     // fragment alone would allow a changed condition containing the original text.
     private static readonly Regex Dispatch = new(
-        @"\b(?:OracleText|text|line|ability|clause|sentence|condition|subject)\b"
+        @"\b(?:OracleText|text|line|ability|clause|sentence|condition|subject|instruction)\b"
         + @"(?:.*\bswitch$|\s*(?:==|!=|is(?: not)?)\s*(?=[""(A-Z])|[^;]*?\.(?:Equals|Contains|StartsWith|EndsWith)\()"
         + @"|\b(?:HasOracleLine|Controls\w*)\s*\((?!\w+ \w+[,\)])");
     private static readonly Regex Continuation = new(@"(?:^|\t)\s*(?:\+|or\s+"")");
