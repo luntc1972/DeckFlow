@@ -63,7 +63,8 @@ internal static class GoldfishCastForecast
         events += copies * modeled;
         events += player.ForecastSpellSacrifice(spell, countDraws, additionalCasts);
 
-        Events resolution = modeled + player.ForecastPlacement(spell, commander, copies, id, additionalCasts, countDraws, earlierDraws + events.Draws);
+        Events placement = player.ForecastPlacement(spell, commander, copies, id, additionalCasts, countDraws, earlierDraws + events.Draws);
+        Events resolution = modeled + placement;
         resolution += player.ForecastResolutionDeaths(spell, countDraws, additionalCasts, walkingBallistaX);
         resolution += new Events(player.ForecastGiftDraws(spell), 0);
         resolution += player.ForecastSearchReactions(spell, copies);
@@ -92,8 +93,10 @@ internal static class GoldfishCastForecast
 
         if (caster is null || removal.Kind != TableRemoval.Kind.Sweep || removal.Bounces)
         {
+            int enteringBelladonnaTokens = placement.TokenEntries > 0
+                && spell.Effects.Any(effect => effect.Kind == EffectKind.BelladonnaTokenEntry) ? placement.TokenEntries : 0;
             return IncludeDrawLoss(player, events + resolution, earlierDraws, additionalCasts: additionalCasts,
-                libraryAdjustment: libraryAdjustment);
+                libraryAdjustment: libraryAdjustment, enteringBelladonnaTokens: enteringBelladonnaTokens);
         }
 
         // Fixed sweeps resolve after the spell's modeled draws. Chosen sweeps resolve before placement.
@@ -223,10 +226,10 @@ internal static class GoldfishCastForecast
     /// <summary>Counts one round of draw reactions, limited to the cards available to draw.</summary>
     private static Events IncludeDrawLoss(GoldfishPlayer player, Events events, int earlierDraws,
         TableRemoval.Interaction swept = default, int additionalCasts = 0, int libraryAdjustment = 0, int earlierTokens = 0,
-        bool creditPairedGains = true)
+        bool creditPairedGains = true, int enteringBelladonnaTokens = 0)
     {
         var (belladonnaDraws, pairedGains) = events.TokenEntries > 0
-            ? player.ForecastBelladonna(events.TokenEntries, earlierTokens, swept) : default;
+            ? player.ForecastBelladonna(events.TokenEntries, earlierTokens, swept, enteringBelladonnaTokens) : default;
         int available = Math.Max(0, player.Library.Length + libraryAdjustment - earlierDraws);
         int draws = Math.Min(events.Draws + belladonnaDraws, available);
         if (draws == 0)

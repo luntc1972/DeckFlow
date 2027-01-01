@@ -241,7 +241,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Forecasts the direct loss a queued event can deal to the acting player.</summary>
     internal int QueuedLifeLoss(Trigger trigger, bool own) => ForecastQueuedEvent(trigger, own).Loss;
 
-    /// <summary>Counts one queued event and the entry losses from any tokens its own listeners make.</summary>
+    /// <summary>Counts one queued event and the entry reactions to any tokens its own listeners make.</summary>
     private GoldfishCastForecast.Events ForecastQueuedEvent(Trigger trigger, bool own, int additionalCasts = 0, bool countDraws = false,
         TableRemoval.Interaction swept = default, Permanent? excluded = null, bool watchesEveryPlayerOnly = false,
         IReadOnlyList<Permanent>? excludedBatch = null, bool countListenerTokens = true)
@@ -276,7 +276,7 @@ internal sealed partial class GoldfishPlayer
                     events += ForecastEffect(source, effect, own, additionalCasts, countDraws, swept, excluded, excludedBatch);
                     if (forecastTokens)
                     {
-                        events += ForecastEffectTokenBatch(effect, source, additionalCasts, countDraws: false,
+                        events += ForecastEffectTokenBatch(effect, source, additionalCasts, countDraws,
                             swept: swept, excluded: excluded, excludedBatch: excludedBatch, countListenerTokens: false);
                     }
                 }

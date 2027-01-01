@@ -387,14 +387,17 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Counts Belladonna draws and those preceded by her first-resolution life gain.</summary>
-    internal (int Draws, int PairedGains) ForecastBelladonna(int tokens, int earlierTokens, TableRemoval.Interaction swept)
+    internal (int Draws, int PairedGains) ForecastBelladonna(int tokens, int earlierTokens, TableRemoval.Interaction swept,
+        int enteringBelladonnaTokens)
     {
-        int draws = 0;
-        int pairedGains = 0;
+        static bool ReachesSecondResolution(int resolutions, int tokenCount) => resolutions < 2 && resolutions + tokenCount >= 2;
+
+        int draws = ReachesSecondResolution(0, enteringBelladonnaTokens) ? 1 : 0;
+        int pairedGains = draws;
         foreach (Permanent source in Board)
         {
             int resolutions = (source.LastBelladonnaTurn == Driver.Turn ? source.BelladonnaResolutions : 0) + earlierTokens;
-            if (resolutions >= 2 || resolutions + tokens < 2 || source.Removed
+            if (!ReachesSecondResolution(resolutions, tokens) || source.Removed
                 || (swept.Kind == TableRemoval.Kind.Sweep && Driver is TableGame.Seat seat && swept.Matches(seat, source)))
             {
                 continue;
