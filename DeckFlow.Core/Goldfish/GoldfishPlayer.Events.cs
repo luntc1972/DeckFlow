@@ -215,7 +215,13 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Drains the trigger queue when the driver has enabled queued resolution.</summary>
-    internal void ResolveTriggers() => _triggers?.Resolve();
+    internal void ResolveTriggers()
+    {
+        if (Driver is not TableGame.Seat { DefersSweepTriggers: true })
+        {
+            _triggers?.Resolve();
+        }
+    }
 
     /// <summary>Whether Lotho can be on the battlefield to charge for the second spell.</summary>
     internal bool ForecastsLotho => _models.HasForecastLotho && ControlsLotho();
@@ -267,6 +273,28 @@ internal sealed partial class GoldfishPlayer
         }
 
         return events;
+    }
+
+    /// <summary>Forecasts discard reactions, excluding listeners removed by a sweep.</summary>
+    internal GoldfishCastForecast.Events ForecastDiscard(int count, bool own, int additionalCasts, bool countDraws,
+        TableRemoval.Interaction swept)
+    {
+        if (swept.Kind != TableRemoval.Kind.Sweep)
+        {
+            return ForecastDiscard(count, own, additionalCasts, countDraws);
+        }
+        if (!_hasDiscardEvents)
+        {
+            return default;
+        }
+
+        var perCard = ForecastQueuedEvent(Trigger.AnyCardDiscarded, own, additionalCasts, countDraws, swept);
+        if (own)
+        {
+            perCard += ForecastQueuedEvent(Trigger.OwnCardDiscarded, own, additionalCasts, countDraws, swept);
+        }
+
+        return count * perCard + ForecastQueuedEvent(Trigger.DiscardBatch, own, additionalCasts, countDraws, swept);
     }
 
     /// <summary>Forecasts the caster's own cast listeners and magecraft, including existing spell copies.</summary>

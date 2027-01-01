@@ -26,6 +26,17 @@ public sealed class CastForecastCoverageTests
     private static readonly GoldfishCard Ornithopter = Read("Ornithopter", "Artifact Creature — Thopter",
         "Flying", "{0}", 0, 0, 2);
 
+    private static readonly GoldfishCard EnterpriseC = Read("U.S.S. Enterprise-C, Time-Tossed", "Legendary Artifact — Spacecraft",
+        "When U.S.S. Enterprise-C enters or dies, you may discard your hand. If you do, draw a card for each card discarded this way.\n"
+        + "Station\n3+ | Flying", "{5}", 5, 6, 6);
+    private static readonly GoldfishCard EnchantmentDrawDrain = Read("Draw-drain enchantment", "Enchantment",
+        "Whenever an opponent draws a card, that player loses 2 life.", "{2}{B}{B}", 4) with
+    {
+        Effects = Sheoldred.Effects.Where(effect => effect.Trigger == Trigger.OpponentDraws).ToArray(),
+    };
+    private static readonly GoldfishCard[] EnterpriseSweepOpening =
+        [Sweep("Damnation"), Swamp, Swamp, Swamp, Swamp, EnterpriseC, Island, Mountain];
+
     /// <summary>Forecasts one Sheoldred trigger when Divination can draw only one card.</summary>
     [Theory]
     [InlineData(2)]
@@ -113,6 +124,118 @@ public sealed class CastForecastCoverageTests
             Assert.DoesNotContain(ally, caster.Player.Board);
             Assert.DoesNotContain(sheoldred, rival.Player.Board);
         }, Sheoldred);
+    }
+
+    /// <summary>Holds a lethal sweep and casts it once the pilot can survive both replacement draws.</summary>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void CastNext_WithEnterpriseCAndSurvivingDrawDrain_BudgetsTheDeathExchange(int life)
+    {
+        RunTable(EnterpriseSweepOpening, 4, (game, caster) =>
+        {
+            PrepareEnterpriseSweep(game, caster);
+
+            AssertLifeBoundary(caster, life, loss: 4, draws: 2);
+        }, EnchantmentDrawDrain);
+    }
+
+    /// <summary>Removes Sheoldred before Enterprise-C draws its replacement hand.</summary>
+    [Fact]
+    public void CastNext_WithEnterpriseCAndSheoldredSweptTogether_ExchangesWithoutLifeLoss()
+    {
+        RunTable(EnterpriseSweepOpening, 4, (game, caster) =>
+        {
+            var ship = PrepareEnterpriseSweep(game, caster);
+            GoldfishPlayer player = caster.Player;
+            int librarySize = player.Library.Length;
+            caster.Life = 1;
+
+            Assert.Equal(GoldfishCastResult.Progress, player.Policy.CastNext());
+            Assert.Null(caster.Loss);
+            Assert.Equal(1, caster.Life);
+            Assert.DoesNotContain(ship, player.Board);
+            Assert.DoesNotContain(game.Seats[0].Player.Board, permanent => permanent.Card.Name == Sheoldred.Name);
+            Assert.Equal(librarySize - 2, player.Library.Length);
+            Assert.Equal(2, player.Hand.Count);
+            Assert.DoesNotContain(7, player.Hand);
+            Assert.DoesNotContain(8, player.Hand);
+        }, Sheoldred);
+    }
+
+    /// <summary>Leaves an uncharged Enterprise-C and the original hand intact after a creature sweep.</summary>
+    [Fact]
+    public void CastNext_WithUnchargedEnterpriseC_LeavesShipAndHandIntact()
+    {
+        RunTable(EnterpriseSweepOpening, 4, (game, caster) =>
+        {
+            var ship = PrepareEnterpriseSweep(game, caster, charge: 0);
+
+            AssertLifeBoundary(caster, 1, loss: 0, draws: 0);
+            Assert.Contains(ship, caster.Player.Board);
+            Assert.Equal(new[] { 7, 8 }, caster.Player.Hand.ToArray());
+        }, EnchantmentDrawDrain);
+    }
+
+    /// <summary>Keeps the original hand when exchanging it would discard a combo piece.</summary>
+    [Fact]
+    public void CastNext_WithEnterpriseCAndComboPieceInHand_KeepsTheOriginalHand()
+    {
+        var oracle = Read("Thassa's Oracle", "Creature — Merfolk Wizard", "", "{U}{U}", 2, 1, 3);
+        var consultation = Read("Demonic Consultation", "Instant", "", "{B}", 1);
+        GoldfishDeck[] decks = Create();
+        decks[0] = Deck([Blank], [EnchantmentDrawDrain]);
+        decks[2] = Deck([Blank], [.. EnterpriseSweepOpening[..6], oracle, Mountain, consultation],
+            new GoldfishCombo([oracle.Name, consultation.Name]));
+        RunFirstTurn(decks, (game, caster) =>
+        {
+            PrepareMana(caster.Player, 4);
+            var ship = PrepareEnterpriseSweep(game, caster);
+            Assert.True(caster.Player.Policy.IsPiece(7));
+
+            AssertLifeBoundary(caster, 1, loss: 0, draws: 0);
+            Assert.DoesNotContain(ship, caster.Player.Board);
+            Assert.Equal(new[] { 7, 8 }, caster.Player.Hand.ToArray());
+        });
+    }
+
+    /// <summary>Exiles a charged Enterprise-C without exchanging the hand.</summary>
+    [Fact]
+    public void CastNext_WithEnterpriseCExiledBySweep_KeepsTheOriginalHand()
+    {
+        var judgment = Read("Final Judgment", "Sorcery", "Exile all creatures.", "{4}{W}{W}", 6);
+        var plains = BasicLand("Plains", "W");
+        RunTable([judgment, plains, plains, Swamp, Swamp, Swamp, Swamp, EnterpriseC, Island, Mountain], 6, (game, caster) =>
+        {
+            var ship = PrepareEnterpriseSweep(game, caster, shipId: 8);
+
+            AssertLifeBoundary(caster, 1, loss: 0, draws: 0);
+            Assert.DoesNotContain(ship, caster.Player.Board);
+            Assert.DoesNotContain(8, caster.Player.Graveyard);
+            Assert.Equal(new[] { 9, 10 }, caster.Player.Hand.ToArray());
+        }, EnchantmentDrawDrain);
+    }
+
+    /// <summary>Budgets the queued death draw separately from the two-card exchange.</summary>
+    [Fact]
+    public void CastNext_WithEnterpriseCAndDeathDraw_ForecastMatchesResolvedLoss()
+    {
+        var listener = Read("Death-draw enchantment", "Enchantment",
+            "Whenever a creature you control dies, draw a card.", "{B}", 1);
+        RunTable([.. EnterpriseSweepOpening, listener], 4, (game, caster) =>
+        {
+            PrepareEnterpriseSweep(game, caster);
+            Assert.Equal(9, caster.Player.TopCard);
+            caster.Player.RemoveTop();
+            caster.Player.Resolve(9);
+            const int life = 7;
+            caster.Life = life;
+            int forecast = GoldfishCastForecast.LifeLoss(caster.Player, 1);
+
+            AssertLifeBoundary(caster, life, loss: 6, draws: 3);
+            Assert.Equal(3, caster.Player.Hand.Count);
+            Assert.Equal(life - caster.Life, forecast);
+        }, EnchantmentDrawDrain);
     }
 
     /// <summary>Counts the extra magecraft draw from Stella's copy of the third spell.</summary>
@@ -417,6 +540,27 @@ public sealed class CastForecastCoverageTests
             Assert.Equal(life == 3, player.Hand.Contains(3));
             Assert.Equal(life == 3 ? 0 : 2, player.SpellsCastThisTurn);
         });
+    }
+
+    private static GoldfishPlayer.Permanent PrepareEnterpriseSweep(TableGame game, TableGame.Seat caster,
+        int shipId = 6, int charge = 3)
+    {
+        var rival = game.Seats[0];
+        rival.Player.Resolve(1);
+        // A 6-power Enterprise-C needs at least 12 opposing power for the policy to consider a sweep.
+        AddCreature(rival, Read("Sweep target", "Creature", "", "{8}", 8, 12, 12));
+
+        GoldfishPlayer player = caster.Player;
+        player.Hand.Clear();
+        while (player.Library.Length > 0 && player.TopCard <= shipId + 2)
+        {
+            player.RemoveTop();
+        }
+        player.Resolve(shipId, charge: charge);
+        player.Hand.Add(1);
+        player.Hand.Add(shipId + 1);
+        player.Hand.Add(shipId + 2);
+        return Assert.Single(player.Board, permanent => permanent.Id == shipId);
     }
 
     private static void RunWithStella(GoldfishCard spell, Action<TableGame.Seat, GoldfishPlayer.Permanent> verify)

@@ -72,14 +72,20 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Records a single simultaneous group of deaths before resolving graveyard triggers.</summary>
     internal void PutInGraveyard(IReadOnlyList<Permanent> dying)
     {
+        MoveDeathsToGraveyard(dying);
+        foreach (var permanent in dying)
+        {
+            LeaveCardModels(permanent);
+        }
+    }
+
+    /// <summary>Moves a simultaneous group of deaths before any leave models run.</summary>
+    internal void MoveDeathsToGraveyard(IReadOnlyList<Permanent> dying)
+    {
         for (int i = 0; i < dying.Count; i++)
         {
             RemoveFromBoard(dying[i]);
             RecordGraveyardCard(dying[i].Id, endOfBatch: i == dying.Count - 1);
-        }
-        foreach (var permanent in dying)
-        {
-            LeaveCardModels(permanent);
         }
     }
 

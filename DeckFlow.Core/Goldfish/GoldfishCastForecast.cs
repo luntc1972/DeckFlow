@@ -33,9 +33,19 @@ internal static class GoldfishCastForecast
         TableRemoval.Interaction removal = default, bool removalMode = false, int earlierCasts = 0, int earlierDraws = 0,
         int id = -1, bool fromTop = false)
     {
+        if (removal.Kind == TableRemoval.Kind.None && !TableChosenSweep.IsSpecial(spell))
+        {
+            removal = spell.TableInteraction;
+        }
+
+        var caster = player.Driver as TableGame.Seat;
+        GoldfishCard? sweptEnterprise = caster is not null && removal.Kind == TableRemoval.Kind.Sweep && !removal.Bounces && !removal.Exile
+            ? player.SweptEnterpriseC(caster, removal) : null;
+
         int additionalCasts = earlierCasts + 1;
         int copies = player.ForecastRalCopies(spell, additionalCasts);
-        bool countDraws = HasDrawDrains(player) || spell.HandExchangeDrawCount > 0 || spell.Name == GoldfishPlayer.EnterpriseC;
+        bool countDraws = HasDrawDrains(player) || spell.HandExchangeDrawCount > 0
+            || spell.Name == GoldfishPlayer.EnterpriseC || sweptEnterprise is not null;
         Events events = CastEvents(player, spell, earlierCasts, copies, countDraws, out int drawsPerMagecraft);
         if (removal.Kind == TableRemoval.Kind.Sweep && TableChosenSweep.IsVariable(spell)
             && removal.ToughnessLimit is int amount)
@@ -52,7 +62,8 @@ internal static class GoldfishCastForecast
 
         Events resolution = modeled + player.ForecastCreatureEntry(spell, additionalCasts, countDraws);
         bool valakutDraws = countDraws && spell.Name == GoldfishPlayer.ValakutAwakening;
-        int castFromTop = (valakutDraws || spell.HandExchangeDrawCount > 0 || spell.Name == GoldfishPlayer.EnterpriseC)
+        int castFromTop = (valakutDraws || spell.HandExchangeDrawCount > 0 || spell.Name == GoldfishPlayer.EnterpriseC
+            || sweptEnterprise is not null)
             && (fromTop || player.HistoricTopSource(id) is not null) ? 1 : 0;
         int libraryAdjustment = -castFromTop;
         if (valakutDraws)
@@ -68,12 +79,8 @@ internal static class GoldfishCastForecast
         resolution += HandExchangeEvents(player, spell, id, earlierDraws + castFromTop, events.Draws + resolution.Draws,
             additionalCasts, countDraws);
         resolution += CounselEvents(player, spell, additionalCasts, countDraws);
-        if (removal.Kind == TableRemoval.Kind.None && !TableChosenSweep.IsSpecial(spell))
-        {
-            removal = spell.TableInteraction;
-        }
 
-        if (player.Driver is not TableGame.Seat caster || removal.Kind != TableRemoval.Kind.Sweep || removal.Bounces)
+        if (caster is null || removal.Kind != TableRemoval.Kind.Sweep || removal.Bounces)
         {
             return IncludeDrawLoss(player, events + resolution, earlierDraws, additionalCasts: additionalCasts,
                 libraryAdjustment: libraryAdjustment);
@@ -82,8 +89,15 @@ internal static class GoldfishCastForecast
         // Fixed sweeps resolve after the spell's modeled draws. Chosen sweeps resolve before placement.
         bool chosen = TableChosenSweep.IsSpecial(spell);
         Events beforeSweep = IncludeDrawLoss(player, chosen ? events : events + resolution, earlierDraws,
-            additionalCasts: additionalCasts);
+            additionalCasts: additionalCasts, libraryAdjustment: libraryAdjustment);
         Events afterSweep = chosen ? resolution : default;
+        if (sweptEnterprise is not null)
+        {
+            // The exchange uses the hand before queued deaths or a chosen sweep's placement can draw.
+            afterSweep += HandExchangeEvents(player, sweptEnterprise, id, earlierDraws + castFromTop, beforeSweep.Draws,
+                additionalCasts, countDraws, removal);
+        }
+
         if (!removal.Exile)
         {
             foreach (TableGame.Seat seat in caster.Game.Seats)
@@ -97,7 +111,7 @@ internal static class GoldfishCastForecast
         }
 
         return beforeSweep + IncludeDrawLoss(player, afterSweep, earlierDraws + beforeSweep.Draws, removal,
-            additionalCasts: additionalCasts);
+            additionalCasts: additionalCasts, libraryAdjustment: libraryAdjustment);
     }
 
     /// <summary>Budgets cast reactions, including the next step from their draws.</summary>
@@ -169,21 +183,22 @@ internal static class GoldfishCastForecast
     }
 
     /// <summary>Counts direct discard reactions and draws by the player paying the discard cost.</summary>
-    private static Events DiscardEvents(GoldfishPlayer player, int amount, int additionalCasts, bool countDraws)
+    private static Events DiscardEvents(GoldfishPlayer player, int amount, int additionalCasts, bool countDraws,
+        TableRemoval.Interaction swept = default)
     {
         if (amount <= 0)
         {
             return default;
         }
 
-        Events events = player.ForecastDiscard(amount, own: true, additionalCasts, countDraws);
+        Events events = player.ForecastDiscard(amount, own: true, additionalCasts, countDraws, swept);
         if (player.Driver is TableGame.Seat caster && caster.Game.HasForecastDiscardDrains)
         {
             foreach (TableGame.Seat rival in caster.Game.Seats)
             {
                 if (rival != caster && rival.Loss is null && rival.Player.ForecastsRivalDiscardDrain)
                 {
-                    events += rival.Player.ForecastDiscard(amount, own: false);
+                    events += rival.Player.ForecastDiscard(amount, own: false, 0, false, swept);
                 }
             }
         }
@@ -254,7 +269,7 @@ internal static class GoldfishCastForecast
 
     /// <summary>Counts the original's hand replacement and the reactions to discarding it.</summary>
     private static Events HandExchangeEvents(GoldfishPlayer player, GoldfishCard card, int id, int earlierDraws,
-        int drawsBefore, int additionalCasts, bool countDraws)
+        int drawsBefore, int additionalCasts, bool countDraws, TableRemoval.Interaction swept = default)
     {
         bool crewExchange = card.Name == GoldfishPlayer.EnterpriseC;
         int drawCount = card.HandExchangeDrawCount;
@@ -275,7 +290,7 @@ internal static class GoldfishCastForecast
         }
 
         return drawCount > 0
-            ? new Events(0, drawCount) + DiscardEvents(player, discardCount, additionalCasts, countDraws) : default;
+            ? new Events(0, drawCount) + DiscardEvents(player, discardCount, additionalCasts, countDraws, swept) : default;
     }
 
     /// <summary>Counts Counsel's fallback payment and a returned creature's entry.</summary>

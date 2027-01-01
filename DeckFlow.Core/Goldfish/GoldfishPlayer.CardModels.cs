@@ -266,13 +266,13 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Records specialized death events after all cards in the batch have moved.</summary>
-    private void LeaveCardModels(Permanent permanent)
+    internal void LeaveCardModels(Permanent permanent)
     {
         if (_models.HasSpockModels)
         {
             LeaveSpock(permanent);
         }
-        if (_models.HasCounselModels)
+        if (_models.HasCounselModels && Driver is not TableGame.Seat { DefersSweepTriggers: true, Loss: not null })
         {
             LeaveCounsel(permanent);
         }

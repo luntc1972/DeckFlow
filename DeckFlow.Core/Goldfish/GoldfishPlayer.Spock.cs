@@ -247,6 +247,23 @@ internal sealed partial class GoldfishPlayer
         return true;
     }
 
+    /// <summary>Finds the active Enterprise-C whose exchange would run during a destroy sweep.</summary>
+    internal GoldfishCard? SweptEnterpriseC(TableGame.Seat seat, TableRemoval.Interaction removal)
+    {
+        if (HasSpockModels)
+        {
+            foreach (Permanent permanent in Board)
+            {
+                if (permanent.Card.Name == EnterpriseC && permanent.Creature && removal.Matches(seat, permanent))
+                {
+                    return permanent.Card;
+                }
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Death, unlike exile or a return to hand, enables the optional exchange.</summary>
     internal void LeaveSpock(Permanent permanent)
     {

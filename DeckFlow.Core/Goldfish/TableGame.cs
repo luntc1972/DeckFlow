@@ -25,6 +25,9 @@ internal sealed partial class TableGame
 
         internal bool ProtectedUntilUntap { get; set; }
         internal TableGame Game => _game;
+
+        /// <summary>Whether sweep leave models are still being applied to the table.</summary>
+        internal bool DefersSweepTriggers => _game._defersSweepTriggers;
         internal int Position { get; }
         internal GoldfishPlayer Player { get; }
         internal double Life { get; set; } = PodRules.StartingLife;
@@ -137,7 +140,7 @@ internal sealed partial class TableGame
             _game.ChangeLife([new LifeChange(Position, amount, Position, TableLossCause.OwnLifePayment)]);
             if (checkForLoss)
             {
-                _game._queue.Resolve();
+                _game.ResolveSweepAwareTriggers();
             }
         }
 
@@ -169,7 +172,7 @@ internal sealed partial class TableGame
         bool IGoldfishDriver.HasPoisonedOpponent =>
             _game.Seats.Any(seat => seat != this && seat.Loss is null && seat.Poison != 0);
         /// <summary>Resolves queued table effects once the poison effect and its other instructions are complete.</summary>
-        void IGoldfishDriver.ResolvePoisonOutcome() => _game._queue.Resolve();
+        void IGoldfishDriver.ResolvePoisonOutcome() => _game.ResolveSweepAwareTriggers();
 
         internal int OwnTurns { get; set; }
         internal int? FirstCatalogComboAttemptTurn { get; set; }
@@ -344,6 +347,7 @@ internal sealed partial class TableGame
     internal const int EarlyDrawCount = 6;
     private readonly (Placement Request, int Seed, int Game)? _placement;
     private readonly GoldfishTriggerQueue _queue;
+    private bool _defersSweepTriggers;
     private readonly bool _hasOpponentCastEvents;
     private readonly bool _hasOpponentDrawEvents;
 
@@ -801,28 +805,66 @@ internal sealed partial class TableGame
             {
                 Seat seat = Seats[position];
                 seat.SweepersSuffered++;
-                RemoveDeaths(seat, dying, removal.Exile);
+                if (removal.Exile)
+                {
+                    foreach (GoldfishPlayer.Permanent permanent in dying)
+                    {
+                        seat.Player.RemoveFromBoard(permanent);
+                    }
+                }
+                else
+                {
+                    seat.Player.MoveDeathsToGraveyard(dying);
+                }
             }
         }
-        _queue.Resolve();
+
+        if (!removal.Exile)
+        {
+            ResolveSweepLeaves(victims);
+        }
+        ResolveSweepAwareTriggers();
+    }
+
+    /// <summary>Drains the shared queue once all sweep leave models have run.</summary>
+    private void ResolveSweepAwareTriggers()
+    {
+        if (!_defersSweepTriggers)
+        {
+            _queue.Resolve();
+        }
+    }
+
+    /// <summary>Runs sweep leave models after all seats have moved their dying permanents.</summary>
+    private void ResolveSweepLeaves(List<GoldfishPlayer.Permanent>?[] victims)
+    {
+        // Leave models can draw or discard. Keep queued death draws behind the hand exchange.
+        bool alreadyDeferred = _defersSweepTriggers;
+        _defersSweepTriggers = true;
+        try
+        {
+            foreach (int position in Order)
+            {
+                Seat seat = Seats[position];
+                if (victims[position] is { } dying)
+                {
+                    for (int i = 0; i < dying.Count && seat.Loss is null; i++)
+                    {
+                        seat.Player.LeaveCardModels(dying[i]);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _defersSweepTriggers = alreadyDeferred;
+        }
     }
 
     /// <summary>Removes the creatures marked to die together.</summary>
-    private static void RemoveDeaths(Seat seat, List<GoldfishPlayer.Permanent>? deaths, bool exile = false)
+    private static void RemoveDeaths(Seat seat, List<GoldfishPlayer.Permanent>? deaths)
     {
-        if (deaths is null)
-        {
-            return;
-        }
-
-        if (exile)
-        {
-            foreach (GoldfishPlayer.Permanent permanent in deaths)
-            {
-                seat.Player.RemoveFromBoard(permanent);
-            }
-        }
-        else
+        if (deaths is not null)
         {
             seat.Player.PutInGraveyard(deaths);
         }
