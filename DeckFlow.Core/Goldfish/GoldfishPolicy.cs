@@ -505,8 +505,9 @@ internal sealed class GoldfishPolicy
         }
 
         TableRemoval.Target target = overload?.Target ?? ForecastTarget(card);
-        if (!CanConsider(id, card, target, useRituals) || (convokeOnly && !card.HasConvoke)
-            || (!card.HasConvoke && !useRituals && manaNeeded > available))
+        if ((convokeOnly && !card.HasConvoke)
+            || (!card.HasConvoke && !useRituals && manaNeeded > available)
+            || !CanConsider(id, card, target, useRituals))
         {
             return;
         }
@@ -599,12 +600,14 @@ internal sealed class GoldfishPolicy
     /// <summary>Checks whether the card is eligible for normal spell selection.</summary>
     private bool CanConsider(int id, GoldfishCard card, TableRemoval.Target target = default, bool useRituals = false,
         bool free = false) =>
-        !card.IsLand && (useRituals || Driver.Life > GoldfishCastForecast.LifeLoss(_player, id, target,
-            walkingBallistaX: free ? 0 : 1))
+        !card.IsLand
         && _player.RitualForecast(card).Amount == 0
         && Driver.CanPlay(card)
         && card.Name != "Teferi's Protection"
-        && (!IsPiece(id) || card.IsPermanent || card.Name == "Revival // Revenge");
+        && (!IsPiece(id) || card.IsPermanent || card.Name == "Revival // Revenge")
+        // Why: Run the costly life-loss forecast last.
+        && (useRituals || Driver.Life > GoldfishCastForecast.LifeLoss(_player, id, target,
+            walkingBallistaX: free ? 0 : 1));
 
     /// <summary>Determines whether the modal spell will use removal instead of its draw mode.</summary>
     private TableRemoval.Target ForecastTarget(GoldfishCard card)
