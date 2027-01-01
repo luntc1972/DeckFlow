@@ -269,7 +269,7 @@ public sealed class GoldfishLandTriggerTests
     {
         var decks = TableTestDecks.Create();
         var payoff = descend
-            ? Blank with { Effects = [new Effect(EffectKind.LifeGain, Trigger.Resolution, 1) { RequiresDescendEight = true }] }
+            ? Blank with { Effects = [new Effect(EffectKind.LifeGain, Trigger.Resolution, 1) { MinimumGraveyardPermanents = 8 }] }
             : Blank;
         decks[0] = Deck([Blank], [land, Land, Land, payoff]) with { CardRules = rules };
         GoldfishPlayer? observer = null;

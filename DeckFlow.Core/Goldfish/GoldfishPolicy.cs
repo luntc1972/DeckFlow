@@ -800,7 +800,8 @@ internal sealed class GoldfishPolicy
 
                     reserve = Driver.KeepsReserveUntapped ? TableReserve() : reserve ?? Reserve(_player.Mana.Available);
                     bool doubling = effect.Kind == EffectKind.DoubleCreatureCounters;
-                    if ((doubling || effect.Kind is EffectKind.Proliferate or EffectKind.ShuffleExile)
+                    bool tapDrain = effect is { Kind: EffectKind.OpponentLifeLoss, ActivationTaps: true, DrainLifeGain: > 0 };
+                    if ((doubling || tapDrain || effect.Kind is EffectKind.Proliferate or EffectKind.ShuffleExile)
                         && Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } models } seat)
                     {
                         bool finish = false;
@@ -840,9 +841,9 @@ internal sealed class GoldfishPolicy
                     }
                     else
                     {
-                        if (permanent.Card.Name == "Niv-Mizzet, Ghost Counsel" && effect.ActivationTaps)
+                        if (tapDrain && _player.CanDrawFromLifeGain(effect.DrainLifeGain))
                         {
-                            _player.Mana.PrepareRevenantDraw(reserve);
+                            _player.Mana.PrepareDescendDraw(reserve);
                             if (Driver.Finished)
                             {
                                 return;

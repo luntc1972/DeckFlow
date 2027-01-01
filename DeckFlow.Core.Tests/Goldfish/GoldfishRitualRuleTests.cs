@@ -146,7 +146,7 @@ public sealed class GoldfishRitualRuleTests
         var rules = LocalRules($$"""{"card":"{{name}}","enabled":false}""");
         var ritual = Printed(name, rules);
         // Keep graveyard tracking active independently of the disabled ritual.
-        var payoff = Victim with { Effects = [new Effect(EffectKind.LifeGain, Trigger.Resolution, 1) { RequiresDescendEight = true }] };
+        var payoff = Victim with { Effects = [new Effect(EffectKind.LifeGain, Trigger.Resolution, 1) { MinimumGraveyardPermanents = 8 }] };
         var player = Player(rules, ritual, payoff, Victim, Land);
         player.DiscardCard(2);
         player.MillFromTop(6);

@@ -639,7 +639,7 @@ internal sealed partial class TableGame
         int count = 0;
         if (singleTarget)
         {
-            Seat? target = casterPosition is int position ? Seats[position] : OpponentWithHighestThreat(controller);
+            Seat? target = casterPosition is int position ? Seats[position] : OpponentWithHighestThreat(controller, requireTargetable: true);
             if (target is null || target.Loss is not null)
             {
                 // The pilot's stored caster means “that player”. A fixed gain still applies.
@@ -832,7 +832,7 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Chooses the living opponent with the highest estimated board threat.</summary>
-    internal Seat? OpponentWithHighestThreat(Seat controller)
+    internal Seat? OpponentWithHighestThreat(Seat controller, bool requireTargetable = false)
     {
         Seat? target = null;
         int best = int.MinValue;
@@ -840,7 +840,7 @@ internal sealed partial class TableGame
         for (int offset = 1; offset < TableSimulator.SeatCount; offset++)
         {
             Seat seat = SeatAtOffset(index, offset);
-            if (seat.Loss is not null)
+            if (seat.Loss is not null || (requireTargetable && !CanShootPlayer(seat)))
             {
                 continue;
             }

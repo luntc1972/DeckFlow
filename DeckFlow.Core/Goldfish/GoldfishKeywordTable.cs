@@ -254,7 +254,7 @@ public static class GoldfishKeywordTable
         new("Scry", "701.22", Section.Action, Status.NoEffectHere),
         new("Search", "701.23", Section.Action, Status.Played, "Finds supported lands and tutor targets in the library."),
         new("Shuffle", "701.24", Section.Action, Status.Played, "Shuffles the library as part of a supported search."),
-        new("Surveil", "701.25", Section.Action, Status.Played, "Starving Revenant surveils two on entry to help reach Descend 8."),
+        new("Surveil", "701.25", Section.Action, Status.Played, "Surveil can put permanent cards into the graveyard toward a descend threshold."),
         new("Tap and Untap", "701.26", Section.Action, Status.Played, "Tracks tapped permanents for mana, attacks and Station."),
         new("Transform", "701.27", Section.Action, Status.Played, "Plays Casal’s exact attack and upkeep transformations."),
         new("Convert", "701.28", Section.Action, Status.NotPlayed),

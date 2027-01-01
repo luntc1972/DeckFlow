@@ -2,7 +2,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
-/// <summary>Tracks permanent cards reaching the graveyard for Starving Revenant.</summary>
+/// <summary>Tracks permanent cards reaching the graveyard for descend abilities.</summary>
 internal sealed partial class GoldfishPlayer
 {
     private readonly bool _tracksDescend;
@@ -79,8 +79,49 @@ internal sealed partial class GoldfishPlayer
     private int _graveyardPermanents;
     private int _pendingGraveyardShuffles;
 
-    internal bool HasDescendEight => _graveyardPermanents >= 8;
-    internal int DescendShortfall => _tracksDescend ? Math.Max(0, 8 - _graveyardPermanents) : 0;
+    internal bool HasDescend(int threshold) => _graveyardPermanents >= threshold;
+    // Discard and land choices can prepare a later payoff. Mana discards require a live one.
+    internal int DescendShortfall => LiveDescendShortfall(includeMet: false) ?? _models.DeckDescendShortfall(_graveyardPermanents);
+    internal int NextDescendShortfall() => LiveDescendShortfall(includeMet: false) ?? 0;
+
+    private int? LiveDescendShortfall(bool includeMet)
+    {
+        if (!_tracksDescend)
+        {
+            return null;
+        }
+
+        int? needed = null;
+        foreach (var piece in Board)
+        {
+            if (piece.Removed)
+            {
+                continue;
+            }
+            foreach (var effect in piece.Card.Effects)
+            {
+                if (effect.MinimumGraveyardPermanents <= 0 || !piece.IsActive(effect))
+                {
+                    continue;
+                }
+                int missing = effect.MinimumGraveyardPermanents - _graveyardPermanents;
+                if (missing <= 0 && includeMet)
+                {
+                    return 0;
+                }
+                if (missing > 0 && (needed is null || missing < needed))
+                {
+                    needed = missing;
+                }
+            }
+        }
+        return needed;
+    }
+
+    internal bool CanDrawFromLifeGain(int amount) =>
+        amount > 0 && Driver.Life > 0 && _remaining >= amount && Board.Exists(piece => !piece.Removed
+            && piece.Card.Effects.Any(effect => effect.Kind == GoldfishCard.EffectKind.DrawWithGainedLife
+                && effect.Trigger == GoldfishCard.Trigger.LifeGained && piece.IsActive(effect)));
 
     private bool TracksGraveyard => _models.HasGraveyardShuffle || _models.HasGraveyardRecovery || HasManaModels || _models.HasLandModels || _tracksDescend
         || _models.TransmuteSources.Count > 0 || _models.HasDoctorModels || _models.HasSpockModels
@@ -196,41 +237,44 @@ internal sealed partial class GoldfishPlayer
         FinishGraveyardBatch();
     }
 
-    /// <summary>Prioritizes reaching eight, then keeps one card to start the drain if the life payment is safe.</summary>
-    internal void SurveilForRevenant()
+    /// <summary>Prioritizes descend, keeping one card to start a draw chain if the life loss is safe.</summary>
+    internal void SurveilThenDraw(int count, int lifeLoss)
     {
-        int seen = Math.Min(2, _remaining);
-        for (int i = 0; i < seen; i++)
+        int seen = Math.Min(count, _remaining);
+        // A live drain already rewards a draw, even if another drain needs more permanents.
+        int needed = LiveDescendShortfall(includeMet: true) ?? _models.DeckDescendShortfall(_graveyardPermanents);
+        int permanents = 0;
+        int reshuffler = -1;
+        int other = -1;
+        for (int i = _remaining - 1; i >= _remaining - seen; i--)
         {
-            RecordSlotAccess(_library[_remaining - 1 - i]);
-        }
-
-        int bury = seen;
-        if (seen > 0 && Driver.Life > 3)
-        {
-            if (HasDescendEight)
+            RecordSlotAccess(_library[i]);
+            var card = Card(_library[i]);
+            if (card.ShufflesGraveyard)
             {
-                bury--;
+                reshuffler = i;
             }
-            else if (seen == 2 && _graveyardPermanents == 7)
+            else if (card.CanRemainForDescend)
             {
-                for (int i = _remaining - 1; i >= _remaining - 2; i--)
-                {
-                    var card = Card(_library[i]);
-                    if (card.CanRemainForDescend)
-                    {
-                        SwapLibraryCards(i, _remaining - 1);
-                        bury = 1;
-                        break;
-                    }
-                }
+                permanents++;
+            }
+            else
+            {
+                other = i;
             }
         }
 
-        MillFromTop(bury);
-        if (bury < seen)
+        bool keep = Driver.Life > lifeLoss && (reshuffler >= 0 || (seen > needed && permanents >= needed));
+        // Milling a reshuffler also loses the permanent cards already in the graveyard.
+        int preferred = reshuffler >= 0 ? reshuffler : needed > 0 ? other : -1;
+        if (keep && preferred >= 0)
         {
-            Draw(1, lifeLoss: 3);
+            SwapLibraryCards(preferred, _remaining - seen);
+        }
+        MillFromTop(keep ? seen - 1 : seen);
+        if (keep)
+        {
+            Draw(1, lifeLoss: lifeLoss);
         }
     }
 }

@@ -70,6 +70,28 @@ public sealed class StarvingRevenantTests
         }, eighthPermanent ? Land : Blank with { HasLandFace = true }, Blank, Blank, Blank, Skirge);
     }
 
+    /// <summary>The default queue must find a legal target before either half of the drain happens.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Draw_ProtectedOpponents_DrainsOnlyAnEligibleTarget(bool allProtected)
+    {
+        Play((game, seat) =>
+        {
+            game.Seats[0].ProtectedUntilUntap = true;
+            game.Seats[3].ProtectedUntilUntap = true;
+            game.Seats[1].ProtectedUntilUntap = allProtected;
+            seat.Player.DiscardCards(8);
+            seat.Player.MillFromTop(seat.Player.Library.Length - 1);
+            seat.Player.Draw(1);
+
+            Assert.Equal(40, game.Seats[0].Life);
+            Assert.Equal(40, game.Seats[3].Life);
+            Assert.Equal(allProtected ? 40 : 39, game.Seats[1].Life);
+            Assert.Equal(allProtected ? 40 : 41, seat.Life);
+        });
+    }
+
     /// <summary>One draw cannot kill the table if there are too few cards for the next trigger.</summary>
     [Fact]
     public void Draw_OneCardLeft_DrainsOneOpponentOnce()
@@ -102,10 +124,10 @@ public sealed class StarvingRevenantTests
             player.Hand.Remove(land);
             player.EnterLand(land);
             player.Remove(player.Board[^1]);
-            Assert.False(player.HasDescendEight);
+            Assert.False(player.HasDescend(8));
             player.Draw(5);
             player.DiscardToHandSize();
-            Assert.True(player.HasDescendEight);
+            Assert.True(player.HasDescend(8));
         }, Land, Land, Land, Land, Land, Land, Land, Land);
     }
 
@@ -144,9 +166,9 @@ public sealed class StarvingRevenantTests
                 player.DiscardCard(id);
             }
 
-            Assert.True(player.HasDescendEight);
+            Assert.True(player.HasDescend(8));
             player.DiscardCard(9);
-            Assert.False(player.HasDescendEight);
+            Assert.False(player.HasDescend(8));
         }, Ulamog, Land, Blank);
     }
 
@@ -159,7 +181,7 @@ public sealed class StarvingRevenantTests
         Play((game, seat) =>
         {
             seat.Player.MillFromTop(9);
-            Assert.False(seat.Player.HasDescendEight);
+            Assert.False(seat.Player.HasDescend(8));
         }, Land, Blank, Blank, first ? Ulamog : Land, Land, Land, Land, Land, Land, Land, Land, first ? Land : Ulamog);
     }
 

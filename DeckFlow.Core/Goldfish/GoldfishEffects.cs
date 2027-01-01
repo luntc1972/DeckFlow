@@ -111,7 +111,7 @@ internal static class GoldfishEffects
     internal static void ApplyEffect(GoldfishPlayer player, Effect effect, GoldfishPlayer.Permanent? source, int eventAmount = 0,
         int? casterPosition = null, GoldfishPlayer.Permanent? eventTarget = null, bool deferPoisonOutcome = false)
     {
-        if ((effect.RequiresDescendEight && !player.HasDescendEight)
+        if (!player.HasDescend(effect.MinimumGraveyardPermanents)
             || (effect.MinimumArtifacts > 0 && player.ArtifactCount < effect.MinimumArtifacts))
         {
             return;
@@ -284,8 +284,8 @@ internal static class GoldfishEffects
             case EffectKind.RevealTop:
                 player.RevealTop();
                 break;
-            case EffectKind.RevenantSurveil:
-                player.SurveilForRevenant();
+            case EffectKind.SurveilThenDraw:
+                player.SurveilThenDraw(amount, effect.DrawLifeLoss);
                 break;
             case EffectKind.DrawWithGainedLife:
                 if (amount > 0 && player.Driver.Life > amount && player.Library.Length >= amount)

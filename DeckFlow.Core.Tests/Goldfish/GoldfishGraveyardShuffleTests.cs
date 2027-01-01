@@ -24,7 +24,7 @@ public sealed class GoldfishGraveyardShuffleTests
         """;
 
     private static GoldfishCard Observer => Creature("Observer", 2,
-        new Effect(EffectKind.LifeGain, Trigger.Continuous, 1) { RequiresDescendEight = true });
+        new Effect(EffectKind.LifeGain, Trigger.Continuous, 1) { MinimumGraveyardPermanents = 8 });
 
     [Theory]
     [InlineData(Ulamog, Printed, 4)]
@@ -99,7 +99,7 @@ public sealed class GoldfishGraveyardShuffleTests
             player.MillFromTop(player.Library.Length, comboSource: 2);
             Assert.Null(player.MillComboSource);
             Assert.Equal(original, player.Library.ToArray().Order().ToArray());
-            Assert.False(player.HasDescendEight);
+            Assert.False(player.HasDescend(8));
         }
     }
 
@@ -351,14 +351,14 @@ public sealed class GoldfishGraveyardShuffleTests
         {
             player.DiscardCard(id);
         }
-        player.SurveilForRevenant();
+        player.SurveilThenDraw(2, 3);
         Assert.Contains(8, player.Hand);
         Assert.Contains(9, player.Graveyard);
-        Assert.True(player.HasDescendEight);
+        Assert.True(player.HasDescend(8));
     }
 
     [Fact]
-    public void PrepareRevenantDraw_ReshufflerIsNotAUsablePermanentDiscard()
+    public void PrepareDescendDraw_ReshufflerIsNotAUsablePermanentDiscard()
     {
         var rules = Rules(Local);
         var source = Profile(Card("Skirge Familiar", "Creature", "Discard a card: Add {B}.")).Library[0];
@@ -372,13 +372,13 @@ public sealed class GoldfishGraveyardShuffleTests
         {
             player.DiscardCard(id);
         }
-        player.Mana.PrepareRevenantDraw();
+        player.Mana.PrepareDescendDraw();
         Assert.Equal(0, player.DiscardManaActivations);
         player.Draw(1);
-        player.Mana.PrepareRevenantDraw();
+        player.Mana.PrepareDescendDraw();
         Assert.Equal(1, player.DiscardManaActivations);
         Assert.Contains(3, player.Hand);
-        Assert.True(player.HasDescendEight);
+        Assert.True(player.HasDescend(8));
     }
 
     [Fact]

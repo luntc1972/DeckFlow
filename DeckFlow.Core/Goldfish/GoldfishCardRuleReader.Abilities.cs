@@ -28,6 +28,10 @@ internal sealed partial class GoldfishCardRuleReader
         {
             return EquipmentAbility(item, at, line, required, when, kind);
         }
+        if (kind is "payGainedLifeToDraw" or "drainOpponents" or "surveilThenDraw" or "drainTargetOpponent")
+        {
+            return LifeDrawAbility(item, at, line, required, when, kind);
+        }
         if (when == "opponentDrawsCard" && kind == "treasureUnlessPaid")
         {
             Fields(item, at, "line", "requires", "when", "kind", "cost");

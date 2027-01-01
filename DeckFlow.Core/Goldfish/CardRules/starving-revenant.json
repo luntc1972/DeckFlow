@@ -1,0 +1,23 @@
+{
+  "card": "Starving Revenant",
+  "note": "Surveils on entry and drains a targeted opponent on draws while descend is active.",
+  "abilities": [
+    {
+      "line": "When this creature enters, surveil 2. Then for each card you put on top of your library, you draw a card and you lose 3 life.",
+      "requires": "creature",
+      "when": "enters",
+      "kind": "surveilThenDraw",
+      "count": 2,
+      "lifeLoss": 3
+    },
+    {
+      "line": "Descend 8 — Whenever you draw a card, if there are eight or more permanent cards in your graveyard, target opponent loses 1 life and you gain 1 life.",
+      "requires": "creature",
+      "when": "cardDrawn",
+      "kind": "drainTargetOpponent",
+      "minimumGraveyardPermanents": 8,
+      "count": 1,
+      "gain": 1
+    }
+  ]
+}

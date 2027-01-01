@@ -10,17 +10,20 @@ internal sealed partial class GoldfishMana
         internal Mana Output => new(Ability.DiscardManaColor, Ability.Amount);
     }
 
-    /// <summary>Before a draw, discard only when the spare permanent cards can reach Descend 8.</summary>
-    internal void PrepareRevenantDraw(Cost? reserve = null)
+    /// <summary>Discard only if the spare permanent cards can enable a live descend ability.</summary>
+    internal void PrepareDescendDraw(Cost? reserve = null)
     {
-        int needed = player.DescendShortfall;
-        if (!player.HasDiscardMana || needed == 0 || player.Hand.Count < needed || player.Library.IsEmpty
-            || !player.Board.Exists(p => !p.Land && p.Card.Effects.Any(e => e.RequiresDescendEight && p.IsActive(e))))
+        if (!player.HasDiscardMana || player.Library.IsEmpty)
+        {
+            return;
+        }
+        int needed = player.NextDescendShortfall();
+        if (needed == 0 || player.Hand.Count < needed)
         {
             return;
         }
 
-        Span<int> discards = stackalloc int[8];
+        Span<int> discards = needed <= 10 ? stackalloc int[needed] : new int[needed];
         int count = 0;
         foreach (int id in player.Hand)
         {
@@ -45,7 +48,7 @@ internal sealed partial class GoldfishMana
         {
             return;
         }
-        for (int i = 0; i < needed && !player.HasDescendEight; i++)
+        for (int i = 0; i < needed; i++)
         {
             if (!player.ActivateDiscardMana(plan[i].Source, plan[i].Ability, discards[i], reserve: reserve))
             {

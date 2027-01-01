@@ -57,7 +57,8 @@ internal sealed class GoldfishDeckFacts
         TracksArtifactTokens = HasArtifactManaGroups || HasArtifactTokenReplacement || HasArtifactTapMana || HasTokenGreenMana || Cards.Any(card => card.Effects.Any(effect =>
             effect.Kind == EffectKind.AnimateArtifacts || effect.TokensEnterTapped));
         HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
-        TracksDescend = Cards.Any(card => card.Effects.Any(effect => effect.RequiresDescendEight));
+        _descendThresholds = Cards.SelectMany(card => card.Effects).Select(effect => effect.MinimumGraveyardPermanents)
+            .Where(count => count > 0).Distinct().Order().ToArray();
         HasDiscardMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.DiscardMana));
         HasDiscardEvents = Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is Trigger.OwnCardDiscarded or Trigger.AnyCardDiscarded or Trigger.DiscardBatch));
@@ -155,7 +156,21 @@ internal sealed class GoldfishDeckFacts
     internal bool HasDoctorModels { get; }
     internal bool HasRalModels { get; }
     internal bool HasCounselModels { get; }
-    internal bool TracksDescend { get; }
+    private readonly int[] _descendThresholds;
+    internal bool TracksDescend => _descendThresholds.Length > 0;
+
+    internal int DeckDescendShortfall(int permanents)
+    {
+        foreach (int threshold in _descendThresholds)
+        {
+            if (threshold > permanents)
+            {
+                return threshold - permanents;
+            }
+        }
+        return 0;
+    }
+
     internal bool HasDiscardMana { get; }
     internal bool HasOpponentCastEvents { get; }
 

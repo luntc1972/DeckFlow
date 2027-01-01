@@ -53,30 +53,8 @@ GoldfishCounterEngineCards.cs	private static bool HasQuotes(string text) => text
 GoldfishCounterEngineCards.cs	if (grant.Removed || !grant.Card.OracleText.Contains("creatures you control", StringComparison.OrdinalIgnoreCase))
 GoldfishEffects.cs	ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack)
 GoldfishEffects.cs	|| (ability == Trigger.EntersAndUpkeep && trigger == Trigger.TurnStart);
-GoldfishOracle.cs	private const string GhostCounsel = "Niv-Mizzet, Ghost Counsel";
-GoldfishOracle.cs	private const string GhostCounselDrain = "{T}: Each opponent loses 1 life and you gain 1 life.";
-GoldfishOracle.cs	private const string GhostCounselDraw = "you may pay that much life. If you do, draw that many cards.";
 GoldfishOracle.cs	&& text.TrimStart('•', ' ').Equals("Each player may discard their hand and draw five cards.", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	&& text == "target opponent loses that much life.")
-GoldfishOracle.cs	Effect? revenant = (timing, text) switch
-GoldfishOracle.cs	{
-GoldfishOracle.cs	(Trigger.CardDrawn, "if there are eight or more permanent cards in your graveyard, target opponent loses 1 life and you gain 1 life.")
-GoldfishOracle.cs	=> new Effect(EffectKind.TargetOpponentLifeLoss, timing, 1) { DrainLifeGain = 1, RequiresDescendEight = true },
-GoldfishOracle.cs	(Trigger.Resolution, "surveil 2. Then for each card you put on top of your library, you draw a card and you lose 3 life.")
-GoldfishOracle.cs	=> new Effect(EffectKind.RevenantSurveil, timing, 2),
-GoldfishOracle.cs	_ => null,
-GoldfishOracle.cs	};
-GoldfishOracle.cs	Effect? counsel = (timing, text) switch
-GoldfishOracle.cs	{
-GoldfishOracle.cs	(Trigger.LifeGained, GhostCounselDraw) => new Effect(EffectKind.DrawWithGainedLife, timing, 0) { AmountFromLifeEvent = true },
-GoldfishOracle.cs	(Trigger.Activation, GhostCounselDrain) => new Effect(EffectKind.OpponentLifeLoss, timing, 1)
-GoldfishOracle.cs	{
-GoldfishOracle.cs	DrainLifeGain = 1,
-GoldfishOracle.cs	ActivationTaps = true,
-GoldfishOracle.cs	ActivationCost = new Cost(),
-GoldfishOracle.cs	},
-GoldfishOracle.cs	_ => null,
-GoldfishOracle.cs	};
 GoldfishOracle.cs	&& text.Equals("you gain 1 life if this is the first time this ability has resolved this turn. "
 GoldfishOracle.cs	+ "If it's the second time, draw a card. If it's the third time, put a +1/+1 counter on each creature you control.",
 GoldfishOracle.cs	StringComparison.OrdinalIgnoreCase))
@@ -84,7 +62,6 @@ GoldfishOracle.cs	if (timing == Trigger.TokenBatchEntered && text.Equals("you ma
 GoldfishOracle.cs	bool grantFlying = text.Equals("Other artifact creatures you control have flying.", StringComparison.OrdinalIgnoreCase);
 GoldfishOracle.cs	bool animateArtifacts = text.Equals(
 GoldfishOracle.cs	"Each noncreature artifact you control becomes a 4/4 artifact creature until end of turn.", StringComparison.OrdinalIgnoreCase);
-GoldfishOracle.cs	|| IsForeshadowActivation(cardName, ability) || (cardName == GhostCounsel && ability == GhostCounselDrain)))
 GoldfishOracle.cs	text.TrimEnd('.').Equals("Instant and sorcery spells you cast cost {1} less to cast", StringComparison.OrdinalIgnoreCase);
 GoldfishOracle.cs	&& text.Equals("this enchantment deals 1 damage to any target and you gain 1 life", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (timing == Trigger.AnyCardDiscarded && text.Equals("you may gain 1 life", StringComparison.OrdinalIgnoreCase))
@@ -169,7 +146,6 @@ GoldfishPlayer.Counsel.cs	if (ControlsCounsel("Lotho, Corrupt Shirriff"))
 GoldfishPlayer.Counsel.cs	if (ControlsCounsel("Blind Obedience") && Mana.Pay(new Cost { Symbols = [new(ManaColor.White | ManaColor.Black)] }))
 GoldfishPlayer.Counsel.cs	if (Driver.Life > 4 && ControlsCounsel("Black Market Connections"))
 GoldfishPlayer.Counsel.cs	if (_lurrusTurn != Driver.Turn && ControlsCounsel("Lurrus of the Dream-Den"))
-GoldfishPlayer.Counsel.cs	if (_orbTurn != Driver.Turn && (Driver.Life <= 8 || ControlsCounsel("Niv-Mizzet, Ghost Counsel"))
 GoldfishPlayer.Counsel.cs	&& ControlsCounsel("Zuran Orb") && Board.Find(p => p.Land && p.Tapped) is { } land)
 GoldfishPlayer.Discard.cs	&& (!ability.ActivationTaps || (!source.Tapped && Ready(source) && !unavailable.Contains(source.Id)));
 GoldfishPlayer.Discard.cs	if (!Board.Contains(source) || !source.Card.Effects.Contains(ability) || !Hand.Contains(id)

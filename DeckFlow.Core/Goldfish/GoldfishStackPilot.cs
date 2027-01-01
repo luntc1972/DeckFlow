@@ -495,6 +495,12 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     bool IGoldfishStackHost<Item>.PrepareTrigger(StackFrame<Item> frame, out Item payload)
     {
         payload = frame.Payload;
+        if (payload.Effect is { Kind: EffectKind.TargetOpponentLifeLoss, Trigger: Trigger.CardDrawn })
+        {
+            int? targetSeat = _game.OpponentWithHighestThreat(_game.Seats[frame.Controller], requireTargetable: true)?.Position;
+            payload = payload with { Caster = targetSeat };
+            return targetSeat.HasValue;
+        }
         if (payload is { Effect.Evasion.OptionalAlly: true, Source: { } source })
         {
             payload = payload with { Subject = _game.Seats[frame.Controller].Player.PickEvasionTarget(source) };
@@ -583,6 +589,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         else if (item.Effect is { } effect)
         {
+            if (effect is { Kind: EffectKind.TargetOpponentLifeLoss, Trigger: Trigger.CardDrawn }
+                && (item.Caster is not int opponent || !_game.CanShootPlayer(_game.Seats[opponent])))
+            {
+                return StackOutcome.AllTargetsIllegal;
+            }
             if (effect.Kind == EffectKind.GraveyardToHand && item.GraveyardTarget is { } recovery)
             {
                 return player.ResolveRecovery(effect, recovery) ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;

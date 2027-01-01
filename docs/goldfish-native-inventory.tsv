@@ -156,12 +156,6 @@ Mind Stone	policy	Uses the draw ability only with a small hand and cards remaini
 Mister Fantastic, Reed Richards	trigger	Bind one event for a simultaneous token entry batch	GoldfishOracle.cs	Token batch trigger	DoctorDrawEngineTests.cs	open	1	Trigger.TokenBatchEntered && text.Equals("you may draw a card."
 Nature's Rhythm	resolution	Pays X from spare mana to recruit a creature from the library	GoldfishPlayer.Doctor.cs	X creature search	missing	open	2	-
 Niv-Mizzet, Ghost Counsel	combo	Resolve pair with Starving Revenant or Sheoldred through native abilities	GoldfishCombos.cs	Data-selected native combo route	missing	open	1	-
-Niv-Mizzet, Ghost Counsel	policy	Pay life to draw only if life and library are sufficient	GoldfishEffects.cs	Conditional life payment	GhostCounselTests.cs	open	0	DrawWithGainedLife
-Niv-Mizzet, Ghost Counsel	activation	Tap to drain each opponent and gain one life	GoldfishOracle.cs	Multi-action activation	GhostCounselTests.cs	open	1	(Trigger.Activation, GhostCounselDrain)
-Niv-Mizzet, Ghost Counsel	trigger	Offer life payment to draw according to life gained	GoldfishOracle.cs	Optional variable life cost	GhostCounselTests.cs	open	-	(Trigger.LifeGained, GhostCounselDraw)
-Niv-Mizzet, Ghost Counsel	policy	Enables Zuran Orb above the life threshold	GoldfishPlayer.Counsel.cs	conditional activation	missing	open	1	-
-Niv-Mizzet, Ghost Counsel	policy	Prepare descend before the tapped life drain	GoldfishPolicy.cs	Resource sequencing	StarvingRevenantTests.cs	open	1	-
-Niv-Mizzet, Ghost Counsel	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Nuka-Cola Vending Machine	combo	Choose Vending or Lonis route for artifact payoff	TableGame.cs	Combo execution selection	TableVendingExtruderTests.cs	open	0	? _game.TryVendingExtruderPayoff(this, payoff)
 Nuka-Cola Vending Machine	combo	Account for Treasure and Food entries from sacrificed Food	TableTookVending.cs	Triggered token and replacement accounting	TableTookVendingTests.cs	open	1	-
 Nuka-Cola Vending Machine	combo	Recognize Food sacrifice triggering Treasure creation	TableVendingExtruder.cs	Sacrifice-triggered resource loop	TableVendingExtruderTests.cs	open	1	-
@@ -237,16 +231,7 @@ Spot, Felis catus	trigger	Creates Food for nontoken legendary entries, including
 Staff of Domination	combo	Require a ready Staff with the one-mana reset ability	TableRepeatableUntapFinish.cs	Untap activation and reset cost	TableRepeatableUntapFinishTests.cs	open	1	HasOracleLine(staff.Card, "{1}: Untap this artifact."
 Staff of Domination	combo	Require the three-mana tap ability to untap a creature	TableRepeatableUntapFinish.cs	Targeted untap cost	TableRepeatableUntapFinishTests.cs	open	-	HasOracleLine(staff.Card, "{3}, {T}: Untap target creature."
 Starscape Cleric	activation	Can pay offspring to add a second drain source	GoldfishPlayer.Counsel.cs	offspring cost	missing	open	2	-
-Starving Revenant	combo	Exclude conditional descend triggers from guaranteed drains	GoldfishCombo.cs	Conditional payoff filter	StarvingRevenantTests.cs	open	0	if (effect.RequiresDescendEight || effect.Approximation is not null)
 Starving Revenant	combo	Resolve pair with Niv-Mizzet through native abilities	GoldfishCombos.cs	Data-selected native combo route	missing	open	1	-
-Starving Revenant	trigger	Recheck descend eight before resolving a drain	GoldfishEffects.cs	Intervening threshold check	StarvingRevenantTests.cs	open	0	case EffectKind.RevenantSurveil:
-Starving Revenant	policy	Prepare descend before drawing by discarding permanent cards	GoldfishMana.Discard.cs	Threshold-aware draw planning	StarvingRevenantTests.cs	open	0	int needed = player.DescendShortfall;
-Starving Revenant	resolution	Surveil two and draw with life loss for kept cards	GoldfishOracle.cs	Sequential effects using prior choices	StarvingRevenantTests.cs	open	1	-
-Starving Revenant	trigger	Drain on draw if descend eight holds	GoldfishOracle.cs	Graveyard threshold trigger	StarvingRevenantTests.cs	open	-	-
-Starving Revenant	policy	Choose how many cards to keep based on life and descend shortfall	GoldfishPlayer.Descend.cs	Threshold-aware library selection	StarvingRevenantTests.cs	open	0	seen == 2 && _graveyardPermanents == 7
-Starving Revenant	resolution	Surveil then draw and lose life for kept cards	GoldfishPlayer.Descend.cs	Prior-choice count	StarvingRevenantTests.cs	open	-	-
-Starving Revenant	trigger	Require descend eight when capturing the drain trigger	GoldfishPlayer.Events.cs	Intervening threshold check	StarvingRevenantTests.cs	open	0	|| (effect.RequiresDescendEight && !HasDescendEight)
-Starving Revenant	combo	Allow repeated descend drains alongside life-payment draws	GoldfishTriggerQueue.cs	Explicit progressing cycle	StarvingRevenantTests.cs	open	0	static bool EnablesDraw(GoldfishCard.Effect effect) => effect.RequiresDescendEight
 Stealth Mission	resolution	Two counters and unblockable this turn	GoldfishPlayer.RalModels.cs	counters and temporary evasion	missing	open	2	-
 Stella Lee, Wild Card	activation	Taps to copy an instant or sorcery after three casts	GoldfishPlayer.RalModels.cs	copy	missing	open	1	-
 Stella Lee, Wild Card	trigger	Exiles a playable card after the second spell	GoldfishPlayer.RalModels.cs	second spell	missing	open	-	-

@@ -588,8 +588,8 @@ public sealed record GoldfishCard
         /// <summary>Give poison counters to each living opponent.</summary>
         PoisonEachOpponent,
 
-        /// <summary>Surveil two for Starving Revenant and draw for each card kept.</summary>
-        RevenantSurveil,
+        /// <summary>Surveil, then draw and lose life for each card kept.</summary>
+        SurveilThenDraw,
         /// <summary>Grants haste and shroud to the equipped creature.</summary>
         EquippedHasteShroud,
         /// <summary>Grants haste and hexproof to the equipped creature.</summary>
@@ -854,8 +854,8 @@ public sealed record GoldfishCard
         /// <summary>Whether the amount comes from the event that triggered the ability.</summary>
         public bool AmountFromLifeEvent { get; init; }
 
-        /// <summary>Requires eight permanent cards in the graveyard at trigger and resolution.</summary>
-        public bool RequiresDescendEight { get; init; }
+        /// <summary>Minimum permanent cards in the graveyard at trigger and resolution.</summary>
+        public int MinimumGraveyardPermanents { get; init; }
 
         /// <summary>Life gained as part of a fixed drain, or zero for no fixed gain.</summary>
         public int DrainLifeGain { get; init; }

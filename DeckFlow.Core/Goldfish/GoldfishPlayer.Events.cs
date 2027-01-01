@@ -94,7 +94,7 @@ internal sealed partial class GoldfishPlayer
             Effect effect = source.Card.Effects[index];
             if ((source.Land && effect.MinimumArtifacts == 0)
                 || (effect.MinimumArtifacts > 0 && ArtifactCount < effect.MinimumArtifacts)
-                || (effect.RequiresDescendEight && !HasDescendEight)
+                || !HasDescend(effect.MinimumGraveyardPermanents)
                 // Subtype listeners can see nontoken Foods and Clues. Token-only listeners cannot.
                 || (trigger is Trigger.TokenSacrificed or Trigger.ClueSacrificed && subject is { Id: >= 0 }
                     && effect.Trigger == Trigger.TokenSacrificed && effect.TokenType is null)

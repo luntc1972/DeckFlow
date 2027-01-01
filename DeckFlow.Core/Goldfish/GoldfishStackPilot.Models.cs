@@ -144,6 +144,11 @@ internal sealed partial class GoldfishStackPilot
             if (effect.ActivationTaps)
             {
                 seat.Player.Tap(source);
+                if (effect.Kind == EffectKind.OpponentLifeLoss && seat.Player.CanDrawFromLifeGain(effect.DrainLifeGain))
+                {
+                    // Activate mana abilities while holding priority, before anyone can respond to the drain.
+                    seat.Player.Mana.PrepareDescendDraw(reserve);
+                }
             }
             return id;
         });

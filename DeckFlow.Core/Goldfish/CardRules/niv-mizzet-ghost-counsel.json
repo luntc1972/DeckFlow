@@ -1,0 +1,21 @@
+{
+  "card": "Niv-Mizzet, Ghost Counsel",
+  "note": "The pilot may spend the life gained to draw that many cards.",
+  "abilities": [
+    {
+      "line": "Whenever you gain life, you may pay that much life. If you do, draw that many cards.",
+      "requires": "creature",
+      "when": "lifeGained",
+      "kind": "payGainedLifeToDraw"
+    },
+    {
+      "line": "{T}: Each opponent loses 1 life and you gain 1 life.",
+      "requires": "creature",
+      "when": "activation",
+      "kind": "drainOpponents",
+      "tap": true,
+      "count": 1,
+      "gain": 1
+    }
+  ]
+}

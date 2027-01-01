@@ -190,7 +190,7 @@ public sealed class GoldfishDiscardManaTests
     public void PrepareDraw_PaidDiscard_OnlyBridgesFullPermanentShortfall(bool enough)
     {
         var source = Read(Witch, Paid, GoldfishCardRules.Default);
-        var watcher = TableTestDecks.Creature("Observer", 1, new Effect(EffectKind.LifeGain, Trigger.Continuous, 1) { RequiresDescendEight = true });
+        var watcher = TableTestDecks.Creature("Observer", 1, new Effect(EffectKind.LifeGain, Trigger.Continuous, 1) { MinimumGraveyardPermanents = 8 });
         var player = Open(source, GoldfishCardRules.Default, watcher, Land, Land, Land, Land, Land, Land, Land, Land);
         player.Hand.Remove(2);
         player.Resolve(2);
@@ -200,8 +200,8 @@ public sealed class GoldfishDiscardManaTests
             player.DiscardCard(id);
         }
         player.Mana.Float(new Mana(ManaColor.Black, 1));
-        player.Mana.PrepareRevenantDraw();
-        Assert.Equal(enough, player.HasDescendEight);
+        player.Mana.PrepareDescendDraw();
+        Assert.Equal(enough, player.HasDescend(8));
         Assert.Equal(enough ? 1 : 0, player.DiscardManaActivations);
         Assert.Equal(enough, player.Board[0].Tapped);
     }
@@ -273,7 +273,7 @@ public sealed class GoldfishDiscardManaTests
     {
         var rules = GoldfishCardRules.Default;
         var source = Read(Witch, Paid, rules);
-        var watcher = TableTestDecks.Creature("Observer", 1, new Effect(EffectKind.LifeGain, Trigger.Continuous, 1) { RequiresDescendEight = true });
+        var watcher = TableTestDecks.Creature("Observer", 1, new Effect(EffectKind.LifeGain, Trigger.Continuous, 1) { MinimumGraveyardPermanents = 8 });
         var player = Open(source, rules, watcher, source, Land, Land, Land, Land, Land, Land, Land, Land);
         player.Hand.Remove(2);
         player.Resolve(2);
@@ -284,11 +284,11 @@ public sealed class GoldfishDiscardManaTests
         {
             player.DiscardCard(id);
         }
-        player.Mana.PrepareRevenantDraw();
+        player.Mana.PrepareDescendDraw();
         Assert.Equal(0, player.DiscardManaActivations);
         player.Mana.Float(new Mana(ManaColor.Black, 1));
-        player.Mana.PrepareRevenantDraw();
-        Assert.True(player.HasDescendEight);
+        player.Mana.PrepareDescendDraw();
+        Assert.True(player.HasDescend(8));
         Assert.Equal(2, player.DiscardManaActivations);
         Assert.Equal(5, player.Mana.Available);
     }
@@ -322,7 +322,7 @@ public sealed class GoldfishDiscardManaTests
     {
         var source = Read(Witch, Paid, GoldfishCardRules.Default);
         var watcher = TableTestDecks.Creature("Watcher", 1,
-            new Effect(EffectKind.LifeGain, Trigger.Continuous, 1) { RequiresDescendEight = true });
+            new Effect(EffectKind.LifeGain, Trigger.Continuous, 1) { MinimumGraveyardPermanents = 8 });
         var swamp = Land with { Name = "Swamp", LandMana = new Mana(ManaColor.Black, 1), LandTypes = ManaColor.Black };
         var decks = TableTestDecks.Create();
         decks[0] = Deck([Blank], [source, watcher, swamp, swamp, Land, Land, Land, Land, Land, Land, Land, Land]);
@@ -350,8 +350,8 @@ public sealed class GoldfishDiscardManaTests
             {
                 player.RecordGraveyardCard(id);
             }
-            player.Mana.PrepareRevenantDraw(Pips(ManaColor.Black, 1));
-            Assert.Equal(extraSwamp, player.HasDescendEight);
+            player.Mana.PrepareDescendDraw(Pips(ManaColor.Black, 1));
+            Assert.Equal(extraSwamp, player.HasDescend(8));
             Assert.Equal(extraSwamp ? 1 : 0, player.DiscardManaActivations);
             Assert.Single(player.Board, piece => piece.Land && !piece.Tapped);
         });

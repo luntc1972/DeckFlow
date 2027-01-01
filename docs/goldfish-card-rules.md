@@ -100,6 +100,10 @@ Each `line` must match one front-face line, including any quoted grant. Omit rem
 
 | `when` | `kind` | Other fields and behavior |
 |---|---|---|
+| `activation` | `drainOpponents` | Set `tap: true`, `count` for each opponent’s life loss and `gain` for the controller’s single life gain (1–100 each). Pay the tap before priority. |
+| `lifeGained` | `payGainedLifeToDraw` | Use the whole gain from one event. The pilot pays on resolution only if it can stay alive and draw that many cards. |
+| `enters` | `surveilThenDraw` | Surveil `count` (1–10), then draw and lose `lifeLoss` (1–100) for each kept card. The pilot keeps at most one. |
+| `cardDrawn` | `drainTargetOpponent` | Set `minimumGraveyardPermanents` (1–10), `count` for life lost and `gain` for life gained (1–100 each). Check the threshold at draw and resolution. The target stays fixed. |
 | `selfAttack` | `annihilator` | Use a creature and set `count` to match the keyword, from 1 to 100. The defending player sacrifices that many permanents or all they control if fewer. |
 | `graveyardFromAnywhere` | `shuffleGraveyard` | Give the complete printed trigger, including the name or “this card”. The pilot shuffles the owner’s graveyard on resolution even if the card that triggered it has since moved. See [Ulamog](../DeckFlow.Core/Goldfish/CardRules/ulamog-the-infinite-gyre.json). |
 | `opponentDrawsCard` | `treasureUnlessPaid` | Use the entire two-sentence line and the matching generic `cost` from `"{1}"` to `"{99}"`. The drawing opponent chooses whether to pay on resolution. See [Smothering Tithe](../DeckFlow.Core/Goldfish/CardRules/smothering-tithe.json). |

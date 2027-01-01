@@ -260,7 +260,7 @@ internal sealed partial class GoldfishPlayer
                 search?.Resolve();
                 break;
             case "Chain of Smog":
-                if (_tracksDescend && !HasDescendEight && Hand.Count >= 2)
+                if (DescendShortfall > 0 && Hand.Count >= 2)
                 {
                     DiscardCards(2);
                 }
@@ -393,7 +393,7 @@ internal sealed partial class GoldfishPlayer
                 Cast(id);
             }
         }
-        if (_orbTurn != Driver.Turn && (Driver.Life <= 8 || ControlsCounsel("Niv-Mizzet, Ghost Counsel"))
+        if (_orbTurn != Driver.Turn && (Driver.Life <= 8 || CanDrawFromLifeGain(2))
             && ControlsCounsel("Zuran Orb") && Board.Find(p => p.Land && p.Tapped) is { } land)
         {
             _orbTurn = Driver.Turn;

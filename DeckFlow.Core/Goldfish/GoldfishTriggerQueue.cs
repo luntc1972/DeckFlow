@@ -120,7 +120,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
         }
 
         // DrawWithGainedLife only pays when life and library suffice. Each repetition consumes cards.
-        static bool EnablesDraw(GoldfishCard.Effect effect) => effect.RequiresDescendEight
+        static bool EnablesDraw(GoldfishCard.Effect effect) => effect.MinimumGraveyardPermanents > 0
             || (effect is { Kind: GoldfishCard.EffectKind.LifeGain, Trigger: GoldfishCard.Trigger.CardDrawn, Amount: > 0 }
                 && effect == new GoldfishCard.Effect(effect.Kind, effect.Trigger, effect.Amount));
 

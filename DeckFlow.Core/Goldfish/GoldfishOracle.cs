@@ -24,9 +24,6 @@ internal static class GoldfishOracle
     private static readonly Regex RevealTop = Pattern(
         @"^reveal the top card of your library\. You may cast that card without paying its mana cost if that spell's mana value is equal to or less than the number of differently named lands you control\. If it's a land card, you may put it onto the battlefield tapped\. If that card is still on top of your library, draw a card\.$");
 
-    private const string GhostCounsel = "Niv-Mizzet, Ghost Counsel";
-    private const string GhostCounselDrain = "{T}: Each opponent loses 1 life and you gain 1 life.";
-    private const string GhostCounselDraw = "you may pay that much life. If you do, draw that many cards.";
 
     private static readonly Regex Activation = Pattern(
         @"^(?:strange new worlds — )?(?<cost>(?:\{[0-9WUBRGC/]+\})+)(?<tap>, \{T\})?:\s*(?<effect>.+)$");
@@ -236,47 +233,6 @@ internal static class GoldfishOracle
                 indexes.Add(lineIndex);
                 reads.Add(lineIndex, [(0, text.Length)]);
                 continue;
-            }
-
-            if (cardName == "Starving Revenant")
-            {
-                Effect? revenant = (timing, text) switch
-                {
-                    (Trigger.CardDrawn, "if there are eight or more permanent cards in your graveyard, target opponent loses 1 life and you gain 1 life.")
-                        => new Effect(EffectKind.TargetOpponentLifeLoss, timing, 1) { DrainLifeGain = 1, RequiresDescendEight = true },
-                    (Trigger.Resolution, "surveil 2. Then for each card you put on top of your library, you draw a card and you lose 3 life.")
-                        => new Effect(EffectKind.RevenantSurveil, timing, 2),
-                    _ => null,
-                };
-                if (revenant is not null)
-                {
-                    effects.Add(revenant);
-                    indexes.Add(lineIndex);
-                    reads.Add(lineIndex, [(0, text.Length)]);
-                    continue;
-                }
-            }
-
-            if (cardName == GhostCounsel)
-            {
-                Effect? counsel = (timing, text) switch
-                {
-                    (Trigger.LifeGained, GhostCounselDraw) => new Effect(EffectKind.DrawWithGainedLife, timing, 0) { AmountFromLifeEvent = true },
-                    (Trigger.Activation, GhostCounselDrain) => new Effect(EffectKind.OpponentLifeLoss, timing, 1)
-                    {
-                        DrainLifeGain = 1,
-                        ActivationTaps = true,
-                        ActivationCost = new Cost(),
-                    },
-                    _ => null,
-                };
-                if (counsel is not null)
-                {
-                    effects.Add(counsel);
-                    indexes.Add(lineIndex);
-                    reads.Add(lineIndex, [(0, text.Length)]);
-                    continue;
-                }
             }
 
             if (timing == Trigger.Continuous && IsInstantOrSorceryDiscount(text))
@@ -572,7 +528,7 @@ internal static class GoldfishOracle
 
             if (permanent && (Activation.IsMatch(ability) || TapCreatures.IsMatch(ability) || ArtifactSearch.IsMatch(ability)
                 || LegendaryCreatureMana.IsMatch(ability)
-                || IsForeshadowActivation(cardName, ability) || (cardName == GhostCounsel && ability == GhostCounselDrain)))
+                || IsForeshadowActivation(cardName, ability)))
             {
                 yield return (Trigger.Activation, ability, charge, lineIndex, false);
                 continue;
