@@ -321,7 +321,7 @@ public sealed class GoldfishRegressionTests
         Assert.DoesNotContain(1, player.Hand);
         Assert.Contains(0, player.Hand);
         // Why: The mana check can reject the commander even if the policy considers it eligible.
-        Assert.False(player.Policy.WantsFreeCast(0, commander));
+        Assert.False(player.Policy.WantsFreeCast(0, commander, out _));
         Assert.False(player.CommanderInPlay[0]);
         Assert.Equal(3d, game.Life);
     }

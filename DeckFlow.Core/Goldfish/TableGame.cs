@@ -746,7 +746,34 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Compares the caster's board with the opposing boards affected by a sweep.</summary>
-    private bool IsSweepWorthwhile(Seat caster, TableRemoval.Interaction removal)
+    internal bool IsVariableSweepWorthwhile(Seat caster, GoldfishCard spell, int x) =>
+        IsSweepWorthwhile(caster, default, spell, x);
+
+    private bool WouldDieInSweep(Seat seat, GoldfishPlayer.Permanent creature, GoldfishEffects.BoardStats stats,
+        GoldfishCard spell, int x)
+    {
+        if (!creature.Creature || creature.Removed)
+        {
+            return false;
+        }
+        int toughness = stats.Toughness(creature);
+        int marked = StackPilot?.MarkedDamage(creature) ?? creature.LegacyDamage;
+        if (spell.VariableSweep!.Effect == GoldfishSweepEffect.DamageEachCreatureAndPlayer)
+        {
+            if (!GoldfishCounterEngineCards.CanReceiveSpellDamage(seat.Player, spell, creature))
+            {
+                return false;
+            }
+            marked += x;
+        }
+        else
+        {
+            toughness -= x;
+        }
+        return toughness <= 0 || marked >= toughness && !TableProtection.IsIndestructible(seat.Player, creature);
+    }
+
+    private bool IsSweepWorthwhile(Seat caster, TableRemoval.Interaction removal, GoldfishCard? variableSpell = null, int x = 0)
     {
         int ownPower = 0;
         int enemyPower = 0;
@@ -761,7 +788,9 @@ internal sealed partial class TableGame
             var stats = new GoldfishEffects.BoardStats(seat.Player);
             foreach (GoldfishPlayer.Permanent permanent in seat.Player.Board)
             {
-                if (!removal.Matches(seat, permanent, stats: stats))
+                if (variableSpell is null
+                    ? !removal.Matches(seat, permanent, stats: stats)
+                    : !WouldDieInSweep(seat, permanent, stats, variableSpell, x))
                 {
                     continue;
                 }

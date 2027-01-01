@@ -852,9 +852,9 @@ internal sealed partial class GoldfishPlayer
         {
             // Discover casts from exile. Only move the hit to hand if no cast was committed.
             int taken = CardsTakenFromOrigin;
-            if (Policy.WantsFreeCast(found, Card(found)))
+            if (Policy.WantsFreeCast(found, Card(found), out int? selectedX))
             {
-                Cast(found, free: true);
+                Cast(found, free: true, selectedX: selectedX);
             }
             if (CardsTakenFromOrigin == taken)
             {

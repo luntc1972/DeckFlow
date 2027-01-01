@@ -89,14 +89,14 @@ internal sealed partial class GoldfishMana
 
     /// <summary>Looks for a discard sequence that funds the payment without changing the hand or battlefield.</summary>
     internal bool CanPayAfterDiscardMana(Cost cost, int tax = 0, Cost? reserve = null, int excluded = -1,
-        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int effectLife = 0) =>
-        FindDiscardPlan(cost, tax, reserve, excluded, unavailable, pending, effectLife) is not null;
+        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int effectLife = 0, int reserveCards = 0) =>
+        FindDiscardPlan(cost, tax, reserve, excluded, unavailable, pending, effectLife, reserveCards) is not null;
 
     /// <summary>Commits one activation. The next decision sees any changes from discard triggers.</summary>
     internal bool TryActivateDiscardManaFor(Cost cost, int tax = 0, Cost? reserve = null, int excluded = -1,
-        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int effectLife = 0)
+        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int effectLife = 0, int reserveCards = 0)
     {
-        if (FindDiscardPlan(cost, tax, reserve, excluded, unavailable, pending, effectLife) is not { } plan)
+        if (FindDiscardPlan(cost, tax, reserve, excluded, unavailable, pending, effectLife, reserveCards) is not { } plan)
         {
             return false;
         }
@@ -105,7 +105,7 @@ internal sealed partial class GoldfishMana
     }
 
     private DiscardOutlet? FindDiscardPlan(Cost cost, int tax, Cost? reserve, int excluded, ReadOnlySpan<int> unavailable,
-        ReadOnlySpan<int> pending, int effectLife)
+        ReadOnlySpan<int> pending, int effectLife, int reserveCards)
     {
         if (!player.HasDiscardMana || player.Driver.Finished || !cost.IsPayable || player.Hand.Count == 0
             || Pay(cost, tax, spend: false, reserve: reserve, unavailable: unavailable, effectLife: effectLife))
@@ -121,7 +121,12 @@ internal sealed partial class GoldfishMana
                 usable++;
             }
         }
-        if (usable == 0)
+        // Keep enough cards in hand for an additional discard cost after paying for mana.
+        if (reserveCards > 0)
+        {
+            usable = Math.Min(usable, player.Hand.Count - (player.Hand.Contains(excluded) ? 1 : 0) - reserveCards);
+        }
+        if (usable <= 0)
         {
             return null;
         }

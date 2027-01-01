@@ -67,6 +67,10 @@ internal sealed partial class GoldfishPlayer
         {
             RemoveCreatures(dying);
         }
+        if (Driver is GoldfishGame game && !Driver.Finished && x >= spell.VariableSweep!.MaxX)
+        {
+            game.SweepRivals();
+        }
     }
 
     // The stack pilot checks state-based actions once the whole spell has resolved.

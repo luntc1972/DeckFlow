@@ -730,6 +730,13 @@ internal sealed class GoldfishGame : IGoldfishDriver
     /// <summary>Clears creatures and updates the modeled clocks affected by the board wipe.</summary>
     internal void Sweep()
     {
+        SweepRivals();
+        _player?.SweepCreatures();
+    }
+
+    // Variable sweeps resolve their own creature effects. Only the rival clocks are shared.
+    internal void SweepRivals()
+    {
         foreach (GoldfishRival rival in Rivals)
         {
             rival.Pressure = 0;
@@ -738,8 +745,6 @@ internal sealed class GoldfishGame : IGoldfishDriver
                 rival.WinTurn++;
             }
         }
-
-        _player?.SweepCreatures();
     }
 
     /// <summary>Records a loss if the pilot has no life left and attributes it when an opponent is known.</summary>

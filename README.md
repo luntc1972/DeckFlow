@@ -224,7 +224,7 @@ After combat, the table pilot saves surplus Food once it has recovered its start
 
 [Token mana grants](docs/goldfish-card-rules.md#token-mana-grants) let ready tokens tap for the printed mana type. A Treasure with multiple tap abilities pays only once.
 
-[Variable sweep costs](docs/goldfish-card-rules.md#variable-sweep-costs) keep X and its payment with each Sickening Dreams or Toxic Deluge cast. Table reports list both as supported board clears when their rules are enabled and match. Threat discovery and confirmation use the same repeatable untap setting as the main simulation.
+[Variable sweep costs](docs/goldfish-card-rules.md#variable-sweep-costs) keep X and its payment with each Sickening Dreams or Toxic Deluge cast. Automatic play checks which creatures would die at each X and reserves life and cards for the payment. Table reports list both as supported board clears when their rules are enabled and match. Threat discovery and confirmation use the same repeatable untap setting as the main simulation.
 
 [Spell resolution rules](docs/goldfish-card-rules.md#copies-and-hand-replacement) configure delayed copies and bottoming spare lands to draw replacements.
 

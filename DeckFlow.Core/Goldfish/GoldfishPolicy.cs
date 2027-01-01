@@ -4,7 +4,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 namespace DeckFlow.Core.Goldfish;
 
 /// <summary>Chooses the pilot's spells, mana uses, and other modeled actions.</summary>
-internal sealed class GoldfishPolicy
+internal sealed partial class GoldfishPolicy
 {
     private readonly GoldfishPlayer _player;
     private readonly GoldfishCombos _combos;
@@ -350,15 +350,29 @@ internal sealed class GoldfishPolicy
             return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
         }
 
+        int? sweepX = null;
+        int effectLife = LifeLoss(_player, best);
+        if (spell.VariableSweep is not null)
+        {
+            var choice = PlanSweep(best, SweepPayment.Direct, cost, tax, castReserve);
+            if (choice.X == 0)
+            {
+                return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
+            }
+            sweepX = choice.X;
+            effectLife = choice.Life;
+        }
+
         if (!_player.TrySelectSpellTarget(spell, out var modeTarget)
-            || !_player.Mana.PayForSpell(spell, modeTarget, cost, tax, effectLife: LifeLoss(_player, best),
+            || !_player.Mana.PayForSpell(spell, modeTarget, cost, tax, effectLife: effectLife,
                 reserve: castReserve, convoke: spell.HasConvoke))
         {
             return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
         }
 
         _player.Cast(best, target: target, paidSweep: spell.TableInteraction.Kind == TableRemoval.Kind.Sweep,
-            historicPermission: historicPermission, counterX: counterX, graveyardCost: graveyard, modeTarget: modeTarget);
+            historicPermission: historicPermission, counterX: counterX, graveyardCost: graveyard, modeTarget: modeTarget,
+            selectedX: sweepX);
         return ProgressAfterPayment(available);
 
         // Each payment-only retry consumes a creature or life the refused spell or its payment needs,
@@ -372,6 +386,7 @@ internal sealed class GoldfishPolicy
     {
         int best = -1;
         int bestScore = 0;
+        SweepPlan selectedSweep = default;
         var commanders = Enumerable.Range(0, _player.CommanderCount).Where(id => !_player.CommanderInPlay[id]);
         foreach (int id in commanders.Concat(_player.Hand))
         {
@@ -389,8 +404,17 @@ internal sealed class GoldfishPolicy
             }
 
             Cost cost = _player.CostToPay(id, out int tax);
-            if (_player.Mana.CanPayAfterDiscardMana(cost, tax, ReserveForCast(id, card, reserve), id, effectLife: LifeLoss(_player, id)))
+            Cost? keep = ReserveForCast(id, card, reserve);
+            SweepPlan choice = default;
+            if (card.VariableSweep is not null)
             {
+                choice = PlanSweep(id, SweepPayment.Discard, cost, tax, keep);
+            }
+            if (card.VariableSweep is null
+                ? _player.Mana.CanPayAfterDiscardMana(cost, tax, keep, id, effectLife: LifeLoss(_player, id))
+                : choice.X > 0)
+            {
+                selectedSweep = choice;
                 best = id;
                 bestScore = score;
             }
@@ -404,7 +428,7 @@ internal sealed class GoldfishPolicy
         var spell = _player.Card(best);
         var targetCost = _player.CostToPay(best, out int targetTax);
         return _player.Mana.TryActivateDiscardManaFor(targetCost, targetTax, ReserveForCast(best, spell, reserve), best,
-            effectLife: LifeLoss(_player, best));
+            effectLife: selectedSweep.X > 0 ? selectedSweep.Life : LifeLoss(_player, best), reserveCards: selectedSweep.Cards);
     }
 
     /// <summary>Finds the largest payable X while preserving the selected reserve.</summary>
@@ -579,6 +603,13 @@ internal sealed class GoldfishPolicy
     private bool TrySpellPayment(int id, GoldfishCard card, Cost cost, int tax, Cost? reserve, bool useRituals,
         out List<int>? rituals, Span<int> manaLeft = default)
     {
+        if (card.VariableSweep is not null)
+        {
+            var choice = PlanSweep(id, useRituals ? SweepPayment.Ritual : SweepPayment.Direct, cost, tax, reserve, manaLeft);
+            rituals = choice.Rituals;
+            return choice.X > 0;
+        }
+
         int lifeLoss = LifeLoss(_player, id);
         _player.TrySelectSpellTarget(card, out var modeTarget);
         rituals = useRituals ? _player.Mana.PlanRituals(cost, tax, reserve, excluded: id, effectLife: lifeLoss, manaLeft: manaLeft) : null;
@@ -611,8 +642,22 @@ internal sealed class GoldfishPolicy
         Driver.KeepsReserveUntapped && _player.IsFirstCommanderCast(id) ? null : reserve;
 
     /// <summary>Checks whether the pilot would use a free cast opportunity for the card.</summary>
-    internal bool WantsFreeCast(int id, GoldfishCard card) =>
-        IsModelledForDriver(card) && CanConsider(id, card) && Score(id, card) > 0;
+    internal bool WantsFreeCast(int id, GoldfishCard card, out int? selectedX)
+    {
+        selectedX = null;
+        if (!IsModelledForDriver(card) || !CanConsider(id, card))
+        {
+            return false;
+        }
+        if (card.VariableSweep is null)
+        {
+            return Score(id, card) > 0;
+        }
+
+        // Casting without the mana cost still requires the declared discard or life payment.
+        selectedX = PlanSweep(id, SweepPayment.Score, card.CastingCost).X;
+        return selectedX > 0;
+    }
 
     /// <summary>Checks whether the card has a role or interaction recognized by this driver.</summary>
     private bool IsModelledForDriver(GoldfishCard card) =>
@@ -1163,9 +1208,9 @@ internal sealed class GoldfishPolicy
     /// <summary>Ranks a spell by its current role, interaction value, or combo priority.</summary>
     internal int Score(int id, GoldfishCard card)
     {
-        if (card.VariableSweep is not null && _player.ChooseSweepX(id) == 0)
+        if (card.VariableSweep is not null)
         {
-            return 0;
+            return PlanSweep(id, SweepPayment.Score, card.CastingCost).X > 0 ? 800 : 0;
         }
 
         if (CanExchangeHand(id, card) is bool exchange)

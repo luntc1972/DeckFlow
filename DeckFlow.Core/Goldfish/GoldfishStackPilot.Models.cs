@@ -253,7 +253,7 @@ internal sealed partial class GoldfishStackPilot
         TableRemoval.Target target = default, int counters = 0, bool fromTop = false,
         Permanent? historicPermission = null, Cost? remaining = null, int[]? unavailable = null, bool wins = false,
         GoldfishPlayer.GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null,
-        GoldfishPlayer.GraveyardTarget? reanimation = null)
+        GoldfishPlayer.GraveyardTarget? reanimation = null, int? selectedX = null)
     {
         if (!seat.Player.PrepareReanimation(spell, ref reanimation))
         {
@@ -272,7 +272,7 @@ internal sealed partial class GoldfishStackPilot
         {
             return false;
         }
-        int sweepX = seat.Player.ChooseSweepX(cardId);
+        int sweepX = selectedX ?? seat.Player.ChooseSweepX(cardId);
         var model = new ModelSpell(spell, target, counters, wins, seat.Player.SunburstCharge(spell, free), playerTarget);
 
         int Publish()

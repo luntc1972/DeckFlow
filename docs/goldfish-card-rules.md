@@ -654,6 +654,8 @@ A ready token can use one of its available tap abilities. Multiple grants give i
 
 Use `variableSweep` for a sorcery with an additional cost that sets X. Supply both printed lines, `costLine` and `effectLine`. Set `maxX` to the largest amount the pilot will choose. Each cast has its own X. A copy keeps that value without a second payment. Countering the spell leaves the payment in place.
 
+For automatic casts, compare the creatures each positive X can remove, including marked damage and protection. Try the largest useful size that leaves enough life and cards after mana payments. An abstract opponent has no creature sizes, so only a full sweep clears its pressure. Explicit casts can still choose zero. The forecast covers payment and direct damage. Other triggered losses and responses can change the outcome.
+
 - [Sickening Dreams](../DeckFlow.Core/Goldfish/CardRules/sickening-dreams.json) uses `discardCards` with `damageEachCreatureAndPlayer`. The pilot discards up to three other cards, firing normal discard triggers.
 - [Toxic Deluge](../DeckFlow.Core/Goldfish/CardRules/toxic-deluge.json) uses `payLife` with `weakenAllCreatures`. The pilot pays up to four life and keeps at least one. A locked life total prevents positive payments. The reduction lasts until end of turn and can remove an indestructible creature at zero toughness.
 

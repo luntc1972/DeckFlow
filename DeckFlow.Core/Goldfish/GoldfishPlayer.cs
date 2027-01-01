@@ -945,9 +945,9 @@ internal sealed partial class GoldfishPlayer
         }
         else
         {
-            if (allowFreeCast && Policy.WantsFreeCast(id, card) && card.ManaValue <= Policy.DistinctLandNames())
+            if (allowFreeCast && Policy.WantsFreeCast(id, card, out int? selectedX) && card.ManaValue <= Policy.DistinctLandNames())
             {
-                Cast(id, free: true, fromTop: true);
+                Cast(id, free: true, fromTop: true, selectedX: selectedX);
             }
 
             if (_remaining > 0 && _library[_remaining - 1] == id)
@@ -982,7 +982,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Commits a cast from its permitted origin and resolves it if the table does not stop it.</summary>
     internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false,
         bool fromTop = false, Permanent? historicPermission = null, int counterX = 1,
-        GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null)
+        GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null, int? selectedX = null)
     {
         free |= PlaysFreeFromExile(id);
         if (Driver.Finished || !MayCast(id, fromTop || historicPermission is not null) || Driver.Life <= GoldfishPolicy.LifeLoss(this, id)
@@ -1031,7 +1031,7 @@ internal sealed partial class GoldfishPlayer
             int powerCounters = !free && TableGame.IsCounterDamageSource(spell) ? counterX : 0;
             return models.CastModel(caster, id, stackSpell, free, target, powerCounters,
                 fromTop || historicPermission is not null, historicPermission, graveyardCost: graveyardCost, modeTarget: modeTarget,
-                reanimation: reanimation);
+                reanimation: reanimation, selectedX: selectedX);
         }
 
         int charge = SunburstCharge(spell, free);
@@ -1042,7 +1042,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         int sweepX = TakeFromOrigin(id, graveyardCost: graveyardCost, modeTarget: modeTarget,
-            reanimation: reanimation, playerTarget: playerTarget);
+            reanimation: reanimation, playerTarget: playerTarget, selectedX: selectedX);
         if (historicPermission is not null)
         {
             MakeTokens(GoldfishTokenType.Food, 1);
