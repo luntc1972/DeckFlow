@@ -48,7 +48,7 @@ public sealed class RalCardModelTests
     [Fact]
     public void Activate_JaceDrawsSecondCard_UsesLoyaltyOncePerTurn()
     {
-        Play([Blank with { Name = "Jace, Arcane Strategist", IsPermanent = true, StartingLoyalty = 4 },
+        Play([GoldfishLoyaltyTests.ReadStrategist(),
             Creature("Target", 2)], player =>
         {
             PutIntoPlay(player, 1);

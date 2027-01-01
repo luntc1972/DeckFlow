@@ -1,0 +1,36 @@
+{
+  "card": "The Theorist, Jace Beleren",
+  "note": "Draw during opposing draw steps, create Illusions, or grow the team after drawing.",
+  "rules": [
+    {
+      "line": "At the beginning of each opponent's draw step, you draw a card.",
+      "when": "opponentDrawStep",
+      "do": [
+        {
+          "action": "draw",
+          "count": 1,
+          "choice": "required"
+        }
+      ]
+    }
+  ],
+  "loyalty": [
+    {
+      "line": "-6: Draw three cards. Then put X +1/+1 counters on each creature you control, where X is the number of cards in your hand.",
+      "action": "draw",
+      "cost": -6,
+      "count": 3,
+      "require": "creature",
+      "teamCounters": "handSize"
+    },
+    {
+      "line": "+1: Create a 1/1 blue Illusion creature token.",
+      "action": "createCreatureToken",
+      "power": 1,
+      "toughness": 1,
+      "color": "blue",
+      "subtype": "Illusion",
+      "cost": 1
+    }
+  ]
+}

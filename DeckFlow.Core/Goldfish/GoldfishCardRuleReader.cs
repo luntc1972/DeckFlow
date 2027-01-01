@@ -511,7 +511,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
 
         var spell = when == GoldfishRuleEvent.CastSpell ? Filter(Get(element, "spell"), $"{at}.spell", false, spell: true) : null;
         if (actions.Length > 1 && (attack || createsToken || protects || when is GoldfishRuleEvent.ManaAbility or GoldfishRuleEvent.OtherCreatureEnters
-            or GoldfishRuleEvent.CreatureDealsCombatDamageToYou
+            or GoldfishRuleEvent.CreatureDealsCombatDamageToYou or GoldfishRuleEvent.SecondCardDrawn
+            or GoldfishRuleEvent.OpponentDrawStep or GoldfishRuleEvent.ArtifactEnters
             or GoldfishRuleEvent.CastOrCopyInstantOrSorcery or GoldfishRuleEvent.OpponentCastsSpell))
         {
             Error($"{at}.do", "expected exactly one action");
@@ -550,7 +551,12 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             GoldfishRuleEvent.ManaAbility => [GoldfishOperation.TapArtifactsForMana, GoldfishOperation.TapWithCreatureForMana],
             GoldfishRuleEvent.Continuous => [GoldfishOperation.GrantIndestructible, GoldfishOperation.AddPowerPerArtifact],
             GoldfishRuleEvent.OtherCreatureEnters => [GoldfishOperation.GainLife, GoldfishOperation.Draw],
-            GoldfishRuleEvent.CastOrCopyInstantOrSorcery or GoldfishRuleEvent.OpponentSearchesLibrary
+            GoldfishRuleEvent.ArtifactEnters => [GoldfishOperation.AddSourceCounters],
+            GoldfishRuleEvent.SecondCardDrawn => [GoldfishOperation.AddPowerCounters],
+            GoldfishRuleEvent.OpponentDrawStep => [GoldfishOperation.Draw],
+            GoldfishRuleEvent.CastOrCopyInstantOrSorcery => [GoldfishOperation.Draw, GoldfishOperation.GainLife,
+                GoldfishOperation.CreateToken, GoldfishOperation.DamageOpponent],
+            GoldfishRuleEvent.OpponentSearchesLibrary
                 or GoldfishRuleEvent.OpponentDrawsSecondCard => [GoldfishOperation.Draw, GoldfishOperation.GainLife,
                 GoldfishOperation.CreateToken],
             GoldfishRuleEvent.OpponentCastsSpell => [GoldfishOperation.DrawUnlessPaid, GoldfishOperation.DrainCaster,
@@ -632,6 +638,17 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 return new(name, Count: Count(item, "count", at, 100))
                 {
                     Counter = TypedChoice(item, "counter", at, Enum.GetValues<GoldfishSourceCounter>()),
+                };
+            case GoldfishOperation.DamageOpponent:
+                Fields(item, at, "action", "count");
+                return new(name, Count: Count(item, "count", at, 100));
+            case GoldfishOperation.AddPowerCounters when when == GoldfishRuleEvent.SecondCardDrawn:
+                Fields(item, at, "action", "count", "target");
+                Text(item, "target", at, "ownCreature");
+                int counters = Count(item, "count", at, 100);
+                return new(GoldfishOperation.ShippedEffect, Count: counters)
+                {
+                    Effect = new Effect(EffectKind.TargetCreatureCounter, Trigger.SecondCardDrawn, counters),
                 };
             case GoldfishOperation.AddPowerCounters:
                 Fields(item, at, "action", "count", "target");

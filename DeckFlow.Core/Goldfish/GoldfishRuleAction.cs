@@ -24,6 +24,7 @@ internal enum GoldfishOperation
     Proliferate,
     ProtectPermanents,
     SacrificeToken,
+    DamageOpponent,
 }
 
 internal enum GoldfishSourceCounter

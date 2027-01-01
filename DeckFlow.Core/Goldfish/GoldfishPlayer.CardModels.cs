@@ -35,7 +35,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Processes upkeep and opposing turn triggers before the draw step.</summary>
+    /// <summary>Processes upkeep triggers before the draw step.</summary>
     private void StartCardModels()
     {
         if (_models.HasDoctorModels)
@@ -49,13 +49,6 @@ internal sealed partial class GoldfishPlayer
         if (_models.HasCounselModels)
         {
             UpkeepCounsel();
-        }
-        foreach (var seat in LiveRivals())
-        {
-            if (seat.Player._models.HasRalModels)
-            {
-                seat.Player.OpponentTurnRal();
-            }
         }
     }
 

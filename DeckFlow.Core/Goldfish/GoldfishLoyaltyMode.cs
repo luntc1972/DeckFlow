@@ -5,8 +5,25 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>One ordered policy choice. The signed cost is paid when the ability goes on the stack.</summary>
 internal sealed record GoldfishLoyaltyMode(string Line, int Cost, GoldfishLoyaltyMode.Action Kind,
     int Count = 0, int Discard = 0, ManaColor Colors = ManaColor.None, string? Subtype = null,
-    int Power = 0, int Toughness = 0, int KeepLoyalty = 0, int? MaxHand = null, int LineIndex = -1)
+    int Power = 0, int Toughness = 0, int KeepLoyalty = 0, int? MaxHand = null, int LineIndex = -1,
+    GoldfishLoyaltyMode.Requirement Require = GoldfishLoyaltyMode.Requirement.None, bool TeamCounters = false)
 {
+    internal GoldfishCardFilter? Find { get; init; }
+    internal int? MaximumManaValue { get; init; }
+    internal GoldfishCardFilter? Target { get; init; }
+    internal GoldfishCardFilter? CounterIf { get; init; }
+
+    internal bool AcceptsCard(GoldfishCard card) =>
+        Find?.Matches(card) == true && (MaximumManaValue is not int limit || card.ManaValue <= limit);
+
+    internal enum Requirement
+    {
+        None,
+        Creature,
+        InstantOrSorceryInHand,
+        LibraryMatch,
+    }
+
     internal enum Action
     {
         AddMana,
@@ -16,6 +33,12 @@ internal sealed record GoldfishLoyaltyMode(string Line, int Cost, GoldfishLoyalt
         GrantDamageOnCast,
         GrantDrawOnCast,
         SurveilToHand,
+        Draw,
+        CreateCreatureToken,
+        Scry,
+        CopyNextInstantOrSorcery,
+        SearchLibrary,
+        Untap,
     }
 
     internal static string Normalize(string line) =>

@@ -1,0 +1,25 @@
+{
+  "card": "Jace, Arcane Strategist",
+  "note": "Draw for loyalty and grow a creature on the second draw.",
+  "rules": [
+    {
+      "line": "Whenever you draw your second card each turn, put a +1/+1 counter on target creature you control.",
+      "when": "secondCardDrawn",
+      "do": [
+        {
+          "action": "addPowerCounters",
+          "count": 1,
+          "target": "ownCreature"
+        }
+      ]
+    }
+  ],
+  "loyalty": [
+    {
+      "line": "+1: Draw a card.",
+      "action": "draw",
+      "count": 1,
+      "cost": 1
+    }
+  ]
+}

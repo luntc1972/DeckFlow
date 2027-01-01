@@ -1,0 +1,30 @@
+{
+  "card": "Ral, Storm Conduit",
+  "note": "Cast and copy damage chooses a legal opponent. Scry or copy the next instant or sorcery with its original targets.",
+  "rules": [
+    {
+      "line": "Whenever you cast or copy an instant or sorcery spell, Ral deals 1 damage to target opponent or planeswalker.",
+      "when": "castOrCopyInstantOrSorcery",
+      "do": [
+        {
+          "action": "damageOpponent",
+          "count": 1
+        }
+      ]
+    }
+  ],
+  "loyalty": [
+    {
+      "line": "-2: When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.",
+      "action": "copyNextInstantOrSorcery",
+      "cost": -2,
+      "require": "instantOrSorceryInHand"
+    },
+    {
+      "line": "+2: Scry 1.",
+      "action": "scry",
+      "count": 1,
+      "cost": 2
+    }
+  ]
+}

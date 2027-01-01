@@ -16,11 +16,15 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         GoldfishPlayer.LandActivationChoice? LandActivation = null,
         GoldfishPlayer.GraveyardTarget? GraveyardTarget = null, GoldfishPlayer.ChannelChoice? Channel = null,
         GoldfishSagaChapter? Chapter = null, GoldfishSearch.EntryTrigger? EntrySearch = null,
-        GoldfishLoyaltyMode? Loyalty = null)
+        GoldfishLoyaltyMode? Loyalty = null, PendingCopy? CopyTrigger = null)
     {
         // Channel and graveyard triggers lack a battlefield source. Neither moves a second card on completion.
-        internal bool IsAbility => Source is not null || Effect is not null || Station is not null || Ability != ModelAbility.None || Channel is not null;
+        internal bool IsAbility => Source is not null || Effect is not null || Station is not null
+            || Ability != ModelAbility.None || Channel is not null || CopyTrigger is not null;
     }
+
+    // The trigger has no targets of its own. Its copy keeps the original spell's choices even if that spell leaves.
+    internal sealed record PendingCopy(Item Spell);
 
     internal sealed record ModelSpell(GoldfishCard Spell, TableRemoval.Target Target, int Counters, bool Wins, int Charge);
 
@@ -526,8 +530,20 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         Capture(owner, new Item(source.Id, Source: source, Effect: source.Card.Effects[index], Caster: caster, Amount: amount, Subject: subject));
     }
 
-    internal void CaptureModeCopy(GoldfishPlayer owner, GoldfishCard spell, GoldfishPlayer.Permanent? target) =>
-        Capture(owner, new Item(-1, CopyOf: spell, Subject: target));
+    internal bool CaptureNextSpellCopy(GoldfishPlayer owner, int cardId, GoldfishCard spell)
+    {
+        int seat = ((TableGame.Seat)owner.Driver).Position;
+        for (int i = _stack.Depth - 1; i >= 0; i--)
+        {
+            var frame = _stack.FrameAt(i);
+            if (frame.Controller == seat && frame.Payload.CardId == cardId && !frame.Payload.IsAbility && frame.Payload.CopyOf is null)
+            {
+                var copy = new PendingCopy(frame.Payload with { CopyOf = spell });
+                return Capture(owner, new Item(cardId, CopyTrigger: copy));
+            }
+        }
+        throw new InvalidOperationException("A cast-triggered copy requires the announced spell on the stack.");
+    }
 
     internal void CaptureGraveyardShuffle(GoldfishPlayer owner, int cardId, Effect effect) =>
         Capture(owner, new Item(cardId, Effect: effect));
@@ -578,7 +594,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             payload = payload with { Caster = targetSeat };
             return targetSeat.HasValue;
         }
-        if (payload.Effect is { Kind: EffectKind.TargetOpponentLifeLoss, Trigger: Trigger.CardDrawn or Trigger.LifeGained })
+        if (payload.Action?.Action == GoldfishOperation.DamageOpponent
+            || payload.Effect is { Kind: EffectKind.TargetOpponentLifeLoss, Trigger: Trigger.CardDrawn or Trigger.LifeGained })
         {
             int? targetSeat = _game.OpponentWithHighestThreat(_game.Seats[frame.Controller], requireTargetable: true)?.Position;
             payload = payload with { Caster = targetSeat };
@@ -607,6 +624,17 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     {
         var player = _game.Seats[frame.Controller].Player;
         var item = frame.Payload;
+        if (item.CopyTrigger is { } pending)
+        {
+            // The delayed trigger puts a copy on the stack without casting it or paying costs again.
+            int copy = _stack.Commit(frame.Controller, pending.Spell);
+            if (copy == 0)
+            {
+                return StackOutcome.Stopped;
+            }
+            player.TriggerMagecraft();
+            return StackOutcome.Resolved;
+        }
         if (item.EntrySearch is { } search)
         {
             search.Resolve(player);
@@ -633,8 +661,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         if (item.Loyalty is { } loyalty)
         {
-            player.ResolveLoyalty(loyalty);
-            return StackOutcome.Resolved;
+            return player.ResolveLoyalty(item.Source!, loyalty, item.Subject)
+                ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
         }
         if (item.Channel is { } channel)
         {
@@ -721,7 +749,16 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         else if (item.Action is { } action)
         {
             var caster = _game.Seats[item.Caster!.Value].Player;
-            if (action.Action == GoldfishOperation.DrawUnlessPaid)
+            if (action.Action == GoldfishOperation.DamageOpponent)
+            {
+                int position = item.Caster!.Value;
+                if (!_game.CanShootPlayer(_game.Seats[position]))
+                {
+                    return StackOutcome.AllTargetsIllegal;
+                }
+                player.Driver.DealDamageAndGainLife(position, action.Count, 0);
+            }
+            else if (action.Action == GoldfishOperation.DrawUnlessPaid)
             {
                 ResolvePayment(player, item.Source!, action, caster);
             }
@@ -762,27 +799,24 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         else
         {
-            if ((item.CopyOf ?? item.Model?.Spell) is { SpellMode: not null } mode)
+            if ((item.CopyOf ?? item.Model?.Spell) is { SpellMode: not null } mode && !player.LegalSpellTarget(mode, item.Subject))
             {
-                if (!player.LegalSpellTarget(mode, item.Subject))
-                {
-                    return StackOutcome.AllTargetsIllegal;
-                }
-                if (item.CopyOf is not null)
-                {
-                    player.ResolveSpellMode(mode, item.Subject);
-                    return StackOutcome.Resolved;
-                }
+                return StackOutcome.AllTargetsIllegal;
             }
             if (item.Model is { Spell: { IsPermanent: false } spell } && GrantsPlayerHexproof(spell))
             {
                 _playerHexproof |= 1 << frame.Controller;
             }
-            if (item.Model is { Target.Removal.TargetRule: not null } removal && !removal.Target.LegalPermanentTarget)
+            if (item.Model is { Target.IsLegal: false })
             {
                 return StackOutcome.AllTargetsIllegal;
             }
             item.Model?.Target.Resolve();
+            if (item.CopyOf is { } copy)
+            {
+                player.ResolveModeledCopy(item.CardId, copy, item.Subject);
+                return StackOutcome.Resolved;
+            }
             player.Resolve(item.CardId, free: item.Free, charge: item.Model?.Charge ?? 0,
                 powerCounters: item.Model?.Counters ?? 0, modeTarget: item.Subject);
             if (!player.Card(item.CardId).IsPermanent)

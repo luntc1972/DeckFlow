@@ -198,6 +198,12 @@ internal sealed partial class GoldfishPlayer
 
         switch (action.Action)
         {
+            case GoldfishOperation.AddSourceCounters:
+                if (!source.Removed && Board.Contains(source))
+                {
+                    AddSourceCounters(source, action);
+                }
+                break;
             case GoldfishOperation.SacrificeToken when action.Resource is { } resource:
                 TrySacrificeTokens(resource, amount);
                 break;

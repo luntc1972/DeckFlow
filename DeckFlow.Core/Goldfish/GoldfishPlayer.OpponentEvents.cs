@@ -19,7 +19,14 @@ internal sealed partial class GoldfishPlayer
                     continue;
                 }
                 var models = rival.Player._models;
-                if (when == GoldfishRuleEvent.OpponentSearchesLibrary ? models.HasRivalSearchRules : models.HasRivalSecondDrawRules)
+                bool listens = when switch
+                {
+                    GoldfishRuleEvent.OpponentSearchesLibrary => models.HasRivalSearchRules,
+                    GoldfishRuleEvent.OpponentDrawStep => models.HasRivalDrawStepRules,
+                    GoldfishRuleEvent.OpponentDrawsSecondCard => models.HasRivalSecondDrawRules,
+                    _ => false,
+                };
+                if (listens)
                 {
                     pending = rival.Player.CaptureOpponentRules(when, pending);
                 }

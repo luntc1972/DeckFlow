@@ -245,13 +245,14 @@ public sealed class GoldfishCardRules
             }
             if (definition.Local && definition.Loyalty is { } loyalty)
             {
-                foreach (var mode in loyalty.Where(m => m.Kind == GoldfishLoyaltyMode.Action.SurveilToHand))
+                foreach (var mode in loyalty.Where(m => m.TeamCounters
+                    || m.Kind is GoldfishLoyaltyMode.Action.SurveilToHand or GoldfishLoyaltyMode.Action.CopyNextInstantOrSorcery))
                 {
                     string body = mode.Line[(mode.Line.IndexOf(':') + 1)..];
-                    if (!Default._cards.Values.Any(d => d.Loyalty?.Any(m => m.Kind == mode.Kind
+                    if (!Default._cards.Values.Any(d => d.Loyalty?.Any(m => m.Kind == mode.Kind && m.TeamCounters == mode.TeamCounters
                         && m.Line[(m.Line.IndexOf(':') + 1)..] == body) == true))
                     {
-                        errors.Add($"{definition.Path} loyalty — expected an exact bundled surveil instruction.");
+                        errors.Add($"{definition.Path} loyalty — expected an exact bundled instruction for the linked effect.");
                     }
                 }
             }
@@ -1498,7 +1499,8 @@ public sealed class GoldfishCardRules
                     }
                 }
                 string modes = rule.When is GoldfishRuleEvent.OpponentCastsSpell
-                    or GoldfishRuleEvent.OpponentSearchesLibrary or GoldfishRuleEvent.OpponentDrawsSecondCard or GoldfishRuleEvent.CreatureDealsCombatDamageToYou
+                    or GoldfishRuleEvent.OpponentSearchesLibrary or GoldfishRuleEvent.OpponentDrawsSecondCard
+                    or GoldfishRuleEvent.OpponentDrawStep or GoldfishRuleEvent.CreatureDealsCombatDamageToYou
                     || (rule.When == GoldfishRuleEvent.CastSpell && rule.Controller == "opponent") ? "table only" : "solo and table";
                 string status = bound is null ? "unsupported, skipped"
                     : $"matched {RuleName(bound.When)}, minimum charge {bound.MinimumCharge}, {modes}";

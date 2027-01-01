@@ -80,6 +80,14 @@ internal static class TableRemoval
     /// <summary>Holds the selected seat or permanent and the removal mode that will resolve against it.</summary>
     internal readonly record struct Target(Seat? Controller, Permanent? Permanent, Interaction Removal, Seat? Caster = null)
     {
+        // Losing all targets also cancels instructions such as drawing a card.
+        internal bool IsLegal => Removal.Kind switch
+        {
+            Kind.Targeted => LegalPermanentTarget,
+            Kind.PlayerBounce => Caster is { } caster && Controller is { } owner && caster.Game.CanTargetPlayer(caster, owner),
+            _ => true,
+        };
+
         internal bool LegalPermanentTarget =>
             Controller is { Loss: null } owner && Permanent is { Removed: false } permanent
             && owner.Player.Board.Contains(permanent) && Removal.Matches(owner, permanent, Caster);

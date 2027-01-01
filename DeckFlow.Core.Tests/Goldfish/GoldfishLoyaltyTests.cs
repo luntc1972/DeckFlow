@@ -29,6 +29,296 @@ public sealed class GoldfishLoyaltyTests
         ]}
         """;
 
+    private const string Strategist = "Jace, Arcane Strategist";
+    private const string StrategistText = "Whenever you draw your second card each turn, put a +1/+1 counter on target creature you control.\n+1: Draw a card.";
+    private const string Theorist = "The Theorist, Jace Beleren";
+    private const string TheoristText = "At the beginning of each opponent's draw step, you draw a card."
+        + "\n+1: Create a 1/1 blue Illusion creature token."
+        + "\n−6: Draw three cards. Then put X +1/+1 counters on each creature you control, where X is the number of cards in your hand.";
+    private const string Conduit = "Ral, Storm Conduit";
+    private const string ConduitText = "Whenever you cast or copy an instant or sorcery spell, Ral deals 1 damage to target opponent or planeswalker."
+        + "\n+2: Scry 1.\n−2: When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.";
+
+    internal static GoldfishCard ReadStrategist() => Read(Strategist, Walker, StrategistText);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Activate_DrawForLoyalty_SecondDrawUsesLegalTargetOnce(bool stack)
+    {
+        Play(ReadStrategist(), stack, (player, source) =>
+        {
+            var seat = (TableGame.Seat)player.Driver;
+            var hidden = AddCreature(seat, Creature("Hidden", 6) with { OracleText = "Shroud" });
+            var target = AddCreature(seat, Creature("Target", 1));
+            player.Draw(1);
+            int before = player.Hand.Count;
+            player.ActivateCardModels();
+            player.ActivateCardModels();
+            Assert.Equal(before + 1, player.Hand.Count);
+            Assert.Equal(0, hidden.PowerCounters);
+            Assert.Equal(1, target.PowerCounters);
+            Assert.Equal(5, source.LoyaltyCounters);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Activate_FinisherOnlyWithCreature_CountsCardsAfterDrawing(bool stack)
+    {
+        var walker = Read(Theorist, Walker, TheoristText);
+        Play(walker, stack, (player, source) =>
+        {
+            source.LoyaltyCounters = 6;
+            player.ActivateCardModels();
+            Assert.Equal(7, source.LoyaltyCounters);
+            Assert.Single(player.Board, p => p.Card.CreatureSubtypes.Contains("Illusion"));
+        });
+        Play(walker, stack, (player, source) =>
+        {
+            var target = AddCreature((TableGame.Seat)player.Driver, Creature("Target", 1));
+            source.LoyaltyCounters = 6;
+            int hand = player.Hand.Count;
+            player.ActivateCardModels();
+            Assert.True(source.Removed);
+            Assert.Equal(hand + 3, player.Hand.Count);
+            Assert.Equal(player.Hand.Count, target.PowerCounters);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlayTurn_OpponentDrawStep_NotUpkeepOrAdditionalDraws(bool stack)
+    {
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [Read(Theorist, Walker, TheoristText), .. Enumerable.Repeat(Blank, 17)]);
+        decks[1] = Deck([Blank], [.. Enumerable.Repeat(Blank, 18)]);
+        var pilot = stack ? new GoldfishStackPilot { UseCardModels = true } : null;
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        int before = 0;
+        bool observed = false;
+        game.Run(default, active =>
+        {
+            var owner = game.Seats[0].Player;
+            if (game.Turn == 1)
+            {
+                Assert.True(owner.Cast(1, free: true));
+                before = owner.Library.Length;
+            }
+            else if (game.Turn == 2)
+            {
+                Assert.Equal(before, owner.Library.Length);
+                active.Player.PlayOwnTurn();
+                Assert.Equal(before - 1, owner.Library.Length);
+                active.Player.Draw(2);
+                Assert.Equal(before - 1, owner.Library.Length);
+                Assert.Null(pilot?.StopReason);
+                observed = true;
+            }
+        });
+        Assert.True(observed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlayTurn_TheoristDrawIsSecondDrawOnOpponentsTurn_StrategistCountersOnce(bool stack)
+    {
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [ReadStrategist(), Read(Theorist, Walker, TheoristText), .. Enumerable.Repeat(Blank, 16)]);
+        decks[1] = Deck([Blank], [.. Enumerable.Repeat(Blank, 18)]);
+        var pilot = stack ? new GoldfishStackPilot { UseCardModels = true } : null;
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        bool observed = false;
+        game.Run(default, active =>
+        {
+            var owner = game.Seats[0].Player;
+            if (game.Turn == 1)
+            {
+                Assert.True(owner.Cast(1, free: true));
+                Assert.True(owner.Cast(2, free: true));
+                AddCreature(active, Creature("Recipient", 1));
+            }
+            else if (game.Turn == 2)
+            {
+                var target = Assert.Single(owner.Board, p => p.Creature);
+                // Model the first draw on this opponent's turn before their draw step.
+                owner.Draw(1);
+                Assert.Equal(0, target.PowerCounters);
+                int before = owner.Library.Length;
+                active.Player.PlayOwnTurn();
+                Assert.Equal(before - 1, owner.Library.Length);
+                Assert.Equal(1, target.PowerCounters);
+                Assert.Null(pilot?.StopReason);
+                observed = true;
+            }
+        });
+        Assert.True(observed);
+    }
+
+    [Fact]
+    public void Cast_ConduitOpponentBecomesIllegalBeforeResolution_DamageDoesNotRetarget()
+    {
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [Read(Conduit, Walker, ConduitText), Instant, .. Enumerable.Repeat(Blank, 16)]);
+        Action? respond = null;
+        var pilot = new GoldfishStackPilot { UseCardModels = true, RecordTrace = true, BeforePriority = _ => respond?.Invoke() };
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        bool observed = false;
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            Assert.True(active.Player.Cast(1, free: true));
+            var chosen = game.OpponentWithHighestThreat(active, requireTargetable: true)!;
+            double[] before = game.Seats.Select(seat => seat.Life).ToArray();
+            respond = () =>
+            {
+                if (pilot.Depth != 2)
+                {
+                    return;
+                }
+                respond = null;
+                Assert.True(game.CanShootPlayer(chosen));
+                game.ProtectUntilUntap(chosen);
+                Assert.False(game.CanShootPlayer(chosen));
+                Assert.NotNull(game.OpponentWithHighestThreat(active, requireTargetable: true));
+            };
+            Assert.True(active.Player.Cast(2, free: true));
+            Assert.Null(respond);
+            Assert.Contains(pilot.Trace, entry => entry.EndsWith(" AllTargetsIllegal", StringComparison.Ordinal));
+            Assert.Equal(before, game.Seats.Select(seat => seat.Life));
+            Assert.Null(pilot.StopReason);
+            observed = true;
+        });
+        Assert.True(observed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Activate_CopyNextInstant_TriggersDamageForCastAndCopyOnlyOnce(bool stack)
+    {
+        Play(Read(Conduit, Walker, ConduitText), stack, (player, source) =>
+        {
+            var game = ((TableGame.Seat)player.Driver).Game;
+            source.LoyaltyCounters = 3;
+            double life = game.Seats.Sum(seat => seat.Life);
+            int before = player.Library.Length;
+            player.ActivateCardModels();
+            Assert.Equal(1, source.LoyaltyCounters);
+            Assert.True(player.Cast(2, free: true));
+            Assert.Equal(before - 2, player.Library.Length);
+            Assert.Equal(life - 2, game.Seats.Sum(seat => seat.Life));
+            Assert.True(player.Cast(3, free: true));
+            Assert.Equal(life - 3, game.Seats.Sum(seat => seat.Life));
+        }, nextSpell: Instant with { Effects = [new Effect(EffectKind.Draw, Trigger.Resolution, 1)] });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Activate_NoInstantOrSorceryInHand_ScriesSpareLandToBottom(bool stack)
+    {
+        Play(Read(Conduit, Walker, ConduitText), stack, (player, source) =>
+        {
+            int before = player.TopCard;
+            Assert.True(player.Card(before).IsLand);
+            int hand = player.Hand.Count;
+            player.ActivateCardModels();
+            Assert.Equal(6, source.LoyaltyCounters);
+            Assert.NotEqual(before, player.TopCard);
+            Assert.Equal(hand, player.Hand.Count);
+        }, nextSpell: Land, filler: Land);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Activate_ZeroRemainingLoyalty_CopySurvivesButPermanentDamageTriggerGone(bool stack)
+    {
+        Play(Read(Conduit, Walker, ConduitText), stack, (player, source) =>
+        {
+            var game = ((TableGame.Seat)player.Driver).Game;
+            source.LoyaltyCounters = 2;
+            double life = game.Seats.Sum(seat => seat.Life);
+            int before = player.Library.Length;
+            player.ActivateCardModels();
+            Assert.True(source.Removed);
+            Assert.True(player.Cast(2, free: true));
+            Assert.Equal(before - 2, player.Library.Length);
+            Assert.Equal(life, game.Seats.Sum(seat => seat.Life));
+        }, nextSpell: Instant with { Effects = [new Effect(EffectKind.Draw, Trigger.Resolution, 1)] });
+    }
+
+    [Theory]
+    [InlineData("copyNextInstantOrSorcery", "-2: Copy an artifact.")]
+    [InlineData("scry", "-2: Scry 1.")]
+    public void Read_IncompleteOrWrongLoyaltyAction_RejectsDocument(string action, string line)
+    {
+        var json = $$"""
+            {"card":"Scout","note":"Invalid mode.","loyalty":[
+              {"line":"{{line}}","cost":-2,"action":"{{action}}"}
+            ]}
+            """;
+        Assert.Throws<InvalidDataException>(() => GoldfishMerchantTests.LocalRules(json));
+    }
+
+    [Theory]
+    [InlineData(Strategist, StrategistText)]
+    [InlineData(Theorist, TheoristText)]
+    [InlineData(Conduit, ConduitText)]
+    public void Activate_DisabledWalker_NoNameBasedAbilities(string name, string text)
+    {
+        var disabled = GoldfishMerchantTests.LocalRules($$"""{"card":"{{name}}","enabled":false}""");
+        Play(Read(name, Walker, text, disabled), false, (player, source) =>
+        {
+            int hand = player.Hand.Count;
+            player.ActivateCardModels();
+            Assert.Equal(4, source.LoyaltyCounters);
+            Assert.Equal(hand, player.Hand.Count);
+            Assert.Single(player.Board);
+            Assert.Empty(source.Card.Rules);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Activate_RenamedWalker_DifferentDrawAmountAndCost(bool stack)
+    {
+        const string document = """
+            {"card":"Scholar","note":"Draw for loyalty.","loyalty":[
+              {"line":"+2: Draw two cards.","cost":2,"action":"draw","count":2}
+            ]}
+            """;
+        Play(Read("Scholar", Walker, "+2: Draw two cards.", GoldfishMerchantTests.LocalRules(document)), stack, (player, source) =>
+        {
+            int before = player.Hand.Count;
+            player.ActivateCardModels();
+            Assert.Equal(before + 2, player.Hand.Count);
+            Assert.Equal(6, source.LoyaltyCounters);
+        });
+    }
+
+    [Fact]
+    public void Load_OverrideKeepsLoyaltyButDropsSecondDraw_RequiresEveryBundledLine()
+    {
+        var error = Assert.Throws<InvalidDataException>(() => GoldfishMerchantTests.LocalRules("""
+            {"card":"Jace, Arcane Strategist","note":"Omitted the second draw.","loyalty":[
+              {"line":"+1: Draw a card.","cost":1,"action":"draw","count":1}
+            ]}
+            """));
+        Assert.Contains("partial override removes", error.Message);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -207,11 +497,153 @@ public sealed class GoldfishLoyaltyTests
     public void Profile_WrongPrintedSource_RejectsLocalMode(string type, string line) =>
         Assert.Throws<InvalidDataException>(() => Read("Visitor", type, line, GoldfishMerchantTests.LocalRules(Local)));
 
+    [Fact]
+    public void Cast_CopiedCounterKeepsStackTarget_OriginalHasNoTargetAndOnlyOneCardMoves()
+    {
+        var pilot = new GoldfishStackPilot(new StackAnswer(1, 1, 1), new StackAnswer(0, 2, 2))
+        {
+            UseCardModels = true,
+            RecordTrace = true,
+        };
+        var decks = Create();
+        var counter = TableAnswerTestDecks.Interaction("Counter target spell.");
+        var conduit = Read(Conduit, Walker, ConduitText);
+        decks[0] = Deck([Blank], [Creature("Beast", 2), counter, conduit]);
+        decks[1] = Deck([Blank], [counter]);
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        bool ran = false;
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            ran = true;
+            var source = new GoldfishPlayer.Permanent(conduit, 3, 1, false, false, 0);
+            active.Player.ResolveLoyalty(source, conduit.LoyaltyModes.Single(m => m.Cost == -2), null);
+            active.Player.Mana.Float(new Mana(GoldfishCard.ManaColor.Blue, 1));
+            game.Seats[1].Player.Mana.Float(new Mana(GoldfishCard.ManaColor.Blue, 1));
+            Assert.True(active.Player.Cast(1, free: true));
+            Assert.Equal(0, pilot.UnusedAnswers);
+            Assert.Equal(StackOutcome.Countered, pilot.Outcome(2));
+            Assert.Equal(StackOutcome.AllTargetsIllegal, pilot.Outcome(3));
+            Assert.Equal(StackOutcome.Resolved, pilot.Outcome(5));
+            Assert.Equal(2, active.Player.SpellsCastThisTurn);
+            Assert.Equal(2, Assert.Single(active.Player.Graveyard));
+        });
+        Assert.True(ran);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Cast_CopiedExileUsesOriginalPermanent_OriginalLosesTarget(bool targeted)
+    {
+        var exile = TableAnswerTestDecks.Interaction("Exile target creature. Its controller gains life equal to its power.");
+        Assert.NotNull(exile.TypedTarget);
+        Play(Read(Conduit, Walker, ConduitText), true, (player, source) =>
+        {
+            var seat = (TableGame.Seat)player.Driver;
+            var pilot = seat.Game.StackPilot!;
+            var opponent = seat.Game.Seats[1];
+            var victim = AddCreature(opponent, Creature("Bear", 2));
+            source.LoyaltyCounters = 3;
+            player.ActivateCardModels();
+            bool resolved = targeted
+                ? pilot.CastTargeted(seat, 2, new GoldfishStackPilot.Aim(opponent, victim))
+                : player.Cast(2, free: true, target: new TableRemoval.Target(opponent, victim, exile.TableInteraction, seat));
+            Assert.False(resolved);
+            Assert.Equal(StackOutcome.AllTargetsIllegal, pilot.RootOutcome);
+            Assert.True(victim.Removed);
+            Assert.Equal(2, Assert.Single(player.Graveyard));
+        }, nextSpell: exile);
+    }
+
+    [Fact]
+    public void Cast_CopiedGenericRemoval_IllegalOriginalAlsoSkipsDraw()
+    {
+        var destroy = TableAnswerTestDecks.Interaction("Destroy target creature.\nDraw a card.");
+        Assert.Equal(TableRemoval.Kind.Targeted, destroy.TableInteraction.Kind);
+        Assert.Null(destroy.TableInteraction.TargetRule);
+        Assert.Contains(destroy.Effects, effect => effect.Kind == EffectKind.Draw);
+        Play(Read(Conduit, Walker, ConduitText), true, (player, source) =>
+        {
+            var seat = (TableGame.Seat)player.Driver;
+            var opponent = seat.Game.Seats[1];
+            var victim = AddCreature(opponent, Creature("Bear", 2));
+            source.LoyaltyCounters = 3;
+            player.ActivateCardModels();
+            int before = player.Library.Length;
+            Assert.False(player.Cast(2, free: true, target: new TableRemoval.Target(opponent, victim, destroy.TableInteraction, seat)));
+            Assert.Equal(StackOutcome.AllTargetsIllegal, seat.Game.StackPilot!.RootOutcome);
+            Assert.True(victim.Removed);
+            Assert.Equal(before - 1, player.Library.Length);
+            Assert.Equal(2, Assert.Single(player.Graveyard));
+        }, nextSpell: destroy);
+    }
+
+    [Fact]
+    public void Cast_OriginalCounteredBeforeCopyTrigger_StillCopiesAnnouncedTargets()
+    {
+        var pilot = new GoldfishStackPilot(new StackAnswer(1, 1, 1)) { UseCardModels = true };
+        var decks = Create();
+        var conduit = Read(Conduit, Walker, ConduitText);
+        var bounce = TableAnswerTestDecks.Interaction("Return target creature to its owner's hand.");
+        decks[0] = Deck([Blank], [bounce, conduit]);
+        decks[1] = Deck([Blank], [TableAnswerTestDecks.Interaction("Counter target spell.")]);
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        bool ran = false;
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            ran = true;
+            var source = new GoldfishPlayer.Permanent(conduit, 2, 1, false, false, 0);
+            active.Player.ResolveLoyalty(source, conduit.LoyaltyModes.Single(m => m.Cost == -2), null);
+            var opponent = game.Seats[1];
+            var victim = AddCreature(opponent, Creature("Bear", 2));
+            opponent.Player.Mana.Float(new Mana(GoldfishCard.ManaColor.Blue, 1));
+            Assert.False(pilot.CastTargeted(active, 1, new GoldfishStackPilot.Aim(opponent, victim)));
+            Assert.Equal(StackOutcome.Countered, pilot.RootOutcome);
+            Assert.True(victim.Removed);
+            Assert.Equal(1, Assert.Single(active.Player.Graveyard));
+            Assert.Equal(1, active.Player.SpellsCastThisTurn);
+        });
+        Assert.True(ran);
+    }
+
+    [Fact]
+    public void Cast_CopiedProtection_GrantsHexproofWhileOriginalIsPending()
+    {
+        GoldfishStackPilot? pilot = null;
+        bool protectedWithOriginalPending = false;
+        var spell = TableAnswerTestDecks.Interaction("You gain hexproof until end of turn.");
+        Play(Read(Conduit, Walker, ConduitText), true, (player, source) =>
+        {
+            source.LoyaltyCounters = 3;
+            player.ActivateCardModels();
+            pilot = ((TableGame.Seat)player.Driver).Game.StackPilot;
+            Assert.True(player.Cast(2, free: true));
+            Assert.True(protectedWithOriginalPending);
+            Assert.Equal(2, Assert.Single(player.Graveyard));
+        }, () =>
+        {
+            if (pilot?.Depth == 1 && pilot.HasPlayerHexproof(0))
+            {
+                protectedWithOriginalPending = true;
+            }
+        }, nextSpell: spell);
+    }
+
     private static void Play(GoldfishCard card, bool stack, Action<GoldfishPlayer, GoldfishPlayer.Permanent> check, Action? priority = null,
-        GoldfishCard? nextSpell = null)
+        GoldfishCard? nextSpell = null, GoldfishCard? filler = null)
     {
         var decks = TableTestDecks.Create();
-        decks[0] = Deck([Blank], [card, nextSpell ?? Instant, .. Enumerable.Repeat(Instant, 16)]);
+        decks[0] = Deck([Blank], [card, nextSpell ?? Instant, .. Enumerable.Repeat(filler ?? Instant, 16)]);
         var pilot = stack ? new GoldfishStackPilot { UseCardModels = true, BeforePriority = _ => priority?.Invoke() } : null;
         var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
             new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);

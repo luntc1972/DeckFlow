@@ -44,7 +44,6 @@ internal static class GoldfishRuleOwnership
         card.CasalBackFace is not null || card.RalBackFace is not null || card.Name is
             "Antagonist Incorporator" or
             "Dawnsire, Sunstar Dreadnought" or "Dreamtide Whale" or
-            "Tezzeret, Cruel Captain" or
             "Doctor Doom, Unrivaled" or
             "Harmonic Prodigy" or
             "Proft's Eidetic Memory" or

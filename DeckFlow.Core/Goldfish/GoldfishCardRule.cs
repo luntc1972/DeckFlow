@@ -15,6 +15,9 @@ internal enum GoldfishRuleEvent
     CreatureDealsCombatDamageToYou,
     NonSubtypeAttacks,
     SelfAttacks,
+    OpponentDrawStep,
+    SecondCardDrawn,
+    ArtifactEnters,
 }
 
 internal sealed record GoldfishCardRule(string Line, GoldfishRuleEvent When, GoldfishCardFilter? Spell, IReadOnlyList<GoldfishRuleAction> Actions)

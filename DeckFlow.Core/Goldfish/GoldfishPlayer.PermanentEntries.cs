@@ -45,7 +45,7 @@ internal sealed partial class GoldfishPlayer
     internal EntryMillScope ReplayEntryMill(bool mill, bool stackTokens = false) =>
         mill && _hasOtherPermanentEntryEvents ? new EntryMillScope(this, stackTokens) : default;
 
-    /// <summary>Queues opponent mill for another permanent entering under the pilot's control.</summary>
+    /// <summary>Queues listeners for permanents entering under the pilot's control.</summary>
     private bool QueuePermanentEntries(Permanent? entrant, int count = 1)
     {
         // Creature batches already queue once per trigger in QueueCreatureEntered.
@@ -55,7 +55,8 @@ internal sealed partial class GoldfishPlayer
             count = (int)Math.Min(int.MaxValue, (long)count * EntryTriggerCount(entrant));
         }
 
-        bool queued = false;
+        bool queued = _models.HasArtifactEntryRules && (entrant is null || entrant.Artifact)
+            && QueueArtifactEntries(count);
         if (_models.HasCreatureOrArtifactEntry && entrant is null or { Creature: true } or { Artifact: true })
         {
             // Resource tokens are artifacts. An artifact creature still causes only one event.
@@ -75,10 +76,38 @@ internal sealed partial class GoldfishPlayer
         return true;
     }
 
+    private bool QueueArtifactEntries(int count)
+    {
+        int entries = Math.Min(count, _triggers?.RemainingTriggers ?? 0);
+        bool queued = false;
+        foreach (var source in Board)
+        {
+            if (source.Land || source.Removed || source.Card.Rules.Count == 0)
+            {
+                continue;
+            }
+            for (int i = 0; i < source.Card.Rules.Count; i++)
+            {
+                var rule = source.Card.Rules[i];
+                if (rule.When != GoldfishRuleEvent.ArtifactEnters || source.Charge < rule.MinimumCharge)
+                {
+                    continue;
+                }
+                for (int j = 0; j < entries && _triggers!.RemainingTriggers > 0; j++)
+                {
+                    _triggers.EnqueueRule(this, source, i);
+                    queued = true;
+                }
+            }
+        }
+        return queued;
+    }
+
     /// <summary>Queues one entry trigger for each newly created resource token.</summary>
     private bool QueueResourceEntries(ReadOnlySpan<int> counts)
     {
-        if ((!_hasOtherPermanentEntryEvents || _manualEntryMillDepth > 0) && !_models.HasCreatureOrArtifactEntry)
+        if ((!_hasOtherPermanentEntryEvents || _manualEntryMillDepth > 0)
+            && !_models.HasCreatureOrArtifactEntry && !_models.HasArtifactEntryRules)
         {
             return false;
         }

@@ -21,7 +21,20 @@ internal sealed partial class GoldfishCardRuleReader
         int keep = Has(item, "keepLoyalty") ? Count(item, "keepLoyalty", at, 100) : 0;
         int? maxHand = Has(item, "maxHand") ? Count(item, "maxHand", at, 100) : null;
         var action = TypedChoice<Operation>(item, "action", at, Enum.GetValues<Operation>());
-        string[] common = ["line", "cost", "action", "keepLoyalty", "maxHand"];
+        var require = Has(item, "require") ? TypedChoice<GoldfishLoyaltyMode.Requirement>(item, "require", at,
+            [GoldfishLoyaltyMode.Requirement.Creature, GoldfishLoyaltyMode.Requirement.InstantOrSorceryInHand,
+                GoldfishLoyaltyMode.Requirement.LibraryMatch])
+            : GoldfishLoyaltyMode.Requirement.None;
+        if (require == GoldfishLoyaltyMode.Requirement.LibraryMatch && action != Operation.SearchLibrary)
+        {
+            Error(at + ".require", "libraryMatch needs a library search");
+        }
+        GoldfishCardFilter? find = null;
+        GoldfishCardFilter? target = null;
+        GoldfishCardFilter? counterIf = null;
+        int? maximum = null;
+        bool team = false;
+        string[] common = ["line", "cost", "action", "keepLoyalty", "maxHand", "require"];
         ManaColor[] colors = [ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green];
         int count = 0;
         int discard = 0;
@@ -31,6 +44,24 @@ internal sealed partial class GoldfishCardRuleReader
         string? subtype = null;
         switch (action)
         {
+            case Operation.SearchLibrary:
+                Fields(item, at, [.. common, "find", "maximumManaValue", "to"]);
+                find = Filter(Get(item, "find"), at + ".find", false);
+                Text(item, "to", at, "hand");
+                maximum = Count(item, "maximumManaValue", at, 100);
+                string cardType = PrintedType(find);
+                CheckBody($"Search your library for {WithArticle(cardType)} card with mana value {maximum} or less, "
+                    + "reveal it, put it into your hand, then shuffle.");
+                break;
+            case Operation.Untap:
+                Fields(item, at, [.. common, "target", "counterIf", "count"]);
+                target = Filter(Get(item, "target"), at + ".target", true);
+                counterIf = Filter(Get(item, "counterIf"), at + ".counterIf", true);
+                count = Count(item, "count", at, 1);
+                string targets = target.Types == CardType.None && target.Alternatives is [var a, var b] && Plain(target)
+                    ? $"{PrintedType(a)} or {PrintedType(b)}" : PrintedType(target);
+                CheckBody($"Untap target {targets}. If it's {WithArticle(PrintedType(counterIf))}, put a +1/+1 counter on it.");
+                break;
             case Operation.AddMana:
                 Fields(item, at, [.. common, "color", "count"]);
                 color = TypedChoice(item, "color", at, colors);
@@ -41,6 +72,7 @@ internal sealed partial class GoldfishCardRuleReader
                     Error(at + ".line", "expected the configured amount of mana in the printed color");
                 }
                 break;
+            case Operation.CreateCreatureToken:
             case Operation.CreateProwessToken:
                 Fields(item, at, [.. common, "color", "secondColor", "subtype", "power", "toughness"]);
                 color = TypedChoice(item, "color", at, colors);
@@ -59,11 +91,38 @@ internal sealed partial class GoldfishCardRuleReader
                 toughness = Count(item, "toughness", at, 100);
                 subtype = Text(item, "subtype", at);
                 string article = power is 8 or 11 or 18 or >= 80 and <= 89 ? "an" : "a";
-                CheckBody($"Create {article} {power}/{toughness} {description} {subtype} creature token with prowess.");
+                string keywords = action == Operation.CreateProwessToken ? " with prowess" : "";
+                CheckBody($"Create {article} {power}/{toughness} {description} {subtype} creature token{keywords}.");
                 if (!Regex.IsMatch(subtype, @"\A[A-Z][a-z]{1,29}\z"))
                 {
-                    Error(at + ".line", "expected a matching single creature token with prowess");
+                    Error(at + ".line", "expected one supported creature subtype");
                 }
+                break;
+            case Operation.Draw:
+                Fields(item, at, [.. common, "count", "teamCounters"]);
+                count = Count(item, "count", at, 10);
+                team = Has(item, "teamCounters");
+                if (team)
+                {
+                    Text(item, "teamCounters", at, "handSize");
+                    // The linked effect must match a bundled printed instruction.
+                    if (!line.Contains($": Draw {Cards(count)}. Then ", StringComparison.Ordinal))
+                    {
+                        Error(at + ".line", "expected the printed draw followed by the counter effect");
+                    }
+                }
+                else
+                {
+                    CheckBody($"Draw {Cards(count)}.");
+                }
+                break;
+            case Operation.Scry:
+                Fields(item, at, [.. common, "count"]);
+                count = Count(item, "count", at, 1);
+                CheckBody($"Scry {count}.");
+                break;
+            case Operation.CopyNextInstantOrSorcery:
+                Fields(item, at, common);
                 break;
             case Operation.DrawDiscard:
                 Fields(item, at, [.. common, "count", "discard"]);
@@ -94,7 +153,35 @@ internal sealed partial class GoldfishCardRuleReader
                 break;
         }
 
-        return new(line, cost, action, count, discard, color, subtype, power, toughness, keep, maxHand);
+        return new(line, cost, action, count, discard, color, subtype, power, toughness, keep, maxHand, Require: require, TeamCounters: team)
+        {
+            Find = find,
+            MaximumManaValue = maximum,
+            Target = target,
+            CounterIf = counterIf,
+        };
+
+        static string WithArticle(string type) => type.StartsWith('a') ? "an " + type : "a " + type;
+
+        static bool Plain(GoldfishCardFilter filter) => !filter.Basic && !filter.Legendary && filter.Subtypes.Length == 0
+            && filter.Tapped is null && !filter.ExcludeSource;
+
+        string PrintedType(GoldfishCardFilter filter)
+        {
+            if (Plain(filter) && filter.Alternatives.Length == 0)
+            {
+                if (filter.Types == (CardType.Artifact | CardType.Creature))
+                {
+                    return "artifact creature";
+                }
+                if (filter.Types is CardType.Creature or CardType.Artifact or CardType.Land)
+                {
+                    return RuleName(filter.Types);
+                }
+            }
+            Error(at, "expected a supported permanent type");
+            return "";
+        }
 
         void CheckBody(string expected)
         {

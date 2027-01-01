@@ -19,15 +19,16 @@ internal sealed partial class GoldfishStackPilot
     internal void CaptureCastEmblem(GoldfishPlayer owner, Effect effect) =>
         Capture(owner, new Item(-1, Effect: effect));
 
-    internal bool ActivateLoyalty(TableGame.Seat seat, Permanent source, GoldfishLoyaltyMode mode)
+    internal bool ActivateLoyalty(TableGame.Seat seat, Permanent source, GoldfishLoyaltyMode mode, Permanent? target)
     {
-        if (!CanActivateAtDecision(seat) || !seat.Player.CanPayLoyalty(source, mode))
+        if (!CanActivateAtDecision(seat) || !seat.Player.CanPayLoyalty(source, mode)
+            || !seat.Player.LegalLoyaltyTarget(source, mode, target))
         {
             return false;
         }
         return AdvanceRoot(() =>
         {
-            int id = _stack.Commit(seat.Position, new Item(source.Id, Source: source, Loyalty: mode));
+            int id = _stack.Commit(seat.Position, new Item(source.Id, Source: source, Loyalty: mode, Subject: target));
             if (id != 0)
             {
                 seat.Player.PayLoyalty(source, mode);

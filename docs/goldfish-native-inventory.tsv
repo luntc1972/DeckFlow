@@ -53,8 +53,6 @@ Goblin Sharpshooter	combo	Require ready damage outlet for repeatable untaps	Tabl
 Harmonic Prodigy	replacement	Additional magecraft triggers from Shamans and other Wizards	GoldfishPlayer.RalModels.cs	trigger multiplier by subtype	GoldfishMagecraftRuleTests.cs	open	2	-
 Harmonic Prodigy	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Ichormoon Gauntlet	trigger	Add loyalty or a power counter on noncreature casts	GoldfishPlayer.RalModels.cs	noncreature cast counters	GoldfishSourceCounterTests.cs	open	2	-
-Jace, Arcane Strategist	activation	Adds loyalty and draws a card	GoldfishPlayer.RalModels.cs	loyalty draw	RalCardModelTests.cs	open	1	-
-Jace, Arcane Strategist	trigger	Grows a creature on the second draw	GoldfishPlayer.RalModels.cs	second draw	missing	open	-	-
 Jadzia Dax, Living Legacy	trigger	Adds a counter and produces green mana at the first main phase	GoldfishPlayer.Doctor.cs	first main counters and mana	missing	open	1	-
 Jaheira, Friend of the Forest	mana	Enable tapping tokens for green while respecting other token payments	GoldfishMana.cs	Granted token mana ability	GoldfishJaheiraTests.cs	open	0	3x CanTapTokenMana
 Jefferies Tube	activation	Can spend three mana and tap to make an attacker unblockable	GoldfishPlayer.Spock.cs	temporary evasion	missing	open	3	-
@@ -85,10 +83,6 @@ Ral, Monsoon Mage	resolution	Exile and return transformed as a new object after 
 Ral, Monsoon Mage	trigger	Flip a coin on an own-turn spell and take damage on a loss	GoldfishRal.cs	Coin flip with conditional outcomes	TableRalTransformTests.cs	open	-	-
 Ral, Monsoon Mage	ownership	Reserves the entire card when its custom back face is available	GoldfishRuleOwnership.cs	face-specific ownership	missing	open	0	card.RalBackFace is not null
 Ral, Monsoon Mage // Ral, Leyline Prodigy	continuous	Discounts spells after transformation	GoldfishPlayer.RalModels.cs	loyalty discount	missing	open	1	-
-Ral, Storm Conduit	activation	Adds two loyalty and bottoms a spare land	GoldfishPlayer.RalModels.cs	scry	missing	open	1	-
-Ral, Storm Conduit	activation	Spends two loyalty to copy the next spell	GoldfishPlayer.RalModels.cs	delayed copy	missing	open	-	-
-Ral, Storm Conduit	policy	Schedules a copy when an instant or sorcery is in hand and otherwise scries	GoldfishPlayer.RalModels.cs	loyalty choice	missing	open	-	-
-Ral, Storm Conduit	trigger	Deals targeted damage on casts and copies	GoldfishPlayer.RalModels.cs	cast and copy damage	missing	open	-	-
 Reanimate	policy	Requires a creature in the graveyard before casting	GoldfishPlayer.Counsel.cs	graveyard eligibility	missing	open	4	-
 Reanimate	resolution	Returns a creature from the pilot's graveyard and loses life equal to mana value	GoldfishPlayer.Counsel.cs	graveyard return and mana value loss	CounselCardModelTests.cs	open	-	-
 Revival // Revenge	policy	Chooses the six mana Revenge half	GoldfishPlayer.Counsel.cs	split spell mode	missing	open	3	-
@@ -115,11 +109,6 @@ Tablet of Discovery	resolution	Play the top card during the turn of entry via te
 Tendrils of Agony	resolution	Resolves one targeted drain per storm copy and original	GoldfishPlayer.Counsel.cs	targeted drain	CounselCardModelTests.cs	open	3	-
 Tendrils of Agony	trigger	Counts spells at cast to determine storm copies	GoldfishPlayer.Counsel.cs	storm	missing	open	-	-
 Teshar, Ancestor's Apostle	trigger	Returns a small creature on a historic cast	GoldfishPlayer.Doctor.cs	historic cast return	missing	open	2	-
-Tezzeret, Cruel Captain	activation	Spends loyalty to search for an artifact	GoldfishPlayer.RalModels.cs	artifact search	missing	open	1	-
-Tezzeret, Cruel Captain	activation	Untaps an artifact or creature and adds a counter to an artifact creature	GoldfishPlayer.RalModels.cs	artifact untap	missing	open	-	-
-Tezzeret, Cruel Captain	policy	Prioritizes searching for a cheap artifact over untapping	GoldfishPlayer.RalModels.cs	loyalty choice	missing	open	-	-
-Tezzeret, Cruel Captain	trigger	Adds loyalty when an artifact enters	GoldfishPlayer.RalModels.cs	artifact entry loyalty	missing	open	-	-
-Tezzeret, Cruel Captain	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 The Emperor of Palamecia // The Lord Master of Hell	trigger	Transforms after accumulating three counters	GoldfishPlayer.RalModels.cs	transform	missing	open	1	-
 The Fourth Doctor	trigger	Create Food on use of a historic top-card permission	GoldfishStackPilot.Models.cs	Play permission with linked reward	missing	open	0	MakeTokens(GoldfishTokenType.Food
 The Lord Master of Hell	trigger	Drains on attack after transformation	GoldfishPlayer.RalModels.cs	attack drain	missing	open	2	-
@@ -133,10 +122,6 @@ The Ozolith	ownership	Reserves the entire card for its direct hook	GoldfishRuleO
 The Soul Stone	activation	Pays mana and exiles a creature to harness	GoldfishPlayer.Counsel.cs	harness cost	missing	open	2	-
 The Soul Stone	trigger	Returns a creature during upkeep while harnessed	GoldfishPlayer.Counsel.cs	upkeep reanimation	missing	open	-	-
 The Soul Stone	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-The Theorist, Jace Beleren	activation	Creates an Illusion and adds loyalty	GoldfishPlayer.RalModels.cs	loyalty token	missing	open	1	-
-The Theorist, Jace Beleren	activation	Draws three and gives the team counters equal to hand size	GoldfishPlayer.RalModels.cs	loyalty finisher	missing	open	-	-
-The Theorist, Jace Beleren	policy	Uses the finisher at six loyalty with a creature present	GoldfishPlayer.RalModels.cs	loyalty choice	missing	open	-	-
-The Theorist, Jace Beleren	trigger	Draws at the beginning of each opposing draw step	GoldfishPlayer.RalModels.cs	opponent draw	missing	open	-	-
 Toxic Deluge	activation	Pays life on cast to determine the reduction	GoldfishPlayer.Counsel.cs	life payment	missing	open	3	-
 Toxic Deluge	resolution	Pays life for a creature toughness reduction	GoldfishPlayer.Counsel.cs	X toughness reduction	missing	open	-	-
 Toxic Deluge	ownership	Suppress the generic sweep before resolving the special model	GoldfishPlayer.cs	Exclusive sweep ownership	missing	open	1	-

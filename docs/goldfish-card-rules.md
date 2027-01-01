@@ -605,6 +605,19 @@ The `loyalty` array orders the pilot’s preferred choices. Each entry gives a p
 - [Chandra, Torch of Defiance](../DeckFlow.Core/Goldfish/CardRules/chandra-torch-of-defiance.json) supports `grantDamageOnCast` and `addMana`. The policy targets opponents with the damage emblem.
 - [Chandra, Chill of Compliance](../DeckFlow.Core/Goldfish/CardRules/chandra-chill-of-compliance.json) supports `grantDrawOnCast` and `surveilToHand`. The latter puts a qualifying card into the graveyard before moving it to hand.
 
+## Loyalty targets and related triggers
+
+Combine a `loyalty` array and an independent `rules` array on the same planeswalker. An activation pays the signed cost once. The source does not need to survive for that activation to resolve. A chosen target must still be legal at resolution.
+
+| Card | Loyalty actions | Trigger |
+| --- | --- | --- |
+| Jace, Arcane Strategist | `draw` | `secondCardDrawn` adds a counter to a creature you control. |
+| The Theorist, Jace Beleren | `createCreatureToken` or `draw` with `teamCounters: "handSize"` | `opponentDrawStep` draws after the opponent’s turn-based draw. |
+| Ral, Storm Conduit | `scry` or `copyNextInstantOrSorcery` | `castOrCopyInstantOrSorcery` targets an opponent for damage. The stack pilot keeps the original choices and checks their legality again when the copy resolves. A copy can resolve after the original has been countered. The older simulator resolves copies immediately and does not reproduce every interaction with a target. |
+| Tezzeret, Cruel Captain | `searchLibrary` or `untap` | `artifactEnters` adds loyalty for each artifact, including each token in a batch. |
+
+Use `require` to indicate a preference for a mode with a library match, a creature on the battlefield or an instant or sorcery in hand. Tezzeret’s untap uses a union of artifact and creature targets and `counterIf` to test for both types on resolution. His emblem remains outside this model.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

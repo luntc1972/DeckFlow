@@ -1,0 +1,58 @@
+{
+  "card": "Tezzeret, Cruel Captain",
+  "note": "Gain loyalty on artifact entries. Find a cheap artifact or untap a permanent, preferring an artifact creature.",
+  "rules": [
+    {
+      "line": "Whenever an artifact you control enters, put a loyalty counter on Tezzeret.",
+      "when": "artifactEnters",
+      "do": [
+        {
+          "action": "addSourceCounters",
+          "counter": "loyalty",
+          "count": 1
+        }
+      ]
+    }
+  ],
+  "loyalty": [
+    {
+      "cost": -3,
+      "action": "searchLibrary",
+      "find": {
+        "types": [
+          "artifact"
+        ]
+      },
+      "maximumManaValue": 1,
+      "to": "hand",
+      "require": "libraryMatch",
+      "line": "-3: Search your library for an artifact card with mana value 1 or less, reveal it, put it into your hand, then shuffle."
+    },
+    {
+      "cost": 0,
+      "action": "untap",
+      "target": {
+        "anyOf": [
+          {
+            "types": [
+              "artifact"
+            ]
+          },
+          {
+            "types": [
+              "creature"
+            ]
+          }
+        ]
+      },
+      "counterIf": {
+        "types": [
+          "artifact",
+          "creature"
+        ]
+      },
+      "count": 1,
+      "line": "0: Untap target artifact or creature. If it's an artifact creature, put a +1/+1 counter on it."
+    }
+  ]
+}

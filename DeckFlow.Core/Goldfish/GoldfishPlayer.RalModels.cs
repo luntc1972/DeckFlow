@@ -5,17 +5,13 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Plays supported spell, magecraft, loyalty and library decisions for the Ral package.</summary>
 internal sealed partial class GoldfishPlayer
 {
-    private const string StormConduit = "Ral, Storm Conduit";
-    private const string JaceStrategist = "Jace, Arcane Strategist";
-    private const string JaceTheorist = "The Theorist, Jace Beleren";
     private const string Emperor = "The Emperor of Palamecia // The Lord Master of Hell";
     private const string Stella = "Stella Lee, Wild Card";
-    private const string Tezzeret = "Tezzeret, Cruel Captain";
     private const string Veyran = "Veyran, Voice of Duality";
     private const string Whale = "Dreamtide Whale";
 
-    private int _ralCopies;
-    private int _ralSpellTurn = -1;
+    private int _delayedSpellCopies;
+    private int _delayedCopyTurn = -1;
     private int _ralDiscountUntil;
     private Dictionary<Permanent, int>? _ralUsed;
     private Dictionary<Permanent, int>? _ralLevels;
@@ -24,21 +20,17 @@ internal sealed partial class GoldfishPlayer
     internal static string? RalModel(string name) => name switch
     {
         "Ral, Monsoon Mage // Ral, Leyline Prodigy" => "Transformed loyalty discount and targeted damage with conditional draw.",
-        Tezzeret => "Artifact loyalty, artifact search and untap.",
         Whale => "Time counters and second-spell proliferation.",
         "Galvanic Iteration" => "Copy the next instant or sorcery this turn.",
         "Harmonic Prodigy" => "Additional magecraft triggers from Shamans and other Wizards.",
         "Ichormoon Gauntlet" => "Add loyalty or a power counter on noncreature casts.",
-        JaceStrategist => "Draw for loyalty and grow a creature on the second draw.",
         "Luxior, Giada's Gift" => "Equip a planeswalker and give it +1/+1 for each counter on it.",
         "Proft's Eidetic Memory" => "No cleanup limit and beginning-of-combat counters.",
         "Radstorm" => "Storm copies for previous own casts this turn.",
-        StormConduit => "Targeted damage on casts and copies, scry or copy the next spell.",
         Stella => "Playable exile on the second spell for this turn and tap for copies.",
         "Tablet of Discovery" => "Play the top card during the turn of entry via temporary exile.",
         Emperor => "Transform after three counters using printed mana value and drain on attack.",
         "The Ozolith" => "Store departing power counters and redistribute at combat.",
-        JaceTheorist => "Opponent draws, Illusions and a loyalty finisher.",
         "Valakut Awakening // Valakut Stoneforge" => "Bottom spare lands and draw replacements plus one.",
         Veyran => "Temporary growth and additional modeled magecraft triggers.",
         "Vivi Ornitier" => "Produce blue or red mana once per own turn.",
@@ -59,10 +51,10 @@ internal sealed partial class GoldfishPlayer
         .OrderByDescending(p => Ready(p) && !p.Tapped).ThenByDescending(p => p.Power).FirstOrDefault();
 
     /// <summary>Tracks delayed copies that expire at the end of this turn.</summary>
-    private void ScheduleRalCopy()
+    private void ScheduleNextSpellCopy()
     {
-        _ralCopies = _ralSpellTurn == Driver.Turn ? _ralCopies + 1 : 1;
-        _ralSpellTurn = Driver.Turn;
+        _delayedSpellCopies = _delayedCopyTurn == Driver.Turn ? _delayedSpellCopies + 1 : 1;
+        _delayedCopyTurn = Driver.Turn;
     }
 
     /// <summary>Handles cast events only. Copies cannot count as new casts or consume other delayed copies.</summary>
@@ -75,8 +67,8 @@ internal sealed partial class GoldfishPlayer
         int copies = 0;
         if (spell)
         {
-            copies = _ralSpellTurn == Driver.Turn ? _ralCopies : 0;
-            _ralCopies = 0;
+            copies = _delayedCopyTurn == Driver.Turn ? _delayedSpellCopies : 0;
+            _delayedSpellCopies = 0;
             copies += (SpellsCastThisTurn - 1) * (_stormEmblems + (card.Name == "Radstorm" ? 1 : 0));
         }
 
@@ -141,27 +133,35 @@ internal sealed partial class GoldfishPlayer
         TriggerMagecraft();
         for (int i = 0; i < copies && !Driver.Finished; i++)
         {
-            TriggerMagecraft();
-            if (card.SpellMode is not null)
+            if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } stack })
             {
-                if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } stack })
+                if (!stack.CaptureNextSpellCopy(this, id, card))
                 {
-                    stack.CaptureModeCopy(this, card, modeTarget);
+                    break;
                 }
-                else
-                {
-                    ResolveSpellMode(card, modeTarget);
-                }
-                continue;
             }
-            GoldfishEffects.Apply(this, card, Trigger.Resolution, null);
-            ResolveSpellRules(card);
-            ResolveRal(id, null);
+            else
+            {
+                TriggerMagecraft();
+                ResolveModeledCopy(id, card, modeTarget);
+            }
         }
     }
 
+    internal void ResolveModeledCopy(int id, GoldfishCard card, Permanent? modeTarget)
+    {
+        if (card.SpellMode is not null)
+        {
+            ResolveSpellMode(card, modeTarget);
+            return;
+        }
+        GoldfishEffects.Apply(this, card, Trigger.Resolution, null);
+        ResolveSpellRules(card);
+        ResolveRal(id, null);
+    }
+
     /// <summary>Triggers magecraft for each cast or copy, accounting for the controller's trigger multipliers.</summary>
-    private void TriggerMagecraft()
+    internal void TriggerMagecraft()
     {
         int bonus = Board.Count(p => p.Card.Name == Veyran);
         int prodigies = Board.Count(p => p.Card.Name == "Harmonic Prodigy");
@@ -184,23 +184,31 @@ internal sealed partial class GoldfishPlayer
                 {
                     if (rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery && source.Charge >= rule.MinimumCharge)
                     {
-                        ResolveRuleAction(source, rule.Actions[0], times);
+                        var action = rule.Actions[0];
+                        if (action.Action != GoldfishOperation.DamageOpponent)
+                        {
+                            ResolveRuleAction(source, action, times);
+                            continue;
+                        }
+                        for (int i = 0; i < times && !Driver.Finished; i++)
+                        {
+                            if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot })
+                            {
+                                pilot.CaptureRule(this, source, action, this);
+                            }
+                            else
+                            {
+                                Driver.DrainOpponents(true, action.Count, null);
+                            }
+                        }
                     }
                 }
             }
 
-            switch (source.Card.Name)
+            if (source.Card.Name == Veyran)
             {
-                case Veyran:
-                    source.TemporaryPower += times;
-                    source.TemporaryToughness += times;
-                    break;
-                case StormConduit:
-                    for (int i = 0; i < times && !Driver.Finished; i++)
-                    {
-                        Driver.DrainOpponents(true, 1, null);
-                    }
-                    break;
+                source.TemporaryPower += times;
+                source.TemporaryToughness += times;
             }
         }
     }
@@ -212,7 +220,7 @@ internal sealed partial class GoldfishPlayer
         switch (card.Name)
         {
             case "Galvanic Iteration":
-                ScheduleRalCopy();
+                ScheduleNextSpellCopy();
                 break;
             case "Tablet of Discovery" when source is not null:
                 ExilePlayableTop();
@@ -245,38 +253,23 @@ internal sealed partial class GoldfishPlayer
         _remaining++;
     }
 
-    /// <summary>Records the second draw and the number of extra draws available to Proft's combat trigger.</summary>
+    /// <summary>Resolves the level-three class counter trigger for each draw.</summary>
     private void DrawRal(int count)
     {
-        int counters = _modelDraws - count < 2 && _modelDraws >= 2 ? Board.Count(p => p.Card.Name == JaceStrategist) : 0;
-        if (_ralLevels is not null)
-        {
-            counters += count * Board.Count(p => p.Card.Name == "Wizard Class" && _ralLevels.GetValueOrDefault(p) == 3);
-        }
-
+        int counters = _ralLevels is null ? 0
+            : count * Board.Count(p => p.Card.Name == "Wizard Class" && _ralLevels.GetValueOrDefault(p) == 3);
         if (counters > 0 && RalTarget() is { } target)
         {
             GoldfishEffects.AddPowerCounters(this, target, counters);
         }
     }
 
-    /// <summary>Places time counters and rewards artifacts entering under Tezzeret.</summary>
+    /// <summary>Places the initial time counters.</summary>
     private void EnterRal(Permanent permanent)
     {
         if (permanent.Card.Name == Whale)
         {
             permanent.ForeshadowCounters = 2;
-        }
-
-        if (permanent.Artifact)
-        {
-            foreach (var source in Board)
-            {
-                if (source.Card.Name == Tezzeret)
-                {
-                    source.LoyaltyCounters++;
-                }
-            }
         }
     }
 
@@ -300,16 +293,6 @@ internal sealed partial class GoldfishPlayer
             {
                 Remove(whale);
             }
-        }
-    }
-
-    /// <summary>Triggers The Theorist at the beginning of each opponent's draw step.</summary>
-    internal void OpponentTurnRal()
-    {
-        int cards = Board.Count(p => p.Card.Name == JaceTheorist);
-        if (cards > 0)
-        {
-            Draw(cards);
         }
     }
 
@@ -409,43 +392,6 @@ internal sealed partial class GoldfishPlayer
 
                     p.AttachTo(equipped, animateWithCounters: true);
                     break;
-                case JaceStrategist:
-                    p.LoyaltyCounters++;
-                    Draw(1);
-                    break;
-                case JaceTheorist:
-                    if (p.LoyaltyCounters >= 6 && Board.Exists(c => c.Creature))
-                    {
-                        p.LoyaltyCounters -= 6;
-                        Draw(3);
-                        foreach (var creature in Board.Where(c => c.Creature).ToArray())
-                        {
-                            GoldfishEffects.AddPowerCounters(this, creature, Hand.Count);
-                        }
-                    }
-                    else
-                    {
-                        p.LoyaltyCounters++;
-                        GoldfishEffects.CreateToken(this, 1, subtypes: ["Illusion"], colors: ManaColor.Blue);
-                    }
-                    break;
-                case StormConduit:
-                    if (p.LoyaltyCounters >= 2 && Hand.Any(i => Card(i).IsInstantOrSorcerySpell))
-                    {
-                        p.LoyaltyCounters -= 2;
-                        ScheduleRalCopy();
-                    }
-                    else
-                    {
-                        p.LoyaltyCounters += 2;
-                        if (TopCard >= 0 && Card(TopCard).IsLand && Hand.Any(i => Card(i).IsLand))
-                        {
-                            int top = TopCard;
-                            RemoveTop();
-                            BottomRalCard(top);
-                        }
-                    }
-                    break;
                 case "Ral, Leyline Prodigy":
                     if (p.LoyaltyCounters >= 2 && Board.Exists(c => c != p && (c.Card.PermanentColors & ManaColor.Blue) != 0))
                     {
@@ -458,9 +404,6 @@ internal sealed partial class GoldfishPlayer
                         p.LoyaltyCounters++;
                         _ralDiscountUntil = Driver.OwnTurns + 1;
                     }
-                    break;
-                case Tezzeret:
-                    ActivateTezzeret(p);
                     break;
                 default:
                     continue;
@@ -492,38 +435,6 @@ internal sealed partial class GoldfishPlayer
         if (level == 2 && !Driver.Finished && Mana.Pay(new Cost { Generic = 4, Symbols = [new Symbol(ManaColor.Blue)] }))
         {
             _ralLevels[source] = 3;
-        }
-    }
-
-    /// <summary>Finds a cheap artifact if available, otherwise untaps a useful permanent.</summary>
-    private void ActivateTezzeret(Permanent source)
-    {
-        if (source.LoyaltyCounters >= 3)
-        {
-            for (int i = _remaining - 1; i >= 0; i--)
-            {
-                int id = _library[i];
-                if (Card(id).ManaValue <= 1 && (Card(id).Types & CardType.Artifact) != 0)
-                {
-                    source.LoyaltyCounters -= 3;
-                    var search = CaptureLibrarySearch();
-                    Hand.Add(id);
-                    SetAside(i);
-                    Shuffle();
-                    search?.Resolve();
-                    return;
-                }
-            }
-        }
-
-        var target = Board.Find(p => p.Artifact && p.Creature) ?? Board.Find(p => (p.Artifact || p.Creature) && p.Tapped);
-        if (target is not null)
-        {
-            target.Tapped = false;
-            if (target.Artifact && target.Creature)
-            {
-                GoldfishEffects.AddPowerCounters(this, target, 1);
-            }
         }
     }
 }

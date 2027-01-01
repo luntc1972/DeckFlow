@@ -558,6 +558,14 @@ internal sealed partial class GoldfishPlayer
         StartCardModels();
     }
 
+    // Beginning-of-draw-step triggers wait until after the turn-based draw.
+    private void DrawForTurn()
+    {
+        var pending = CaptureRivalReactions(GoldfishRuleEvent.OpponentDrawStep);
+        Draw(1);
+        pending?.Resolve();
+    }
+
     /// <summary>Runs draw, precombat and postcombat main phases, combat, and end-step effects.</summary>
     internal void PlayOwnTurn()
     {
@@ -566,11 +574,11 @@ internal sealed partial class GoldfishPlayer
         var stack = (Driver as TableGame.Seat)?.Game.StackPilot;
         if (stack is null)
         {
-            Draw(1);
+            DrawForTurn();
         }
         else
         {
-            stack.AdvanceTurnAction(() => Draw(1));
+            stack.AdvanceTurnAction(DrawForTurn);
             if (Driver.Finished)
             {
                 return;

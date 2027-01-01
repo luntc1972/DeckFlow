@@ -13,6 +13,50 @@ internal sealed partial class GoldfishPlayer
         && Board.Contains(source) && source.Card.LoyaltyModes.Contains(mode) && source.LoyaltyCounters + mode.Cost >= 0
         && _ralUsed?.GetValueOrDefault(source, -1) != Driver.Turn;
 
+    internal bool LegalLoyaltyTarget(Permanent source, GoldfishLoyaltyMode mode, Permanent? target)
+    {
+        if (mode.Target is null)
+        {
+            return target is null;
+        }
+        return target is not null && !target.Removed && Board.Contains(target) && mode.Target.Matches(target, source)
+            && (target.Creature ? GoldfishCounterEngineCards.CanTargetControlledCreature(this, source, target)
+                : GoldfishCounterEngineCards.CanTargetForCounter(source, target));
+    }
+
+    private Permanent? ChooseLoyaltyTarget(Permanent source, GoldfishLoyaltyMode mode)
+    {
+        Permanent? tapped = null;
+        foreach (var target in Board)
+        {
+            if (!LegalLoyaltyTarget(source, mode, target))
+            {
+                continue;
+            }
+            if (mode.CounterIf?.Matches(target, source) == true)
+            {
+                return target;
+            }
+            if (target.Tapped)
+            {
+                tapped ??= target;
+            }
+        }
+        return tapped;
+    }
+
+    private bool HasLoyaltySearchResult(GoldfishLoyaltyMode mode)
+    {
+        foreach (int id in Library)
+        {
+            if (mode.AcceptsCard(Card(id)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void TryActivateLoyalty(Permanent source)
     {
         var seat = Driver as TableGame.Seat;
@@ -25,18 +69,26 @@ internal sealed partial class GoldfishPlayer
         {
             // Printed costs determine legality. Remaining counters and hand size guide policy.
             if (!CanPayLoyalty(source, mode) || source.LoyaltyCounters + mode.Cost < mode.KeepLoyalty
+                || (mode.Require == GoldfishLoyaltyMode.Requirement.Creature && !Board.Exists(c => c.Creature && !c.Removed))
+                || (mode.Require == GoldfishLoyaltyMode.Requirement.InstantOrSorceryInHand && !Hand.Any(id => Card(id).IsInstantOrSorcerySpell))
+                || (mode.Require == GoldfishLoyaltyMode.Requirement.LibraryMatch && !HasLoyaltySearchResult(mode))
                 || (mode.MaxHand is int maximum && Hand.Count > maximum))
+            {
+                continue;
+            }
+            var target = mode.Target is null ? null : ChooseLoyaltyTarget(source, mode);
+            if (mode.Target is not null && target is null)
             {
                 continue;
             }
             if (pilot is not null)
             {
-                pilot.ActivateLoyalty(seat!, source, mode);
+                pilot.ActivateLoyalty(seat!, source, mode, target);
             }
             else
             {
                 PayLoyalty(source, mode);
-                ResolveLoyalty(mode);
+                ResolveLoyalty(source, mode, target);
             }
             return;
         }
@@ -53,16 +105,54 @@ internal sealed partial class GoldfishPlayer
     }
 
     // The ability can resolve after paying its cost has removed its source.
-    internal void ResolveLoyalty(GoldfishLoyaltyMode mode)
+    internal bool ResolveLoyalty(Permanent source, GoldfishLoyaltyMode mode, Permanent? target)
     {
+        if (!LegalLoyaltyTarget(source, mode, target))
+        {
+            return false;
+        }
         switch (mode.Kind)
         {
+            case LoyaltyAction.SearchLibrary:
+                SearchForMatchingCard(mode.AcceptsCard);
+                break;
+            case LoyaltyAction.Untap:
+                var recipient = target!;
+                recipient.Tapped = false;
+                if (mode.CounterIf?.Matches(recipient, source) == true)
+                {
+                    GoldfishEffects.AddPowerCounters(this, recipient, mode.Count);
+                }
+                break;
             case LoyaltyAction.AddMana:
                 Mana.Float(new Mana(mode.Colors, mode.Count));
                 break;
+            case LoyaltyAction.Draw:
+                Draw(mode.Count);
+                if (mode.TeamCounters && !Driver.Finished)
+                {
+                    int counters = Hand.Count;
+                    foreach (var creature in Board.Where(p => p.Creature && !p.Removed).ToArray())
+                    {
+                        GoldfishEffects.AddPowerCounters(this, creature, counters);
+                    }
+                }
+                break;
+            case LoyaltyAction.Scry:
+                if (TopCard >= 0 && Card(TopCard).IsLand && Hand.Any(i => Card(i).IsLand))
+                {
+                    int top = TopCard;
+                    RemoveTop();
+                    BottomRalCard(top);
+                }
+                break;
+            case LoyaltyAction.CopyNextInstantOrSorcery:
+                ScheduleNextSpellCopy();
+                break;
+            case LoyaltyAction.CreateCreatureToken:
             case LoyaltyAction.CreateProwessToken:
                 GoldfishEffects.CreateToken(this, mode.Power, subtypes: [mode.Subtype!], toughness: mode.Toughness,
-                    colors: mode.Colors, prowess: true);
+                    colors: mode.Colors, prowess: mode.Kind == LoyaltyAction.CreateProwessToken);
                 break;
             case LoyaltyAction.SurveilToHand:
                 // Leave a miss on top. On a hit, perform both zone changes without drawing.
@@ -91,6 +181,7 @@ internal sealed partial class GoldfishPlayer
                 (_castEmblems ??= []).Add(new Effect(kind, Trigger.SpellCast, mode.Count));
                 break;
         }
+        return true;
     }
 
     private void TriggerCastEmblems()

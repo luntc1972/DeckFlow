@@ -26,6 +26,7 @@ internal sealed class GoldfishDeckFacts
         HasCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastSpell && rule.Controller != "opponent"));
         HasRivalCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastSpell && rule.Controller != "you"));
         HasRivalSearchRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OpponentSearchesLibrary));
+        HasRivalDrawStepRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OpponentDrawStep));
         HasRivalSecondDrawRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OpponentDrawsSecondCard));
         HasOpponentCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OpponentCastsSpell));
         HasContinuousRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.Continuous
@@ -71,6 +72,7 @@ internal sealed class GoldfishDeckFacts
         HasOpponentCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentCastsSpell));
         HasOpponentDrawEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentDrawsCard));
         HasHistoricCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.HistoricCastOnceEachTurn));
+        HasArtifactEntryRules = Cards.Any(card => card.Rules.Any(rule => rule.When == GoldfishRuleEvent.ArtifactEnters));
         HasCreatureOrArtifactEntry = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CreatureOrArtifactEnters));
         HasSecondSpellEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.PlayerSecondSpell));
         HasDeathReturn = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ReturnAsEnchantment));
@@ -80,7 +82,7 @@ internal sealed class GoldfishDeckFacts
         HasAttackEntries = Cards.Any(card => card.Rules.Any(rule => rule.AttackEntry));
         HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
         NeedsTriggerQueue = HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents
-            || HasCreatureOrArtifactEntry || HasSecondSpellEvents || HasDeathReturn
+            || HasArtifactEntryRules || HasCreatureOrArtifactEntry || HasSecondSpellEvents || HasDeathReturn
             || HasOpponentDrawEvents || HasOtherPermanentEntryEvents || HasLegendaryCastEvents || HasTokenBatchEvents || HasCreatureEntryRules
             || Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
@@ -168,6 +170,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasCastRules { get; }
     internal bool HasRivalCastRules { get; }
     internal bool HasRivalSearchRules { get; }
+    internal bool HasRivalDrawStepRules { get; }
     internal bool HasRivalSecondDrawRules { get; }
     internal bool HasOpponentCastRules { get; }
     internal bool HasContinuousRules { get; }
@@ -203,6 +206,7 @@ internal sealed class GoldfishDeckFacts
 
     internal bool HasNontokenCreatureEntryEvents { get; }
     internal bool HasHistoricCastEvents { get; }
+    internal bool HasArtifactEntryRules { get; }
     internal bool HasCreatureOrArtifactEntry { get; }
     internal bool HasSecondSpellEvents { get; }
     internal bool HasDeathReturn { get; }
