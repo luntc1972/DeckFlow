@@ -134,6 +134,11 @@ public sealed record GoldfishCard
     /// <summary>Creature subtypes given by the type line or token instruction.</summary>
     public IReadOnlyList<string> CreatureSubtypes { get; init; } = [];
 
+    internal bool AllCreatureTypes { get; init; }
+
+    internal bool HasCreatureSubtype(string subtype) =>
+        AllCreatureTypes || CreatureSubtypes.Contains(subtype, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The mana cost to cycle this card from hand.</summary>
     public Cost? CyclingCost { get; init; }
 

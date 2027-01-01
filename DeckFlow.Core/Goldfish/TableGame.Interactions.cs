@@ -120,6 +120,21 @@ internal sealed partial class TableGame
         }
     }
 
+    internal void ClearPhasedEffects(Seat owner)
+    {
+        if (_slippedCreatures is null)
+        {
+            return;
+        }
+        foreach (var phased in _slippedCreatures)
+        {
+            if (phased.Owner == owner)
+            {
+                phased.Card.ClearTemporaryEffects();
+            }
+        }
+    }
+
     /// <summary>Returns phased permanents before their controller untaps without firing entry triggers.</summary>
     internal static void ReturnPhasedCreatures(Seat active)
     {

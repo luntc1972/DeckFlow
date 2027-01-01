@@ -11,9 +11,10 @@ internal sealed partial class GoldfishPlayer
     {
         private readonly GoldfishCard _frontFace = card;
         private GoldfishCard? _transformedFace;
+        private GoldfishCard? _animatedFace;
         private int? _startingToughness = card.Toughness;
 
-        internal GoldfishCard Card => _transformedFace ?? _frontFace;
+        internal GoldfishCard Card => _animatedFace ?? _transformedFace ?? _frontFace;
         internal int Id { get; } = id;
         internal int Entered { get; } = turn;
         internal int EnteredOnOwnerTurn { get; } = ownerTurns ?? turn;
@@ -44,7 +45,8 @@ internal sealed partial class GoldfishPlayer
                 }
             }
         }
-        internal bool Creature => AnimatedBasePower.HasValue || (!Land && (LeavesAfterCombat || IsCreatureAtCharge(Card, Charge)));
+        internal bool Creature => _animatedFace is not null || AnimatedBasePower.HasValue
+            || (!Land && (LeavesAfterCombat || IsCreatureAtCharge(Card, Charge)));
         internal bool Artifact => (Card.Types & CardType.Artifact) != 0;
         internal int? AnimatedBasePower
         {
@@ -67,10 +69,15 @@ internal sealed partial class GoldfishPlayer
             ? owner.ScalingTokenBonus(kind)
             : 0;
         private int _power = power;
+        private readonly int _startingPower = power;
+        // SetFace already adjusts _power by the difference in printed power. Animation
+        // replaces that base while retaining counters and other permanent adjustments.
+        private int AnimationBonus => _animatedFace is null ? 0
+            : _animatedFace.Power - _startingPower - ((_transformedFace ?? _frontFace).Power - _frontFace.Power);
         internal int Power
         {
-            get => _power + ScalingBonus;
-            set => _power = value - ScalingBonus;
+            get => _power + ScalingBonus + AnimationBonus;
+            set => _power = value - ScalingBonus - AnimationBonus;
         }
         internal int PowerCounters { get; set; }
         internal int ForeshadowCounters { get; set; }
@@ -84,13 +91,14 @@ internal sealed partial class GoldfishPlayer
         internal int TemporaryPower { get; set; }
         internal int? BaseToughness
         {
-            get => _transformedFace?.Toughness ?? _startingToughness;
+            get => _animatedFace?.Toughness ?? _transformedFace?.Toughness ?? _startingToughness;
             init => _startingToughness = value;
         }
-        internal int StartingPower { get; } = power;
+        internal int StartingPower => _animatedFace?.Power ?? _startingPower;
         internal int TemporaryToughness { get; set; }
         internal bool TemporaryIndestructible { get; set; }
         internal bool TemporaryTrample { get; set; }
+        internal bool TemporaryHaste { get; set; }
 
         internal bool HasTrample => TemporaryTrample || (Card.TrampleCharge is int charge && Charge >= charge);
 
@@ -99,11 +107,51 @@ internal sealed partial class GoldfishPlayer
         {
             if (_transformedFace != face)
             {
-                Power += (face ?? _frontFace).Power - Card.Power;
+                Power += (face ?? _frontFace).Power - (_transformedFace ?? _frontFace).Power;
                 _transformedFace = face;
                 CheckAttachments();
             }
         }
+
+        // The underlying land and its abilities survive this temporary change of characteristics.
+        internal void AnimateLand(GoldfishLandAnimation animation, int basePower, int baseToughness)
+        {
+            GoldfishCard land = _transformedFace ?? _frontFace;
+            _animatedFace = land with
+            {
+                IsCreature = true,
+                Types = land.Types | CardType.Creature | (animation.Artifact ? CardType.Artifact : default),
+                Power = basePower,
+                Toughness = baseToughness,
+                HasFlying = land.HasFlying || animation.Flying,
+                IsEvasive = land.IsEvasive || animation.Flying,
+                AllCreatureTypes = land.AllCreatureTypes || animation.AllCreatureTypes,
+                CreatureSubtypes = [.. land.CreatureSubtypes, .. animation.Subtypes],
+                Subtypes = [.. land.Subtypes, .. animation.Subtypes],
+                Effects = animation.Infect
+                    ? [.. land.Effects, new Effect(EffectKind.Infect, Trigger.Continuous, 1)]
+                    : land.Effects,
+            };
+            AnimatedBasePower = null;
+            CheckAttachments();
+        }
+
+        internal void ClearTemporaryEffects()
+        {
+            TemporaryPower = 0;
+            TemporaryToughness = 0;
+            TemporaryIndestructible = false;
+            TemporaryTrample = false;
+            TemporaryHaste = false;
+            TemporaryUnblockable = false;
+            AnimatedBasePower = null;
+            if (_animatedFace is not null)
+            {
+                _animatedFace = null;
+                CheckAttachments();
+            }
+        }
+
         private int _toughnessAdjustment;
         internal int ToughnessAdjustment
         {
@@ -404,8 +452,10 @@ internal sealed partial class GoldfishPlayer
     internal bool AfterCombat { get; private set; }
 
     /// <summary>Checks whether the permanent can act through summoning sickness.</summary>
-    internal bool Ready(Permanent permanent) => !permanent.Creature
-        || permanent.Card.HasHaste || permanent.HasProtectiveEquipment || permanent.Entered < _lastTurn;
+    internal bool Ready(Permanent permanent) => !permanent.Creature || ReadyAsCreature(permanent);
+
+    private bool ReadyAsCreature(Permanent permanent) =>
+        permanent.Card.HasHaste || permanent.TemporaryHaste || permanent.HasProtectiveEquipment || permanent.Entered < _lastTurn;
     /// <summary>Uses the scripted combat roll when supplied and the pilot's random stream otherwise.</summary>
     internal double CombatRoll() => _script?.CombatRoll?.Invoke() ?? PolicyRandom.NextDouble();
 
@@ -717,6 +767,19 @@ internal sealed partial class GoldfishPlayer
             EndStargazerCombat();
         }
 
+        // Phasing out keeps the object, but effects lasting until end of turn still expire.
+        if (Driver is TableGame.Seat seat)
+        {
+            seat.Game.ClearPhasedEffects(seat);
+        }
+        if (_phasedShips is not null)
+        {
+            foreach (Permanent ship in _phasedShips)
+            {
+                ship.ClearTemporaryEffects();
+            }
+        }
+
         _inOwnTurn = false;
         _playableExile?.Clear();
         AfterCombat = false;
@@ -729,12 +792,7 @@ internal sealed partial class GoldfishPlayer
             }
             else
             {
-                permanent.TemporaryPower = 0;
-                permanent.TemporaryToughness = 0;
-                permanent.TemporaryIndestructible = false;
-                permanent.AnimatedBasePower = null;
-                permanent.TemporaryTrample = false;
-                permanent.TemporaryUnblockable = false;
+                permanent.ClearTemporaryEffects();
             }
         }
     }

@@ -89,7 +89,8 @@ internal sealed class GoldfishDeckFacts
         HasCreatureTapActivations = Cards.Any(card => card.Effects.Any(effect => effect.ActivationSubtype is not null));
         HasLandsFromTop = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.LandsFromTop));
         HasHistoricFromTop = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.HistoricFromTop));
-        HasCombatKeywords = Cards.Any(card => card.Effects.Any(effect => effect.Kind is >= EffectKind.DoubleStrike and <= EffectKind.Fabricate));
+        HasCombatKeywords = Cards.Any(card => card.LandActivation?.Animation?.Infect == true
+            || card.Effects.Any(effect => effect.Kind is >= EffectKind.DoubleStrike and <= EffectKind.Fabricate));
         HasActivations = Cards.Any(card => card.Effects.Any(effect => effect.ActivationCost is not null));
         BatchDeaths = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.CreatureDies or Trigger.OtherCreatureDies));
         ComboAttempts = GoldfishCombos.BuildAttempts(Cards, deck.Combos);

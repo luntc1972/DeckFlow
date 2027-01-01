@@ -14,7 +14,6 @@ internal sealed partial class GoldfishPlayer
     {
         "Inventors' Fair" => "Gains life and can search for an artifact with three artifacts in play.",
         "Treasure Vault" => "Converts available mana into Treasure by sacrificing the land.",
-        "Mutavault" or "Inkmoth Nexus" => "Pays one to animate the land for combat.",
         "Urza's Saga" => "Supports Construct creation and the final artifact search.",
         LandBoseiju or LandOtawara => "Channels from hand against a rival permanent using the legendary discount.",
         _ => null,
@@ -281,19 +280,6 @@ internal sealed partial class GoldfishPlayer
                     break;
                 case "Urza's Saga" when Driver.OwnTurns > land.EnteredOnOwnerTurn && PayLandAbility(land, 2):
                     MakeScalingToken(GoldfishScalingToken.Construct);
-                    break;
-                case "Mutavault" or "Inkmoth Nexus" when !AfterCombat && land.AnimatedBasePower is null && Ready(land)
-                    && Mana.Pay(new Cost { Generic = 1 }, unavailable: [land.Id]):
-                    land.AnimatedBasePower = land.Card.Name == "Mutavault" ? 2 : 1;
-                    if (land.Card.Name == "Inkmoth Nexus")
-                    {
-                        land.SetFace(land.Card with
-                        {
-                            Types = land.Card.Types | CardType.Artifact | CardType.Creature,
-                            HasFlying = true,
-                            Effects = [new Effect(EffectKind.Infect, Trigger.Continuous, 1)],
-                        });
-                    }
                     break;
             }
         }

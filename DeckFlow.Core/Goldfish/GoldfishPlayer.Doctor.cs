@@ -140,10 +140,7 @@ internal sealed partial class GoldfishPlayer
             {
                 creature.TemporaryPower += x;
                 creature.TemporaryToughness += x;
-                if (!Ready(creature))
-                {
-                    creature.SetFace(creature.Card with { HasHaste = true });
-                }
+                creature.TemporaryHaste = true;
             }
         }
         return true;

@@ -132,7 +132,6 @@ Heroic Intervention	profile	Require instant with exact team protection wording	T
 Heroic Intervention	response	Pay to protect a threatened permanent	TableProtection.cs	Defensive response policy	TableProtectionTests.cs	open	-	-
 High Fae Trickster	response	May cast a permanent in response to an opponent's spell	GoldfishPlayer.Doctor.cs	flash permission	missing	open	2	-
 Ichormoon Gauntlet	trigger	Add loyalty or a power counter on noncreature casts	GoldfishPlayer.RalModels.cs	noncreature cast counters	GoldfishSourceCounterTests.cs	open	2	-
-Inkmoth Nexus	land	Pays one to animate the land for combat	GoldfishPlayer.LandModels.cs	activated land ability	missing	open	3	-
 Into the Void	targeting	Choose up to two creature targets	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	BounceOptional => targets.Length <= 2
 Inventors' Fair	land	Gains life at upkeep with three artifacts	GoldfishPlayer.LandModels.cs	artifact count	missing	open	4	-
 Inventors' Fair	land	Sacrifices the land to search for an artifact with three artifacts in play	GoldfishPlayer.LandModels.cs	artifact search	missing	open	-	-
@@ -174,7 +173,6 @@ Mind Stone	policy	Uses the draw ability only with a small hand and cards remaini
 Mister Fantastic, Reed Richards	trigger	Bind one event for a simultaneous token entry batch	GoldfishOracle.cs	Token batch trigger	DoctorDrawEngineTests.cs	open	1	Trigger.TokenBatchEntered && text.Equals("you may draw a card."
 Mox Amber	mana	Match colors among legendary creatures and planeswalkers	GoldfishCardProfiler.cs	Dynamic mana color set	ConditionalManaTests.cs	open	1	-
 Mox Opal	mana	Require metalcraft before enabling mana	GoldfishCardProfiler.cs	Board threshold	ConditionalManaTests.cs	open	1	-
-Mutavault	land	Pays one to animate the land for combat	GoldfishPlayer.LandModels.cs	activated land ability	missing	open	3	-
 Nature's Rhythm	resolution	Pays X from spare mana to recruit a creature from the library	GoldfishPlayer.Doctor.cs	X creature search	missing	open	2	-
 Niv-Mizzet, Ghost Counsel	combo	Resolve pair with Starving Revenant or Sheoldred through native abilities	GoldfishCombos.cs	Data-selected native combo route	missing	open	1	-
 Niv-Mizzet, Ghost Counsel	policy	Pay life to draw only if life and library are sufficient	GoldfishEffects.cs	Conditional life payment	GhostCounselTests.cs	open	0	DrawWithGainedLife

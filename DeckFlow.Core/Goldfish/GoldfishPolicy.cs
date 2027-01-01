@@ -998,7 +998,7 @@ internal sealed class GoldfishPolicy
                 for (int used = 0; used < 5 && !Driver.Finished && !source.Removed; used++)
                 {
                     var crew = _player.Board.Where(creature => creature.Creature && !creature.Tapped
-                        && creature.Card.CreatureSubtypes.Contains(subtype, StringComparer.OrdinalIgnoreCase))
+                        && creature.Card.HasCreatureSubtype(subtype))
                         .Take(effect.ActivationCreatures).ToArray();
                     int target = crew.Length == effect.ActivationCreatures ? Search.FindSpacecraft() : -1;
                     if (target < 0 || (Driver.KeepsReserveUntapped && !CanTapWithReserve(crew.Select(creature => creature.Id).ToArray())))

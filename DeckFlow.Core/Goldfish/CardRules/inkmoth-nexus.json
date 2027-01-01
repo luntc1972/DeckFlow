@@ -1,0 +1,17 @@
+{
+  "card": "Inkmoth Nexus",
+  "note": "Pays one to become a 1/1 flying artifact creature with infect for combat.",
+  "landActivation": {
+    "line": "{1}: This land becomes a 1/1 Phyrexian Blinkmoth artifact creature with flying and infect until end of turn. It's still a land.",
+    "cost": "{1}",
+    "tap": false,
+    "action": "animate",
+    "power": 1,
+    "toughness": 1,
+    "artifact": true,
+    "subtypes": ["Phyrexian", "Blinkmoth"],
+    "flying": true,
+    "infect": true,
+    "duration": "untilEndOfTurn"
+  }
+}

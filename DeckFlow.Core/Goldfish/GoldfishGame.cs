@@ -564,7 +564,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
     /// <summary>Returns a creature's amount for the requested modeled combat keyword.</summary>
     private static int Keyword(GoldfishPlayer.Permanent permanent, EffectKind kind)
     {
-        if (permanent.Removed || permanent.Land || (!permanent.Creature && kind != EffectKind.Exalted))
+        if (permanent.Removed || (!permanent.Creature && (permanent.Land || kind != EffectKind.Exalted)))
         {
             return 0;
         }

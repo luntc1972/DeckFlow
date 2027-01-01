@@ -4,7 +4,10 @@ internal sealed partial class GoldfishPlayer
 {
     // An ability on the stack retains its original target even if another card becomes a better choice.
     internal sealed record LandActivationChoice(Permanent Source, GoldfishLandActivation Ability, Permanent? Helper,
-        GraveyardTarget? Graveyard, Permanent? Target = null);
+        GraveyardTarget? Graveyard, Permanent? Target = null)
+    {
+        internal bool PreserveSource { get; init; }
+    }
 
     private void OfferLandActivation(Permanent land, GoldfishLandActivation ability)
     {
@@ -13,6 +16,12 @@ internal sealed partial class GoldfishPlayer
         {
             return;
         }
+        // The pilot wants a ready attacker. The ability itself has no tap or timing restriction.
+        if (ability.Animation is not null && (AfterCombat || land.Tapped || land.Creature || !ReadyAsCreature(land)))
+        {
+            return;
+        }
+
         GraveyardTarget? target = null;
         if (ability.Action == GoldfishLandAction.GraveyardToTop)
         {
@@ -23,7 +32,7 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        var choice = new LandActivationChoice(land, ability, null, target);
+        var choice = new LandActivationChoice(land, ability, null, target) { PreserveSource = true };
         if (ability.Target != GoldfishLandTarget.None)
         {
             var permanent = ChooseLandTarget(land, ability);
@@ -93,7 +102,8 @@ internal sealed partial class GoldfishPlayer
     internal bool PayLandActivation(LandActivationChoice choice, bool spend)
     {
         var (source, ability, helper, _, target) = choice;
-        if (Driver.Finished || !source.Land || source.Tapped || source.Removed || !Ready(source) || !Board.Contains(source)
+        if (Driver.Finished || !source.Land || source.Removed || !Board.Contains(source)
+            || (ability.TapSource && (source.Tapped || !Ready(source)))
             || source.Card.LandActivation != ability
             || (ability.RequiresLegendaryCreature && !Board.Exists(piece => !piece.Removed && piece.Creature && piece.Card.IsLegendary))
             || ability.TapCreature != (helper is not null)
@@ -105,7 +115,8 @@ internal sealed partial class GoldfishPlayer
         }
 
         // Do not spend the prospective attacker's tap ability to pay for its combat bonus.
-        var reserved = new GoldfishMana.ReservedPermanents(source, helper, ability.Action == GoldfishLandAction.Untap ? null : target);
+        var reserved = new GoldfishMana.ReservedPermanents(ability.TapSource || choice.PreserveSource ? source : null,
+            helper, ability.Action == GoldfishLandAction.Untap ? null : target);
         if (!Mana.Pay(ability.Cost, spend: spend, reserve: Policy.TableReserve(), reserved: reserved))
         {
             return false;
@@ -113,7 +124,10 @@ internal sealed partial class GoldfishPlayer
 
         if (spend)
         {
-            Tap(source);
+            if (ability.TapSource)
+            {
+                Tap(source);
+            }
             if (helper is not null)
             {
                 Tap(helper);
@@ -137,6 +151,13 @@ internal sealed partial class GoldfishPlayer
 
         switch (ability.Action)
         {
+            case GoldfishLandAction.Animate:
+                // This does not target. A land that left play is no longer the same object.
+                if (!choice.Source.Removed && Board.Contains(choice.Source))
+                {
+                    choice.Source.AnimateLand(ability.Animation!, ability.Power, ability.Toughness);
+                }
+                break;
             case GoldfishLandAction.Untap:
                 choice.Target!.Tapped = false;
                 break;

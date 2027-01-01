@@ -299,7 +299,7 @@ Use `landFetch` for an ability that taps and sacrifices the source to search for
 
 ## Activated land abilities
 
-Use `landActivation` on a land with an unclaimed activated ability. It can accompany `landEntry`. Leave the line to the generic parser if it already handles the effect, as with proliferate on Karn’s Bastion. The pilot taps the source and pays costs before responses. An ability on the stack can resolve even if its land leaves the battlefield.
+Use `landActivation` on a land with an unclaimed activated ability. It can accompany `landEntry`. Leave the line to the generic parser if it already handles the effect, as with proliferate on Karn’s Bastion. The pilot pays costs, including any required tap, before responses. An ability on the stack can resolve even if its land leaves the battlefield.
 
 ```json
 {
@@ -315,11 +315,11 @@ Use `landActivation` on a land with an unclaimed activated ability. It can accom
 }
 ```
 
-- Copy the exact front-face line. Match its mana cost and set `tap: true`. Use `tapCreature: true` for a separate untapped creature you control. Summoning sickness does not prevent it from paying this additional cost. Neither tap cost can also pay the mana cost.
+- Copy the exact front-face line. Match its mana cost and set `tap` to indicate whether the source must tap. Use `tapCreature: true` for a separate untapped creature you control. Summoning sickness does not prevent it from paying this additional cost. Neither tap cost can also pay the mana cost.
 - Set `condition: "legendaryCreature"` to require a legendary creature at activation. See [Rivendell](../DeckFlow.Core/Goldfish/CardRules/rivendell.json).
 - For `scry`, supply `count`. For `createToken`, supply `count` and a `token` of `clue`, `food`, `treasure` or `blood`. See [The Shire](../DeckFlow.Core/Goldfish/CardRules/the-shire.json).
 - For `graveyardToTop`, choose a `target` of `artifact`, `creature`, `instant` or `sorcery`. The pilot chooses a card in its own graveyard before opening priority. If the target leaves and comes back, it is a new object and the ability loses its target.
-
+- For `animate`, set `tap: false`, `duration: "untilEndOfTurn"`, `power` and `toughness`. [Inkmoth Nexus](../DeckFlow.Core/Goldfish/CardRules/inkmoth-nexus.json) adds `artifact`, `subtypes`, `flying` and `infect`. [Mutavault](../DeckFlow.Core/Goldfish/CardRules/mutavault.json) uses `allCreatureTypes: true`. The combat policy keeps the land untapped to attack. The ability applies only to the original permanent.
 - `cantBeBlocked` and `pump` take `target` of `creature` or `legendaryCreature` and `duration: "untilEndOfTurn"`. For `pump`, specify positive `power` and `toughness` bonuses. The pilot tries to keep the chosen attacker untapped. See [Okina](../DeckFlow.Core/Goldfish/CardRules/okina-temple-to-the-grandfathers.json).
 - `untap` also accepts `legendaryPermanent` as a target. The pilot prefers another tapped permanent. An already untapped permanent is still a legal target. See [Minamo](../DeckFlow.Core/Goldfish/CardRules/minamo-school-at-waters-edge.json).
 
