@@ -247,14 +247,14 @@ internal sealed partial class GoldfishPlayer
         return true;
     }
 
-    /// <summary>Finds the active Enterprise-C whose exchange would run during a destroy sweep.</summary>
+    /// <summary>Finds Enterprise-C when a destroy sweep matches the ship, including before it is stationed.</summary>
     internal GoldfishCard? SweptEnterpriseC(TableGame.Seat seat, TableRemoval.Interaction removal)
     {
         if (HasSpockModels)
         {
             foreach (Permanent permanent in Board)
             {
-                if (permanent.Card.Name == EnterpriseC && permanent.Creature && removal.Matches(seat, permanent))
+                if (permanent.Card.Name == EnterpriseC && removal.Matches(seat, permanent))
                 {
                     return permanent.Card;
                 }

@@ -46,6 +46,13 @@ internal static class GoldfishEffects
         return token;
     }
 
+    /// <summary>Checks whether the pilot chooses tokens for fabricate.</summary>
+    internal static bool FabricatesTokens(GoldfishPlayer player, GoldfishPlayer.Permanent? source) =>
+        player.Board.Any(permanent => permanent.Creature && permanent != source)
+        || player.Board.Any(permanent => !permanent.Land && permanent.Card.Effects.Any(payoff =>
+            payoff.MinimumCharge <= permanent.Charge
+            && payoff.Trigger is Trigger.CreatureEnters or Trigger.OtherCreatureEnters));
+
     /// <summary>Places a batch of creature tokens and announces their entry together when required.</summary>
     private static void CreateCreatureBatch(GoldfishPlayer player, int count, int power, bool evasive = false,
         IReadOnlyList<string>? subtypes = null, int? toughness = null, ManaColor colors = ManaColor.None,
@@ -384,11 +391,7 @@ internal static class GoldfishEffects
             case EffectKind.Fabricate:
                 if (source is { Removed: false })
                 {
-                    bool tokens = player.Board.Any(permanent => permanent.Creature && permanent != source)
-                        || player.Board.Any(permanent => !permanent.Land && permanent.Card.Effects.Any(payoff =>
-                            payoff.MinimumCharge <= permanent.Charge
-                            && payoff.Trigger is Trigger.CreatureEnters or Trigger.OtherCreatureEnters));
-                    if (tokens)
+                    if (FabricatesTokens(player, source))
                     {
                         CreateCreatureBatch(player, amount, 1, stopOnFinish: true);
                     }

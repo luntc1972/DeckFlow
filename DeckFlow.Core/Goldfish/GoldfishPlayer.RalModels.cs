@@ -335,6 +335,19 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Selects the creatures this player loses to Chandra's Ignition.</summary>
+    private IEnumerable<Permanent> IgnitionVictims(Permanent caster, int damage)
+    {
+        foreach (Permanent permanent in Board)
+        {
+            if (permanent != caster && permanent.Creature && !TableProtection.IsIndestructible(this, permanent)
+                && GoldfishEffects.Toughness(this, permanent) <= damage)
+            {
+                yield return permanent;
+            }
+        }
+    }
+
     /// <summary>Resolves damage to other creatures and each opponent based on the chosen creature's current power.</summary>
     private void ResolveIgnition(Permanent caster)
     {
@@ -349,8 +362,7 @@ internal sealed partial class GoldfishPlayer
             : [this];
         foreach (var player in players)
         {
-            var victims = player.Board.Where(p => p != caster && p.Creature
-                && !TableProtection.IsIndestructible(player, p) && GoldfishEffects.Toughness(player, p) <= damage).ToArray();
+            var victims = player.IgnitionVictims(caster, damage).ToArray();
             if (victims.Length > 0)
             {
                 player.RemoveCreatures(victims);

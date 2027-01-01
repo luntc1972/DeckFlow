@@ -18,9 +18,9 @@ internal static class GoldfishCastForecast
 
     /// <summary>Forecasts an actual cast and the resolution its caller will perform.</summary>
     internal static int LifeLoss(GoldfishPlayer player, int id, TableRemoval.Target target = default,
-        int earlierCasts = 0, int earlierDraws = 0, bool removalMode = false, bool fromTop = false) =>
+        int earlierCasts = 0, int earlierDraws = 0, bool removalMode = false, bool fromTop = false, int walkingBallistaX = 1) =>
         Measure(player, player.Card(id), player.IsCommander(id), target.Removal, removalMode || target.Controller is not null,
-            earlierCasts, earlierDraws, id, fromTop).Loss;
+            earlierCasts, earlierDraws, id, fromTop, target, walkingBallistaX).Loss;
 
     /// <summary>Returns modeled life loss from the spell's own resolution or entry.</summary>
     internal static int ResolutionLifeLoss(GoldfishPlayer player, int id) =>
@@ -31,7 +31,7 @@ internal static class GoldfishCastForecast
     /// <summary>Returns the cast's losses and draws for use in sequential payment forecasts.</summary>
     internal static Events Measure(GoldfishPlayer player, GoldfishCard spell, bool commander = false,
         TableRemoval.Interaction removal = default, bool removalMode = false, int earlierCasts = 0, int earlierDraws = 0,
-        int id = -1, bool fromTop = false)
+        int id = -1, bool fromTop = false, TableRemoval.Target target = default, int walkingBallistaX = 1)
     {
         if (removal.Kind == TableRemoval.Kind.None && !TableChosenSweep.IsSpecial(spell))
         {
@@ -59,12 +59,20 @@ internal static class GoldfishCastForecast
 
         Events modeled = ResolutionEvents(player, spell, commander, removalMode, countDraws, ownCast: true);
         events += copies * modeled;
+        events += player.ForecastSpellSacrifice(spell, countDraws, additionalCasts);
 
-        Events resolution = modeled + player.ForecastCreatureEntry(spell, additionalCasts, countDraws);
+        Events resolution = modeled + player.ForecastPlacement(spell, commander, copies, id, additionalCasts, countDraws, earlierDraws + events.Draws);
+        resolution += player.ForecastResolutionDeaths(spell, countDraws, additionalCasts, walkingBallistaX);
+        resolution += new Events(player.ForecastGiftDraws(spell), 0);
+        resolution += player.ForecastSearchReactions(spell, copies);
+        resolution += player.ForecastForcedDiscards(spell, commander, copies, id, additionalCasts,
+            countDraws, events.Draws + resolution.Draws);
+        if (removalMode && caster is not null)
+        {
+            resolution += player.ForecastRemoval(caster, target, countDraws, additionalCasts);
+        }
         bool valakutDraws = countDraws && spell.Name == GoldfishPlayer.ValakutAwakening;
-        int castFromTop = (valakutDraws || spell.HandExchangeDrawCount > 0 || spell.Name == GoldfishPlayer.EnterpriseC
-            || sweptEnterprise is not null)
-            && (fromTop || player.HistoricTopSource(id) is not null) ? 1 : 0;
+        int castFromTop = countDraws && (fromTop || (id >= 0 && player.HistoricTopSource(id) is not null)) ? 1 : 0;
         int libraryAdjustment = -castFromTop;
         if (valakutDraws)
         {
@@ -104,7 +112,7 @@ internal static class GoldfishCastForecast
             {
                 if (seat.Loss is null)
                 {
-                    afterSweep += seat.Player.ForecastSweepDeaths(seat, removal, own: seat == caster,
+                    afterSweep += seat.Player.ForecastSweepDeaths(seat, removal, player,
                         additionalCasts, countDraws);
                 }
             }
@@ -131,10 +139,10 @@ internal static class GoldfishCastForecast
     internal static int SacrificeLoss(GoldfishPlayer player, GoldfishPlayer.Permanent victim) =>
         IncludeDrawLoss(player, player.ForecastSacrifice(victim, HasDrawDrains(player)), 0).Loss;
 
-    /// <summary>Checks deck facts before inspecting any draw listeners.</summary>
+    /// <summary>Checks deck facts before forecasting life loss from draws.</summary>
     private static bool HasDrawDrains(GoldfishPlayer player)
     {
-        if (player.ForecastsOwnDrawDrain)
+        if (player.ForecastsOwnDrawReaction)
         {
             return true;
         }
@@ -160,7 +168,7 @@ internal static class GoldfishCastForecast
         Events events = player.ForecastOwnCast(spell, earlierCasts + 1, copies, countDraws, out drawsPerMagecraft);
         if (player.SpellsCastThisTurn + earlierCasts == 1 && player.ForecastsLotho)
         {
-            events += new Events(1, 0);
+            events += new Events(1, 0) + player.ForecastLothoBatch(earlierCasts + 1, countDraws);
         }
 
         if (player.Driver is TableGame.Seat caster && caster.Game.HasForecastCastDrains)
@@ -247,11 +255,7 @@ internal static class GoldfishCastForecast
                 continue;
             }
 
-            bool applies = card.IsPermanent ? player.FiresOnEntry(card, effect, ref entryCharge, commander)
-                : GoldfishEffects.Matches(effect.Trigger, Trigger.Resolution)
-                    && card.TableInteraction.Fallback == TableRemoval.Modal.None
-                    && player.ForecastEntryChargeMeetsMinimum(card, effect, ref entryCharge);
-            if (applies)
+            if (player.ForecastEffectApplies(card, effect, commander, ref entryCharge))
             {
                 int loss = effect.Kind == EffectKind.DrawWithGainedLife
                     ? player.DrawWithLifeCost(effect.Amount) : EffectLifeLoss(effect);
@@ -310,7 +314,7 @@ internal static class GoldfishCastForecast
         GoldfishCard creature = player.Card(id);
         int loss = card.Name == GoldfishPlayer.Reanimate ? (int)creature.ManaValue : 0;
         return new Events(loss, 0) + ResolutionEvents(player, creature, player.IsCommander(id), removalMode: false, countDraws)
-            + player.ForecastCreatureEntry(creature, additionalCasts, countDraws);
+            + player.ForecastPlacement(creature, player.IsCommander(id), copies: 0, id, additionalCasts, countDraws, priorDraws: 0);
     }
 
     /// <summary>Bounds Valakut's draws by treating every card drawn as a land.</summary>

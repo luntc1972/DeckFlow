@@ -68,26 +68,43 @@ internal sealed class GoldfishDeckFacts
         HasTokenBatchEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.TokenBatchEntered));
         HasWinotaAttack = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.WinotaAttack));
         HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
-        HasForecastCastEvents = Cards.Any(card => card.Effects.Any(effect => ForecastsOwnLifeOrDraw(effect)
+        HasForecastLandfall = Cards.Any(card => card.Effects.Any(effect =>
+            effect.Trigger == Trigger.Landfall && ForecastsOwnLifeDrawOrTokens(effect)));
+        HasForecastCastEvents = Cards.Any(card => card.Effects.Any(effect =>
+            (ForecastsOwnLifeOrDraw(effect) || (HasForecastLandfall && effect.Kind == EffectKind.LandsFromHand))
+            && effect.Trigger is Trigger.SpellCast or Trigger.InstantOrSorceryCast or Trigger.NoncreatureCast or Trigger.CreatureCast
+                or Trigger.CreatureOrSpacecraftCast or Trigger.HistoricCastOnceEachTurn or Trigger.LegendarySpellCast or Trigger.Magecraft));
+        HasForecastCastTokens = Cards.Any(card => card.Effects.Any(effect => GoldfishPlayer.MakesForecastTokens(effect)
             && effect.Trigger is Trigger.SpellCast or Trigger.InstantOrSorceryCast or Trigger.NoncreatureCast or Trigger.CreatureCast
                 or Trigger.CreatureOrSpacecraftCast or Trigger.HistoricCastOnceEachTurn or Trigger.LegendarySpellCast or Trigger.Magecraft));
         HasForecastStellaCopies = Cards.Any(card => card.Name == GoldfishPlayer.Stella);
         HasForecastResearchCraft = Cards.Any(card => card.Name == GoldfishPlayer.ResearchCraft);
-        HasForecastCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => ForecastsOwnLifeOrDraw(effect)
+        HasForecastCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => ForecastsOwnLifeDrawOrTokens(effect)
             && effect.Trigger is Trigger.CreatureEnters or Trigger.OtherCreatureEnters or Trigger.OtherNontokenCreatureEnters
                 or Trigger.OtherPermanentEnters));
+        HasForecastLifeGainReaction = Cards.Any(card => card.Effects.Any(effect =>
+            effect.Trigger == Trigger.LifeGained && ForecastsRivalDrain(effect)));
+        HasForecastRivalControlledEntry = Cards.Any(card => card.Effects.Any(effect =>
+            effect.Trigger is (Trigger.CreatureEnters or Trigger.OtherCreatureEnters) && ForecastsRivalReaction(effect)));
+        HasForecastRivalEntryReaction = Cards.Any(card => card.Effects.Any(effect =>
+            effect.WatchesEveryPlayer && effect.Trigger is (Trigger.CreatureEnters or Trigger.OtherCreatureEnters)
+            && ForecastsRivalReaction(effect)));
+        HasForecastGiftDrawReaction = Cards.Any(card => card.Effects.Any(effect =>
+            effect.Trigger is Trigger.CardDrawn or Trigger.SecondCardDrawn && ForecastsRivalReaction(effect)));
         HasForecastLotho = Cards.Any(card => card.Name == "Lotho, Corrupt Shirriff");
-        HasForecastOwnDrawDrain = Cards.Any(card => card.Effects.Any(effect =>
-            effect.Trigger is Trigger.CardDrawn or Trigger.SecondCardDrawn && effect.Kind == EffectKind.LifeLoss));
-        HasForecastRivalDrawDrain = Cards.Any(card => card.Effects.Any(effect => ForecastsRivalDrain(effect)
+        HasForecastOwnDrawReaction = Cards.Any(card => card.Effects.Any(effect =>
+            effect.Trigger is Trigger.CardDrawn or Trigger.SecondCardDrawn && (effect.Kind == EffectKind.LifeLoss || GoldfishPlayer.MakesForecastTokens(effect))));
+        HasForecastRivalDrawDrain = Cards.Any(card => card.Effects.Any(effect => ForecastsRivalReaction(effect)
             && effect.Trigger is Trigger.OpponentDraws or Trigger.OpponentSecondDraw or Trigger.OpponentDrawsCard));
-        HasForecastRivalCastDrain = Cards.Any(card => card.Effects.Any(effect => ForecastsRivalDrain(effect)
+        HasForecastRivalCastDrain = Cards.Any(card => card.Effects.Any(effect => ForecastsRivalReaction(effect)
             && effect.Trigger is Trigger.OpponentCastsSpell or Trigger.OpponentNoncreatureCast));
-        HasForecastRivalDiscardDrain = Cards.Any(card => card.Effects.Any(effect => ForecastsRivalDrain(effect)
-            && effect.Trigger is Trigger.AnyCardDiscarded or Trigger.DiscardBatch));
+        HasForecastRivalDiscardDrain = Cards.Any(card => card.Effects.Any(effect => ForecastsRivalReaction(effect)
+            && effect.Trigger is Trigger.OwnCardDiscarded or Trigger.AnyCardDiscarded or Trigger.DiscardBatch));
+        HasForecastDeathTokens = Cards.Any(card => card.Effects.Any(effect =>
+            effect.Trigger is (Trigger.CreatureDies or Trigger.OtherCreatureDies) && GoldfishPlayer.MakesForecastTokens(effect)));
         HasForecastDeathEvents = Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is Trigger.CreatureDies or Trigger.OtherCreatureDies
-            && (ForecastsOwnLifeOrDraw(effect) || ForecastsRivalDrain(effect))));
+            && (ForecastsOwnLifeOrDraw(effect) || ForecastsRivalReaction(effect))));
         NeedsTriggerQueue = HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents || HasOpponentDrawEvents || HasAltarEntryEvents
             || HasLegendaryCastEvents || HasTokenBatchEvents
             || Cards.Any(card => card.Effects.Any(effect =>
@@ -195,20 +212,23 @@ internal sealed class GoldfishDeckFacts
     /// <summary>Whether any card can listen to an event fired by its controller's cast.</summary>
     internal bool HasForecastCastEvents { get; }
 
+    /// <summary>Whether cast or copy listeners in this deck can produce tokens.</summary>
+    internal bool HasForecastCastTokens { get; }
+
     /// <summary>Whether Stella can supply copies on a third or later spell.</summary>
     internal bool HasForecastStellaCopies { get; }
 
     /// <summary>Whether cast forecasts can include draws from Research Craft.</summary>
     internal bool HasForecastResearchCraft { get; }
 
-    /// <summary>Whether a creature arrival can cause a battlefield listener's loss or draw.</summary>
+    /// <summary>Whether a creature arrival can cause an own listener's loss, draw, or token batch.</summary>
     internal bool HasForecastCreatureEntryEvents { get; }
 
     /// <summary>Whether the deck can field Lotho's second-spell life payment.</summary>
     internal bool HasForecastLotho { get; }
 
-    /// <summary>Whether the deck can lose life when its controller draws.</summary>
-    internal bool HasForecastOwnDrawDrain { get; }
+    /// <summary>Whether an own draw can cost life directly or make tokens.</summary>
+    internal bool HasForecastOwnDrawReaction { get; }
 
     /// <summary>Whether the deck can drain a rival for drawing.</summary>
     internal bool HasForecastRivalDrawDrain { get; }
@@ -224,12 +244,38 @@ internal sealed class GoldfishDeckFacts
         || effect.Kind is EffectKind.LifeLoss or EffectKind.RalCoinFlip or EffectKind.Draw or EffectKind.SacrificeFoodForDraw
             or EffectKind.DrawWithGainedLife or EffectKind.RevealLandOrDraw or EffectKind.Explore;
 
+    /// <summary>Recognizes an own listener that affects the forecast directly or via token entries.</summary>
+    private static bool ForecastsOwnLifeDrawOrTokens(Effect effect) =>
+        ForecastsOwnLifeOrDraw(effect) || GoldfishPlayer.MakesForecastTokens(effect);
+
+    /// <summary>Whether this deck can lose life, draw, or make tokens when a land enters.</summary>
+    internal bool HasForecastLandfall { get; }
+
+    /// <summary>Whether this deck can drain the pilot when a rival creature enters.</summary>
+    internal bool HasForecastRivalEntryReaction { get; }
+
+    /// <summary>Whether this deck can drain a rival when its own creature enters.</summary>
+    internal bool HasForecastRivalControlledEntry { get; }
+
+    /// <summary>Whether this deck can drain a rival after gaining life.</summary>
+    internal bool HasForecastLifeGainReaction { get; }
+
+    /// <summary>Whether this deck can drain a rival after drawing its own card.</summary>
+    internal bool HasForecastGiftDrawReaction { get; }
+
+    /// <summary>Recognizes rival effects that can drain directly or through a life gain listener.</summary>
+    private bool ForecastsRivalReaction(Effect effect) =>
+        ForecastsRivalDrain(effect) || (HasForecastLifeGainReaction && effect.Kind == EffectKind.LifeGain);
+
     /// <summary>Recognizes effects that can drain the player who triggered them.</summary>
     private static bool ForecastsRivalDrain(Effect effect) =>
         effect.Kind is EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss;
 
     /// <summary>Whether the deck can listen for creature deaths.</summary>
     internal bool HasForecastDeathEvents { get; }
+
+    /// <summary>Whether a creature death can create tokens in this deck.</summary>
+    internal bool HasForecastDeathTokens { get; }
 
     internal bool HasOpponentCastEvents { get; }
 

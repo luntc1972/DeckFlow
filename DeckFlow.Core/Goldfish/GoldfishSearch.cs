@@ -136,6 +136,51 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         return bestBasic;
     }
 
+    /// <summary>Counts eligible lands up to the number the spell can put into play.</summary>
+    internal int ForecastLands(int maximum, bool basicsOnly, ManaColor types = ManaColor.None)
+    {
+        int count = 0;
+        if (maximum <= 0)
+        {
+            return count;
+        }
+
+        foreach (int id in _player.Library)
+        {
+            if (MatchesLand(_player.Card(id), basicsOnly, types) && ++count == maximum)
+            {
+                break;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>Checks if a battlefield tutor can put a land into play.</summary>
+    internal int ForecastTutorLand(Tutor tutor)
+    {
+        if (tutor.BasicLand || tutor.CardName is not null)
+        {
+            int index = BasicOrNamed(tutor);
+            return index >= 0 && _player.Card(_player.Library[index]).IsLand ? 1 : 0;
+        }
+
+        foreach (int id in _player.Library)
+        {
+            GoldfishCard card = _player.Card(id);
+            if (card.IsLand && (card.Types & tutor.Types) != 0 && card.ManaValue <= (tutor.MaximumManaValue ?? int.MaxValue))
+            {
+                return 1;
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>Applies the same land restrictions in forecast and resolution.</summary>
+    private static bool MatchesLand(GoldfishCard land, bool basicsOnly, ManaColor types) =>
+        land.IsLand && (!basicsOnly || land.IsBasicLand) && (types == ManaColor.None || (land.LandTypes & types) != 0);
+
     /// <summary>Chooses an eligible land for the current mana needs.</summary>
     private int BestLand(ManaColor colors, bool basicsOnly, ManaColor types = ManaColor.None)
     {
@@ -147,8 +192,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         {
             int id = library[i];
             GoldfishCard land = _player.Card(id);
-            if (!land.IsLand || (basicsOnly && !land.IsBasicLand)
-                || (types != ManaColor.None && (land.LandTypes & types) == 0))
+            if (!MatchesLand(land, basicsOnly, types))
             {
                 continue;
             }

@@ -352,7 +352,6 @@ internal sealed partial class TableGame
     private readonly bool _hasOpponentCastEvents;
     private readonly bool _hasOpponentDrawEvents;
 
-    /// <summary>Whether any seat uses the table-only draw rules dispatched alongside card models.</summary>
     /// <summary>Whether any seat can drain the player casting a spell.</summary>
     internal bool HasForecastCastDrains { get; }
 
@@ -362,6 +361,19 @@ internal sealed partial class TableGame
     /// <summary>Whether any seat can react to a rival's discard.</summary>
     internal bool HasForecastDiscardDrains { get; }
 
+    /// <summary>Whether any seat can react to life it gains.</summary>
+    internal bool HasForecastLifeGainReactions { get; }
+
+    /// <summary>Whether any seat can react to creature deaths.</summary>
+    internal bool HasForecastDeathReactions { get; }
+
+    /// <summary>Whether any seat can drain a rival when a creature enters.</summary>
+    internal bool HasForecastRivalEntryReactions { get; }
+
+    /// <summary>Whether any seat can drain a rival when it draws a gifted card.</summary>
+    internal bool HasForecastGiftDrawReactions { get; }
+
+    /// <summary>Whether any seat uses the table-only draw rules dispatched alongside card models.</summary>
     internal bool HasOpponentDrawRules { get; }
 
     /// <summary>Whether any seat has a card that listens for opponents searching their libraries.</summary>
@@ -410,6 +422,10 @@ internal sealed partial class TableGame
         HasAnyPlayerUpkeepEvents = decks.Any(deck => deck.Facts.HasAnyPlayerUpkeepEvents);
         HasAnyPlayerCreatureEntryEvents = decks.Any(deck => deck.Facts.HasAnyPlayerCreatureEntryEvents);
         HasOpponentDrawRules = decks.Any(deck => deck.Facts.HasOpponentDrawRules || deck.Facts.HasOpponentSecondDrawRules);
+        HasForecastRivalEntryReactions = Seats.Any(seat => seat.Player.ForecastsRivalEntry);
+        HasForecastDeathReactions = Seats.Any(seat => seat.Player.ForecastsDeaths);
+        HasForecastLifeGainReactions = Seats.Any(seat => seat.Player.ForecastsLifeGainReaction);
+        HasForecastGiftDrawReactions = Seats.Any(seat => seat.Player.ForecastsGiftDrawReaction);
         HasForecastCastDrains = Seats.Any(seat => seat.Player.ForecastsRivalCastDrain);
         HasForecastDrawDrains = Seats.Any(seat => seat.Player.ForecastsRivalDrawDrain);
         HasForecastDiscardDrains = Seats.Any(seat => seat.Player.ForecastsRivalDiscardDrain);

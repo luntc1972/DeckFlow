@@ -163,6 +163,28 @@ public sealed class CastForecastCoverageTests
         }, Sheoldred);
     }
 
+    /// <summary>Exchanges the hand at one life after the sweep removes the rival discard listener.</summary>
+    [Fact]
+    public void CastNext_WithEnterpriseCAndRivalDiscardDrainSweptTogether_ExchangesWithoutLifeLoss()
+    {
+        var listener = Read("Discard listener", "Creature",
+            "Whenever an opponent discards a card, that player loses 2 life.", "{B}", 1, 1, 1) with
+        {
+            Effects = [new Effect(EffectKind.OpponentLifeLoss, Trigger.AnyCardDiscarded, 2)],
+        };
+        RunTable(EnterpriseSweepOpening, 4, (game, caster) =>
+        {
+            var ship = PrepareEnterpriseSweep(game, caster);
+
+            AssertLifeBoundary(caster, 1, loss: 0, draws: 2);
+            Assert.DoesNotContain(ship, caster.Player.Board);
+            Assert.DoesNotContain(game.Seats[0].Player.Board, permanent => permanent.Card.Name == listener.Name);
+            Assert.Equal(2, caster.Player.Hand.Count);
+            Assert.DoesNotContain(7, caster.Player.Hand);
+            Assert.DoesNotContain(8, caster.Player.Hand);
+        }, listener);
+    }
+
     /// <summary>Leaves an uncharged Enterprise-C and the original hand intact after a creature sweep.</summary>
     [Fact]
     public void CastNext_WithUnchargedEnterpriseC_LeavesShipAndHandIntact()
@@ -174,6 +196,21 @@ public sealed class CastForecastCoverageTests
             AssertLifeBoundary(caster, 1, loss: 0, draws: 0);
             Assert.Contains(ship, caster.Player.Board);
             Assert.Equal(new[] { 7, 8 }, caster.Player.Hand.ToArray());
+        }, EnchantmentDrawDrain);
+    }
+
+    /// <summary>Budgets the death exchange when a sweep destroys an uncharged Enterprise-C as an artifact.</summary>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void CastNext_WithUnchargedEnterpriseCDestroyedBySweep_BudgetsTheDeathExchange(int life)
+    {
+        var sweep = Read("Artifact and creature sweep", "Sorcery", "Destroy all artifacts and creatures.", "{2}{B}{B}", 4);
+        RunTable([sweep, .. EnterpriseSweepOpening[1..]], 4, (game, caster) =>
+        {
+            PrepareEnterpriseSweep(game, caster, charge: 0);
+
+            AssertLifeBoundary(caster, life, loss: 4, draws: 2);
         }, EnchantmentDrawDrain);
     }
 

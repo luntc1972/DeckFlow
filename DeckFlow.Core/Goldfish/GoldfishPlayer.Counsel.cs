@@ -18,6 +18,12 @@ internal sealed partial class GoldfishPlayer
     private Permanent? _mindStone;
     private Permanent? _soulStone;
 
+    /// <summary>Chooses the first living rival to receive Dawn's Truce's gift.</summary>
+    private TableGame.Seat? DawnsTruceRecipient() => LiveRivals().FirstOrDefault();
+
+    /// <summary>Chooses the creature sacrificed to Diabolic Intent.</summary>
+    private Permanent? IntentVictim() => Board.Where(p => p.Creature).MinBy(p => p.Card.ManaValue);
+
     /// <summary>Describes card-specific policies independently of generic parser coverage.</summary>
     internal static string? CounselModel(string name) => name switch
     {
@@ -196,7 +202,7 @@ internal sealed partial class GoldfishPlayer
                 GainLife(2);
             }
         }
-        if (Card(id).Name == "Diabolic Intent" && Board.Where(p => p.Creature).MinBy(p => p.Card.ManaValue) is { } victim)
+        if (Card(id).Name == "Diabolic Intent" && IntentVictim() is { } victim)
         {
             Remove(victim);
         }
@@ -326,7 +332,7 @@ internal sealed partial class GoldfishPlayer
                 owner.Game.ProtectUntilUntap(owner);
                 break;
             case "Dawn's Truce":
-                LiveRivals().FirstOrDefault()?.Player.Draw(1);
+                DawnsTruceRecipient()?.Player.Draw(1);
                 TableProtection.Grant(this);
                 break;
             case "Silence":

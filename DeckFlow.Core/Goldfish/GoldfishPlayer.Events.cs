@@ -226,8 +226,8 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Whether Lotho can be on the battlefield to charge for the second spell.</summary>
     internal bool ForecastsLotho => _models.HasForecastLotho && ControlsLotho();
 
-    /// <summary>Whether the deck can lose life to its own draws.</summary>
-    internal bool ForecastsOwnDrawDrain => _models.HasForecastOwnDrawDrain;
+    /// <summary>Whether an own draw can cost life directly or make tokens.</summary>
+    internal bool ForecastsOwnDrawReaction => _models.HasForecastOwnDrawReaction;
 
     /// <summary>Whether the deck can drain a rival for drawing.</summary>
     internal bool ForecastsRivalDrawDrain => _models.HasForecastRivalDrawDrain;
@@ -241,21 +241,26 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Forecasts the direct loss a queued event can deal to the acting player.</summary>
     internal int QueuedLifeLoss(Trigger trigger, bool own) => ForecastQueuedEvent(trigger, own).Loss;
 
-    /// <summary>Counts life loss and the acting player's draws for one queued event.</summary>
+    /// <summary>Counts one queued event and the entry losses from any tokens its own listeners make.</summary>
     private GoldfishCastForecast.Events ForecastQueuedEvent(Trigger trigger, bool own, int additionalCasts = 0, bool countDraws = false,
-        TableRemoval.Interaction swept = default)
+        TableRemoval.Interaction swept = default, Permanent? excluded = null, bool watchesEveryPlayerOnly = false,
+        IReadOnlyList<Permanent>? excludedBatch = null, bool countListenerTokens = true)
     {
         GoldfishCastForecast.Events events = default;
-        if (_triggers is null || Driver.Finished)
+        if ((_triggers is null && trigger != Trigger.Landfall) || Driver.Finished)
         {
             return events;
         }
 
+        bool forecastTokens = own && countListenerTokens && trigger is (Trigger.Landfall or Trigger.CardDrawn
+            or Trigger.SecondCardDrawn or Trigger.CreatureEnters or Trigger.OtherNontokenCreatureEnters
+            or Trigger.OtherPermanentEnters or Trigger.AnyCardDiscarded or Trigger.OwnCardDiscarded or Trigger.DiscardBatch)
+            && ForecastsTokenPlacements;
         IReadOnlyList<Permanent> listeners = _investigationSnapshot?.Listeners ?? Board;
         for (int sourceIndex = 0; sourceIndex < listeners.Count; sourceIndex++)
         {
             Permanent source = listeners[sourceIndex];
-            if (source.Removed || !CanQueueFrom(source, trigger)
+            if (source == excluded || excludedBatch?.Contains(source) == true || source.Removed || !CanQueueFrom(source, trigger)
                 || (swept.Kind == TableRemoval.Kind.Sweep && Driver is TableGame.Seat seat && swept.Matches(seat, source)))
             {
                 continue;
@@ -265,36 +270,19 @@ internal sealed partial class GoldfishPlayer
             for (int index = 0; index < effects.Count; index++)
             {
                 Effect effect = effects[index];
-                if (MatchesQueuedEffect(source, effect, trigger))
+                if (MatchesQueuedEffect(source, effect, trigger, watchesEveryPlayerOnly: watchesEveryPlayerOnly))
                 {
-                    events += ForecastEffect(source, effect, own, additionalCasts, countDraws);
+                    events += ForecastEffect(source, effect, own, additionalCasts, countDraws, swept, excluded, excludedBatch);
+                    if (forecastTokens)
+                    {
+                        events += ForecastEffectTokenBatch(effect, source, additionalCasts, countDraws: false,
+                            swept: swept, excluded: excluded, excludedBatch: excludedBatch, countListenerTokens: false);
+                    }
                 }
             }
         }
 
         return events;
-    }
-
-    /// <summary>Forecasts discard reactions, excluding listeners removed by a sweep.</summary>
-    internal GoldfishCastForecast.Events ForecastDiscard(int count, bool own, int additionalCasts, bool countDraws,
-        TableRemoval.Interaction swept)
-    {
-        if (swept.Kind != TableRemoval.Kind.Sweep)
-        {
-            return ForecastDiscard(count, own, additionalCasts, countDraws);
-        }
-        if (!_hasDiscardEvents)
-        {
-            return default;
-        }
-
-        var perCard = ForecastQueuedEvent(Trigger.AnyCardDiscarded, own, additionalCasts, countDraws, swept);
-        if (own)
-        {
-            perCard += ForecastQueuedEvent(Trigger.OwnCardDiscarded, own, additionalCasts, countDraws, swept);
-        }
-
-        return count * perCard + ForecastQueuedEvent(Trigger.DiscardBatch, own, additionalCasts, countDraws, swept);
     }
 
     /// <summary>Forecasts the caster's own cast listeners and magecraft, including existing spell copies.</summary>
@@ -303,7 +291,8 @@ internal sealed partial class GoldfishPlayer
     {
         drawsPerMagecraft = 0;
         GoldfishCastForecast.Events events = new(0, countDraws ? _ralDrawEmblems + ForecastResearchCraftDraws(spell) : 0);
-        if (Driver.Finished || !_models.HasForecastCastEvents)
+        bool countTokens = _models.HasForecastCastTokens && ForecastsTokenPlacements;
+        if (Driver.Finished || (!_models.HasForecastCastEvents && !countTokens))
         {
             return events;
         }
@@ -320,6 +309,8 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
+        int landFollowups = 0;
+        int uncountedDraws = countDraws || !_models.HasForecastLandfall ? 0 : _ralDrawEmblems + ForecastResearchCraftDraws(spell);
         Trigger queuedTrigger = QueuedCastTrigger(spell);
         foreach (Permanent source in Board)
         {
@@ -336,10 +327,13 @@ internal sealed partial class GoldfishPlayer
                 {
                     if (magecraft && source.IsActive(effect))
                     {
-                        var magecraftEvent = MagecraftRepetitions(source, veyrans, prodigies)
-                            * ForecastEffect(source, effect, own: true, additionalCasts, countDraws);
+                        int repetitions = MagecraftRepetitions(source, veyrans, prodigies);
+                        var magecraftEvent = repetitions * ForecastCastEffect(source, effect, additionalCasts, countDraws, countTokens);
                         events += (1 + copies) * magecraftEvent;
                         drawsPerMagecraft += magecraftEvent.Draws;
+                        CountCastLandFollowups(effect, source, additionalCasts,
+                            (1 + copies) * repetitions, countDraws,
+                            ref landFollowups, ref uncountedDraws);
                     }
                 }
                 else if (!source.Land && (MatchesOwnCast(source, effect, spell, queuedTrigger)
@@ -348,20 +342,23 @@ internal sealed partial class GoldfishPlayer
                             || (effect.Trigger == Trigger.HistoricCastOnceEachTurn && spell.IsHistoric
                                 && source.LastHistoricCastTurn != Driver.Turn)))))
                 {
-                    events += ForecastEffect(source, effect, own: true, additionalCasts, countDraws);
+                    events += ForecastCastEffect(source, effect, additionalCasts, countDraws, countTokens);
+                    CountCastLandFollowups(effect, source, additionalCasts, 1, countDraws,
+                        ref landFollowups, ref uncountedDraws);
                 }
             }
         }
 
-        return events;
+        return events + ForecastCastLandfall(landFollowups, events.Draws + uncountedDraws, additionalCasts, countDraws);
     }
 
     /// <summary>Counts actual sweep deaths against listeners present when the sweep starts.</summary>
     internal GoldfishCastForecast.Events ForecastSweepDeaths(TableGame.Seat seat, TableRemoval.Interaction removal,
-        bool own, int additionalCasts, bool countDraws)
+        GoldfishPlayer pilot, int additionalCasts, bool countDraws)
     {
+        bool own = pilot == this;
         // Token and copied faces on the battlefield may carry abilities absent from the deck list.
-        if (_triggers is null || (!_models.HasForecastDeathEvents
+        if (_triggers is null || (!_models.HasForecastDeathEvents && !_models.HasForecastDeathTokens
             && !Board.Exists(static source => source.Id < 0 && source.Card.Effects.Count > 0)))
         {
             return default;
@@ -395,12 +392,14 @@ internal sealed partial class GoldfishPlayer
                     continue;
                 }
 
-                int count = dying;
-                if (effect.Trigger == Trigger.OtherCreatureDies && source.Creature && removal.Matches(seat, source))
+                bool dies = source.Creature && removal.Matches(seat, source);
+                int count = effect.Kind == EffectKind.Afterlife ? (dies ? 1 : 0)
+                    : effect.Trigger == Trigger.OtherCreatureDies && dies ? dying - 1 : dying;
+                events += count * ForecastEffect(source, effect, own, own ? additionalCasts : 0, countDraws, removal, fromDeath: true);
+                if (_models.HasForecastDeathTokens && count > 0)
                 {
-                    count--;
+                    events += count * ForecastEffectTokenBatch(effect, source, additionalCasts, countDraws, pilot, removal);
                 }
-                events += count * ForecastEffect(source, effect, own, own ? additionalCasts : 0, countDraws);
             }
         }
 
@@ -435,10 +434,10 @@ internal sealed partial class GoldfishPlayer
         return events;
     }
 
-    /// <summary>Counts this player's draw-triggered losses, including the second draw if reached.</summary>
+    /// <summary>Counts this player's draw-triggered losses, including losses from token entries and the second draw.</summary>
     internal int ForecastOwnDrawLoss(int draws, int earlierDraws, TableRemoval.Interaction swept, int additionalCasts)
     {
-        if (!ForecastsOwnDrawDrain)
+        if (!ForecastsOwnDrawReaction)
         {
             return 0;
         }
@@ -460,28 +459,6 @@ internal sealed partial class GoldfishPlayer
             ? loss + ForecastQueuedEvent(Trigger.OpponentSecondDraw, own: false, swept: swept).Loss : loss;
     }
 
-    /// <summary>Counts existing listeners that can react to a nontoken creature entering.</summary>
-    internal GoldfishCastForecast.Events ForecastCreatureEntry(GoldfishCard card, int additionalCasts, bool countDraws)
-    {
-        int? entryCharge = null;
-        if (!_models.HasForecastCreatureEntryEvents || !EntersAsCreature(card, ref entryCharge))
-        {
-            return default;
-        }
-
-        var events = ForecastQueuedEvent(Trigger.CreatureEnters, own: true, additionalCasts, countDraws);
-        if (_hasNontokenCreatureEntryEvents)
-        {
-            events += ForecastQueuedEvent(Trigger.OtherNontokenCreatureEnters, own: true, additionalCasts, countDraws);
-        }
-        if (_hasAltarEntryEvents && _manualAltarMillDepth == 0)
-        {
-            events += ForecastQueuedEvent(Trigger.OtherPermanentEnters, own: true, additionalCasts, countDraws);
-        }
-
-        return events;
-    }
-
     /// <summary>Counts modeled draws without resolving the effect.</summary>
     internal int ForecastDrawAmount(Effect effect, int? amount = null) => effect.Kind switch
     {
@@ -501,7 +478,8 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Counts a listener's relevant losses and first-step draws.</summary>
     private GoldfishCastForecast.Events ForecastEffect(Permanent source, Effect effect, bool own, int additionalCasts,
-        bool countDraws)
+        bool countDraws, TableRemoval.Interaction swept = default, Permanent? excluded = null,
+        IReadOnlyList<Permanent>? excludedBatch = null, bool fromDeath = false)
     {
         if (effect.RequiresDescendEight && !HasDescendEight)
         {
@@ -509,8 +487,7 @@ internal sealed partial class GoldfishPlayer
         }
         if (!own)
         {
-            return effect.Kind is EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss
-                ? new(MaximumEventAmount(source, effect, additionalCasts), 0) : default;
+            return new(ForecastRivalEffect(source, effect, additionalCasts, swept, excluded, excludedBatch, fromDeath), 0);
         }
         if (effect.Kind == EffectKind.LifeLoss)
         {
@@ -535,7 +512,7 @@ internal sealed partial class GoldfishPlayer
             || (effect.Trigger == Trigger.NoncreatureCast && !spell.IsCreature));
 
     /// <summary>Computes the highest amount this effect can resolve for an event with no damage or life amount.</summary>
-    private int MaximumEventAmount(Permanent source, Effect effect, int additionalCasts)
+    private int MaximumEventAmount(Permanent? source, Effect effect, int additionalCasts)
     {
         if (effect.AmountFromLifeEvent || effect.AmountFromDamage || (effect.RequiresDescendEight && !HasDescendEight))
         {
@@ -544,7 +521,7 @@ internal sealed partial class GoldfishPlayer
 
         return effect.Approximation is { } approximation
             ? approximation.MaximumAmount(ApproximationInput(approximation.Input, source, additionalCasts))
-            : effect.AmountFromSourcePower ? Math.Clamp(GoldfishEffects.Power(this, source), 0, CounterLimit)
+            : effect.AmountFromSourcePower && source is not null ? Math.Clamp(GoldfishEffects.Power(this, source), 0, CounterLimit)
             : effect.Amount;
     }
 

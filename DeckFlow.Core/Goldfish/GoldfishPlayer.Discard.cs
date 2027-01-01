@@ -82,20 +82,21 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Forecasts losses and draws from one discard batch and its individual cards.</summary>
-    internal GoldfishCastForecast.Events ForecastDiscard(int count, bool own, int additionalCasts = 0, bool countDraws = false)
+    internal GoldfishCastForecast.Events ForecastDiscard(int count, bool own, int additionalCasts = 0, bool countDraws = false,
+        TableRemoval.Interaction swept = default, bool rivalOwnDiscard = false)
     {
         if (!_hasDiscardEvents || count <= 0)
         {
             return default;
         }
 
-        var perCard = ForecastQueuedEvent(GoldfishCard.Trigger.AnyCardDiscarded, own, additionalCasts, countDraws);
-        if (own)
+        var perCard = ForecastQueuedEvent(GoldfishCard.Trigger.AnyCardDiscarded, own, additionalCasts, countDraws, swept);
+        if (own || rivalOwnDiscard)
         {
-            perCard += ForecastQueuedEvent(GoldfishCard.Trigger.OwnCardDiscarded, own, additionalCasts, countDraws);
+            perCard += ForecastQueuedEvent(GoldfishCard.Trigger.OwnCardDiscarded, own, additionalCasts, countDraws, swept);
         }
 
-        return count * perCard + ForecastQueuedEvent(GoldfishCard.Trigger.DiscardBatch, own, additionalCasts, countDraws);
+        return count * perCard + ForecastQueuedEvent(GoldfishCard.Trigger.DiscardBatch, own, additionalCasts, countDraws, swept);
     }
 
     /// <summary>Asks the driver to discard from opposing hands and resolves the resulting listeners.</summary>

@@ -308,7 +308,7 @@ internal sealed class GoldfishPolicy
             }
         }
 
-        int lifeLoss = GoldfishCastForecast.LifeLoss(_player, best, target);
+        int lifeLoss = GoldfishCastForecast.LifeLoss(_player, best, target, walkingBallistaX: ballistaX);
         bool paid = chosenSweep
             ? _player.Mana.PaySweep(best, out target, cost, tax, spend: true, reserve: castReserve,
                 effectLife: lifeLoss, convoke: spell.HasConvoke)
@@ -375,7 +375,7 @@ internal sealed class GoldfishPolicy
     /// <summary>Finds the largest payable Ballista X while preserving the selected reserve.</summary>
     private int LargestWalkingBallistaX(int id, Cost? reserve)
     {
-        int lifeLoss = GoldfishCastForecast.LifeLoss(_player, id);
+        int lifeLoss = GoldfishCastForecast.LifeLoss(_player, id, walkingBallistaX: 1);
         int low = 1;
         int high = Math.Max(1, _player.Mana.Available);
         while (low < high)
@@ -588,7 +588,7 @@ internal sealed class GoldfishPolicy
 
     /// <summary>Checks whether the pilot would use a free cast opportunity for the card.</summary>
     internal bool WantsFreeCast(int id, GoldfishCard card) =>
-        IsModelledForDriver(card) && CanConsider(id, card, ForecastTarget(card)) && Score(id, card) > 0
+        IsModelledForDriver(card) && CanConsider(id, card, ForecastTarget(card), free: true) && Score(id, card) > 0
         && (!TableChosenSweep.NeedsLifeChoice(_player, card)
             || TableChosenSweep.ChooseAfterPayment(_player, id, Driver.Life).Removal.Kind == TableRemoval.Kind.Sweep);
 
@@ -597,8 +597,10 @@ internal sealed class GoldfishPolicy
         card.IsModelled || Driver.SupportsInteraction(card);
 
     /// <summary>Checks whether the card is eligible for normal spell selection.</summary>
-    private bool CanConsider(int id, GoldfishCard card, TableRemoval.Target target = default, bool useRituals = false) =>
-        !card.IsLand && (useRituals || Driver.Life > GoldfishCastForecast.LifeLoss(_player, id, target))
+    private bool CanConsider(int id, GoldfishCard card, TableRemoval.Target target = default, bool useRituals = false,
+        bool free = false) =>
+        !card.IsLand && (useRituals || Driver.Life > GoldfishCastForecast.LifeLoss(_player, id, target,
+            walkingBallistaX: free ? 0 : 1))
         && _player.RitualForecast(card).Amount == 0
         && Driver.CanPlay(card)
         && card.Name != "Teferi's Protection"
