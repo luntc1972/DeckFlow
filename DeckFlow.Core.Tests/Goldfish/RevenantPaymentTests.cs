@@ -148,4 +148,59 @@ public sealed class RevenantPaymentTests
         });
         Assert.True(verified);
     }
+
+    /// <summary>Chooses Revenant's optional payment after Reanimate charges its mana value.</summary>
+    [Theory]
+    [InlineData(5, 1, 0)]
+    [InlineData(6, 2, 0)]
+    [InlineData(7, 3, 0)]
+    [InlineData(8, 2, 1)]
+    public void CastNext_ReanimateReturnsRevenant_PaysOnlyFromRemainingLife(
+        int startingLife, int expectedLife, int cardsKept)
+    {
+        const int landCount = 6;
+        const int revenantId = landCount + 2;
+        var reanimate = Read("Reanimate", "Sorcery",
+            "Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to its mana value.",
+            "{B}", 1);
+        var swamp = BasicLand("Swamp", "B");
+        GoldfishDeck[] decks = Create();
+        decks[2] = Deck([Blank],
+            [reanimate, .. Enumerable.Repeat(swamp, landCount), Revenant, .. Enumerable.Repeat(swamp, 10)]);
+        var game = new TableGame(decks, 7, 0, [2, 0, 3, 1],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true });
+        var caster = game.Seats[2];
+        bool verified = false;
+        game.Run(default, seat =>
+        {
+            if (seat != caster || game.Turn != 1)
+            {
+                return;
+            }
+
+            verified = true;
+            var player = caster.Player;
+            PrepareMana(player, landCount);
+            int revenantIndex = player.Library.IndexOf(revenantId);
+            Assert.True(revenantIndex >= 0);
+            player.SetAside(revenantIndex);
+            player.Hand.Add(revenantId);
+            player.DiscardCard(revenantId);
+            player.MillFromTop(8);
+            Assert.Equal(9, player.Graveyard.Count);
+            Assert.True(player.HasDescendEight);
+            var surveilled = player.Library[^2..].ToArray();
+
+            caster.Life = startingLife;
+            Assert.Equal(GoldfishCastResult.Progress, player.Policy.CastNext());
+
+            Assert.DoesNotContain(1, player.Hand);
+            Assert.Contains(player.Board, permanent => permanent.Id == revenantId);
+            Assert.Null(caster.Loss);
+            Assert.Equal(expectedLife, caster.Life);
+            Assert.Equal(cardsKept, surveilled.Count(player.Hand.Contains));
+            Assert.Equal(2 - cardsKept, surveilled.Count(player.Graveyard.Contains));
+        });
+        Assert.True(verified);
+    }
 }

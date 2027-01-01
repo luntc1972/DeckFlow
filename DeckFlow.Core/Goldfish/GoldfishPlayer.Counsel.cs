@@ -265,11 +265,11 @@ internal sealed partial class GoldfishPlayer
         int id = ReanimationTarget();
         if (id >= 0 && TakeFromGraveyard(id))
         {
-            Resolve(id);
             if (loseLife)
             {
                 Driver.DamageSelf((int)Card(id).ManaValue);
             }
+            Resolve(id);
         }
     }
 
