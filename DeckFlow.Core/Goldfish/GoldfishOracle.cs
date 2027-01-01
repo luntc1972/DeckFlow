@@ -731,22 +731,6 @@ internal static class GoldfishOracle
             return text.Length;
         }
 
-        if (cardName.Equals("Rosie Cotton of South Lane", StringComparison.OrdinalIgnoreCase))
-        {
-            if (timing == Trigger.Resolution && sourceEnters && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
-            {
-                effects.Add(new Effect(EffectKind.Food, timing, 1));
-                return text.Length;
-            }
-
-            if (timing == Trigger.AnyTokenMade
-                && text.Equals("put a +1/+1 counter on target creature you control other than Rosie Cotton", StringComparison.OrdinalIgnoreCase))
-            {
-                effects.Add(new Effect(EffectKind.OtherCreatureCounter, timing, 1));
-                return text.Length;
-            }
-        }
-
         if (timing == Trigger.CardDrawn && cardName.Equals("Ominous Seas", StringComparison.OrdinalIgnoreCase)
             && ForeshadowCounter.IsMatch(text))
         {
@@ -758,25 +742,6 @@ internal static class GoldfishOracle
         {
             effects.Add(new Effect(EffectKind.ColoredMana, timing, 1));
             return text.Length;
-        }
-
-        if (cardName.Equals("Nuka-Cola Vending Machine", StringComparison.OrdinalIgnoreCase))
-        {
-            if (timing == Trigger.Activation && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
-            {
-                effects.Add(new Effect(EffectKind.Food, timing, 1));
-                return text.Length;
-            }
-
-            if (timing == Trigger.TokenSacrificed && text.Equals("create a tapped Treasure token", StringComparison.OrdinalIgnoreCase))
-            {
-                effects.Add(new Effect(EffectKind.Treasure, timing, 1)
-                {
-                    TokensEnterTapped = true,
-                    TokenType = GoldfishTokenType.Food,
-                });
-                return text.Length;
-            }
         }
 
         if (timing == Trigger.Resolution
@@ -1080,11 +1045,6 @@ internal static class GoldfishOracle
             return Trigger.OpponentDrawsCard;
         }
 
-        if (condition == "you sacrifice a food" && subject == "nuka-cola vending machine")
-        {
-            return Trigger.TokenSacrificed;
-        }
-
         if (condition == "you sacrifice a clue")
         {
             return Trigger.ClueSacrificed;
@@ -1122,19 +1082,6 @@ internal static class GoldfishOracle
         if (self && condition.EndsWith(" or another creature you control dies", StringComparison.Ordinal))
         {
             return Trigger.CreatureDies;
-        }
-
-        if (cardName.Equals("Rosie Cotton of South Lane", StringComparison.OrdinalIgnoreCase))
-        {
-            if (condition == "rosie cotton enters")
-            {
-                return Trigger.Resolution;
-            }
-
-            if (condition == "you create a token")
-            {
-                return Trigger.AnyTokenMade;
-            }
         }
 
         // Compound subjects such as “Haliya or another creature” include this source.

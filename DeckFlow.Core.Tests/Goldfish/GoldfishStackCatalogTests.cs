@@ -194,6 +194,10 @@ public sealed class GoldfishStackCatalogTests
         };
         var rosie = Body("Rosie Cotton of South Lane", 1, 0) with
         {
+            CreatureColors = ManaColor.White,
+            CreatureSubtypes = ["Halfling", "Peasant"],
+            ManaValue = 3,
+            IsLegendary = true,
             Effects = [new Effect(EffectKind.OtherCreatureCounter, Trigger.AnyTokenMade, 1)],
         };
         var decks = Create();

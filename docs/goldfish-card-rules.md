@@ -72,6 +72,10 @@ Each `line` must match one front-face line, including any quoted grant. Omit rem
 | `when` | `kind` | Other fields and behavior |
 |---|---|---|
 | `activation` | `draw` | Pay `sacrificeFood` Food for `count` cards. Both are positive integers through 100. The pilot reserves the full draw during payment. The numbers in JSON govern execution, so check both against the printed wording when authoring a rule. |
+| `activation` | `food` | Supply the printed mana `cost`, `tap: true` and `count`. The printed cost must include the tap symbol after the mana. |
+| `enters` | `food` | Make `count` Food tokens. |
+| `tokenSacrificed` | `treasure` | Use `tokens: ["food"]`, `tapped: true` and `count` for the Treasures. |
+| `anyTokenMade` | `otherCreatureCounter` | Set `count: 1`. Each token puts a +1/+1 counter on another legal creature you control. |
 | `activation` | `targetCreatureCounter` | Set `sacrifice: "artifact"` and `count` for the number of +1/+1 counters. |
 | `activation` | `doubleCreatureCounters` | Set `cost` to the printed mana cost, such as `"{3}{G}{G}"`. |
 | `turnStart` | `echo` | Set `cost` to the printed generic cost, such as `"{4}"`. |

@@ -22,7 +22,7 @@ GoldfishCardProfiler.cs	if (subject.Equals("this creature", StringComparison.Ord
 GoldfishCardProfiler.cs	|| subject.Equals(cardName, StringComparison.OrdinalIgnoreCase)
 GoldfishCardProfiler.cs	|| subject.Equals(GoldfishOracle.ShortName(cardName), StringComparison.OrdinalIgnoreCase))
 GoldfishCardRuleReader.Abilities.cs	if (line.Contains('\n') || line.Contains('\r') || line != line.Trim() || GoldfishCardProfiler.RuleLine(line).Length == 0)
-GoldfishCardRuleReader.Abilities.cs	|| (echo ? line != $"Echo {cost}" : !line.StartsWith(cost + ": ", StringComparison.Ordinal)))
+GoldfishCardRuleReader.Abilities.cs	|| (echo ? line != $"Echo {cost}" : !line.StartsWith(cost + (tap ? ", {T}: " : ": "), StringComparison.Ordinal)))
 GoldfishCardRules.cs	if (end <= 5 || !line.StartsWith("When ", StringComparison.Ordinal)
 GoldfishCardRules.cs	return line[(end + 2)..] switch
 GoldfishCardRules.cs	{
@@ -91,11 +91,7 @@ GoldfishOracle.cs	if (timing == Trigger.AnyCardDiscarded && text.Equals("you may
 GoldfishOracle.cs	if (timing == Trigger.Resolution && sourceEnters && text.Equals("each opponent discards a card", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (timing == Trigger.DiscardBatch && text.Equals("Tinybones deals 1 damage to each opponent", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	&& text.Equals(MarthaClueEvasion, StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	if (timing == Trigger.Resolution && sourceEnters && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	&& text.Equals("put a +1/+1 counter on target creature you control other than Rosie Cotton", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (timing == Trigger.Landfall && text.Equals("add one mana of any color", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	if (timing == Trigger.Activation && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	if (timing == Trigger.TokenSacrificed && text.Equals("create a tapped Treasure token", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	&& text.Equals("If you would create a Clue, Food, or Treasure token, instead create one of each", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	&& text.Equals("If you would create a Food token, instead create a Food token and a Treasure token", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (timing == Trigger.OtherNontokenCreatureEnters && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
@@ -128,7 +124,6 @@ GoldfishOracle.cs	if (condition == "a player discards a card" && subject == "con
 GoldfishOracle.cs	if (condition == "a player discards one or more cards" && subject == "tinybones, pocket nuisance")
 GoldfishOracle.cs	if (condition == "one or more tokens you control enter" && subject == "mister fantastic, reed richards")
 GoldfishOracle.cs	if (condition == "an opponent draws a card" && subject == "smothering tithe")
-GoldfishOracle.cs	if (condition == "you sacrifice a food" && subject == "nuka-cola vending machine")
 GoldfishOracle.cs	if (condition == "you sacrifice a clue")
 GoldfishOracle.cs	if (condition == "a token you control enters" && subject == "belladonna took")
 GoldfishOracle.cs	if (condition is "a commander you control enters or attacks" or "a commander you control enters the battlefield or attacks")
@@ -138,8 +133,6 @@ GoldfishOracle.cs	|| condition.EndsWith(" enters the battlefield and at the begi
 GoldfishOracle.cs	if (self && (condition.EndsWith(" enters or attacks", StringComparison.Ordinal)
 GoldfishOracle.cs	|| condition.EndsWith(" enters the battlefield or attacks", StringComparison.Ordinal)))
 GoldfishOracle.cs	if (self && condition.EndsWith(" or another creature you control dies", StringComparison.Ordinal))
-GoldfishOracle.cs	if (condition == "rosie cotton enters")
-GoldfishOracle.cs	if (condition == "you create a token")
 GoldfishOracle.cs	if (self && condition.EndsWith(" deals combat damage to a player", StringComparison.Ordinal))
 GoldfishOracle.cs	return condition switch
 GoldfishOracle.cs	{
@@ -303,9 +296,6 @@ TableRepeatableUntapFinish.cs	line is "{T}: Add one mana of any color that a lan
 TableRepeatableUntapFinish.cs	or "This land enters tapped unless you have two or more opponents."
 TableRepeatableUntapFinish.cs	or "When this land enters, you gain 1 life."
 TableRepeatableUntapFinish.cs	or "Cycling {2} ({2}, Discard this card: Draw a card.)";
-TableTookVending.cs	&& card.OracleText.Contains("If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead.", StringComparison.Ordinal)
-TableTookVending.cs	&& HasOracleLine(card, "Sacrifice three Foods: Draw a card.");
-TableTookVending.cs	&& card.OracleText.Contains("Whenever you sacrifice a Food, create a tapped Treasure token.", StringComparison.Ordinal);
 TableWalkingBallista.cs	private const string BallistaCounterAbility = "{4}: Put a +1/+1 counter on this creature.";
 TableWalkingBallista.cs	&& HasOracleLine(card, "This creature enters with X +1/+1 counters on it.")
 TableWalkingBallista.cs	&& HasOracleLine(card, "Remove a +1/+1 counter from this creature: It deals 1 damage to any target.");

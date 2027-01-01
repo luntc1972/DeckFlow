@@ -191,9 +191,6 @@ Niv-Mizzet, Ghost Counsel	trigger	Offer life payment to draw according to life g
 Niv-Mizzet, Ghost Counsel	policy	Enables Zuran Orb above the life threshold	GoldfishPlayer.Counsel.cs	conditional activation	missing	open	1	-
 Niv-Mizzet, Ghost Counsel	policy	Prepare descend before the tapped life drain	GoldfishPolicy.cs	Resource sequencing	StarvingRevenantTests.cs	open	1	-
 Niv-Mizzet, Ghost Counsel	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Nuka-Cola Vending Machine	activation	Create Food with a paid activation	GoldfishOracle.cs	Resource production	missing	open	2	Trigger.Activation && text.Equals("create a Food token"
-Nuka-Cola Vending Machine	trigger	Create tapped Treasure on Food sacrifice	GoldfishOracle.cs	Filtered sacrifice reward	ArtifactTokenStateTests.cs	open	-	text.Equals("create a tapped Treasure token"
-Nuka-Cola Vending Machine	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Nuka-Cola Vending Machine	combo	Choose Vending or Lonis route for artifact payoff	TableGame.cs	Combo execution selection	TableVendingExtruderTests.cs	open	0	? _game.TryVendingExtruderPayoff(this, payoff)
 Nuka-Cola Vending Machine	combo	Account for Treasure and Food entries from sacrificed Food	TableTookVending.cs	Triggered token and replacement accounting	TableTookVendingTests.cs	open	1	-
 Nuka-Cola Vending Machine	combo	Recognize Food sacrifice triggering Treasure creation	TableVendingExtruder.cs	Sacrifice-triggered resource loop	TableVendingExtruderTests.cs	open	1	-
@@ -211,7 +208,7 @@ Peregrin Took	replacement	Add Food before other resource replacements	GoldfishPl
 Peregrin Took	combo	Enable extra Food during the Vending combo payment	GoldfishPlayer.TookVending.cs	Conditional replacement context	TableTookVendingTests.cs	open	0	_applyTookVendingFoodReplacement = vendingProof
 Peregrin Took	replacement	Count active extra Food sources for token batches	GoldfishPlayer.TookVending.cs	Source-counted resource addition	GoldfishPeregrinTookTests.cs	open	-	-
 Peregrin Took	activation	Sacrifice three Foods per draw and respect library bounds	TableTookVending.cs	Repeated resource cost and draw limit	TableTookVendingTests.cs	open	1	-
-Peregrin Took	combo	Require draw activation and extra Food replacement	TableTookVending.cs	Linked sacrifice and replacement loop	TableTookVendingTests.cs	open	-	HasOracleLine(card, "Sacrifice three Foods: Draw a card."
+Peregrin Took	combo	Require draw activation and extra Food replacement	TableTookVending.cs	Linked sacrifice and replacement loop	TableTookVendingTests.cs	open	-	ActivationFoodCost: TookFoodCost, Amount: 1
 Polluted Delta	land	Sacrifices the fetch land and searches for an eligible land	GoldfishPlayer.LandModels.cs	fetch activation	missing	open	3	-
 Proft's Eidetic Memory	continuous	Removes the cleanup hand limit	GoldfishPlayer.RalModels.cs	hand size	missing	open	3	-
 Proft's Eidetic Memory	trigger	Grants counters for extra draws before combat	GoldfishPlayer.RalModels.cs	combat counters	missing	open	-	-
@@ -254,11 +251,7 @@ River's Rebuke	targeting	Return nonland permanents of a legal player target	Gold
 River's Rebuke	resolution	Return nonlands of targeted player	TableRemoval.cs	Player-targeted bounce	TableRemovalTests.cs	open	0	.Equals(PlayerBounce, StringComparison.OrdinalIgnoreCase)
 Rogue's Passage	land	Makes an available attacker unblockable	GoldfishPlayer.LandModels.cs	activated land ability	missing	open	3	-
 Rosie Cotton of South Lane	combo	Require Rosie for the Took and Ballista finish	GoldfishCombos.cs	Payoff-specific prerequisites	TableTookVendingTests.cs	open	1	-
-Rosie Cotton of South Lane	targeting	Match protection against white legendary Halfling Peasant source	GoldfishCounterEngineCards.cs	Source characteristics and protection	GoldfishStackCatalogTests.cs	open	1	-
-Rosie Cotton of South Lane	trigger	Create Food on entry	GoldfishOracle.cs	Resource creation	GoldfishWordingTests.cs	open	2	sourceEnters && text.Equals("create a Food token"
-Rosie Cotton of South Lane	trigger	Put a counter on another creature for each token made	GoldfishOracle.cs	Targeted token trigger	GoldfishStackCatalogTests.cs	open	-	text.Equals("put a +1/+1 counter on target creature you control other than Rosie Cotton"
 Rosie Cotton of South Lane	policy	Choose a different recipient to stop repeating when possible	GoldfishPlayer.Events.cs	Finite loop exit policy	GoldfishStackCatalogTests.cs	open	0	foreach (Permanent candidate in _investigationSnapshot?.CounterTargets ?? Board)
-Rosie Cotton of South Lane	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Rosie Cotton of South Lane	targeting	Require counter placement on Ballista from token entries	TableTookVending.cs	Payoff-specific target legality	TableTookVendingTests.cs	open	1	-
 Samwise Gamgee	trigger	Create Food when another friendly nontoken creature enters	GoldfishOracle.cs	Filtered token creation	DoctorFoodEngineTests.cs	open	0	Trigger.OtherNontokenCreatureEnters && text.Equals("create a Food token"
 Samwise Gamgee	activation	Trades three Foods to recover a historic card	GoldfishPlayer.Doctor.cs	sacrifice for historic return	missing	open	2	-

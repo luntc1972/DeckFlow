@@ -7,13 +7,9 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Binds exact printed abilities and checks counter targets.</summary>
 internal static class GoldfishCounterEngineCards
 {
-    // Rosie is a white creature. Hexproof and protection from unrelated colors allow her ability.
-    private static readonly Regex RosieTargetProtection = new(
-        @"(?:^|\n|,\s*)(?:shroud\b|protection from (?:[^\n.]*\bfrom )?(?:white|creatures|everything|all colors|halflings|peasants|legendary creatures|monocolored|mana value [123] or greater)\b)|can't be the target of (?:spells or abilities(?! your opponents control)|nongreen spells or abilities from nongreen sources)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex UnresolvedTargetProtection = new(
-        @"(?:^|\n|,\s*)(?:shroud|protection from)\b|can't be the target of spells or abilities",
+    private static readonly Regex CounterTargetRestriction = new(
+        @"(?:^|\n|,\s*)(?:shroud\b|protection from (?<quality>[^,.\n(]+)(?:,\s*(?:and )?from (?<quality>[^,.\n(]+))*)"
+        + @"|can't be the target of (?:spells or abilities(?! your opponents control)|(?<nongreen>nongreen spells or abilities from nongreen sources))",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Bind all listed effects together so partial Oracle matches leave coverage untouched.</summary>
@@ -81,10 +77,75 @@ internal static class GoldfishCounterEngineCards
             || GoldfishEffects.Toughness(player, entrant) > GoldfishEffects.Toughness(player, source));
 
     /// <summary>Checks whether the permanent can receive the modeled power counter.</summary>
-    internal static bool CanTargetForCounter(Permanent source, Permanent target) =>
-        source.Card.Name == "Rosie Cotton of South Lane"
-            ? !RosieTargetProtection.IsMatch(target.Card.OracleText)
-            : !source.Card.Effects.Any(effect => effect.Kind is EffectKind.SacrificeArtifactForCounter or EffectKind.TargetCreatureCounter
-                || effect is { Kind: EffectKind.OtherCreatureCounter, Trigger: Trigger.ClueSacrificed })
-                || !UnresolvedTargetProtection.IsMatch(target.Card.OracleText);
+    internal static bool CanTargetForCounter(Permanent source, Permanent target)
+    {
+        foreach (Match restriction in CounterTargetRestriction.Matches(target.Card.OracleText))
+        {
+            if (restriction.Groups["nongreen"].Success)
+            {
+                if ((SourceColors(source) & ManaColor.Green) == 0)
+                {
+                    return false;
+                }
+                continue;
+            }
+            if (!restriction.Groups["quality"].Success)
+            {
+                return false;
+            }
+
+            foreach (Capture part in restriction.Groups["quality"].Captures)
+            {
+                foreach (string quality in part.Value.ToLowerInvariant().Split(" and from ", StringSplitOptions.TrimEntries))
+                {
+                    if (ProtectedFrom(source, quality))
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    private static ManaColor SourceColors(Permanent source) => source.Card.PermanentColors | source.Card.CreatureColors;
+
+    // Hexproof permits the controller's own ability. Unrecognized protection clauses remain conservative.
+    private static bool ProtectedFrom(Permanent source, string quality)
+    {
+        const string ManaValue = "mana value ";
+        const string OrGreater = " or greater";
+        var colors = SourceColors(source);
+        return quality switch
+        {
+            "white" => (colors & ManaColor.White) != 0,
+            "blue" => (colors & ManaColor.Blue) != 0,
+            "black" => (colors & ManaColor.Black) != 0,
+            "red" => (colors & ManaColor.Red) != 0,
+            "green" => (colors & ManaColor.Green) != 0,
+            "colorless" => colors == ManaColor.None,
+            "all colors" => colors != ManaColor.None,
+            "monocolored" => System.Numerics.BitOperations.PopCount((uint)colors) == 1,
+            "multicolored" => System.Numerics.BitOperations.PopCount((uint)colors) > 1,
+            "spells" => false,
+            _ when quality.EndsWith(" spells", StringComparison.Ordinal) => false,
+            "creatures" => source.Creature,
+            "artifacts" => source.Artifact,
+            "legendary creatures" => source.Creature && source.Card.IsLegendary,
+            _ when quality.Length > ManaValue.Length + OrGreater.Length && quality.StartsWith(ManaValue, StringComparison.Ordinal)
+                && quality.EndsWith(OrGreater, StringComparison.Ordinal)
+                && int.TryParse(quality.AsSpan(ManaValue.Length..^OrGreater.Length), out int minimum) => source.Card.ManaValue >= minimum,
+            _ when quality.EndsWith('s') && !quality.Contains(' ') && source.Card.CreatureSubtypes.Count > 0 =>
+                source.Card.CreatureSubtypes.Any(subtype => MatchesPlural(subtype, quality)),
+            _ => true,
+        };
+    }
+
+    private static bool MatchesPlural(string subtype, string plural)
+    {
+        const StringComparison Comparison = StringComparison.OrdinalIgnoreCase;
+        return (subtype + "s").Equals(plural, Comparison) || (subtype + "es").Equals(plural, Comparison)
+            || (subtype.EndsWith("f", Comparison) && (subtype[..^1] + "ves").Equals(plural, Comparison))
+            || (subtype.EndsWith("y", Comparison) && (subtype[..^1] + "ies").Equals(plural, Comparison));
+    }
 }

@@ -1,0 +1,26 @@
+{
+  "card": "Nuka-Cola Vending Machine",
+  "note": "Pay one and tap to make Food. Each sacrificed Food creates a tapped Treasure.",
+  "abilities": [
+    {
+      "line": "{1}, {T}: Create a Food token.",
+      "requires": "artifact",
+      "when": "activation",
+      "kind": "food",
+      "cost": "{1}",
+      "tap": true,
+      "count": 1
+    },
+    {
+      "line": "Whenever you sacrifice a Food, create a tapped Treasure token.",
+      "requires": "artifact",
+      "when": "tokenSacrificed",
+      "tokens": [
+        "food"
+      ],
+      "kind": "treasure",
+      "tapped": true,
+      "count": 1
+    }
+  ]
+}

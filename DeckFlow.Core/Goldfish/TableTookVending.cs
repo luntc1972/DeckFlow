@@ -20,7 +20,7 @@ internal sealed partial class TableGame
     /// <summary>Lists the supported payoff cards available for the Took and Vending loop.</summary>
     internal static IEnumerable<string> TookVendingPayoffs(GoldfishCombo combo, IReadOnlyList<GoldfishCard> cards)
     {
-        if (!IsTookVendingLoop(combo) || !cards.Any(IsTook) || !cards.Any(IsVendingMachine))
+        if (!IsTookVendingLoop(combo) || !cards.Any(IsTook) || !cards.Any(IsNativeVendingMachine))
         {
             yield break;
         }
@@ -38,16 +38,15 @@ internal sealed partial class TableGame
 
     /// <summary>Checks Peregrin Took's two exact abilities required by the loop.</summary>
     private static bool IsTook(GoldfishCard card) => card.Name == TookName && card.IsCreature
-        && card.OracleText.Contains("If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead.", StringComparison.Ordinal)
-        && HasOracleLine(card, "Sacrifice three Foods: Draw a card.");
-
-    /// <summary>Recognizes the Vending Machine's supported Food sacrifice trigger.</summary>
-    private static bool IsVendingMachine(GoldfishCard card) => card.Name == VendingName && card.Types.HasFlag(CardType.Artifact)
-        && card.OracleText.Contains("Whenever you sacrifice a Food, create a tapped Treasure token.", StringComparison.Ordinal);
+        && card.Effects.Any(effect => effect is
+        { Kind: EffectKind.ReplaceTokenWithAdditionalFood, Trigger: Trigger.Continuous, Amount: 1 })
+        && card.Effects.Any(effect => effect is
+        { Kind: EffectKind.SacrificeFoodForDraw, Trigger: Trigger.Activation, ActivationFoodCost: TookFoodCost, Amount: 1 });
 
     /// <summary>Recognizes Rosie Cotton's token-triggered counter effect for the Ballista payoff.</summary>
     private static bool IsRosie(GoldfishCard card) => card.Name == RosieName && card.IsCreature
-        && card.Effects.Any(effect => effect.Kind == EffectKind.OtherCreatureCounter && effect.Trigger == Trigger.AnyTokenMade);
+        && card.Effects.Any(effect => effect is
+        { Kind: EffectKind.OtherCreatureCounter, Trigger: Trigger.AnyTokenMade, Amount: 1 });
 
     /// <summary>Attempts the funded Took and Vending loop with a supported payoff.</summary>
     private bool TryTookVendingPayoff(Seat caster, string payoff)
@@ -60,7 +59,7 @@ internal sealed partial class TableGame
         }
 
         Permanent? took = player.Board.Find(piece => !piece.Removed && piece.Creature && IsTook(piece.Card));
-        Permanent? vending = player.Board.Find(piece => !piece.Removed && IsVendingMachine(piece.Card));
+        Permanent? vending = player.Board.Find(piece => !piece.Removed && IsNativeVendingMachine(piece.Card));
         bool mill = payoff == AltarName;
         Permanent? rosie = mill ? null : player.Board.Find(piece => !piece.Removed && piece.Creature && IsRosie(piece.Card));
         Permanent? converter = player.Board.Find(piece => !piece.Removed && (mill ? IsMillAltar(piece.Card) : IsWalkingBallista(piece.Card)));

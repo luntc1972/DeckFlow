@@ -32,8 +32,10 @@ internal sealed partial class GoldfishCardRuleReader
             ("turnStart", "echo") or ("activation", "doubleCreatureCounters") => [.. allowed, "cost"],
             ("activation", "draw") => [.. allowed, "sacrificeFood", "count"],
             ("activation", "targetCreatureCounter") => [.. allowed, "sacrifice", "count"],
+            ("activation", "food") => [.. allowed, "cost", "tap", "count"],
+            ("tokenSacrificed", "treasure") => [.. allowed, "tokens", "tapped", "count"],
             ("tokenSacrificed", _) => [.. allowed, "tokens", "count"],
-            (_, "targetCreatureCounter" or "evolve" or "noncreatureTokenPump" or "chooseClueFoodTreasure" or "food") => [.. allowed, "count"],
+            (_, "targetCreatureCounter" or "otherCreatureCounter" or "evolve" or "noncreatureTokenPump" or "chooseClueFoodTreasure" or "food") => [.. allowed, "count"],
             _ => allowed,
         });
 
@@ -63,6 +65,13 @@ internal sealed partial class GoldfishCardRuleReader
             },
             ("continuous", "noncreatureTokenPump") => new(EffectKind.NoncreatureTokenPump, Trigger.Continuous, Amount(1)),
             ("enters", "chooseClueFoodTreasure") => new(EffectKind.ChooseClueFoodTreasure, Trigger.Resolution, Amount(1)),
+            ("anyTokenMade", "otherCreatureCounter") => new(EffectKind.OtherCreatureCounter, Trigger.AnyTokenMade, Amount(1)),
+            ("enters", "food") => new(EffectKind.Food, Trigger.Resolution, Amount()),
+            ("activation", "food") => new(EffectKind.Food, Trigger.Activation, Amount())
+            {
+                ActivationCost = PrintedCost(item, at, line, echo: false, tap: true),
+                ActivationTaps = RequiredTap(item, at, "tap"),
+            },
             ("entersOrAttacks", "food") => new(EffectKind.Food, Trigger.EntersOrAttacks, Amount()),
             _ => UnknownAbility(at),
         };
@@ -96,6 +105,10 @@ internal sealed partial class GoldfishCardRuleReader
             var trigger = token == "clue" ? Trigger.ClueSacrificed : Trigger.TokenSacrificed;
             var effect = kind switch
             {
+                "treasure" when token == "food" => new Effect(EffectKind.Treasure, trigger, count)
+                {
+                    TokensEnterTapped = RequiredTap(item, at, "tapped"),
+                },
                 "explore" => new Effect(EffectKind.Explore, trigger, count),
                 "otherCreatureCounter" when token == "clue" => new Effect(EffectKind.OtherCreatureCounter, trigger, count),
                 _ => UnknownAbility(at),
@@ -110,11 +123,20 @@ internal sealed partial class GoldfishCardRuleReader
         return new(default, default, 0);
     }
 
-    private Cost PrintedCost(JsonElement item, string at, string line, bool echo)
+    private bool RequiredTap(JsonElement item, string at, string field)
+    {
+        if (Flag(item, field, at) != true)
+        {
+            Error(at + "." + field, "expected true");
+        }
+        return true;
+    }
+
+    private Cost PrintedCost(JsonElement item, string at, string line, bool echo, bool tap = false)
     {
         string cost = Text(item, "cost", at);
         if (cost.Length == 0 || !Regex.IsMatch(cost, @"\A(?:\{[1-9][0-9]?\})?(?:\{[WUBRGC]\}){0,10}\z")
-            || (echo ? line != $"Echo {cost}" : !line.StartsWith(cost + ": ", StringComparison.Ordinal)))
+            || (echo ? line != $"Echo {cost}" : !line.StartsWith(cost + (tap ? ", {T}: " : ": "), StringComparison.Ordinal)))
         {
             Error(at + ".cost", "expected the printed braced mana cost");
             return new Cost();
