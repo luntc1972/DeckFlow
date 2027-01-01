@@ -412,3 +412,25 @@ The pilot now revisits land and spell choices when the hand changes during comba
 Both pilot runs matched byte for byte, with no budget stops or legacy dispatch. The default log matched the previous checkpoint. Of 382 changed pilot outcome records, 171 changed winner. Disagreements with the default rose from 1,334 to 1,400 winners or winner statuses and from 2,665 to 2,784 results including cause, round and turn. The pilot recorded 53 Doctor Doom wins and the default recorded 50. Neither committed to a catalog line.
 
 The Release Goldfish filter passed 2,004 tests and the changed-lines format check passed. Independent static review accepted the opt-in work. Hold S5 while investigating the changed winners and verifying second-main-phase decisions involving convoke and legendary creature mana against concrete game states.
+
+## S4 catalog commitments
+
+The table records a catalog attempt when a seat commits to executing a line, before opponents can interrupt it. Simply finding the pieces does not increment the counter. Of the 13 catalog lines for these decks, three resolve through ordinary spell and trigger handling. Doctor Doom wins are also tracked separately.
+
+A diagnostic replay of the previous checkpoint at seed 12271 matched each of the 5,000 GAME records in each engine. In 247 pilot games at least one specialized line had all named permanents on the battlefield during a check. The table groups games by the furthest checks they reached, counting each game once.
+
+| Reason the pilot stopped before committing | Games |
+| --- | ---: |
+| Potential interference with milling or Ballista damage | 219 |
+| Too few counters on Lonis for the Bill loop | 14 |
+| Insufficient Food for the Took loop | 10 |
+| Unresolved effects in the Bill loop | 3 |
+| Both Bill checks blocked different evaluations | 1 |
+
+The final effect checks are conservative. A flagged card can be harmless in the current position. In game 3999, Martha Jones granting evasion on a Clue sacrifice had no bearing on mill. Shore Leave Planet was tapped and its controller had neither a creature to copy nor available mana. Both engines now recognize those circumstances during the mill check. They still examine the other ability lines, opposing hands and libraries.
+
+Extruder can also start with Blood, Food or Treasure, including tapped tokens. The policy prefers a Clue and leaves other nontoken artifacts alone. Sacrificing a different token grants no Clue payoff counter. The paid investigation still resolves if Altar leaves or the last opposing library empties during the sacrifice triggers, provided Lonis remains. A departed Altar does not mill.
+
+Each engine now commits once in 5,000 games. In game 3999 the Fourth Doctor and Sarah Jane Smith won through Lonis, Extruder and Altar of the Brood in round 8 on turn 28. They previously won by combat in round 9 on turn 29. The other 4,999 records in each engine matched the preceding checkpoint. Each engine reproduced its own log byte for byte on a second run. No game stopped on a budget or fell back to legacy dispatch.
+
+The Release Goldfish filter passed 2,017 tests. The changed-lines format gate and independent static review passed. The narrow change affects both schedulers. One commitment provides little evidence about broader combo accuracy. The pilot remains opt-in with 1,400 winner differences.

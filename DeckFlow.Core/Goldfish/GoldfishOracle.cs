@@ -8,6 +8,8 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Reads supported effects, costs, and event timing from normalized Oracle text.</summary>
 internal static class GoldfishOracle
 {
+    internal const string MarthaClueEvasion = "Martha Jones and up to one other target creature can't be blocked this turn";
+
     private const string Number = @"(?:[0-9]{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten|X)";
     private const string ToBattlefield = @"onto the battlefield(?<tapped> tapped)?";
 
@@ -723,7 +725,7 @@ internal static class GoldfishOracle
         }
 
         if (timing == Trigger.ClueSacrificed && cardName.Equals("Martha Jones", StringComparison.OrdinalIgnoreCase)
-            && text.Equals("Martha Jones and up to one other target creature can't be blocked this turn", StringComparison.OrdinalIgnoreCase))
+            && text.Equals(MarthaClueEvasion, StringComparison.OrdinalIgnoreCase))
         {
             effects.Add(new Effect(EffectKind.MarthaClueEvasion, timing, 1));
             return text.Length;

@@ -157,7 +157,7 @@ internal sealed partial class TableGame
             || UnresolvedFinishResponse.IsMatch(card.OracleText));
 
     /// <summary>Detects a battlefield effect that can invalidate the modeled finish.</summary>
-    private static bool HasUnresolvedFinishEffect(Permanent permanent, bool opposing)
+    private static bool HasUnresolvedFinishEffect(Permanent permanent, bool opposing, GoldfishPlayer? millController = null)
     {
         if (permanent.Removed)
         {
@@ -173,7 +173,8 @@ internal sealed partial class TableGame
         foreach (ReadOnlySpan<char> line in card.OracleText.AsSpan().EnumerateLines())
         {
             // Only skip a complete ability. Another line on the same land can still stop the finish.
-            if (card.IsLand && IsSafeLandAbilityOnBattlefield(line))
+            if ((card.IsLand && IsSafeLandAbilityOnBattlefield(line))
+                || (millController is not null && IsSafeDuringMill(millController, permanent, line)))
             {
                 continue;
             }

@@ -61,7 +61,7 @@ internal sealed partial class TableGame
     {
         GoldfishPlayer player = caster.Player;
         if (caster != _active || caster.Loss is not null || !caster.MainPhase || Finished
-            || _queue.IsResolving || player.TokenCount(GoldfishTokenType.Clue) == 0)
+            || _queue.IsResolving)
         {
             return false;
         }
@@ -70,7 +70,7 @@ internal sealed partial class TableGame
         Permanent? extruder = player.Board.Find(IsUsableExtruder);
         bool mill = payoff == AltarName;
         Permanent? converter = player.Board.Find(piece => !piece.Removed && (mill ? IsMillAltar(piece.Card) : IsWalkingBallista(piece.Card)));
-        if (lonis is null || extruder is null || converter is null)
+        if (lonis is null || extruder is null || converter is null || ExtruderSeed(player) is not { } seed)
         {
             return false;
         }
@@ -97,25 +97,44 @@ internal sealed partial class TableGame
             return true;
         }
 
-        using var altarMill = player.ReplayAltarMill(mill);
-        int iterations = mill ? RemainingOpponentCards(caster) : required;
-        for (int i = 0; i < iterations && !Finished && caster.Loss is null; i++)
+        // Extruder can sacrifice any artifact. Only a Clue also triggers Lonis's payoff counter.
+        if (seed != GoldfishTokenType.Clue)
         {
-            int clues = player.TokenCount(GoldfishTokenType.Clue);
-            if (clues == 0 || !player.Board.Contains(lonis) || !player.Board.Contains(extruder) || !player.Board.Contains(converter)
-                || (mill ? RemainingOpponentCards(caster) == 0 : converter.PowerCounters >= required))
+            if (!player.TrySacrificeTokens(seed, 1))
             {
-                break;
+                return true;
             }
 
-            player.SetTokenCount(GoldfishTokenType.Clue, clues - 1);
-            player.QueueTrigger(Trigger.ClueSacrificed, tokenType: GoldfishTokenType.Clue, skipSource: lonis);
-            GoldfishEffects.AddPowerCounters(player, mill ? extruder : converter, 1);
+            StackPilot?.FinishModelAction();
+            if (Finished || caster.Loss is not null || !player.Board.Contains(lonis))
+            {
+                return true;
+            }
+        }
+
+        using var altarMill = player.ReplayAltarMill(mill);
+        // A paid activation must still resolve if its sacrifice triggers emptied the last library.
+        int iterations = mill ? Math.Max(1, RemainingOpponentCards(caster)) : required + (seed == GoldfishTokenType.Clue ? 0 : 1);
+        for (int i = 0; i < iterations && !Finished && caster.Loss is null; i++)
+        {
+            if (i > 0 || seed == GoldfishTokenType.Clue)
+            {
+                if (player.Clues == 0 || !player.Board.Contains(lonis) || !player.Board.Contains(extruder) || !player.Board.Contains(converter)
+                    || (mill ? RemainingOpponentCards(caster) == 0 : converter.PowerCounters >= required))
+                {
+                    break;
+                }
+
+                player.Clues--;
+                player.QueueTrigger(Trigger.ClueSacrificed, tokenType: GoldfishTokenType.Clue, skipSource: lonis);
+                GoldfishEffects.AddPowerCounters(player, mill ? extruder : converter, 1);
+            }
 
             int made = player.CounterAmount(lonis.Card, 1);
             GoldfishEffects.AddPowerCounters(player, lonis, 1, notify: false);
             player.MakeTokens(GoldfishTokenType.Clue, made);
-            if (mill)
+            // The first investigation still resolves if Altar left during the sacrifice triggers.
+            if (mill && player.Board.Contains(converter))
             {
                 foreach (Seat opponent in Seats)
                 {
@@ -139,6 +158,21 @@ internal sealed partial class TableGame
         return true;
     }
 
+    private static GoldfishTokenType? ExtruderSeed(GoldfishPlayer player)
+    {
+        ReadOnlySpan<GoldfishTokenType> choices =
+            [GoldfishTokenType.Clue, GoldfishTokenType.Blood, GoldfishTokenType.Food, GoldfishTokenType.Treasure];
+        foreach (var type in choices)
+        {
+            if (player.ResourceTokenCount(type) > 0)
+            {
+                return type;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Returns the largest remaining library among the player's living opponents.</summary>
     private int RemainingOpponentCards(Seat caster)
     {
@@ -152,6 +186,21 @@ internal sealed partial class TableGame
         }
 
         return remaining;
+    }
+
+    // The fast path only needs to exclude effects that can change this mill sequence.
+    // Evasion still triggers normally. A copy ability needs both a legal target and mana.
+    private static bool IsSafeDuringMill(GoldfishPlayer controller, Permanent piece, ReadOnlySpan<char> line)
+    {
+        if (line is "Whenever you sacrifice a Clue, " + GoldfishOracle.MarthaClueEvasion + ".")
+        {
+            return piece.Card.Effects.Any(effect => effect.Kind == EffectKind.MarthaClueEvasion);
+        }
+
+        return piece.Card.IsLand && piece.Tapped
+            && line is "{4}{U}: This land becomes a copy of target creature you control until end of turn, except it isn't legendary and it's a Robot artifact in addition to its other types."
+            && !controller.Board.Exists(other => other.Creature && !other.Removed)
+            && controller.Mana.Available == 0;
     }
 
     /// <summary>Checks whether the modeled loop can safely empty the opposing libraries.</summary>
@@ -170,7 +219,7 @@ internal sealed partial class TableGame
                 continue;
             }
 
-            if (seat.Player.Board.Any(piece => (piece != modeledReplacement && HasUnresolvedFinishEffect(piece, seat != caster))
+            if (seat.Player.Board.Any(piece => (piece != modeledReplacement && HasUnresolvedFinishEffect(piece, seat != caster, millController: seat.Player))
                 || UnresolvedMill.IsMatch(piece.Card.OracleText)))
             {
                 return false;

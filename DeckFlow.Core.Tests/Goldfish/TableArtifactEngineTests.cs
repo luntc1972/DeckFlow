@@ -151,6 +151,172 @@ public sealed class TableArtifactEngineTests
         }
     }
 
+    [Theory]
+    [InlineData("Treasure", false, false, false)]
+    [InlineData("Treasure", true, false, false)]
+    [InlineData("Treasure", true, false, true)]
+    [InlineData("Food", false, true, false)]
+    [InlineData("Blood", true, true, false)]
+    [InlineData("Treasure", true, true, true)]
+    public void CheckBoardCombo_ExtruderStartsWithOtherArtifact_OnlyCluesGrantPayoffCounters(
+        string resource, bool useStack, bool mill, bool hasClue)
+    {
+        var seed = Enum.Parse<GoldfishTokenType>(resource);
+        TableGame game = CreateGame(mill ? Altar : Ballista, pilot: useStack ? new GoldfishStackPilot { UseCardModels = true } : null);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            var player = active.Player;
+            var lonis = Add(player, Lonis, 1);
+            var extruder = Add(player, Extruder, 2);
+            var converter = Add(player, mill ? Altar : Ballista, 3);
+            if (!mill)
+            {
+                converter.PowerCounters = 1;
+                converter.Power = 1;
+            }
+
+            var opponents = game.Seats.Skip(1).ToArray();
+            foreach (var opponent in opponents)
+            {
+                opponent.Life = 4;
+            }
+
+            int iterations = mill ? opponents.Max(s => s.Player.Library.Length) : 11;
+            player.MakeTokens(seed, 1, tapped: true);
+            player.Clues = hasClue ? 1 : 0;
+            player.Policy.CheckBoardCombo();
+
+            Assert.Equal(1, active.FirstCatalogComboAttemptTurn);
+            Assert.Equal(hasClue ? 1 : 0, player.ResourceTokenCount(seed));
+            Assert.Equal(1, player.Clues);
+            Assert.Equal(!mill && !hasClue ? iterations + 1 : iterations, lonis.PowerCounters);
+            Assert.Equal(mill ? iterations - (hasClue ? 0 : 1) : 0, extruder.PowerCounters);
+            Assert.All(opponents, opponent =>
+            {
+                Assert.Equal(!mill, opponent.Loss is not null);
+                if (mill)
+                {
+                    Assert.Equal(0, opponent.Player.Library.Length);
+                }
+            });
+        });
+    }
+
+    [Theory]
+    [InlineData("clear", true, true)]
+    [InlineData("clear", false, true)]
+    [InlineData("copy target", true, false)]
+    [InlineData("extra activation", true, false)]
+    [InlineData("reshuffler", true, false)]
+    public void CheckBoardCombo_AltarWithEvasionAndCopyLand_RequiresSafeMill(string scenario, bool useStack, bool allowed)
+    {
+        var martha = Profile(Card("Martha Jones", "Legendary Creature — Human",
+            "Whenever you sacrifice a Clue, Martha Jones and up to one other target creature can't be blocked this turn.", "{2}{U}", 3))
+            .Library.Single(card => card.Name == "Martha Jones");
+        var shore = Land with
+        {
+            Name = "Shore Leave Planet",
+            IsBasicLand = false,
+            OracleText = "This land enters tapped.\n{T}: Add {U}.\n"
+                + "{4}{U}: This land becomes a copy of target creature you control until end of turn, except it isn't legendary and it's a Robot artifact in addition to its other types."
+                + (scenario == "extra activation" ? "\n{0}: Destroy target artifact." : ""),
+        };
+        TableGame game = CreateGame(Altar, reshuffler: scenario == "reshuffler",
+            pilot: useStack ? new GoldfishStackPilot { UseCardModels = true } : null);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            var player = active.Player;
+            Add(player, Lonis, 1);
+            Add(player, Extruder, 2);
+            Add(player, Altar, 3);
+            var witness = Add(player, martha, 4);
+            player.Clues = 1;
+            var defender = game.Seats[1].Player;
+            Add(defender, shore, 1).Tapped = true;
+            if (scenario == "copy target")
+            {
+                Add(defender, Lonis, 2);
+            }
+
+            int before = defender.Library.Length;
+            Assert.True(before > 0);
+            player.Policy.CheckBoardCombo();
+
+            Assert.Equal(allowed ? 1 : (int?)null, active.FirstCatalogComboAttemptTurn);
+            Assert.Equal(allowed ? 0 : before, defender.Library.Length);
+            Assert.Equal(allowed, witness.TemporaryUnblockable);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CheckBoardCombo_SeedPaymentInterrupted_ResolvesPaidInvestigation(bool emptyLibraries)
+    {
+        var reward = new Effect(EffectKind.Food, Trigger.TokenSacrificed, 1) { TokenType = GoldfishTokenType.Treasure };
+        var altar = Altar with { Effects = [reward] };
+        GoldfishPlayer? player = null;
+        GoldfishPlayer.Permanent? target = null;
+        TableGame game = null!;
+        var pilot = new GoldfishStackPilot
+        {
+            UseCardModels = true,
+            BeforePriority = _ =>
+            {
+                if (player is not null && target is not null && player.ResourceTokenCount(GoldfishTokenType.Treasure) == 0)
+                {
+                    if (emptyLibraries)
+                    {
+                        foreach (var seat in game.Seats.Skip(1))
+                        {
+                            seat.Player.MillFromTop(seat.Player.Library.Length, 0);
+                        }
+                    }
+                    else
+                    {
+                        player.RemoveFromBoard(target);
+                    }
+                    target = null;
+                }
+            },
+        };
+        game = CreateGame(altar, pilot: pilot);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            player = active.Player;
+            var lonis = Add(player, Lonis, 1);
+            Add(player, Extruder, 2);
+            player.MakeTokens(GoldfishTokenType.Treasure, 1);
+            target = Add(player, altar, 3);
+            var defender = game.Seats[1].Player;
+            int before = defender.Library.Length;
+
+            player.Policy.CheckBoardCombo();
+
+            Assert.Null(target);
+            Assert.Equal(1, active.FirstCatalogComboAttemptTurn);
+            Assert.Equal(1, player.ResourceTokenCount(GoldfishTokenType.Food));
+            Assert.Equal(1, lonis.PowerCounters);
+            Assert.Equal(1, player.Clues);
+            Assert.Equal(emptyLibraries ? 0 : before, defender.Library.Length);
+        });
+    }
+
     private const string OrchardMana = "{T}: Add one mana of any color that a land an opponent controls could produce.";
 
     /// <summary>Opponent lands can supply mana without interfering with the loop. Additional effects still matter.</summary>
