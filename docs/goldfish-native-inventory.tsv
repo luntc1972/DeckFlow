@@ -47,7 +47,6 @@ Casal, Lurkwood Pathfinder	ownership	Reserves the entire card when its custom ba
 Casal, Pathbreaker Owlbear	trigger	Give other legendary creatures +2/+2 and trample after transformation	GoldfishCasal.cs	Temporary filtered team bonus	TableCasalTrampleTests.cs	open	1	-
 Chain of Smog	policy	Chooses self to fuel Descend or discards from a rival	GoldfishPlayer.Counsel.cs	discard outlet	missing	open	2	-
 Chain of Smog	targeting	Can target self to fuel Descend or discard from a rival	GoldfishPlayer.Counsel.cs	self or opponent discard	missing	open	-	-
-Chandra's Ignition	targeting	Strongest creature hits rivals and other creatures at the table	GoldfishPlayer.RalModels.cs	strongest creature damage	missing	open	2	-
 Chandra, Chill of Compliance	activation	Spends loyalty for a spell draw emblem	GoldfishPlayer.RalModels.cs	draw emblem	missing	open	1	-
 Chandra, Chill of Compliance	activation	Surveils and puts a card into hand	GoldfishPlayer.RalModels.cs	loyalty surveil	missing	open	-	-
 Chandra, Torch of Defiance	activation	Spends seven loyalty to grant a damage emblem	GoldfishPlayer.RalModels.cs	damage emblem	missing	open	1	-
@@ -86,7 +85,6 @@ Extruder	activation	Sacrifice Food and resolve token triggers before the counter
 Extruder	combo	Require Extruder as the artifact sacrifice outlet	TableVendingExtruder.cs	Repeatable sacrifice prerequisites	TableVendingExtruderTests.cs	open	-	-
 Federation Resupply	activation	Can pay the graveyard cost and return a creature to reuse the tutor	GoldfishPlayer.Spock.cs	graveyard recast cost	missing	open	1	-
 Finale of Devastation	resolution	Pays X from spare mana to recruit a creature, with the team bonus at ten	GoldfishPlayer.Doctor.cs	X creature search and team bonus	missing	open	2	-
-Flame of Anor	policy	Draw mode when resolving	GoldfishPlayer.RalModels.cs	modal draw	missing	open	2	-
 Flare of Denial	policy	Evaluate blue creature sacrifice in place of mana payment	TableAnswers.cs	Alternative sacrifice cost	GoldfishCardRuleTests.cs	open	0	2x TryPayCounterspellSacrifice
 Flare of Denial	profile	Accept sacrificing nontoken blue creature to counter	TableCounterspell.cs	Alternative sacrifice cost	GoldfishCardRuleTests.cs	open	2	-
 Gaea's Cradle	combo	Use creature count for land production in the loop proof	TableRepeatableUntapFinish.cs	Board-scaled mana	TableRepeatableUntapFinishTests.cs	open	1	-
@@ -103,7 +101,6 @@ Jaheira, Friend of the Forest	mana	Tap fresh Clues to fund the next activation	T
 Jefferies Tube	activation	Can spend three mana and tap to make an attacker unblockable	GoldfishPlayer.Spock.cs	temporary evasion	missing	open	3	-
 K'rrik, Son of Yawgmoth	mana	Can pay life for black mana symbols on spells	GoldfishPlayer.Counsel.cs	alternate life payment	missing	open	2	-
 Kambal, Consul of Allocation	profile	Gate stack support on exact text for two-life opponent drain	GoldfishStackPilot.cs	Validate compiled trigger and actions	GoldfishStackTableTests.cs	open	0	that player loses 2 life and you gain 2 life.
-Light of Hope	policy	Uses the four-life mode	GoldfishPlayer.Counsel.cs	modal life gain	missing	open	2	-
 Lonis, Genetics Expert	combo	Detect mandatory investigation loops without a second eligible recipient	GoldfishPlayer.Events.cs	Forced loop adjudication	GoldfishStackCatalogTests.cs	open	0	2x InvestigateFromCounters
 Lonis, Genetics Expert	targeting	Prefer the investigator while the repeat is useful	GoldfishPlayer.Events.cs	Bounded counter target preference	GoldfishStackCatalogTests.cs	open	-	-
 Lonis, Genetics Expert	combo	Reuse a replacement snapshot for repeated investigations	GoldfishPlayer.TookVending.cs	Batch equivalent token events	GoldfishCounterEngineTests.cs	open	0	3x InvestigationSnapshot
@@ -184,7 +181,6 @@ Spot, Felis catus	trigger	Creates Food for nontoken legendary entries, including
 Staff of Domination	combo	Require a ready Staff with the one-mana reset ability	TableRepeatableUntapFinish.cs	Untap activation and reset cost	TableRepeatableUntapFinishTests.cs	open	1	HasOracleLine(staff.Card, "{1}: Untap this artifact."
 Staff of Domination	combo	Require the three-mana tap ability to untap a creature	TableRepeatableUntapFinish.cs	Targeted untap cost	TableRepeatableUntapFinishTests.cs	open	-	HasOracleLine(staff.Card, "{3}, {T}: Untap target creature."
 Starscape Cleric	activation	Can pay offspring to add a second drain source	GoldfishPlayer.Counsel.cs	offspring cost	missing	open	2	-
-Stealth Mission	resolution	Two counters and unblockable this turn	GoldfishPlayer.RalModels.cs	counters and temporary evasion	missing	open	2	-
 Stella Lee, Wild Card	activation	Taps to copy an instant or sorcery after three casts	GoldfishPlayer.RalModels.cs	copy	missing	open	1	-
 Stella Lee, Wild Card	trigger	Exiles a playable card after the second spell	GoldfishPlayer.RalModels.cs	second spell	missing	open	-	-
 Swan Song	resolution	Create blue flying Bird for countered spell controller	TableAnswers.cs	Give token to affected player	GoldfishCardRuleTests.cs	open	0	GivesCasterBird
@@ -198,7 +194,6 @@ Teferi's Protection	response	Phases the board and locks life totals until untap 
 Teferi's Protection	policy	Exclude a protective response from normal proactive casts	GoldfishPolicy.cs	Reactive cast preference	missing	open	1	-
 Teferi's Protection	resolution	Remove protected board from play until next untap	TableGame.Interactions.cs	Time-limited board phasing	missing	open	1	-
 Teferi's Protection	response	Pay after attackers are declared and clear combat against defender	TableGame.Interactions.cs	Protection response to attack	missing	open	-	-
-Temur Battle Rage	resolution	Approximate double strike as extra attacking power with conditional trample	GoldfishPlayer.RalModels.cs	temporary combat keywords	missing	open	2	-
 Tendrils of Agony	resolution	Resolves one targeted drain per storm copy and original	GoldfishPlayer.Counsel.cs	targeted drain	CounselCardModelTests.cs	open	3	-
 Tendrils of Agony	trigger	Counts spells at cast to determine storm copies	GoldfishPlayer.Counsel.cs	storm	missing	open	-	-
 Teshar, Ancestor's Apostle	trigger	Returns a small creature on a historic cast	GoldfishPlayer.Doctor.cs	historic cast return	missing	open	2	-

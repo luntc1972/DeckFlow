@@ -161,7 +161,8 @@ internal sealed partial class TableGame
             GoldfishCard spell = player.Card(id);
             Cost? remaining = RemainingCost(player, pending[(i + 1)..]);
             if (!ComboIntact(caster, pieces, tapPieces) || !ComboPieceAvailable(player, id)
-                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: remaining,
+                || !player.TrySelectSpellTarget(spell, out var modeTarget)
+                || !player.Mana.PayForSpell(spell, modeTarget, player.CostToPay(id, out int tax), tax, reserve: remaining,
                     unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(player, id), persistentReserve: false))
             {
                 return false;
@@ -171,7 +172,7 @@ internal sealed partial class TableGame
             if (pilot is not null)
             {
                 if (!pilot.CastModel(caster, id, player.Mana.ApplyPaidSpellProtection(spell),
-                    remaining: remaining, unavailable: tapPieces.ToArray(), wins: last))
+                    remaining: remaining, unavailable: tapPieces.ToArray(), wins: last, modeTarget: modeTarget))
                 {
                     if (pilot.RootOutcome == StackOutcome.Countered)
                     {
@@ -196,8 +197,9 @@ internal sealed partial class TableGame
             }
 
             int charge = player.SunburstCharge(spell);
-            player.TakeFromOrigin(id, remaining, tapPieces);
-            if (AnswerSpell(caster, player.Mana.ApplyPaidSpellProtection(spell), wins: last))
+            player.TakeFromOrigin(id, remaining, tapPieces, modeTarget: modeTarget);
+            if (AnswerSpell(caster, player.Mana.ApplyPaidSpellProtection(spell), wins: last)
+                || !player.LegalSpellTarget(spell, modeTarget))
             {
                 FinishAnsweredSpell(player, id);
                 caster.CombosStopped++;
@@ -210,7 +212,7 @@ internal sealed partial class TableGame
                 return false;
             }
 
-            player.Resolve(id, charge: charge);
+            player.Resolve(id, charge: charge, modeTarget: modeTarget);
             if (spell.IsPermanent && player.Board.Find(permanent => permanent.Id == id) is { } piece)
             {
                 pieces.Add(piece);

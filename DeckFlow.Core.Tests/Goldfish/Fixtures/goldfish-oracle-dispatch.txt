@@ -41,6 +41,7 @@ GoldfishCardRuleReader.LifePayoffs.cs	const string Tail = " dies, if it was a cr
 GoldfishCardRuleReader.LifePayoffs.cs	|| (line != $"When {card}{Tail}" && line != $"When {GoldfishOracle.ShortName(card)}{Tail}" && line != "When this creature" + Tail))
 GoldfishCardRuleReader.LifePayoffs.cs	if (line != $"Whenever {subject}{end}" && line != $"Whenever {card}{end}" && line != "Whenever this creature" + end)
 GoldfishCardRuleReader.Saga.cs	if (line != line.Trim() || line.Contains('\r') || line.Contains('\n'))
+GoldfishCardRuleReader.SpellMode.cs	|| lines.Skip(1).Any(line => !line.StartsWith("• ", StringComparison.Ordinal))
 GoldfishCardRuleReader.cs	if (!line.StartsWith("At the beginning of your upkeep, if ", StringComparison.Ordinal)
 GoldfishCardRuleReader.cs	|| line.Contains('\n') || line.Contains('\r') || line != line.Trim())
 GoldfishCardRules.cs	&& raw.All(line => !line.Contains("{T}: Add ", StringComparison.Ordinal)

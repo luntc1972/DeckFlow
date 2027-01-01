@@ -1,0 +1,12 @@
+{
+  "card": "Chandra's Ignition",
+  "note": "A creature you control deals damage equal to its power to all other creatures and opponents.",
+  "spellMode": {
+    "type": "sorcery",
+    "action": "damageOthersByPower",
+    "target": "strongestReadyAlly",
+    "lines": [
+      "Target creature you control deals damage equal to its power to each other creature and each opponent."
+    ]
+  }
+}

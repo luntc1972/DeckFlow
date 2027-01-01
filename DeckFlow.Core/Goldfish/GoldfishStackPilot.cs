@@ -496,6 +496,9 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         Capture(owner, new Item(source.Id, Source: source, Effect: source.Card.Effects[index], Caster: caster, Amount: amount, Subject: subject));
     }
 
+    internal void CaptureModeCopy(GoldfishPlayer owner, GoldfishCard spell, GoldfishPlayer.Permanent? target) =>
+        Capture(owner, new Item(-1, CopyOf: spell, Subject: target));
+
     internal void CaptureGraveyardShuffle(GoldfishPlayer owner, int cardId, Effect effect) =>
         Capture(owner, new Item(cardId, Effect: effect));
 
@@ -682,13 +685,25 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         else
         {
+            if ((item.CopyOf ?? item.Model?.Spell) is { SpellMode: not null } mode)
+            {
+                if (!player.LegalSpellTarget(mode, item.Subject))
+                {
+                    return StackOutcome.AllTargetsIllegal;
+                }
+                if (item.CopyOf is not null)
+                {
+                    player.ResolveSpellMode(mode, item.Subject);
+                    return StackOutcome.Resolved;
+                }
+            }
             if (item.Model is { Spell: { IsPermanent: false } spell } && GrantsPlayerHexproof(spell))
             {
                 _playerHexproof |= 1 << frame.Controller;
             }
             item.Model?.Target.Resolve();
             player.Resolve(item.CardId, free: item.Free, charge: item.Model?.Charge ?? 0,
-                powerCounters: item.Model?.Counters ?? 0);
+                powerCounters: item.Model?.Counters ?? 0, modeTarget: item.Subject);
             if (!player.Card(item.CardId).IsPermanent)
             {
                 return StackOutcome.Resolved;
@@ -724,7 +739,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             seat.SpellsCountered++;
             TableGame.FinishAnsweredSpell(seat.Player, frame.Payload.CardId);
         }
-        else if (frame.Payload.TargetId != 0 || frame.Payload.Targeted is not null)
+        else if (frame.Payload.TargetId != 0 || frame.Payload.Targeted is not null
+            || outcome == StackOutcome.AllTargetsIllegal && frame.Payload.Model?.Spell.SpellMode is not null)
         {
             seat.Player.RecordGraveyardCard(frame.Payload.CardId);
         }

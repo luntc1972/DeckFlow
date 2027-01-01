@@ -18,7 +18,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         GoldfishLandChannel? LandChannel = null,
         GoldfishLandActivation? LandActivation = null, GoldfishPrintedAbility? LandUpkeep = null, GoldfishSaga? Saga = null,
         ConditionalManaAbility? ConditionalMana = null, GoldfishComboPolicy? ComboPolicy = null,
-        GoldfishCastingRestrictions.Rule? CastingRestriction = null, GoldfishTargetProfile? TargetedSpell = null);
+        GoldfishCastingRestrictions.Rule? CastingRestriction = null, GoldfishTargetProfile? TargetedSpell = null,
+        GoldfishCardSpellMode? SpellMode = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -71,6 +72,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     LandFetch: LandFetch(Get(root, "landFetch")), LandText: Text(root, "landText", ""));
             }
 
+            bool spellMode = Has(root, "spellMode");
             bool activation = Has(root, "activation");
             bool shuffleExile = Has(root, "shuffleExile");
             bool artifactMana = Has(root, "artifactMana");
@@ -88,6 +90,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             Fields(root, "", conditionalMana ? ["card", "note", "enabled", "conditionalMana"]
                 : targetedSpell ? ["card", "note", "enabled", "targetedSpell"]
                 : restriction ? ["card", "note", "enabled", "castingRestriction"]
+                : spellMode ? ["card", "note", "enabled", "spellMode"]
                 : saga ? ["card", "note", "enabled", "saga"]
                 : clause || printed ? ["card", "note", "enabled", "clause", "abilities"]
                 : activation ? ["card", "note", "enabled", "artifactMana", "activation", "rules"]
@@ -112,6 +115,10 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             if (clause && !printed)
             {
                 return new(path, card, note, enabled, [], Digest(root), local, Clause: instruction);
+            }
+            if (spellMode)
+            {
+                return new(path, card, note, enabled, [], Digest(root), local, SpellMode: SpellMode(Get(root, "spellMode")));
             }
             if (conditionalMana)
             {

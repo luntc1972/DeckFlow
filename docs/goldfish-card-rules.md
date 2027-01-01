@@ -275,6 +275,20 @@ For timing, source eligibility and the ordering of simultaneous triggers, see [t
 
 To add one, append an object with a `pieces` array of two to four distinct names to the bundled `resolveIndividually` list. Matching uses the exact set, ignoring case and order. Local overrides can disable an ability but cannot remove this safeguard. The rules hash includes the policy.
 
+## Spell modes and creature targets
+
+Use a top-level `spellMode` with `type` (`instant` or `sorcery`), the full front-face `lines` in printed order and an `action`. For modal spells, `choice` counts the bullets starting at 1. The pilot uses one mode. An explicit saved reading that supplies an effect takes precedence.
+
+| Action | Fields and behavior |
+| --- | --- |
+| `draw` | [Flame of Anor](../DeckFlow.Core/Goldfish/CardRules/flame-of-anor.json) chooses the draw mode. Use `target: "you"` and `count` from 1 to 10. |
+| `gainLife` | [Light of Hope](../DeckFlow.Core/Goldfish/CardRules/light-of-hope.json) chooses life gain. Set `count` from 1 to 100. |
+| `addCountersAndEvade` | [Stealth Mission](../DeckFlow.Core/Goldfish/CardRules/stealth-mission.json) adds `count` (1–10) +1/+1 counters and prevents blocking that creature for the turn. |
+| `grantDoubleStrike` | [Temur Battle Rage](../DeckFlow.Core/Goldfish/CardRules/temur-battle-rage.json) checks for a creature with power at least `trampleThreshold` (1–100) on resolution. |
+| `damageOthersByPower` | [Chandra’s Ignition](../DeckFlow.Core/Goldfish/CardRules/chandras-ignition.json) uses the target’s power at resolution to deal damage to each other creature and each opponent. |
+
+The three creature actions use `target: "strongestReadyAlly"`. The target is chosen before payment and checked again at resolution. A creature returning after leaving play is a new object. The policy can tap the target for mana when necessary, except when that would use the intended attacker to pay for its own temporary double strike. It will not sacrifice the target for mana.
+
 ## Spell triggers
 
 Use `castOrCopyInstantOrSorcery` for your own instants and sorceries. Each modeled copy triggers the rule independently, even though it does not increase the turn’s cast count. Veyran and Harmonic Prodigy can multiply qualifying triggers. [Archmage Emeritus](../DeckFlow.Core/Goldfish/CardRules/archmage-emeritus.json) draws a card. [Storm-Kiln Artist](../DeckFlow.Core/Goldfish/CardRules/storm-kiln-artist.json) uses the following rule to create a Treasure.

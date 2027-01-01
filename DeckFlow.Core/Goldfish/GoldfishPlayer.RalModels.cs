@@ -31,10 +31,8 @@ internal sealed partial class GoldfishPlayer
     {
         "Ral, Monsoon Mage // Ral, Leyline Prodigy" => "Transformed loyalty discount and targeted damage with conditional draw.",
         Tezzeret => "Artifact loyalty, artifact search and untap.",
-        "Chandra's Ignition" => "Strongest creature hits rivals and other creatures at the table.",
         ChandraChill => "Surveil into hand or cast-triggered draw emblem.",
         Whale => "Time counters and second-spell proliferation.",
-        "Flame of Anor" => "Draw mode when resolving.",
         "Galvanic Iteration" => "Copy the next instant or sorcery this turn.",
         "Harmonic Prodigy" => "Additional magecraft triggers from Shamans and other Wizards.",
         "Ichormoon Gauntlet" => "Add loyalty or a power counter on noncreature casts.",
@@ -44,9 +42,7 @@ internal sealed partial class GoldfishPlayer
         "Radstorm" => "Storm copies for previous own casts this turn.",
         CracklingWit => "Otter, draw and storm emblem.",
         StormConduit => "Targeted damage on casts and copies, scry or copy the next spell.",
-        "Temur Battle Rage" => "Approximate double strike as extra attacking power with conditional trample.",
         Stella => "Playable exile on the second spell for this turn and tap for copies.",
-        "Stealth Mission" => "Two counters and unblockable this turn.",
         "Tablet of Discovery" => "Play the top card during the turn of entry via temporary exile.",
         Emperor => "Transform after three counters using printed mana value and drain on attack.",
         "The Ozolith" => "Store departing power counters and redistribute at combat.",
@@ -79,7 +75,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Handles cast events only. Copies cannot count as new casts or consume other delayed copies.</summary>
-    private void CastRal(int id, List<PendingLoyalty>? loyalty)
+    private void CastRal(int id, List<PendingLoyalty>? loyalty, Permanent? modeTarget)
     {
         GoldfishCard card = Card(id);
         if (_ralDrawEmblems > 0)
@@ -163,6 +159,18 @@ internal sealed partial class GoldfishPlayer
         for (int i = 0; i < copies && !Driver.Finished; i++)
         {
             TriggerMagecraft();
+            if (card.SpellMode is not null)
+            {
+                if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } stack })
+                {
+                    stack.CaptureModeCopy(this, card, modeTarget);
+                }
+                else
+                {
+                    ResolveSpellMode(card, modeTarget);
+                }
+                continue;
+            }
             GoldfishEffects.Apply(this, card, Trigger.Resolution, null);
             ResolveSpellRules(card);
             ResolveRal(id, null);
@@ -223,17 +231,6 @@ internal sealed partial class GoldfishPlayer
             case "Galvanic Iteration":
                 ScheduleRalCopy();
                 break;
-            case "Stealth Mission" when RalTarget() is { } target:
-                GoldfishEffects.AddPowerCounters(this, target, 2);
-                target.TemporaryUnblockable = true;
-                break;
-            case "Temur Battle Rage" when RalTarget() is { } attacker:
-                attacker.TemporaryTrample |= Board.Any(p => p.Creature && GoldfishEffects.Power(this, p) >= 4);
-                attacker.TemporaryPower += Math.Max(0, GoldfishEffects.Power(this, attacker));
-                break;
-            case "Flame of Anor" when !card.Effects.Any(effect => effect.Kind == EffectKind.Draw):
-                Draw(2);
-                break;
             case "Tablet of Discovery" when source is not null:
                 ExilePlayableTop();
                 break;
@@ -251,39 +248,11 @@ internal sealed partial class GoldfishPlayer
                 DiscardCards(Hand.Count);
                 Draw(5);
                 break;
-            case "Chandra's Ignition" when RalTarget() is { } caster:
-                ResolveIgnition(caster);
-                break;
         }
     }
 
     /// <summary>Checks whether Will of the Jeskai can exchange the hand for more cards.</summary>
     internal bool CanExchangeJeskaiHand(int cardsToDiscard) => cardsToDiscard < 5 && _remaining >= 5;
-
-    /// <summary>Resolves damage to other creatures and each opponent based on the chosen creature's current power.</summary>
-    private void ResolveIgnition(Permanent caster)
-    {
-        int damage = GoldfishEffects.Power(this, caster);
-        if (damage <= 0)
-        {
-            return;
-        }
-
-        IEnumerable<GoldfishPlayer> players = Driver is TableGame.Seat seat
-            ? seat.Game.Seats.Where(s => s.Loss is null).Select(s => s.Player)
-            : [this];
-        foreach (var player in players)
-        {
-            var victims = player.Board.Where(p => p != caster && p.Creature
-                && !TableProtection.IsIndestructible(player, p) && GoldfishEffects.Toughness(player, p) <= damage).ToArray();
-            if (victims.Length > 0)
-            {
-                player.RemoveCreatures(victims);
-            }
-        }
-
-        Driver.DrainOpponents(false, damage, null);
-    }
 
     /// <summary>Moves a card under the library without counting a draw.</summary>
     private void BottomRalCard(int id)

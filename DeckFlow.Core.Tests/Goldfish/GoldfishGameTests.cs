@@ -290,6 +290,28 @@ public sealed class GoldfishGameTests
         Assert.Equal(Outcome.None, missingColor.Result);
     }
 
+    [Fact]
+    public void Attack_TemporaryDoubleStrike_AssignsRemainingAttackerToNextRival()
+    {
+        var first = TableTestDecks.Creature("Giant", 20);
+        var second = TableTestDecks.Creature("Ally", 5);
+        var game = new GoldfishGame(Deck([Blank], [first, second]), null, 1, 0, null,
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true });
+        var player = game.Player!;
+        player.Open();
+        Assert.False(player.HasCombatKeywords);
+        for (int id = 1; id <= 2; id++)
+        {
+            Assert.True(player.Hand.Remove(id));
+            player.Resolve(id);
+        }
+        player.Board[0].TemporaryDoubleStrike = true;
+
+        player.Driver.Attack([.. player.Board]);
+
+        Assert.Equal([0d, 35d, 40d], game.Rivals.Select(rival => rival.Life).Order().ToArray());
+    }
+
     /// <summary>Keeps the scripted opposed win from occurring before the solo win.</summary>
     [Fact]
     public void ScriptedPodWinIsNoEarlierThanSoloWin()

@@ -112,6 +112,10 @@ public sealed class GoldfishCardRules
 
                     if (replacement.Enabled)
                     {
+                        if (bundled.SpellMode is not null && replacement.SpellMode is null)
+                        {
+                            errors.Add($"{replacement.Path} spellMode — disable the whole card or retain its spell mode.");
+                        }
                         if (bundled.Activation is { } priorActivation && replacement.Activation?.Line != priorActivation.Line)
                         {
                             errors.Add($"{replacement.Path} {ActivationKey(priorActivation)} — keep the complete printed ability or disable the card.");
@@ -200,6 +204,12 @@ public sealed class GoldfishCardRules
         var targetTexts = new HashSet<string>(StringComparer.Ordinal);
         foreach (var definition in cards.Values)
         {
+            if (definition.Local && definition.SpellMode is { Action: GoldfishSpellAction.DamageOthersByPower } damage
+                && !Default._cards.Values.Any(d => d.SpellMode is { } shipped && shipped.Action == damage.Action
+                    && shipped.Lines.SequenceEqual(damage.Lines)))
+            {
+                errors.Add($"{definition.Path} spellMode.lines — expected an exact bundled creature damage instruction.");
+            }
             if (definition.TargetedSpell is { } target)
             {
                 if (definition.Local && Default._targetTemplates.GetValueOrDefault(target.Text) != target)
@@ -721,6 +731,41 @@ public sealed class GoldfishCardRules
         {
             return card;
         }
+        if (definition.Enabled && definition.SpellMode is { } mode)
+        {
+            if (!card.IsInstantOrSorcerySpell || !card.Types.HasFlag(mode.Type)
+                || frontOracle.Trim().ReplaceLineEndings("\n") != string.Join('\n', mode.Lines)
+                || GoldfishRuleOwnership.HasExclusiveModel(card) || card.Effects.Count != 0 || card.Search is not null)
+            {
+                if (definition.Local)
+                {
+                    throw new InvalidDataException($"{definition.Path} spellMode — expected the exact unclaimed spell front for {card.Name}.");
+                }
+                return card;
+            }
+
+            // A modal selection is partial coverage. Saved readings can still replace it.
+            var covered = card.Lines.ToArray();
+            for (int index = 0; index < frontCount; index++)
+            {
+                if (mode.Choice == 0 || covered[index].Text == mode.Lines[mode.Choice])
+                {
+                    covered[index] = covered[index] with
+                    {
+                        Status = mode.Choice == 0 ? GoldfishLineStatus.Read : GoldfishLineStatus.PartlyRead,
+                    };
+                }
+            }
+            return card with
+            {
+                SpellMode = mode,
+                IsModelled = true,
+                Lines = Array.AsReadOnly(covered),
+                SimulationNote = definition.Note,
+                IsSweeper = false,
+                TableInteraction = default,
+            };
+        }
         if (definition.Ritual is not null || (!definition.Enabled && Default._cards.GetValueOrDefault(card.Name)?.Ritual is not null))
         {
             return BindRitual(card, definition);
@@ -1144,6 +1189,11 @@ public sealed class GoldfishCardRules
                     string status = card.PrintedAbilitiesBound ? "bound" : "unmatched";
                     result.Add($"{owner} {status} {ability.Effect.Kind} {ability.Line}");
                 }
+            }
+            if (d.SpellMode is { } spellMode)
+            {
+                string status = card.SpellMode == spellMode ? "bound" : "unmatched";
+                result.Add($"{owner} {status} spellMode {spellMode.Action} {d.Note}");
             }
             if (d.Ritual is not null)
             {

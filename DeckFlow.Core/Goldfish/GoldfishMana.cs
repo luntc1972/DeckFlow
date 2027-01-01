@@ -7,13 +7,17 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 {
     // Tokens share a card ID. A tap cost or combat target reserves only the chosen permanent.
     internal readonly record struct ReservedPermanents(GoldfishPlayer.Permanent? Source,
-        GoldfishPlayer.Permanent? Helper = null, GoldfishPlayer.Permanent? Target = null, bool PreferGrantedActivation = false)
+        GoldfishPlayer.Permanent? Helper = null, GoldfishPlayer.Permanent? Target = null, bool PreferGrantedActivation = false,
+        GoldfishPlayer.Permanent? KeepInPlay = null)
     {
         internal bool Contains(GoldfishPlayer.Permanent piece) => piece == Source || piece == Helper || piece == Target
             || (PreferGrantedActivation && piece.Saga?.GrantedActivation is not null);
 
+        internal bool CannotSacrifice(GoldfishPlayer.Permanent piece) => piece == KeepInPlay || Contains(piece);
+
         internal bool HasTreasure => Source?.ResourceToken == GoldfishTokenType.Treasure
-            || Helper?.ResourceToken == GoldfishTokenType.Treasure || Target?.ResourceToken == GoldfishTokenType.Treasure;
+            || Helper?.ResourceToken == GoldfishTokenType.Treasure || Target?.ResourceToken == GoldfishTokenType.Treasure
+            || KeepInPlay?.ResourceToken == GoldfishTokenType.Treasure;
     }
 
     private const ManaColor GenericConvoke = (ManaColor)64;
@@ -116,6 +120,18 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         }
     }
 
+    // Prefer keeping a spell's chosen creature untapped. If that fails, its tap abilities are
+    // still legal, but paying for the spell should not sacrifice the intended recipient.
+    internal bool PayForSpell(GoldfishCard spell, GoldfishPlayer.Permanent? target, Cost cost, int tax,
+        bool spend = true, Cost? reserve = null,
+        ReadOnlySpan<int> unavailable = default, int effectLife = 0, bool convoke = false, bool persistentReserve = true,
+        Span<int> manaLeft = default) =>
+        Pay(cost, tax, spend, reserve, unavailable, effectLife, convoke, persistentReserve, manaLeft: manaLeft, reserved: new(target))
+        // A temporary combat bonus would be wasted if its recipient cannot attack.
+        || target is not null && spell.SpellMode?.Action != GoldfishSpellAction.GrantDoubleStrike
+            && Pay(cost, tax, spend, reserve, unavailable, effectLife, convoke, persistentReserve,
+            manaLeft: manaLeft, reserved: new(null, KeepInPlay: target));
+
     /// <summary>Tests or commits a mana payment, accounting for tax, life, convoke, and reserves.</summary>
     internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default,
         int effectLife = 0, bool convoke = false, bool persistentReserve = true, bool untappedOnly = false,
@@ -190,7 +206,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                     for (int j = player.Board.Count - 1; j >= 0 && needed > 0; j--)
                     {
                         var token = player.Board[j];
-                        if (token != sacrifice && !reserved.Contains(token) && AvailableTreasure(token, null))
+                        if (token != sacrifice && !reserved.CannotSacrifice(token) && AvailableTreasure(token, null))
                         {
                             player.Remove(token);
                             needed--;
@@ -281,7 +297,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             }
             if (reserved.HasTreasure || sacrifice?.ResourceToken == GoldfishTokenType.Treasure)
             {
-                _treasuresForReserve -= player.Board.Count(piece => (reserved.Contains(piece) || piece == sacrifice)
+                _treasuresForReserve -= player.Board.Count(piece => (reserved.CannotSacrifice(piece) || piece == sacrifice)
                     && AvailableTreasure(piece, forecast));
             }
         }
@@ -1078,7 +1094,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         {
             foreach (var token in player.Board)
             {
-                if (token != sacrifice && reserved.Contains(token) && AvailableTreasure(token, forecast))
+                if (token != sacrifice && reserved.CannotSacrifice(token) && AvailableTreasure(token, forecast))
                 {
                     treasure--;
                 }
@@ -1115,7 +1131,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 continue;
             }
 
-            if (permanent.Tapped && permanent.Land && landSacrifice != ManaColor.None && permanent != sacrifice)
+            if (permanent.Tapped && permanent.Land && landSacrifice != ManaColor.None
+                && permanent != sacrifice && permanent != reserved.KeepInPlay)
             {
                 Add(new Mana(landSacrifice, 1) { SacrificesLand = true }, permanent);
                 continue;
@@ -1160,7 +1177,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             {
                 // A creature can tap before being sacrificed for the spell, but cannot be sacrificed twice.
                 bool nativeReady = mana.Amount > 0 && mana.Colors != ManaColor.None && player.Ready(permanent)
-                    && (permanent != sacrifice || !SacrificesForMana(permanent));
+                    && (!SacrificesForMana(permanent) || (permanent != sacrifice && permanent != reserved.KeepInPlay));
                 bool inTreasurePool = permanent.ResourceToken == GoldfishTokenType.Treasure && !tapTreasures && player.Ready(permanent);
                 if (canTapArtifact && permanent.Artifact && !inTreasurePool)
                 {

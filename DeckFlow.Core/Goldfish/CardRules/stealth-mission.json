@@ -1,0 +1,13 @@
+{
+  "card": "Stealth Mission",
+  "note": "Gives two counters and unblockable this turn to a creature you control.",
+  "spellMode": {
+    "type": "sorcery",
+    "action": "addCountersAndEvade",
+    "count": 2,
+    "target": "strongestReadyAlly",
+    "lines": [
+      "Put two +1/+1 counters on target creature you control. That creature can't be blocked this turn."
+    ]
+  }
+}

@@ -217,8 +217,13 @@ internal sealed partial class GoldfishStackPilot
     internal bool CastModel(TableGame.Seat seat, int cardId, GoldfishCard spell, bool free = false,
         TableRemoval.Target target = default, int counters = 0, bool fromTop = false,
         Permanent? historicPermission = null, Cost? remaining = null, int[]? unavailable = null, bool wins = false,
-        GoldfishPlayer.GraveyardCastCost? graveyardCost = null)
+        GoldfishPlayer.GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null)
     {
+        if (spell.SpellMode is not null && (target != default || (modeTarget is null
+            ? !seat.Player.TrySelectSpellTarget(spell, out modeTarget) : !seat.Player.LegalSpellTarget(spell, modeTarget))))
+        {
+            return false;
+        }
         if (counters > 0)
         {
             spell = spell with { ManaValue = 2 * counters };
@@ -227,7 +232,7 @@ internal sealed partial class GoldfishStackPilot
 
         int Publish()
         {
-            int id = _stack.Commit(seat.Position, new Item(cardId, Free: free, Model: model));
+            int id = _stack.Commit(seat.Position, new Item(cardId, Free: free, Model: model, Subject: modeTarget));
             if (id == 0)
             {
                 return 0;
@@ -242,7 +247,7 @@ internal sealed partial class GoldfishStackPilot
             {
                 seat.Player.TakeTopForPlay(historicPermission);
             }
-            seat.Player.TakeFromOrigin(cardId, remaining, unavailable, graveyardCost);
+            seat.Player.TakeFromOrigin(cardId, remaining, unavailable, graveyardCost, modeTarget);
             if (historicPermission is not null)
             {
                 seat.Player.MakeTokens(GoldfishTokenType.Food, 1);

@@ -325,10 +325,17 @@ internal static class TableCombat
             }
         }
 
-        var strike = player.Driver is Seat { Game.StackPilot: not null } ? creature.Card.OracleText : null;
-        return new Fighter(creature, Math.Max(0, stats.Power(creature)),
+        bool splitDamage = player.Driver is Seat { Game.StackPilot: not null };
+        var strike = splitDamage ? creature.Card.OracleText : null;
+        // Legacy combat has a single damage step. Keep its estimate local to combat.
+        int power = Math.Max(0, stats.Power(creature));
+        if (!splitDamage && creature.TemporaryDoubleStrike)
+        {
+            power *= 2;
+        }
+        return new Fighter(creature, power,
             stats.Toughness(creature), infect, toxic, lifelink, stats.HasFlying(creature), deathtouch, indestructible,
-            strike == "First strike", strike == "Double strike");
+            strike == "First strike", strike == "Double strike" || splitDamage && creature.TemporaryDoubleStrike);
     }
 
     /// <summary>Checks whether an opposing blocker can engage the attacker without an unfavorable exchange.</summary>
@@ -814,6 +821,67 @@ internal static class TableCombat
     }
 
     // Continuous effects may change toughness between damage and a later priority window.
+    // Power-based noncombat damage retains the source's infect, lifelink and deathtouch.
+    internal static void DealDamageByPower(GoldfishPlayer controller, Permanent source)
+    {
+        int damage = GoldfishEffects.Power(controller, source);
+        if (damage <= 0)
+        {
+            return;
+        }
+
+        var driver = controller.Driver;
+        var table = (driver as Seat)?.Game;
+        var dealer = ReadFighter(controller, new GoldfishEffects.BoardStats(controller), source);
+        IEnumerable<GoldfishPlayer> players = table is null
+            ? [controller] : table.Seats.Where(seat => seat.Loss is null).Select(seat => seat.Player);
+        var losses = new List<(GoldfishPlayer Owner, List<Permanent> Victims)>();
+        int recipients = driver.LivingOpponents;
+        foreach (var player in players)
+        {
+            var stats = new GoldfishEffects.BoardStats(player);
+            List<Permanent>? victims = null;
+            foreach (var creature in player.Board)
+            {
+                if (creature == source || !creature.Creature || creature.Removed)
+                {
+                    continue;
+                }
+                recipients++;
+                var target = ReadFighter(player, stats, creature);
+                if (ReceiveDamage(player, dealer, target, damage, table?.StackPilot))
+                {
+                    (victims ??= []).Add(creature);
+                }
+            }
+            if (victims is not null)
+            {
+                losses.Add((player, victims));
+            }
+        }
+
+        if (dealer.Lifelink && recipients > 0)
+        {
+            controller.GainLife((int)Math.Min(int.MaxValue, (long)damage * recipients));
+        }
+        if (dealer.Infect)
+        {
+            driver.PoisonOpponents(damage);
+        }
+        else
+        {
+            driver.DrainOpponents(false, damage, null);
+        }
+        foreach (var (owner, victims) in losses)
+        {
+            owner.RemoveCreatures(victims);
+        }
+        if (dealer.Infect)
+        {
+            driver.ResolvePoisonOutcome();
+        }
+    }
+
     internal static bool HasLethalDamage(GoldfishPlayer player, Permanent permanent, int damage)
     {
         var fighter = ReadFighter(player, new GoldfishEffects.BoardStats(player), permanent);

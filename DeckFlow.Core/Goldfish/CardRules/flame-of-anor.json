@@ -1,0 +1,17 @@
+{
+  "card": "Flame of Anor",
+  "note": "Chooses only the draw mode and targets its controller, even with a Wizard.",
+  "spellMode": {
+    "type": "instant",
+    "action": "draw",
+    "count": 2,
+    "choice": 1,
+    "target": "you",
+    "lines": [
+      "Choose one. If you control a Wizard as you cast this spell, you may choose two instead.",
+      "• Target player draws two cards.",
+      "• Destroy target artifact.",
+      "• Flame of Anor deals 5 damage to target creature."
+    ]
+  }
+}

@@ -78,6 +78,7 @@ public sealed record GoldfishCard
     internal sealed record EvasionGrant(string Line, bool OptionalAlly, bool BeforeCombat);
     internal int? ClauseLine { get; init; }
 
+    internal GoldfishCardSpellMode? SpellMode { get; init; }
     internal bool IsInstantOrSorcerySpell => !IsPermanent && (Types & (CardType.Instant | CardType.Sorcery)) != 0;
 
     /// <summary>Whether the spell can be cast at instant speed.</summary>

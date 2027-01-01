@@ -28,7 +28,6 @@ internal sealed partial class GoldfishPlayer
         "Diabolic Intent" => "Sacrifices a creature as an additional cost.",
         "Doctor Doom, Unrivaled" => "Taps for cards and checks the remaining library.",
         "K'rrik, Son of Yawgmoth" => "Can pay life for black mana symbols on spells.",
-        "Light of Hope" => "Uses the four-life mode.",
         "Lurrus of the Dream-Den" => "Casts a low-cost permanent from the graveyard once per turn.",
         "Malakir Rebirth // Malakir Mire" => "Protects a creature against death for the current turn.",
         "March of Wretched Sorrow" => "Pays X for creature damage and life gain.",
@@ -253,9 +252,6 @@ internal sealed partial class GoldfishPlayer
                 break;
             case "Teferi's Protection" when Driver is TableGame.Seat owner:
                 owner.Game.ProtectUntilUntap(owner);
-                break;
-            case "Light of Hope" when !spell.Effects.Any(e => e.Kind == EffectKind.LifeGain):
-                GainLife(4);
                 break;
             case "Dawn's Truce":
                 LiveRivals().FirstOrDefault()?.Player.Draw(1);

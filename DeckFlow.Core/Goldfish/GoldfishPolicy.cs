@@ -345,14 +345,15 @@ internal sealed class GoldfishPolicy
             return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
         }
 
-        if (!_player.Mana.Pay(cost, tax, effectLife: LifeLoss(_player, best),
-            reserve: castReserve, convoke: spell.HasConvoke))
+        if (!_player.TrySelectSpellTarget(spell, out var modeTarget)
+            || !_player.Mana.PayForSpell(spell, modeTarget, cost, tax, effectLife: LifeLoss(_player, best),
+                reserve: castReserve, convoke: spell.HasConvoke))
         {
             return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
         }
 
         _player.Cast(best, target: target, paidSweep: spell.TableInteraction.Kind == TableRemoval.Kind.Sweep,
-            historicPermission: historicPermission, walkingBallistaX: ballistaX);
+            historicPermission: historicPermission, walkingBallistaX: ballistaX, modeTarget: modeTarget);
         return ProgressAfterPayment(available);
 
         // Each payment-only retry consumes a creature or life the refused spell or its payment needs,
@@ -562,8 +563,9 @@ internal sealed class GoldfishPolicy
         out List<int>? rituals, Span<int> manaLeft = default)
     {
         int lifeLoss = LifeLoss(_player, id);
+        _player.TrySelectSpellTarget(card, out var modeTarget);
         rituals = useRituals ? _player.Mana.PlanRituals(cost, tax, reserve, excluded: id, effectLife: lifeLoss, manaLeft: manaLeft) : null;
-        return useRituals ? rituals is not null : _player.Mana.Pay(cost, tax, spend: false, reserve: reserve, effectLife: lifeLoss,
+        return useRituals ? rituals is not null : _player.Mana.PayForSpell(card, modeTarget, cost, tax, spend: false, reserve: reserve, effectLife: lifeLoss,
             convoke: card.HasConvoke, manaLeft: manaLeft);
     }
 
@@ -602,7 +604,7 @@ internal sealed class GoldfishPolicy
     /// <summary>Checks whether the card is eligible for normal spell selection.</summary>
     private bool CanConsider(int id, GoldfishCard card) =>
         !card.IsLand && Driver.Life > LifeLoss(_player, id) && _player.RitualForecast(card).Amount == 0
-        && Driver.CanPlay(card)
+        && Driver.CanPlay(card) && _player.TrySelectSpellTarget(card, out _)
         && (Driver is not TableGame.Seat { Game.StackPilot.UseCardModels: true } || !_player.WouldOverdrawOnLegendaryCast(card))
         && card.Name != "Teferi's Protection"
         && (!IsPiece(id) || card.IsPermanent || card.Name == "Revival // Revenge");
@@ -1128,6 +1130,11 @@ internal sealed class GoldfishPolicy
             return exchange ? 500 : 0;
         }
 
+        if (card.SpellMode is { } mode)
+        {
+            return !_player.TrySelectSpellTarget(card, out _) ? 0 : mode.Action == GoldfishSpellAction.Draw ? 500 : 300;
+        }
+
         if (Driver.InteractionScore(card) is int interactionScore)
         {
             return interactionScore;
@@ -1310,9 +1317,9 @@ internal sealed class GoldfishPolicy
     /// <summary>Filters out cards that lack a supported proactive casting role.</summary>
     internal static bool IsCastable(GoldfishPlayer player, GoldfishCard card) =>
         !card.IsLand && !card.HasLandFace && card.CastingCost.IsPayable && !card.IsRitual
-        && !IsHeldAnswer(card) && player.Driver.InteractionScore(card) is null;
+        && !IsHeldAnswer(card) && player.TrySelectSpellTarget(card, out _) && player.Driver.InteractionScore(card) is null;
 
     /// <summary>Identifies a spell the pilot should retain for a response.</summary>
-    internal static bool IsHeldAnswer(GoldfishCard card) => !card.IsPermanent
+    internal static bool IsHeldAnswer(GoldfishCard card) => !card.IsPermanent && card.SpellMode is null
         && (card.Answers != Answer.None || card.IsTargetedRemoval || card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce);
 }

@@ -1,0 +1,14 @@
+{
+  "card": "Temur Battle Rage",
+  "note": "Gives your creature double strike and checks for trample as the spell resolves.",
+  "spellMode": {
+    "type": "instant",
+    "action": "grantDoubleStrike",
+    "trampleThreshold": 4,
+    "target": "strongestReadyAlly",
+    "lines": [
+      "Target creature gains double strike until end of turn.",
+      "Ferocious — That creature also gains trample until end of turn if you control a creature with power 4 or greater."
+    ]
+  }
+}

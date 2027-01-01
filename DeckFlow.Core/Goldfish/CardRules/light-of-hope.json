@@ -1,0 +1,16 @@
+{
+  "card": "Light of Hope",
+  "note": "Chooses only the life gain mode.",
+  "spellMode": {
+    "type": "instant",
+    "action": "gainLife",
+    "count": 4,
+    "choice": 1,
+    "lines": [
+      "Choose one —",
+      "• You gain 4 life.",
+      "• Destroy target enchantment.",
+      "• Put a +1/+1 counter on target creature."
+    ]
+  }
+}

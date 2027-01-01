@@ -325,7 +325,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
             var target = soloTarget ?? rivals[targetIndex];
             targets[i] = target;
             int power = Math.Max(0, GoldfishEffects.Power(player, creature));
-            if (player.HasCombatKeywords)
+            if (player.HasCombatKeywords || creature.TemporaryDoubleStrike)
             {
                 var (life, poison, _) = DamageEstimate(creature, power);
                 assignedPower += life;
@@ -480,7 +480,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
                 bool infect = player.HasCombatKeywords && Keyword(creature, EffectKind.Infect) > 0;
                 bool lifelink = player.HasCombatKeywords && Keyword(creature, EffectKind.Lifelink) > 0;
                 int toxic = player.HasCombatKeywords ? Keyword(creature, EffectKind.Toxic) : 0;
-                int strikes = player.HasCombatKeywords && Keyword(creature, EffectKind.DoubleStrike) > 0 ? 2 : 1;
+                int strikes = creature.TemporaryDoubleStrike || player.HasCombatKeywords && Keyword(creature, EffectKind.DoubleStrike) > 0 ? 2 : 1;
                 for (int strike = 0; strike < strikes && target.Alive && !creature.Removed && !Finished; strike++)
                 {
                     int power = Math.Max(0, GoldfishEffects.Power(player, creature));
@@ -580,7 +580,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
     /// <summary>Estimates an attacker's life damage, poison, and total damage.</summary>
     private static (int Life, int Poison, int Damage) DamageEstimate(GoldfishPlayer.Permanent attacker, int power)
     {
-        int strikes = Keyword(attacker, EffectKind.DoubleStrike) > 0 ? 2 : 1;
+        int strikes = attacker.TemporaryDoubleStrike || Keyword(attacker, EffectKind.DoubleStrike) > 0 ? 2 : 1;
         bool infect = Keyword(attacker, EffectKind.Infect) > 0;
         int damage = power * strikes;
         int poison = power > 0 ? Keyword(attacker, EffectKind.Toxic) * strikes : 0;

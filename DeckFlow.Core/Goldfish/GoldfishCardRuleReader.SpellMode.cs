@@ -1,0 +1,79 @@
+using System.Text.Json;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+
+namespace DeckFlow.Core.Goldfish;
+
+internal sealed partial class GoldfishCardRuleReader
+{
+    private GoldfishCardSpellMode SpellMode(JsonElement item)
+    {
+        const string At = "spellMode";
+        string[] common = ["type", "lines", "action"];
+        var type = TypedChoice<CardType>(item, "type", At, [CardType.Instant, CardType.Sorcery]);
+        var action = TypedChoice(item, "action", At, Enum.GetValues<GoldfishSpellAction>());
+        string[] lines = Items(item, "lines", At, (value, field) => Choice(value, field, []));
+        if (lines.Any(line => line.Length == 0 || line != line.Trim() || line.Any(char.IsControl))
+            || lines.Distinct(StringComparer.Ordinal).Count() != lines.Length)
+        {
+            Error(At + ".lines", "expected distinct complete lines from the printed front face");
+        }
+
+        int amount = 0;
+        int choice = 0;
+        string[] words = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+        if (action is GoldfishSpellAction.Draw or GoldfishSpellAction.GainLife)
+        {
+            bool draw = action == GoldfishSpellAction.Draw;
+            Fields(item, At, draw ? [.. common, "count", "choice", "target"] : [.. common, "count", "choice"]);
+            amount = Count(item, "count", At, draw ? 10 : 100);
+            choice = Count(item, "choice", At, Math.Max(0, lines.Length - 1));
+            if (draw)
+            {
+                Text(item, "target", At, "you");
+            }
+            string cards = amount == 1 ? "a card" : $"{words[draw ? amount : 0]} cards";
+            string selected = draw ? $"• Target player draws {cards}." : $"• You gain {amount} life.";
+            if (lines.Length < 3 || lines[0] != "Choose one —" && !(lines[0].StartsWith("Choose one. If you control a ", StringComparison.Ordinal)
+                    && lines[0].EndsWith(" as you cast this spell, you may choose two instead.", StringComparison.Ordinal))
+                || lines.Skip(1).Any(line => !line.StartsWith("• ", StringComparison.Ordinal))
+                || choice == 0 || lines[choice] != selected)
+            {
+                Error(At + ".choice", "expected one numbered mode matching the selected action");
+            }
+        }
+        else
+        {
+            Text(item, "target", At, "strongestReadyAlly");
+            if (action == GoldfishSpellAction.AddCountersAndEvade)
+            {
+                Fields(item, At, [.. common, "target", "count"]);
+                amount = Count(item, "count", At, 10);
+                string counters = amount == 1 ? "a +1/+1 counter" : $"{words[amount]} +1/+1 counters";
+                if (lines.Length != 1 || lines[0] != $"Put {counters} on target creature you control. That creature can't be blocked this turn.")
+                {
+                    Error(At + ".lines", "expected counters and temporary evasion on the same creature");
+                }
+            }
+            else if (action == GoldfishSpellAction.GrantDoubleStrike)
+            {
+                Fields(item, At, [.. common, "target", "trampleThreshold"]);
+                amount = Count(item, "trampleThreshold", At, 100);
+                if (lines.Length != 2 || lines[0] != "Target creature gains double strike until end of turn."
+                    || lines[1] != $"Ferocious — That creature also gains trample until end of turn if you control a creature with power {amount} or greater.")
+                {
+                    Error(At + ".lines", "expected double strike and the printed conditional trample threshold");
+                }
+            }
+            else
+            {
+                Fields(item, At, [.. common, "target"]);
+                if (lines.Length != 1)
+                {
+                    Error(At + ".lines", "expected a creature you control to damage each other creature and each opponent");
+                }
+            }
+        }
+
+        return new(type, Array.AsReadOnly(lines), action, amount, choice);
+    }
+}
