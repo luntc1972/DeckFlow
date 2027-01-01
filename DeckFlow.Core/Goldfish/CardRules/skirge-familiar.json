@@ -1,0 +1,15 @@
+{
+  "card": "Skirge Familiar",
+  "note": "Discard one spare card to add black mana.",
+  "abilities": [
+    {
+      "line": "Discard a card: Add {B}.",
+      "requires": "creature",
+      "when": "activation",
+      "kind": "discardMana",
+      "tap": false,
+      "color": "black",
+      "count": 1
+    }
+  ]
+}

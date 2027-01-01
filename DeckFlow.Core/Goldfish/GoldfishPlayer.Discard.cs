@@ -5,22 +5,36 @@ internal sealed partial class GoldfishPlayer
 {
     private readonly bool _hasDiscardEvents;
 
-    internal bool HasSkirgeMana { get; }
-    internal bool HasBogWitchMana { get; }
-    internal bool HasDiscardMana => HasSkirgeMana || HasBogWitchMana;
+    internal bool HasDiscardMana { get; }
     internal int DiscardManaActivations { get; private set; }
 
-    /// <summary>Discards a real hand card, adds the produced mana, and resolves discard triggers.</summary>
-    internal bool ActivateDiscardMana(int id, int amount)
+    internal bool CanActivateDiscardMana(Permanent source, GoldfishCard.Effect ability, ReadOnlySpan<int> unavailable) =>
+        !Driver.Finished && ability.Kind == GoldfishCard.EffectKind.DiscardMana && ability.Amount > 0
+        && ability.DiscardManaColor != GoldfishCard.ManaColor.None && !source.Removed && source.IsActive(ability)
+        && (!ability.ActivationTaps || (!source.Tapped && Ready(source) && !unavailable.Contains(source.Id)));
+
+    /// <summary>Commits one live mana ability. Discard triggers wait until the mana is available.</summary>
+    internal bool ActivateDiscardMana(Permanent source, GoldfishCard.Effect ability, int id,
+        ReadOnlySpan<int> unavailable = default, GoldfishCard.Cost? reserve = null)
     {
-        if (!Hand.Remove(id))
+        if (!Board.Contains(source) || !source.Card.Effects.Contains(ability) || !Hand.Contains(id)
+            || !CanActivateDiscardMana(source, ability, unavailable))
         {
             return false;
         }
+        if (ability.DiscardManaSeed is { } seed && !Mana.Pay(seed, reserve: reserve, unavailable: unavailable, reserved: new(source)))
+        {
+            return false;
+        }
+        if (ability.ActivationTaps)
+        {
+            Tap(source);
+        }
 
+        Hand.Remove(id);
         RecordGraveyardCard(id);
         DiscardManaActivations++;
-        Mana.Float(new GoldfishCard.Mana(GoldfishCard.ManaColor.Black, amount));
+        Mana.Float(new GoldfishCard.Mana(ability.DiscardManaColor, ability.Amount));
         Driver.CardsDiscarded(this, 1);
         ResolveTriggers();
         return true;

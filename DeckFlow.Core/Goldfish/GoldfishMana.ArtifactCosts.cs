@@ -16,6 +16,21 @@ internal sealed partial class GoldfishMana
         internal Dictionary<Permanent, int> ChargeSpent { get; } = [];
         internal int Treasure { get; set; } = treasure;
 
+        internal RitualSources Fork()
+        {
+            var copy = new RitualSources(Floating, Treasure)
+            {
+                LandSacrificeColors = LandSacrificeColors,
+                Sacrificed = Sacrificed is null ? null : [.. Sacrificed],
+            };
+            copy.Spent.UnionWith(Spent);
+            foreach (var (piece, charges) in ChargeSpent)
+            {
+                copy.ChargeSpent.Add(piece, charges);
+            }
+            return copy;
+        }
+
         internal void Sacrifice(Permanent source)
         {
             Spent.Add(source);
@@ -156,23 +171,6 @@ internal sealed partial class GoldfishMana
                 mana._sources[_start + position.Group] = default;
                 _alternatives.Add(position.Group);
             }
-        }
-
-        internal bool IsGroupSlot(int index) => index >= _start && index < _start + _groups.Count;
-
-        // A forecast inserts floating mana and moves slots. Choose a layout before those moves.
-        internal bool TryForecast(GoldfishMana mana, int option, int pipLimit)
-        {
-            if (option >= pipLimit || option >= _alternatives.Count)
-            {
-                return false;
-            }
-
-            for (int i = 0; i <= option; i++)
-            {
-                Switch(mana, i, true);
-            }
-            return true;
         }
 
         internal void Refresh(GoldfishMana mana, GoldfishPlayer player, ReadOnlySpan<int> unavailable, ManaColor needed,

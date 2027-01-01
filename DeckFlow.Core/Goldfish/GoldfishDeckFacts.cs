@@ -58,8 +58,7 @@ internal sealed class GoldfishDeckFacts
             effect.Kind == EffectKind.AnimateArtifacts || effect.TokensEnterTapped));
         HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
         TracksDescend = Cards.Any(card => card.Effects.Any(effect => effect.RequiresDescendEight));
-        HasSkirgeMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SkirgeDiscardMana));
-        HasBogWitchMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.BogWitchDiscardMana));
+        HasDiscardMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.DiscardMana));
         HasDiscardEvents = Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is Trigger.OwnCardDiscarded or Trigger.AnyCardDiscarded or Trigger.DiscardBatch));
         HasAnyTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.AnyTokenMade));
@@ -155,8 +154,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasRalModels { get; }
     internal bool HasCounselModels { get; }
     internal bool TracksDescend { get; }
-    internal bool HasSkirgeMana { get; }
-    internal bool HasBogWitchMana { get; }
+    internal bool HasDiscardMana { get; }
     internal bool HasOpponentCastEvents { get; }
 
     internal bool HasOpponentDrawEvents { get; }

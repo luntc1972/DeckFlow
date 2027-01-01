@@ -133,8 +133,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         bool keepsReserveUntapped = persistentReserve && player.Driver.KeepsReserveUntapped;
         // Compare available mana against every eligible source. For actual payment,
         // keep a granted tap ability available only if doing so has no extra resource cost.
-        bool preferActivation = player.HasLandSagas && manaLeft.IsEmpty
-            && player.Board.Exists(static piece => !piece.Tapped && piece.Saga?.GrantedActivation is not null);
+        bool preferActivation = manaLeft.IsEmpty && HasAvailableGrantedActivation;
         int manaSources;
         int pain;
         if ((!preferActivation || !TryPreparePayment(cost, tax, reserve, life, keepsReserveUntapped, unavailable,
@@ -254,6 +253,9 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         return true;
     }
 
+    private bool HasAvailableGrantedActivation => player.HasLandSagas
+        && player.Board.Exists(static piece => !piece.Tapped && piece.Saga?.GrantedActivation is not null);
+
     /// <summary>Use the same source order for ritual forecasts and committed payments.</summary>
     private bool TryPreparePayment(Cost cost, int tax, Cost? reserve, int life, bool keepsReserveUntapped,
         ReadOnlySpan<int> unavailable, bool convoke, bool untappedOnly, bool allowReadyConvoke,
@@ -344,66 +346,6 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         return manaSources;
     }
 
-    /// <summary>Tests whether discarding spare cards to Skirge would produce enough black mana without spending them.</summary>
-    internal bool CanPayAfterSkirge(Cost cost, int tax = 0, Cost? reserve = null, int excluded = -1,
-        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int effectLife = 0)
-    {
-        if (!cost.IsPayable || !HasLiveSkirge())
-        {
-            return false;
-        }
-
-        int usable = 0;
-        foreach (int id in player.Hand)
-        {
-            if (CanDiscardForMana(id, excluded, pending))
-            {
-                usable++;
-            }
-        }
-
-        if (usable == 0)
-        {
-            return false;
-        }
-
-        Refresh(unavailable, cost: cost, reserve: reserve);
-        int life = (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife;
-        bool persistent = player.Driver.KeepsReserveUntapped;
-        if (life < 0 || (_groups is null
-            ? CanPay(cost, tax, reserve, life, persistentReserve: persistent)
-            : CanPayWithOptions(cost, tax, reserve, life, _sourceCount, persistent)))
-        {
-            return false;
-        }
-
-        int option = 0;
-        int index = _floating.Count;
-        do
-        {
-            AddForecastFloating(new Mana(ManaColor.Black, usable), index);
-            if (CanPay(cost, tax, reserve, life, persistentReserve: persistent, floatingCount: index + 1)
-                && SurvivesPayment(cost, tax, reserve, life, _sourceCount, persistent, index + 1, out _))
-            {
-                return true;
-            }
-        }
-        while (TryNextForecast(unavailable, cost, reserve, option++));
-        return false;
-    }
-
-    // Forecasts move slots when adding floating mana. Rebuild before changing which artifacts are grouped.
-    private bool TryNextForecast(ReadOnlySpan<int> unavailable, Cost cost, Cost? reserve, int option, int extraPips = 0)
-    {
-        if (_groups is null)
-        {
-            return false;
-        }
-
-        Refresh(unavailable, cost: cost, reserve: reserve);
-        return _groups.TryForecast(this, option, cost.Symbols.Count + (reserve?.Symbols.Count ?? 0) + extraPips);
-    }
-
     /// <summary>Chooses the least useful card that may be discarded for mana.</summary>
     private int SelectManaDiscard(int excluded, ReadOnlySpan<int> pending)
     {
@@ -424,11 +366,6 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 
         return discard;
     }
-
-    /// <summary>Checks whether the pilot controls an active Skirge mana ability.</summary>
-    private bool HasLiveSkirge() =>
-        player.HasSkirgeMana && !player.Driver.Finished && player.Board.Any(permanent => !permanent.Removed
-            && permanent.Card.Effects.Any(effect => effect.Kind == EffectKind.SkirgeDiscardMana && permanent.IsActive(effect)));
 
     /// <summary>Excludes the intended spell, pending pieces, and held answers from mana discards.</summary>
     private bool CanDiscardForMana(int id, int excluded, ReadOnlySpan<int> pending) =>

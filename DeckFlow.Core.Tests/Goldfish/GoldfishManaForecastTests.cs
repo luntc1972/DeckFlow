@@ -148,15 +148,15 @@ public sealed class GoldfishManaForecastTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void CanPayAfterSkirge_GroupPaysOnlyRed_DoesNotAlsoFundReserve(bool blue)
+    public void CanPayAfterDiscardMana_GroupPaysOnlyRed_DoesNotAlsoFundReserve(bool blue)
     {
         var skirge = Profile(Card("Skirge Familiar", "Creature", "Discard a card: Add {B}.", "{4}{B}", 5)).Library[0];
         var player = Player(blue, Blank, skirge);
         var target = Pips(ManaColor.Red, ManaColor.Black);
 
-        Assert.False(player.Mana.CanPayAfterSkirge(Pips(ManaColor.Red)));
-        Assert.False(player.Mana.CanPayAfterSkirge(target, reserve: Pips(blue ? ManaColor.Blue : ManaColor.Green)));
-        Assert.True(player.Mana.CanPayAfterSkirge(target));
+        Assert.False(player.Mana.CanPayAfterDiscardMana(Pips(ManaColor.Red)));
+        Assert.False(player.Mana.CanPayAfterDiscardMana(target, reserve: Pips(blue ? ManaColor.Blue : ManaColor.Green)));
+        Assert.True(player.Mana.CanPayAfterDiscardMana(target));
         AssertUnchanged(player, 2);
         Assert.True(player.Mana.TryActivateDiscardManaFor(target));
         Assert.True(player.Mana.Pay(target));

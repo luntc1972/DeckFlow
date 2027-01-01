@@ -205,8 +205,7 @@ internal sealed partial class GoldfishPlayer
         _hasTokenEvents = facts.HasTokenEvents;
         _tracksDescend = facts.TracksDescend;
         _hasDiscardEvents = facts.HasDiscardEvents;
-        HasSkirgeMana = facts.HasSkirgeMana;
-        HasBogWitchMana = facts.HasBogWitchMana;
+        HasDiscardMana = facts.HasDiscardMana;
         _trackArtifactTokens = facts.TracksArtifactTokens;
         _hasArtifactTokenReplacement = facts.HasArtifactTokenReplacement;
         _hasAnyTokenEvents = facts.HasAnyTokenEvents;

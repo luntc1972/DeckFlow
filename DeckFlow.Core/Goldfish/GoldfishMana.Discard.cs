@@ -3,16 +3,18 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Goldfish;
 
-/// <summary>Plans and commits supported mana abilities with discard costs.</summary>
 internal sealed partial class GoldfishMana
 {
-    private static readonly Cost BogWitchSeed = new() { Symbols = [new Symbol(ManaColor.Black)] };
+    private readonly record struct DiscardOutlet(Permanent Source, Effect Ability)
+    {
+        internal Mana Output => new(Ability.DiscardManaColor, Ability.Amount);
+    }
 
-    /// <summary>Before Niv draws, use spare permanents only when Skirge can bridge the entire gap.</summary>
-    internal void PrepareRevenantDraw()
+    /// <summary>Before a draw, discard only when the spare permanent cards can reach Descend 8.</summary>
+    internal void PrepareRevenantDraw(Cost? reserve = null)
     {
         int needed = player.DescendShortfall;
-        if (needed == 0 || player.Hand.Count < needed || player.Library.IsEmpty || !HasLiveSkirge()
+        if (!player.HasDiscardMana || needed == 0 || player.Hand.Count < needed || player.Library.IsEmpty
             || !player.Board.Exists(p => !p.Land && p.Card.Effects.Any(e => e.RequiresDescendEight && p.IsActive(e))))
         {
             return;
@@ -33,152 +35,228 @@ internal sealed partial class GoldfishMana
                 }
             }
         }
-
-        if (count == needed)
+        if (count != needed)
         {
-            foreach (int id in discards[..count])
+            return;
+        }
+
+        var plan = new DiscardOutlet[needed];
+        if (!PlanPermanentDiscards(plan, reserve))
+        {
+            return;
+        }
+        for (int i = 0; i < needed && !player.HasDescendEight; i++)
+        {
+            if (!player.ActivateDiscardMana(plan[i].Source, plan[i].Ability, discards[i], reserve: reserve))
             {
-                if (player.HasDescendEight || !HasLiveSkirge() || !player.ActivateDiscardMana(id, 1))
-                {
-                    break;
-                }
+                break;
             }
         }
     }
 
-    /// <summary>Tests whether a legal Skirge or Bog Witch activation can fund the payment.</summary>
+    private bool PlanPermanentDiscards(Span<DiscardOutlet> plan, Cost? reserve)
+    {
+        int count = 0;
+        int life = (int)Math.Ceiling(player.Driver.Life) - 1;
+        RitualSources? forecast = null;
+        foreach (var outlet in DiscardOutlets())
+        {
+            if (!player.CanActivateDiscardMana(outlet.Source, outlet.Ability, []))
+            {
+                continue;
+            }
+            if (!outlet.Ability.ActivationTaps)
+            {
+                plan.Fill(outlet);
+                return true;
+            }
+            forecast ??= new RitualSources(_floating, Treasure);
+            if (ForecastDiscard(outlet, forecast, [], ref life, reserve))
+            {
+                plan[count++] = outlet;
+                if (count == plan.Length)
+                {
+                    return reserve is null || CanPayRitualPlanCost(new Cost(), 0, reserve, life,
+                        player.Driver.KeepsReserveUntapped, forecast.Floating.Count, [], forecast, out _);
+                }
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Looks for a discard sequence that funds the payment without changing the hand or battlefield.</summary>
     internal bool CanPayAfterDiscardMana(Cost cost, int tax = 0, Cost? reserve = null, int excluded = -1,
         ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int effectLife = 0) =>
-        CanPayAfterSkirge(cost, tax, reserve, excluded, unavailable, pending, effectLife)
-        || FindBogWitchPlan(cost, tax, reserve, excluded, unavailable, pending, effectLife) is not null;
+        FindDiscardPlan(cost, tax, reserve, excluded, unavailable, pending, effectLife) is not null;
 
-    /// <summary>Commits one useful discard-mana activation with its modeled costs.</summary>
+    /// <summary>Commits one activation. The next decision sees any changes from discard triggers.</summary>
     internal bool TryActivateDiscardManaFor(Cost cost, int tax = 0, Cost? reserve = null, int excluded = -1,
         ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int effectLife = 0)
     {
-        if (!player.HasDiscardMana)
+        if (FindDiscardPlan(cost, tax, reserve, excluded, unavailable, pending, effectLife) is not { } plan)
         {
             return false;
         }
-
         int discard = SelectManaDiscard(excluded, pending);
-        if (discard < 0)
-        {
-            return false;
-        }
-
-        if (CanPayAfterSkirge(cost, tax, reserve, excluded, unavailable, pending, effectLife))
-        {
-            return player.ActivateDiscardMana(discard, 1);
-        }
-
-        if (FindBogWitchPlan(cost, tax, reserve, excluded, unavailable, pending, effectLife) is not { } witch)
-        {
-            return false;
-        }
-
-        Span<int> seedExcluded = stackalloc int[unavailable.Length + 1];
-        unavailable.CopyTo(seedExcluded);
-        seedExcluded[^1] = witch.Id;
-        if (!Pay(BogWitchSeed, unavailable: seedExcluded))
-        {
-            return false;
-        }
-
-        player.Tap(witch);
-        return player.ActivateDiscardMana(discard, 3);
+        return discard >= 0 && player.ActivateDiscardMana(plan.Source, plan.Ability, discard, unavailable, player.Driver.KeepsReserveUntapped ? reserve : null);
     }
 
-    /// <summary>Finds a ready Witch and forecasts payment after the exact black seed is spent.</summary>
-    private Permanent? FindBogWitchPlan(Cost cost, int tax, Cost? reserve, int excluded,
-        ReadOnlySpan<int> unavailable, ReadOnlySpan<int> pending, int effectLife)
+    private DiscardOutlet? FindDiscardPlan(Cost cost, int tax, Cost? reserve, int excluded, ReadOnlySpan<int> unavailable,
+        ReadOnlySpan<int> pending, int effectLife)
     {
-        int life = (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife;
-        if (!player.HasBogWitchMana || player.Driver.Finished || !cost.IsPayable || life < 0
-            || SelectManaDiscard(excluded, pending) < 0
-            || (_groups is not null && Pay(cost, tax, spend: false, reserve: reserve, unavailable: unavailable, effectLife: effectLife)))
+        if (!player.HasDiscardMana || player.Driver.Finished || !cost.IsPayable || player.Hand.Count == 0
+            || Pay(cost, tax, spend: false, reserve: reserve, unavailable: unavailable, effectLife: effectLife))
         {
             return null;
         }
 
-        Span<int> seedExcluded = stackalloc int[unavailable.Length + 1];
-        unavailable.CopyTo(seedExcluded);
-        foreach (Permanent witch in player.Board)
+        int usable = 0;
+        foreach (int id in player.Hand)
         {
-            if (witch.Id < 0 || witch.Removed || witch.Tapped || !player.Ready(witch) || unavailable.Contains(witch.Id)
-                || !witch.Card.Effects.Any(effect => effect.Kind == EffectKind.BogWitchDiscardMana && witch.IsActive(effect)))
+            if (CanDiscardForMana(id, excluded, pending))
+            {
+                usable++;
+            }
+        }
+        if (usable == 0)
+        {
+            return null;
+        }
+
+        // Breadth first, so a paid tap can save multiple discards. Limit branching on copied
+        // abilities and large hands. The single repeatable case below needs no search.
+        var outlets = new List<DiscardOutlet>();
+        foreach (var outlet in DiscardOutlets())
+        {
+            if (player.CanActivateDiscardMana(outlet.Source, outlet.Ability, unavailable))
+            {
+                outlets.Add(outlet);
+            }
+        }
+        if (outlets.Count == 0)
+        {
+            return null;
+        }
+
+        int availableLife = (int)Math.Ceiling(player.Driver.Life) - 1;
+        if (outlets.Count > 1 || outlets[0].Ability.ActivationTaps)
+        {
+            const int MaxForecasts = 128;
+            int remaining = MaxForecasts;
+            var states = new Queue<(RitualSources Sources, int Life, int Used, DiscardOutlet First)>();
+            states.Enqueue((new RitualSources(_floating, Treasure), availableLife, 0, default));
+            while (remaining > 0 && states.TryDequeue(out var state))
+            {
+                HashSet<Mana>? repeatable = null;
+                foreach (var outlet in outlets)
+                {
+                    // Copies with the same free output lead to the same state. Recheck after each
+                    // payment in case a prior activation sacrificed one of the sources.
+                    if (state.Sources.Sacrificed?.Contains(outlet.Source) == true
+                        || (outlet.Ability.ActivationTaps ? state.Sources.Spent.Contains(outlet.Source)
+                            : !(repeatable ??= []).Add(outlet.Output)))
+                    {
+                        continue;
+                    }
+                    if (remaining-- <= 0)
+                    {
+                        break;
+                    }
+                    int life = state.Life;
+                    var forecast = state.Sources.Fork();
+                    if (!ForecastDiscard(outlet, forecast, unavailable, ref life, player.Driver.KeepsReserveUntapped ? reserve : null))
+                    {
+                        continue;
+                    }
+                    var first = state.Used == 0 ? outlet : state.First;
+                    if (Covers(forecast, life, unavailable))
+                    {
+                        return first;
+                    }
+                    if (state.Used + 1 < usable && outlets.Count > 1)
+                    {
+                        states.Enqueue((forecast, life, state.Used + 1, first));
+                    }
+                }
+            }
+        }
+
+        // A longer run can be funded by one repeatable outlet. Reassess after each discard.
+        foreach (var outlet in outlets)
+        {
+            if (outlet.Ability.ActivationTaps)
             {
                 continue;
             }
-
-            seedExcluded[^1] = witch.Id;
-            Refresh(seedExcluded, cost: cost, reserve: reserve);
-            int option = 0;
-            do
+            var forecast = new RitualSources(_floating, Treasure);
+            forecast.Floating.Add(outlet.Output with { Amount = outlet.Output.Amount * usable });
+            if (Covers(forecast, availableLife, unavailable))
             {
-                if (!CanPay(BogWitchSeed, tax: 0, reserve: null, life)
-                    || !SurvivesPayment(BogWitchSeed, 0, null, life, _sourceCount, false, _floating.Count, out int seedDamage))
-                {
-                    continue;
-                }
-
-                int used = Array.IndexOf(_spent, 1, 0, _sourceCount);
-                int floating = _floating.Count;
-                if (used < 0 || !SpendForecastWitchSeed(used, ref floating))
-                {
-                    continue;
-                }
-
-                AddForecastFloating(new Mana(ManaColor.Black, 3), floating++);
-                bool persistent = player.Driver.KeepsReserveUntapped;
-                if (CanPay(cost, tax, reserve, life - seedDamage, persistentReserve: persistent, floatingCount: floating)
-                    && SurvivesPayment(cost, tax, reserve, life - seedDamage, _sourceCount, persistent, floating, out _))
-                {
-                    return witch;
-                }
+                return outlet;
             }
-            while (TryNextForecast(seedExcluded, cost, reserve, option++, extraPips: 1));
         }
-
         return null;
+
+        bool Covers(RitualSources forecast, int life, ReadOnlySpan<int> excludedSources) =>
+            life >= effectLife && CanPayRitualPlanCost(cost, tax, reserve, life - effectLife,
+                player.Driver.KeepsReserveUntapped, forecast.Floating.Count, excludedSources, forecast, out _);
     }
 
-    /// <summary>Debits the forecast seed source so the target spell cannot reuse its spent mana.</summary>
-    private bool SpendForecastWitchSeed(int used, ref int floating)
+    // Break ties in favor of a repeatable ability to preserve other activations.
+    private IEnumerable<DiscardOutlet> DiscardOutlets()
     {
-        Mana remaining = _sources[used] with { Amount = _sources[used].Amount - 1 };
-        if (used <= floating || _groups?.IsGroupSlot(used) == true)
+        for (int pass = 0; pass < 2; pass++)
         {
-            _sources[used] = remaining;
-            return true;
+            foreach (var source in player.Board)
+            {
+                foreach (var ability in source.Card.Effects)
+                {
+                    if (ability.Kind == EffectKind.DiscardMana && ability.ActivationTaps == (pass == 1))
+                    {
+                        yield return new(source, ability);
+                    }
+                }
+            }
         }
+    }
 
-        if (_owners[used] is not { Land: true } land || land.Card.SacrificeMana.Amount > 0)
+    private bool ForecastDiscard(DiscardOutlet outlet, RitualSources forecast, ReadOnlySpan<int> unavailable, ref int life, Cost? reserve = null)
+    {
+        if (forecast.Sacrificed?.Contains(outlet.Source) == true)
         {
             return false;
         }
-
-        // The exact land that supplied black is tapped, even when it could have supplied another color.
-        for (int index = floating + 1; index < _sourceCount; index++)
+        if (!outlet.Ability.ActivationTaps)
         {
-            if (_owners[index] == land)
+            forecast.Floating.Add(outlet.Output);
+            return true;
+        }
+        if (forecast.Spent.Contains(outlet.Source))
+        {
+            return false;
+        }
+        if (outlet.Ability.DiscardManaSeed is { } seed)
+        {
+            // Use the same payment ordering as a real activation. A seed can consume a dual, Treasure,
+            // charge, or grouped Food pair, so the second payment needs an exact resource snapshot.
+            var reserved = new ReservedPermanents(outlet.Source);
+            if ((!HasAvailableGrantedActivation || !TrySeed(reserved with { PreferGrantedActivation = true }, life, unavailable, out int pain))
+                && !TrySeed(reserved, life, unavailable, out pain))
             {
-                _sources[index] = default;
+                return false;
             }
-        }
+            life -= pain;
+            SpendGroupedForecast(forecast, outlet.Output);
 
-        if (remaining.Amount > 0)
+            bool TrySeed(ReservedPermanents hold, int lives, ReadOnlySpan<int> excluded, out int damage) =>
+                TryPreparePayment(seed, 0, reserve, lives, player.Driver.KeepsReserveUntapped, excluded,
+                    false, false, false, forecast, out _, out damage, null, hold);
+        }
+        else
         {
-            AddForecastFloating(remaining, floating++);
+            forecast.Floating.Add(outlet.Output);
         }
-
+        forecast.Spent.Add(outlet.Source);
         return true;
-    }
-
-    /// <summary>Inserts hypothetical floating mana before the persistent sources used for reserve checks.</summary>
-    private void AddForecastFloating(Mana mana, int index)
-    {
-        Add(mana);
-        InsertForecastFloatingMana(index, _sourceCount - 1, mana);
     }
 }

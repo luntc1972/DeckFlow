@@ -98,8 +98,6 @@ GoldfishOracle.cs	if (text.Equals(ArtifactBlueManaLine, StringComparison.Ordinal
 GoldfishOracle.cs	|| LegendaryCreatureMana.IsMatch(ability) || ability.Equals(ArtifactBlueManaLine, StringComparison.OrdinalIgnoreCase)
 GoldfishOracle.cs	|| IsForeshadowActivation(cardName, ability) || (cardName == GhostCounsel && ability == GhostCounselDrain)))
 GoldfishOracle.cs	text.TrimEnd('.').Equals("Instant and sorcery spells you cast cost {1} less to cast", StringComparison.OrdinalIgnoreCase);
-GoldfishOracle.cs	&& ability.Equals("Discard a card: Add {B}", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	&& ability.Equals("{B}, {T}, Discard a card: Add {B}{B}{B}", StringComparison.OrdinalIgnoreCase)
 GoldfishOracle.cs	&& text.Equals("this enchantment deals 1 damage to any target and you gain 1 life", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (timing == Trigger.AnyCardDiscarded && text.Equals("you may gain 1 life", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (timing == Trigger.Resolution && sourceEnters && text.Equals("each opponent discards a card", StringComparison.OrdinalIgnoreCase))
@@ -185,6 +183,8 @@ GoldfishPlayer.Counsel.cs	if (Driver.Life > 4 && ControlsCounsel("Black Market C
 GoldfishPlayer.Counsel.cs	if (_lurrusTurn != Driver.Turn && ControlsCounsel("Lurrus of the Dream-Den"))
 GoldfishPlayer.Counsel.cs	if (_orbTurn != Driver.Turn && (Driver.Life <= 8 || ControlsCounsel("Niv-Mizzet, Ghost Counsel"))
 GoldfishPlayer.Counsel.cs	&& ControlsCounsel("Zuran Orb") && Board.Find(p => p.Land && p.Tapped) is { } land)
+GoldfishPlayer.Discard.cs	&& (!ability.ActivationTaps || (!source.Tapped && Ready(source) && !unavailable.Contains(source.Id)));
+GoldfishPlayer.Discard.cs	if (!Board.Contains(source) || !source.Card.Effects.Contains(ability) || !Hand.Contains(id)
 GoldfishPlayer.Doctor.cs	private const string GandalfWhite = "Gandalf the White";
 GoldfishPlayer.Doctor.cs	private const string DoctorSpot = "Spot, Felis catus";
 GoldfishPlayer.Doctor.cs	if (legend && permanent.Id >= 0 && ControlsDoctorCard(DoctorSpot))

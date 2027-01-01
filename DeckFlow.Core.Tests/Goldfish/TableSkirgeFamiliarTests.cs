@@ -58,7 +58,7 @@ public sealed class TableSkirgeFamiliarTests
 
     /// <summary>Speculative discard mana cannot fund a reserve that requires untapped sources.</summary>
     [Fact]
-    public void CanPayAfterSkirge_ReserveNeedsPersistentMana_LeavesHandUnchanged()
+    public void CanPayAfterDiscardMana_ReserveNeedsPersistentMana_LeavesHandUnchanged()
     {
         TableGame game = Game(win: false);
         game.Run(default, caster =>
@@ -73,8 +73,8 @@ public sealed class TableSkirgeFamiliarTests
             player.Hand.Clear();
             player.Hand.AddRange([3, 6, 7]);
             var black = Piece.CastingCost;
-            Assert.False(player.Mana.CanPayAfterSkirge(black, reserve: black, excluded: 3));
-            Assert.True(player.Mana.CanPayAfterSkirge(black, excluded: 3));
+            Assert.False(player.Mana.CanPayAfterDiscardMana(black, reserve: black, excluded: 3));
+            Assert.True(player.Mana.CanPayAfterDiscardMana(black, excluded: 3));
             Assert.Equal(new[] { 3, 6, 7 }, player.Hand);
             Assert.Equal(0, player.Mana.Available);
             Assert.Equal(0, player.DiscardManaActivations);

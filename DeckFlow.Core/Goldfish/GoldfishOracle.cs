@@ -281,14 +281,6 @@ internal static class GoldfishOracle
                 }
             }
 
-            if (timing == Trigger.Continuous && DiscardManaEffect(cardName, text) is { } discardMana)
-            {
-                effects.Add(new Effect(discardMana, timing, 1));
-                indexes.Add(lineIndex);
-                reads.Add(lineIndex, [(0, text.Length)]);
-                continue;
-            }
-
             if (timing == Trigger.Continuous && IsInstantOrSorceryDiscount(text))
             {
                 effects.Add(new Effect(EffectKind.SpellsCostLess, timing, 1) { SpellFilter = GoldfishSpellFilter.InstantOrSorcery });
@@ -602,8 +594,7 @@ internal static class GoldfishOracle
                 continue;
             }
 
-            if (permanent && (HistoricFromTop.IsMatch(ability) || DiscardManaEffect(cardName, ability) is not null
-                || IsInstantOrSorceryDiscount(ability)))
+            if (permanent && (HistoricFromTop.IsMatch(ability) || IsInstantOrSorceryDiscount(ability)))
             {
                 yield return (Trigger.Continuous, ability, charge, lineIndex, false);
                 continue;
@@ -708,22 +699,6 @@ internal static class GoldfishOracle
     /// <summary>Recognizes the fixed discount that applies to instant and sorcery spells.</summary>
     private static bool IsInstantOrSorceryDiscount(string text) =>
         text.TrimEnd('.').Equals("Instant and sorcery spells you cast cost {1} less to cast", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Reads the supported link between a discard trigger and its mana effect.</summary>
-    private static EffectKind? DiscardManaEffect(string cardName, string text)
-    {
-        string ability = text.TrimEnd('.');
-        if (cardName.Equals("Skirge Familiar", StringComparison.OrdinalIgnoreCase)
-            && ability.Equals("Discard a card: Add {B}", StringComparison.OrdinalIgnoreCase))
-        {
-            return EffectKind.SkirgeDiscardMana;
-        }
-
-        return cardName.Equals("Bog Witch", StringComparison.OrdinalIgnoreCase)
-            && ability.Equals("{B}, {T}, Discard a card: Add {B}{B}{B}", StringComparison.OrdinalIgnoreCase)
-            ? EffectKind.BogWitchDiscardMana
-            : null;
-    }
 
     /// <summary>Identifies the native activation that spends foreshadow counters.</summary>
     private static bool IsForeshadowActivation(string cardName, string text) =>

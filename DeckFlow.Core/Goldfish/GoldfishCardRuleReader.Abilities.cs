@@ -27,6 +27,10 @@ internal sealed partial class GoldfishCardRuleReader
         {
             return EquipmentAbility(item, at, line, required, when, kind);
         }
+        if (when == "activation" && kind == "discardMana")
+        {
+            return DiscardMana(item, at, line, required);
+        }
         if (kind is "evolve" or "noncreatureTokenPump" && (required & CardType.Creature) == 0)
         {
             Error(at + ".requires", "expected a creature source");
@@ -112,6 +116,42 @@ internal sealed partial class GoldfishCardRuleReader
             Text(item, "sacrifice", at, "artifact");
             return new(EffectKind.SacrificeArtifactForCounter, Trigger.Activation, Amount()) { ActivationCost = new Cost() };
         }
+    }
+
+    private GoldfishPrintedAbility DiscardMana(JsonElement item, string at, string line, CardType required)
+    {
+        Fields(item, at, "line", "requires", "kind", "when", "color", "count", "tap", "cost");
+        var color = TypedChoice<ManaColor>(item, "color", at,
+            [ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green, ManaColor.Colorless]);
+        int count = Count(item, "count", at, 10);
+        bool? tap = Flag(item, "tap", at);
+        string? seed = Has(item, "cost") ? Text(item, "cost", at) : null;
+        if (tap is null || (seed is not null && (tap != true || !Regex.IsMatch(seed, @"\A\{[WUBRGC]\}\z"))))
+        {
+            Error(at, "expected an explicit tap flag and at most one seed pip for a tap ability");
+        }
+
+        string symbol = color switch
+        {
+            ManaColor.White => "{W}",
+            ManaColor.Blue => "{U}",
+            ManaColor.Black => "{B}",
+            ManaColor.Red => "{R}",
+            ManaColor.Green => "{G}",
+            _ => "{C}",
+        };
+        string prefix = (seed is null ? "" : seed + ", ") + (tap == true ? "{T}, " : "");
+        if (line != $"{prefix}Discard a card: Add {string.Concat(Enumerable.Repeat(symbol, count))}.")
+        {
+            Error(at + ".line", "expected the exact discard, tap and mana amounts printed on the ability");
+        }
+        // Mana abilities do not go through the ordinary activated-ability stack.
+        return new(line, required, new Effect(EffectKind.DiscardMana, Trigger.Continuous, count)
+        {
+            DiscardManaColor = color,
+            DiscardManaSeed = seed is null ? null : GoldfishCostParser.Parse(seed),
+            ActivationTaps = tap == true,
+        });
     }
 
     private GoldfishPrintedAbility EquipmentAbility(JsonElement item, string at, string line, CardType required,

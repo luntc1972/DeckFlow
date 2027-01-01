@@ -105,7 +105,7 @@ public sealed class GoldfishPainManaTests
     }
 
     [Fact]
-    public void CanPayAfterSkirge_ColoredModeWouldBeLethal_DeclinesWithoutDiscard()
+    public void CanPayAfterDiscardMana_ColoredModeWouldBeLethal_DeclinesWithoutDiscard()
     {
         var skirge = Profile(Card("Skirge Familiar", "Creature", "Discard a card: Add {B}.", "{4}{B}", 5)).Library[0];
         var player = Player(Read("Talisman of Progress"), skirge);
@@ -138,7 +138,7 @@ public sealed class GoldfishPainManaTests
         if (discard)
         {
             int hand = player.Hand.Count;
-            Assert.True(player.Mana.CanPayAfterSkirge(cost, reserve: reserve));
+            Assert.True(player.Mana.CanPayAfterDiscardMana(cost, reserve: reserve));
             Assert.Equal(hand, player.Hand.Count);
             Assert.True(player.Mana.TryActivateDiscardManaFor(cost, reserve: reserve));
         }

@@ -557,14 +557,11 @@ public sealed record GoldfishCard
         /// <summary>Mill each opponent for the number of eligible permanent entries.</summary>
         MillOpponents,
 
-        /// <summary>Discard a card before casting to add one black mana.</summary>
-        SkirgeDiscardMana,
-
-        /// <summary>Pay black mana, tap, and discard a card to add three black mana.</summary>
-        BogWitchDiscardMana,
+        /// <summary>Discard a card to add the specified mana, paying any seed and tap costs first.</summary>
+        DiscardMana,
 
         /// <summary>Allow controlled tokens to tap for one green mana.</summary>
-        TokenGreenMana,
+        TokenGreenMana = 69,
 
         /// <summary>Add one Food to a token creation event.</summary>
         ReplaceTokenWithAdditionalFood,
@@ -805,6 +802,8 @@ public sealed record GoldfishCard
         internal GoldfishTokenType? TokenType { get; init; }
         internal EvasionGrant? Evasion { get; init; }
         internal bool TokensEnterTapped { get; init; }
+        internal ManaColor DiscardManaColor { get; init; }
+        internal Cost? DiscardManaSeed { get; init; }
         internal int ActivationFoodCost { get; init; }
         internal RecoveryFilter RecoveryTarget { get; init; }
         internal bool OptionalDraw { get; init; }

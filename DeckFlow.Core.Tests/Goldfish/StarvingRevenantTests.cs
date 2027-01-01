@@ -18,6 +18,9 @@ public sealed class StarvingRevenantTests
         + "\nDescend 8 — Whenever you draw a card, if there are eight or more permanent cards in your graveyard, target opponent loses 1 life and you gain 1 life.",
         "{2}{B}{B}", 4)).Library.Single(c => c.Name == "Starving Revenant");
 
+    private static readonly GoldfishCard Skirge = Profile(Card("Skirge Familiar", "Creature — Phyrexian Imp",
+        "Discard a card: Add {B}.", "{4}{B}", 3)).Library.Single(c => c.Name == "Skirge Familiar");
+
     /// <summary>Reproduces the catalog credit without a qualifying graveyard or draw event.</summary>
     [Fact]
     public void CheckCombo_RevenantWithoutDescend_DoesNotWin()
@@ -47,7 +50,12 @@ public sealed class StarvingRevenantTests
 
             player.DiscardCard(2);
             player.DiscardCard(2);
-            Assert.True(player.ActivateDiscardMana(3, 1));
+            // Keep the mana source beyond the initial surveil so it cannot add to Descend.
+            const int sourceId = 13;
+            player.SetAside(player.Library.IndexOf(sourceId));
+            player.Resolve(sourceId);
+            var source = Assert.Single(player.Board, piece => piece.Id == sourceId);
+            Assert.True(player.ActivateDiscardMana(source, Assert.Single(source.Card.Effects), 3));
             player.DiscardCards(6);
             player.Policy.CheckCombo();
             Assert.False(game.Finished);
@@ -56,7 +64,7 @@ public sealed class StarvingRevenantTests
             Assert.Equal(eighthPermanent, game.Finished);
             Assert.Equal(eighthPermanent ? TableLossCause.Drain : (TableLossCause?)null, game.WinCause);
             Assert.InRange(remaining - player.Library.Length, eighthPermanent ? 3 : 1, eighthPermanent ? 4 : 1);
-        }, eighthPermanent ? Land : Blank with { HasLandFace = true });
+        }, eighthPermanent ? Land : Blank with { HasLandFace = true }, Blank, Blank, Blank, Skirge);
     }
 
     /// <summary>One draw cannot kill the table if there are too few cards for the next trigger.</summary>
@@ -104,8 +112,6 @@ public sealed class StarvingRevenantTests
     [InlineData(false)]
     public void Activate_SkirgeCanEnableDescend_DiscardsOnlyEnoughSparePermanents(bool enough)
     {
-        GoldfishCard skirge = Profile(Card("Skirge Familiar", "Creature — Phyrexian Imp",
-            "Discard a card: Add {B}.", "{4}{B}", 3)).Library.Single(c => c.Name == "Skirge Familiar");
         Play((game, seat) =>
         {
             var player = seat.Player;
@@ -120,7 +126,7 @@ public sealed class StarvingRevenantTests
             player.Policy.Activate();
             Assert.Equal(enough ? 7 : 0, player.DiscardManaActivations);
             Assert.Equal(enough, game.Finished);
-        }, skirge, enough ? Land : Blank, Blank);
+        }, Skirge, enough ? Land : Blank, Blank);
     }
 
     /// <summary>Discarding the graveyard shuffler invalidates the threshold for later draws.</summary>

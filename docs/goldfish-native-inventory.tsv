@@ -36,9 +36,6 @@ Blind Obedience	profile	Enable the entry replacement path when present	GoldfishD
 Blind Obedience	replacement	Tap opposing artifacts and creatures on entry	GoldfishPlayer.CardModels.cs	Opponent entry filter	missing	open	1	-
 Blind Obedience	replacement	Taps opposing creatures and artifacts on entry	GoldfishPlayer.Counsel.cs	opposing entry tapped	missing	open	2	-
 Blind Obedience	trigger	Offers a hybrid mana payment to drain opponents on cast	GoldfishPlayer.Counsel.cs	extort	missing	open	-	-
-Bog Witch	activation	Spend black mana and tap the Witch before discarding for three black	GoldfishMana.Discard.cs	Composite mana cost	TableBogWitchTests.cs	open	0	if (!CanPay(BogWitchSeed, tax: 0, reserve: null, life)
-Bog Witch	mana	Forecast a black seed payment and three mana after discard	GoldfishMana.Discard.cs	Composite mana forecast	TableBogWitchTests.cs	open	-	-
-Bog Witch	activation	Recognize paid tap and discard for black mana	GoldfishOracle.cs	Composite mana ability cost	TableBogWitchTests.cs	open	1	-
 Bristly Bill, Spine Sower	combo	Route Bill and Lonis attempts to supported payoff enumeration	GoldfishCombos.cs	Combo requirements and payoff routing	TableBillLonisTests.cs	open	0	foreach (string payoff in TableGame.BillLonisPayoffs(combo, cards))
 Bristly Bill, Spine Sower	policy	Avoid unnecessary counter doubling or a forced loop	GoldfishPolicy.cs	State-based activation preference	TableBillLonisTests.cs	open	0	2x DoubleCreatureCounters
 Bristly Bill, Spine Sower	activation	Commit a paid counter doubling activation	GoldfishStackPilot.Models.cs	Stackable paid activation	GoldfishStackCatalogTests.cs	open	0	_stack.Commit(seat.Position, new Item(source.Id, Source: source, Effect: effect))
@@ -244,10 +241,6 @@ Sickening Dreams	activation	Discards spare cards on cast	GoldfishPlayer.Counsel.
 Sickening Dreams	resolution	Discards spare cards for symmetric damage	GoldfishPlayer.Counsel.cs	discard count damage	missing	open	-	-
 Sickening Dreams	ownership	Suppress the generic sweep before resolving the special model	GoldfishPlayer.cs	Exclusive sweep ownership	missing	open	1	-
 Silence	resolution	Blocks opposing spell casts for the rest of the turn	GoldfishPlayer.Counsel.cs	temporary casting restriction	TableCastingRestrictionsTests.cs	open	2	-
-Skirge Familiar	activation	Discard for one black before attempting other mana outlets	GoldfishMana.Discard.cs	Prioritized discard mana	TableSkirgeFamiliarTests.cs	open	0	2x CanPayAfterSkirge(cost, tax, reserve, excluded, unavailable, pending, effectLife)
-Skirge Familiar	policy	Use discard mana to enable descend before a draw	GoldfishMana.Discard.cs	Optional discard outlet	StarvingRevenantTests.cs	open	-	-
-Skirge Familiar	mana	Forecast spells after discarding cards for mana	GoldfishMana.cs	Discard-based mana planning	TableSkirgeFamiliarTests.cs	open	0	if (!cost.IsPayable || !HasLiveSkirge())
-Skirge Familiar	activation	Recognize discard for black mana	GoldfishOracle.cs	Discard mana cost	TableSkirgeFamiliarTests.cs	open	1	-
 Slip Out the Back	ownership	Reserve named interaction model	TableGame.Interactions.cs	Counter then phase out	InteractionCardModelTests.cs	open	1	-
 Slip Out the Back	resolution	Phase a creature out with an added counter	TableGame.Interactions.cs	Temporary phasing and counter placement	InteractionCardModelTests.cs	open	-	-
 Slip Out the Back	resolution	Return phased creature before untapping without entry triggers	TableGame.Interactions.cs	Deferred phasing return	InteractionCardModelTests.cs	open	-	-

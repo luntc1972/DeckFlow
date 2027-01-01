@@ -99,6 +99,7 @@ Each `line` must match one front-face line, including any quoted grant. Omit rem
 
 | `when` | `kind` | Other fields and behavior |
 |---|---|---|
+| `activation` | `discardMana` | Each activation discards one card. Set `color` to a single mana color or `colorless`, `count` from 1 to 10, and `tap` to `true` or `false`. A tap ability may also specify a one-symbol `cost` such as `"{B}"`. The printed line must match the costs and output exactly. See [Skirge Familiar](../DeckFlow.Core/Goldfish/CardRules/skirge-familiar.json) and [Bog Witch](../DeckFlow.Core/Goldfish/CardRules/bog-witch.json). |
 | `activation` | `graveyardToHand` | Set `target` to `historic`, `artifact` or `creature`. Set `sacrificeFood` to the printed cost (1 to 100). Choose a card in your graveyard before paying. The pilot spends Food tokens first and can also sacrifice Food artifacts. A card that leaves and returns to the graveyard is a new object and the ability loses its target. |
 | `activation` | `draw` | Pay `sacrificeFood` Food for `count` cards. Both are positive integers through 100. The pilot reserves the full draw during payment. The numbers in JSON govern execution, so check both against the printed wording when authoring a rule. |
 | `activation` | `food` | Supply the printed mana `cost`, `tap: true` and `count`. The printed cost must include the tap symbol after the mana. |

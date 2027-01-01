@@ -836,7 +836,7 @@ internal sealed class GoldfishPolicy
                     {
                         if (permanent.Card.Name == "Niv-Mizzet, Ghost Counsel" && effect.ActivationTaps)
                         {
-                            _player.Mana.PrepareRevenantDraw();
+                            _player.Mana.PrepareRevenantDraw(reserve);
                             if (Driver.Finished)
                             {
                                 return;

@@ -1,0 +1,16 @@
+{
+  "card": "Bog Witch",
+  "note": "Pay black mana, tap and discard a card to add three black mana.",
+  "abilities": [
+    {
+      "line": "{B}, {T}, Discard a card: Add {B}{B}{B}.",
+      "requires": "creature",
+      "when": "activation",
+      "kind": "discardMana",
+      "cost": "{B}",
+      "tap": true,
+      "color": "black",
+      "count": 3
+    }
+  ]
+}
