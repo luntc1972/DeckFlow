@@ -1,0 +1,12 @@
+{
+  "card": "Samwise Gamgee",
+  "note": "Create Food when another nontoken creature enters under your control.",
+  "clause": {
+    "text": "create a Food token",
+    "when": "otherNontokenCreatureEnters",
+    "action": "createToken",
+    "token": "food",
+    "count": 1,
+    "share": true
+  }
+}

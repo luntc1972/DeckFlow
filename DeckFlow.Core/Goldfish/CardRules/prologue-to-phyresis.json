@@ -1,0 +1,11 @@
+{
+  "card": "Prologue to Phyresis",
+  "note": "Give each opponent one poison counter.",
+  "clause": {
+    "text": "each opponent gets a poison counter",
+    "when": "any",
+    "action": "poisonOpponents",
+    "count": 1,
+    "share": true
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "card": "Lotus Cobra",
+  "note": "Add one mana of any color on landfall.",
+  "clause": {
+    "text": "add one mana of any color",
+    "when": "landfall",
+    "action": "manaAnyColor",
+    "count": 1,
+    "share": true
+  }
+}

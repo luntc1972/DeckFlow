@@ -70,6 +70,7 @@ public sealed record GoldfishCard
     public CardType Types { get; init; }
 
     internal bool PrintedAbilitiesBound { get; init; }
+    internal int? ClauseLine { get; init; }
 
     internal bool IsInstantOrSorcerySpell => !IsPermanent && (Types & (CardType.Instant | CardType.Sorcery)) != 0;
 

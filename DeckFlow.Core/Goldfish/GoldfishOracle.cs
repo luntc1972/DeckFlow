@@ -210,8 +210,11 @@ internal static class GoldfishOracle
     internal static IReadOnlyList<Effect> Effects(
         IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters)> abilities,
         string cardName, bool hasXCost, out IReadOnlyList<int> lineIndexes,
-        out Dictionary<int, List<(int Start, int End)>> reads)
+        out Dictionary<int, List<(int Start, int End)>> reads, GoldfishCardRules rules, out int? clauseLine)
     {
+        var named = rules.NamedClause(cardName, out bool disabled);
+        int matchedLine = -1;
+        int matches = 0;
         var effects = new List<Effect>();
         var indexes = new List<int>();
         reads = new();
@@ -430,7 +433,7 @@ internal static class GoldfishOracle
                 bool deploy = DeployFromHand.IsMatch(action);
                 int length = reveal.Success || deploy
                     ? action.Length
-                    : AddEffect(selected, timing, action, cardName, hasXCost: false);
+                    : ReadInstruction(selected, timing, action, lineIndex, x: false);
                 if (reveal.Success)
                 {
                     selected.Add(new Effect(EffectKind.RevealLandOrDraw, timing, 0));
@@ -525,7 +528,7 @@ internal static class GoldfishOracle
                 }
                 else
                 {
-                    length = AddEffect(effects, timing, action, cardName, hasXCost, sourceEnters);
+                    length = ReadInstruction(effects, timing, action, lineIndex, hasXCost, sourceEnters, text);
                 }
                 if (length > 0)
                 {
@@ -545,8 +548,43 @@ internal static class GoldfishOracle
             }
         }
 
+        clauseLine = matches == 1 && indexes.Contains(matchedLine) ? matchedLine : null;
         lineIndexes = indexes.AsReadOnly();
         return effects.AsReadOnly();
+
+        int ReadInstruction(List<Effect> target, Trigger timing, string action, int index, bool x,
+            bool sourceEnters = false, string? fullText = null)
+        {
+            var shared = rules.SharedClause(action);
+            bool isNamed = named?.Matches(timing, action) == true;
+            var clause = isNamed ? named : shared;
+            if (isNamed && disabled)
+            {
+                return 0;
+            }
+            if (clause is null || !clause.Matches(timing, action)
+                || (clause.Effect.Trigger == Trigger.Continuous && (sourceEnters || fullText?.TrimEnd('.') != action)))
+            {
+                return AddEffect(target, timing, action, cardName, x, sourceEnters);
+            }
+
+            // A new local instruction cannot override existing grammar, even if it matches only a prefix.
+            if (isNamed && shared?.Matches(timing, action) != true)
+            {
+                int read = AddEffect(target, timing, action, cardName, x, sourceEnters);
+                if (read > 0)
+                {
+                    return read;
+                }
+            }
+            if (isNamed)
+            {
+                matches++;
+                matchedLine = index;
+            }
+            target.Add(clause.Timing is null ? clause.Effect with { Trigger = timing } : clause.Effect);
+            return action.Length;
+        }
     }
 
     /// <summary>Separates the Oracle lines into abilities with modeled timing and charge requirements.</summary>
@@ -738,12 +776,6 @@ internal static class GoldfishOracle
             return text.Length;
         }
 
-        if (timing == Trigger.Landfall && text.Equals("add one mana of any color", StringComparison.OrdinalIgnoreCase))
-        {
-            effects.Add(new Effect(EffectKind.ColoredMana, timing, 1));
-            return text.Length;
-        }
-
         if (timing == Trigger.Resolution
             && text.Equals("If you would create a Clue, Food, or Treasure token, instead create one of each", StringComparison.OrdinalIgnoreCase))
         {
@@ -758,43 +790,12 @@ internal static class GoldfishOracle
             return text.Length;
         }
 
-        if (timing == Trigger.OtherNontokenCreatureEnters && text.Equals("create a Food token", StringComparison.OrdinalIgnoreCase))
-        {
-            effects.Add(new Effect(EffectKind.Food, timing, 1));
-            return text.Length;
-        }
-
-        if (timing == Trigger.Landfall && text.Equals("create a Food token or a Treasure token", StringComparison.OrdinalIgnoreCase))
-        {
-            // The goldfish pilot picks the mana option when the landfall trigger resolves.
-            effects.Add(new Effect(EffectKind.Treasure, timing, 1));
-            return text.Length;
-        }
-
-        if (timing == Trigger.Resolution && text.Equals("Lands you control enter untapped", StringComparison.OrdinalIgnoreCase))
-        {
-            effects.Add(new Effect(EffectKind.UntappedLands, Trigger.Continuous, 0));
-            return text.Length;
-        }
-
-        if (text.Equals("each opponent gets a poison counter", StringComparison.OrdinalIgnoreCase))
-        {
-            effects.Add(new Effect(EffectKind.PoisonEachOpponent, timing, 1));
-            return text.Length;
-        }
-
         if (text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
             || text.Equals("proliferate", StringComparison.OrdinalIgnoreCase))
         {
             EffectKind kind = text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
                 ? EffectKind.Investigate : EffectKind.Proliferate;
             effects.Add(new Effect(kind, timing, 1));
-            return text.Length;
-        }
-
-        if (timing == Trigger.Resolution && text.Equals("If you would proliferate, proliferate twice instead", StringComparison.OrdinalIgnoreCase))
-        {
-            effects.Add(new Effect(EffectKind.DoubleProliferate, Trigger.Continuous, 0));
             return text.Length;
         }
 

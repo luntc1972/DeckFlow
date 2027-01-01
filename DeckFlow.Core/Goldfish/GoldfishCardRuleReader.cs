@@ -12,6 +12,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         GoldfishCardRule[] Rules, string Digest, bool Local, GoldfishLandEntry? LandEntry = null, GoldfishLandTrigger? LandTrigger = null,
         ManaColor DamageManaColors = ManaColor.None, bool ChargeMana = false, GoldfishRitual? Ritual = null,
         GoldfishPrintedAbility[]? PrintedAbilities = null, GoldfishLandFetch? LandFetch = null, string? LandText = null,
+        OracleClause? Clause = null,
         GoldfishLandActivation? LandActivation = null, GoldfishPrintedAbility? LandUpkeep = null);
 
     internal Definition? Read(Stream stream, bool local)
@@ -48,12 +49,18 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             bool charge = Has(root, "chargeMana");
             bool ritual = Has(root, "ritual");
             bool printed = Has(root, "abilities");
-            Fields(root, "", printed ? ["card", "note", "enabled", "abilities"]
+            bool clause = Has(root, "clause");
+            Fields(root, "", clause ? ["card", "note", "enabled", "clause"]
+                : printed ? ["card", "note", "enabled", "abilities"]
                 : land ? ["card", "note", "enabled", "landEntry", "landTrigger", "landFetch", "landActivation", "landUpkeep"]
                 : ["card", "note", "enabled", mana ? "manaModes" : charge ? "chargeMana" : ritual ? "ritual" : "rules"]);
             string card = Text(root, "card", "");
             bool enabled = Flag(root, "enabled", "") ?? true;
             string note = enabled || Has(root, "note") ? Text(root, "note", "") : "";
+            if (clause)
+            {
+                return new(path, card, note, enabled, [], Digest(root), local, Clause: Clause(Get(root, "clause"), local));
+            }
             if (printed)
             {
                 var abilities = Items(root, "abilities", "", PrintedAbility);

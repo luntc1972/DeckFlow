@@ -1,0 +1,16 @@
+{
+  "card": "Tireless Provisioner",
+  "note": "Prefer Treasure to Food when a land enters.",
+  "clause": {
+    "text": "create a Food token or a Treasure token",
+    "when": "landfall",
+    "action": "createToken",
+    "tokens": [
+      "food",
+      "treasure"
+    ],
+    "choose": "treasure",
+    "count": 1,
+    "share": true
+  }
+}

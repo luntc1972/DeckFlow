@@ -11,11 +11,16 @@ public sealed class GoldfishCardRules
 {
     private readonly Dictionary<string, Definition> _cards;
     private readonly Dictionary<string, Definition> _fetchTemplates;
+    private readonly Dictionary<string, OracleClause> _sharedClauses;
 
     private GoldfishCardRules(Dictionary<string, Definition> cards, Dictionary<string, Definition> fetchTemplates)
     {
         _cards = cards;
         _fetchTemplates = fetchTemplates;
+        // Local overrides only affect their named card. Identical wording elsewhere keeps its bundled meaning.
+        _sharedClauses = cards.Values.Any(d => d.Local) ? Default._sharedClauses
+            : cards.Values.Where(d => d.Clause?.Shared == true && d.Enabled)
+                .ToDictionary(d => d.Clause!.Text, d => d.Clause!, StringComparer.OrdinalIgnoreCase);
         var ordered = cards.Values.OrderBy(d => d.Card, StringComparer.Ordinal).ToArray();
         LocalCardNames = Array.AsReadOnly(ordered.Where(d => d.Local).Select(d => d.Card).ToArray());
         // Unnamed documents sort before named ones. Use the matching text to order multiple templates.
@@ -88,6 +93,11 @@ public sealed class GoldfishCardRules
                             && printed.Any(old => replacement.PrintedAbilities?.Any(next => next.Line == old.Line) != true))
                         {
                             errors.Add($"{replacement.Path} abilities — disable the whole card or retain every printed ability.");
+                        }
+                        if (bundled.Clause is { } priorClause && (replacement.Clause is not { } next || priorClause.Timing != next.Timing
+                            || !priorClause.Text.Equals(next.Text, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            errors.Add($"{replacement.Path} clause — disable the whole card or retain the original instruction and timing.");
                         }
                         if (bundled.Ritual is not null && replacement.Ritual is null)
                         {
@@ -324,6 +334,23 @@ public sealed class GoldfishCardRules
         _cards.TryGetValue(name, out var definition) && definition.Card == name && definition.Enabled
             ? definition.LandEntry : null;
 
+    internal OracleClause? NamedClause(string name, out bool disabled)
+    {
+        disabled = false;
+        if (!_cards.TryGetValue(name, out var definition) || definition.Card != name)
+        {
+            return null;
+        }
+        if (!definition.Enabled)
+        {
+            disabled = true;
+            return Default._cards.GetValueOrDefault(name)?.Clause;
+        }
+        return definition.Clause;
+    }
+
+    internal OracleClause? SharedClause(string action) => _sharedClauses.GetValueOrDefault(action);
+
     internal IReadOnlyList<GoldfishPrintedAbility> PrintedAbilities(string name) =>
         _cards.TryGetValue(name, out var definition) && definition.Card == name && definition.Enabled
             && definition.PrintedAbilities is { } abilities ? abilities : [];
@@ -416,6 +443,16 @@ public sealed class GoldfishCardRules
                 return card;
             }
             return BindManaModes(card, definition);
+        }
+
+        if (definition.Clause is not null)
+        {
+            if (definition.Local && (card.ClauseLine is not int bound || GoldfishRuleOwnership.HasExclusiveModel(card)
+                || GoldfishRuleOwnership.OwnsNativeLine(card, GoldfishReadingReader.NormalizeLine(card.Lines[bound].Text))))
+            {
+                throw new InvalidDataException($"{definition.Path} clause — {card.Name} requires a unique unclaimed instruction with matching timing.");
+            }
+            return card;
         }
 
         if (definition.PrintedAbilities is { } declared)
@@ -675,6 +712,11 @@ public sealed class GoldfishCardRules
                 continue;
             }
 
+            if (d.Clause is { } clause)
+            {
+                string status = card.ClauseLine.HasValue ? "bound" : "unmatched";
+                result.Add($"{owner} {status} {clause.Effect.Kind} {clause.Text}");
+            }
             if (d.PrintedAbilities is { } printed)
             {
                 foreach (var ability in printed)

@@ -41,10 +41,38 @@ The pilot chooses to search. Both types must match the same card. An artifact th
 ## Which lines qualify?
 
 - Use an exact card name and copy the front-face Oracle line. For scaling tokens on entry, copy the entire printed line including quoted abilities and reminder text. For other actions, the profiler strips reminder text when matching. Escape any double quotes inside a JSON string as `\"`. Match one wholly unread line. The profiler supplies the current Station threshold even when the number is on a preceding line.
-- The [selection and proliferate handoff](#operation-reference) is the one supported replacement of a generic spell effect. Other rules cannot replace a generic effect, a native ability, a special search or a land-ramp action. Urza, Lord High Artificer and Captain Sisay reserve their activated abilities and allow rules on separate unread lines. Lieutenant Commander Data and Ral, Crackling Wit also keep their activated abilities. Their cast triggers come from JSON. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
+- The [selection and proliferate handoff](#operation-reference) is the one supported replacement of a generic spell effect. Other rules cannot replace a generic effect, a native ability, a special search or a land-ramp action. Urza, Lord High Artificer, Captain Sisay and Samwise Gamgee reserve their activated abilities and allow rules on separate unread lines. Lieutenant Commander Data and Ral, Crackling Wit also keep their activated abilities. Their cast triggers come from JSON. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
 - Set a short `note` describing the supported behavior. A covered line does not mean all of the card’s abilities work. Genesis Device’s activated sacrifice ability remains outside these rules.
 - The optional folder accepts top-level JSON files, one file per card, up to 64 KiB per file. A replacement of a bundled card must cover its bundled lines. To turn the card’s rules off entirely use `{"card":"The Seriema","enabled":false}`. Removing that file restores the embedded selection on the next invocation.
 - `--no-ai-cards` controls saved readings separately. `--ai-cards` imports and saves readings. `--card-rules` selects local files for the current command.
+
+## Individual instructions
+
+Use a `clause` to model one instruction within a line. For example, [Prologue to Phyresis](../DeckFlow.Core/Goldfish/CardRules/prologue-to-phyresis.json) gives each opponent a poison counter and draws a card. Disabling its clause leaves the draw intact.
+
+```json
+{
+  "card": "Prologue to Phyresis",
+  "note": "Give each opponent one poison counter.",
+  "clause": {
+    "text": "each opponent gets a poison counter",
+    "when": "any",
+    "action": "poisonOpponents",
+    "count": 1
+  }
+}
+```
+
+Copy the instruction after its trigger, omitting the final period. Matching ignores case. The timing must also match. Use `landfall`, `otherNontokenCreatureEnters` or `resolution` for an untriggered instruction. Only `poisonOpponents` accepts `any`, which inherits timing from the surrounding ability.
+
+| Action | Parameters |
+|---|---|
+| `landsEnterUntapped` | Use `resolution` and the entire untriggered instruction. The effect lasts while its source is active. |
+| `repeatProliferate` | Use `resolution` and the entire untriggered instruction. Set `count` from 2 to 10. Each active replacement multiplies the number of proliferations. |
+| `manaAnyColor`, `poisonOpponents` | Set `count` from 1 to 10. |
+| `createToken` | Set `count` from 1 to 10 and `token` to `food` or `treasure`. For a choice use `tokens` and `choose`, as in [Tireless Provisioner](../DeckFlow.Core/Goldfish/CardRules/tireless-provisioner.json). |
+
+Bundled definitions can set `share: true` to recognize identical instructions on other cards. Local files affect only the named card. Omit `share` when copying a bundled file into a local folder. Preserve the original instruction and timing when overriding a bundled clause.
 
 ## Printed permanent abilities
 

@@ -177,14 +177,11 @@ internal sealed partial class GoldfishPlayer
         int repetitions = 1;
         foreach (var source in permanents)
         {
-            if (source.Card.Effects.Any(effect => effect.Kind == EffectKind.DoubleProliferate
-                && source.IsActive(effect)))
+            foreach (var effect in source.Card.Effects)
             {
-                repetitions *= 2;
-                if (repetitions >= GoldfishTriggerQueue.Limit)
+                if (effect.Kind == EffectKind.DoubleProliferate && source.IsActive(effect))
                 {
-                    repetitions = GoldfishTriggerQueue.Limit;
-                    break;
+                    repetitions = (int)Math.Min(GoldfishTriggerQueue.Limit, (long)repetitions * effect.Amount);
                 }
             }
         }

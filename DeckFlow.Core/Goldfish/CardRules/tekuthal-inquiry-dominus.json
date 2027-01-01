@@ -1,0 +1,11 @@
+{
+  "card": "Tekuthal, Inquiry Dominus",
+  "note": "Repeat each proliferation twice.",
+  "clause": {
+    "text": "If you would proliferate, proliferate twice instead",
+    "when": "resolution",
+    "action": "repeatProliferate",
+    "count": 2,
+    "share": true
+  }
+}

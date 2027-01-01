@@ -136,7 +136,7 @@ public static partial class GoldfishCardProfiler
         Cost castingCost = GoldfishCostParser.Parse(fact.ManaCost);
         bool hasXCost = fact.ManaCost?.Contains("{X}", StringComparison.OrdinalIgnoreCase) == true;
         IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities, fact.Name, hasXCost,
-            out IReadOnlyList<int> effectLineIndexes, out var reads);
+            out IReadOnlyList<int> effectLineIndexes, out var reads, cardRules, out int? clauseLine);
         bool printedAbilitiesBound = GoldfishCounterEngineCards.Read(cardRules.PrintedAbilities(fact.Name),
             types, frontLines, fact.FrontOracleText, ref effects, ref effectLineIndexes, reads);
         GoldfishWinota.Read(fact.Name, creature, frontLines, ref effects, ref effectLineIndexes, reads);
@@ -263,7 +263,7 @@ public static partial class GoldfishCardProfiler
             StartingLoyalty = HasWord(type, "Planeswalker")
                 && int.TryParse(card.Loyalty ?? card.CardFaces?.FirstOrDefault()?.Loyalty, out int loyalty) && loyalty >= 0
                 ? loyalty : null,
-            TableInteraction = TableRemoval.Profile(text, removalSpell, targeted || newTargeted, sweeper, fact.Name, hasXCost),
+            TableInteraction = TableRemoval.Profile(text, removalSpell, targeted || newTargeted, sweeper, fact.Name, hasXCost, cardRules),
             IsSweeper = sweeper,
             Answers = answers,
             HasBoardProtection = boardProtection,
@@ -297,6 +297,7 @@ public static partial class GoldfishCardProfiler
             Search = search,
             Effects = effects,
             PrintedAbilitiesBound = printedAbilitiesBound,
+            ClauseLine = clauseLine,
             EffectLineIndexes = effectLineIndexes,
         };
         var frontProfiledLines = new List<GoldfishOracleLine>(frontLines.Length);
@@ -365,7 +366,7 @@ public static partial class GoldfishCardProfiler
             RalBackFace = hasRalReturn ? GoldfishRal.BackFace(card, profile) : null,
             Lines = Array.AsReadOnly(lines.ToArray()),
             WithoutNewRemoval = linesWithoutNewRemoval is null ? null : (
-                TableRemoval.Profile(text, removalSpell, targeted, sweeper, fact.Name, hasXCost),
+                TableRemoval.Profile(text, removalSpell, targeted, sweeper, fact.Name, hasXCost, cardRules),
                 Array.AsReadOnly(linesWithoutNewRemoval)),
             SimulationNote = simulationNote,
             IsModelled = profile.HasModelledRole || effects.Count > 0 || simulationNote is not null,

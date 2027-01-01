@@ -1,0 +1,10 @@
+{
+  "card": "Spelunking",
+  "note": "Allow lands to enter untapped while this source remains active.",
+  "clause": {
+    "text": "Lands you control enter untapped",
+    "when": "resolution",
+    "action": "landsEnterUntapped",
+    "share": true
+  }
+}

@@ -188,7 +188,8 @@ internal static class TableRemoval
         text.Trim().TrimEnd('.').Replace('’', '\'').Equals(PlayerBounce, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Builds a removal profile from the card's supported printed clauses and modes.</summary>
-    internal static Interaction Profile(string text, bool spell, bool targeted, bool sweeper, string cardName, bool hasXCost)
+    internal static Interaction Profile(string text, bool spell, bool targeted, bool sweeper, string cardName, bool hasXCost,
+        GoldfishCardRules? rules = null)
     {
         if (spell && text.Trim().Replace('’', '\'').ReplaceLineEndings("\n").Equals(RiftOracle, StringComparison.OrdinalIgnoreCase))
         {
@@ -240,7 +241,7 @@ internal static class TableRemoval
                     unread |= removal.Kind != Kind.None;
                     removal = candidate with { ControllerGainsLifeEqualToPower = IsExileWithLifeGain(line) };
                 }
-                else if (RemovalWords.IsMatch(part) || (!Rider.IsMatch(part) && !ReadsEffect(part, cardName, hasXCost)))
+                else if (RemovalWords.IsMatch(part) || (!Rider.IsMatch(part) && !ReadsEffect(part, cardName, hasXCost, rules ?? GoldfishCardRules.Default)))
                 {
                     unread = true;
                 }
@@ -342,9 +343,10 @@ internal static class TableRemoval
     private static bool IsExile(Match match) => match.Groups[1].Value.Equals("exile", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Checks whether the removal reader accounts for the supplied Oracle clause.</summary>
-    private static bool ReadsEffect(string sentence, string cardName, bool hasXCost)
+    private static bool ReadsEffect(string sentence, string cardName, bool hasXCost, GoldfishCardRules rules)
     {
-        GoldfishOracle.Effects([(Trigger.Resolution, sentence, 0, 0, false)], cardName, hasXCost, out _, out var reads);
+        GoldfishOracle.Effects([(Trigger.Resolution, sentence, 0, 0, false)], cardName, hasXCost, out _, out var reads,
+            rules, out _);
         if (!reads.TryGetValue(0, out var spans) || spans[0].Start != 0 || spans[^1].End != sentence.Length)
         {
             return false;
