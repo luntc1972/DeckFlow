@@ -134,7 +134,10 @@ public sealed class SpockCardModelTests
     [Fact]
     public void Activate_Sisay_FindsLegendaryCard()
     {
-        Play(Creature("Captain Sisay", 2) with { HasHaste = true }, Land with { IsLegendary = true }, (game, pilot) =>
+        const string line = "{T}: Search your library for a legendary card, reveal that card, put it into your hand, then shuffle.";
+        var printed = GoldfishCardProfilerTests.Card("Captain Sisay", "Legendary Creature — Human Soldier", line, "{2}{G}{W}", 4);
+        var sisay = GoldfishCardProfilerTests.Profile(printed).Library[0];
+        Play(sisay with { HasHaste = true }, Land with { IsLegendary = true }, (game, pilot) =>
         {
             pilot.Policy.Activate();
             Assert.Contains(8, pilot.Hand);

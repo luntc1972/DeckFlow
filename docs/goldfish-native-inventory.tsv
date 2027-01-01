@@ -41,7 +41,6 @@ Bristly Bill, Spine Sower	policy	Avoid unnecessary counter doubling or a forced 
 Bristly Bill, Spine Sower	activation	Commit a paid counter doubling activation	GoldfishStackPilot.Models.cs	Stackable paid activation	GoldfishStackCatalogTests.cs	open	0	_stack.Commit(seat.Position, new Item(source.Id, Source: source, Effect: effect))
 Bristly Bill, Spine Sower	activation	Plan and replay funded doublings within counter limits	TableBillLonis.cs	Bounded exponential counter growth	TableBillLonisTests.cs	open	1	-
 Bristly Bill, Spine Sower	combo	Require exact doubling activation and two supported partner pieces	TableBillLonis.cs	Combo prerequisites	TableBillLonisTests.cs	open	-	HasOracleLine(card, "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control."
-Captain Sisay	activation	Taps to find a legendary card	GoldfishPlayer.Spock.cs	legendary search	SpockCardModelTests.cs	open	3	-
 Casal, Lurkwood Pathfinder	profile	Require exact front and back rules before enabling transformation	GoldfishCasal.cs	Two-face ability binding	TableCasalTrampleTests.cs	open	1	-
 Casal, Lurkwood Pathfinder	trigger	Pay mana when attacking to transform the same permanent	GoldfishCasal.cs	Optional paid transformation	TableCasalTrampleTests.cs	open	-	-
 Casal, Lurkwood Pathfinder	ownership	Reserves the entire card when its custom back face is available	GoldfishRuleOwnership.cs	face-specific ownership	missing	open	0	card.CasalBackFace is not null
@@ -131,7 +130,6 @@ K'Vort-Class Raider	continuous	Protects itself and creatures on its controller's
 K'Vort-Class Raider	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 K'rrik, Son of Yawgmoth	mana	Can pay life for black mana symbols on spells	GoldfishPlayer.Counsel.cs	alternate life payment	missing	open	2	-
 Kambal, Consul of Allocation	profile	Gate stack support on exact text for two-life opponent drain	GoldfishStackPilot.cs	Validate compiled trigger and actions	GoldfishStackTableTests.cs	open	0	that player loses 2 life and you gain 2 life.
-Lieutenant Commander Data	activation	Spends power counters to draw	GoldfishPlayer.Spock.cs	remove counters to draw	GoldfishSourceCounterTests.cs	open	1	-
 Light of Hope	policy	Uses the four-life mode	GoldfishPlayer.Counsel.cs	modal life gain	missing	open	2	-
 Lonis, Genetics Expert	combo	Detect mandatory investigation loops without a second eligible recipient	GoldfishPlayer.Events.cs	Forced loop adjudication	GoldfishStackCatalogTests.cs	open	0	2x InvestigateFromCounters
 Lonis, Genetics Expert	targeting	Prefer the investigator while the repeat is useful	GoldfishPlayer.Events.cs	Bounded counter target preference	GoldfishStackCatalogTests.cs	open	-	-
@@ -146,8 +144,6 @@ Luxior, Giada's Gift	activation	Equip an available planeswalker and animate it u
 Malakir Rebirth // Malakir Mire	response	Protects a creature against death for the current turn	GoldfishPlayer.Counsel.cs	delayed death return	missing	open	2	-
 March of Wretched Sorrow	policy	Sets X for damage and life gain	GoldfishPlayer.Counsel.cs	X selection	missing	open	3	-
 March of Wretched Sorrow	resolution	Pays X for creature damage and life gain	GoldfishPlayer.Counsel.cs	X damage and life gain	missing	open	-	-
-Mind Stone	activation	Can trade itself and one mana for a card	GoldfishPlayer.Spock.cs	sacrifice to draw	missing	open	3	-
-Mind Stone	policy	Uses the draw ability only with a small hand and cards remaining	GoldfishPlayer.Spock.cs	activation heuristic	missing	open	-	-
 Mister Fantastic, Reed Richards	trigger	Bind one event for a simultaneous token entry batch	GoldfishOracle.cs	Token batch trigger	DoctorDrawEngineTests.cs	open	1	Trigger.TokenBatchEntered && text.Equals("you may draw a card."
 Nature's Rhythm	resolution	Pays X from spare mana to recruit a creature from the library	GoldfishPlayer.Doctor.cs	X creature search	missing	open	2	-
 Niv-Mizzet, Ghost Counsel	combo	Resolve pair with Starving Revenant or Sheoldred through native abilities	GoldfishCombos.cs	Data-selected native combo route	missing	open	1	-
@@ -158,7 +154,7 @@ Oko, Thief of Crowns	activation	Uses +2 to create Food once per turn	GoldfishPla
 Ominous Seas	resolution	Add foreshadow counters on draw	GoldfishEffects.cs	Named counter placement	GoldfishWordingTests.cs	open	0	source.ForeshadowCounters += player.CounterAmount(source.Card, amount);
 Ominous Seas	activation	Spend eight foreshadow counters for a Kraken	GoldfishOracle.cs	Counter payment and typed token	GoldfishWordingTests.cs	open	2	-
 Ominous Seas	trigger	Add a foreshadow counter on draw	GoldfishOracle.cs	Named counter trigger	GoldfishWordingTests.cs	open	-	-
-Ominous Seas	activation	Check and spend foreshadow counters for an activation	GoldfishPolicy.cs	Named counter cost	GoldfishWordingTests.cs	open	0	permanent.ForeshadowCounters -= effect.ActivationForeshadowCost;
+Ominous Seas	activation	Check and spend foreshadow counters for an activation	GoldfishPlayer.ActivationCosts.cs	Named counter cost	GoldfishWordingTests.cs	open	0	source.ForeshadowCounters -= effect.ActivationForeshadowCost;
 Peregrin Took	combo	Route Took and Vending Machine attempts to supported payoff enumeration	GoldfishCombos.cs	Combo requirements and payoff routing	TableTookVendingTests.cs	open	0	foreach (string payoff in TableGame.TookVendingPayoffs(combo, cards))
 Peregrin Took	replacement	Include extra Food in creature token creation	GoldfishEffects.cs	Token batch expansion	GoldfishPeregrinTookTests.cs	open	0	SacrificeFoodForDraw
 Peregrin Took	combo	Apply the special Food replacement while proving a Vending loop	GoldfishPlayer.Tokens.cs	Conditional loop state	TableTookVendingTests.cs	open	0	int extraFood = applyTook ? TookFoodReplacementCount : 0;

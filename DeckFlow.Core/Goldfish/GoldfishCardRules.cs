@@ -58,6 +58,9 @@ public sealed class GoldfishCardRules
         return Read(folder);
     }
 
+    private static string ActivationKey(GoldfishPrintedAbility ability) =>
+        ability.Effect.Kind == GoldfishCard.EffectKind.ShuffleExile ? "shuffleExile" : "activation";
+
     private static GoldfishCardRules Read(string? folder)
     {
         var cards = new Dictionary<string, Definition>(StringComparer.OrdinalIgnoreCase);
@@ -96,9 +99,9 @@ public sealed class GoldfishCardRules
 
                     if (replacement.Enabled)
                     {
-                        if (bundled.ShuffleExile is { } priorExile && replacement.ShuffleExile?.Line != priorExile.Line)
+                        if (bundled.Activation is { } priorActivation && replacement.Activation?.Line != priorActivation.Line)
                         {
-                            errors.Add($"{replacement.Path} shuffleExile — keep the complete printed ability or disable the card.");
+                            errors.Add($"{replacement.Path} {ActivationKey(priorActivation)} — keep the complete printed ability or disable the card.");
                         }
                         if (bundled.PrintedAbilities is { } printed
                             && printed.Any(old => replacement.PrintedAbilities?.Any(next => next.Line == old.Line) != true))
@@ -776,21 +779,22 @@ public sealed class GoldfishCardRules
         bool emittedEffect = false;
         var lines = card.Lines.ToArray();
         var baseline = card.WithoutNewRemoval?.FrontLines.ToArray();
-        if (definition.ShuffleExile is { } exile)
+        if (definition.Activation is { } activated)
         {
             int[] matches = Enumerable.Range(0, frontCount)
-                .Where(i => GoldfishReadingReader.NormalizeLine(lines[i].Text) == exile.Line).ToArray();
+                .Where(i => GoldfishReadingReader.NormalizeLine(lines[i].Text) == activated.Line).ToArray();
             // The profiler strips quoted abilities from lines. Check the intact instruction too.
-            bool complete = frontOracle.Split('\n', StringSplitOptions.TrimEntries).Count(raw => raw == exile.Line) == 1;
+            bool complete = frontOracle.Split('\n', StringSplitOptions.TrimEntries).Count(raw => raw == activated.Line) == 1;
             if (complete && matches is [int index] && card.IsPermanent && !card.IsLand
+                && (card.Types & activated.RequiredTypes) == activated.RequiredTypes
                 && lines[index].Status == GoldfishLineStatus.Unread
                 && (baseline is null || baseline[index].Status == GoldfishLineStatus.Unread)
                 && !card.EffectLineIndexes.Contains(index) && !GoldfishRuleOwnership.HasExclusiveModel(card)
-                && !GoldfishRuleOwnership.OwnsNativeLine(card, exile.Line))
+                && !GoldfishRuleOwnership.OwnsNativeLine(card, activated.Line))
             {
                 card = card with
                 {
-                    Effects = [.. card.Effects, exile.Effect with { MinimumCharge = lines[index].MinimumCharge }],
+                    Effects = [.. card.Effects, activated.Effect with { MinimumCharge = lines[index].MinimumCharge }],
                     EffectLineIndexes = [.. card.EffectLineIndexes, index],
                 };
                 lines[index] = lines[index] with { Status = GoldfishLineStatus.Read };
@@ -802,7 +806,7 @@ public sealed class GoldfishCardRules
             }
             else if (definition.Local)
             {
-                throw new InvalidDataException($"{definition.Path} shuffleExile.line — expected one unclaimed printed ability on a nonland permanent.");
+                throw new InvalidDataException($"{definition.Path} {ActivationKey(activated)}.line — expected one unclaimed printed ability on a nonland permanent.");
             }
         }
 
@@ -1024,10 +1028,10 @@ public sealed class GoldfishCardRules
                 }
             }
 
-            if (d.ShuffleExile is { } exile)
+            if (d.Activation is { } activated)
             {
-                string status = card.Effects.Any(e => e.Kind == GoldfishCard.EffectKind.ShuffleExile) ? "bound" : "unmatched";
-                result.Add($"{owner} shuffleExile {status} {exile.Line}");
+                string status = card.Effects.Contains(activated.Effect) ? "bound" : "unmatched";
+                result.Add($"{owner} {ActivationKey(activated)} {status} {activated.Line}");
             }
 
             if (d.LandUpkeep is { } upkeep)

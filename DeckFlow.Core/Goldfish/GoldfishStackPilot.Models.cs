@@ -122,9 +122,8 @@ internal sealed partial class GoldfishStackPilot
 
     internal bool ActivatePaidEffect(TableGame.Seat seat, Permanent source, Effect effect, Cost cost, Cost? reserve)
     {
-        GoldfishMana.ReservedPermanents reserved = effect.ActivationTaps ? new(source) : default;
         if (!CanActivateAtDecision(seat)
-            || !seat.Player.Mana.Pay(cost, spend: false, reserve: reserve, reserved: reserved))
+            || !seat.Player.PayActivatedEffect(source, effect, cost, reserve, spend: false))
         {
             return false;
         }
@@ -136,19 +135,15 @@ internal sealed partial class GoldfishStackPilot
             {
                 return 0;
             }
-            if (!seat.Player.Mana.Pay(cost, reserve: reserve, reserved: reserved))
+            if (!seat.Player.PayActivatedEffect(source, effect, cost, reserve, spend: true))
             {
                 throw new InvalidOperationException("A preflighted activation payment became unavailable.");
             }
-            source.ForeshadowCounters -= effect.ActivationForeshadowCost;
-            if (effect.ActivationTaps)
+            if (effect.ActivationTaps && effect.Kind == EffectKind.OpponentLifeLoss
+                && seat.Player.CanDrawFromLifeGain(effect.DrainLifeGain))
             {
-                seat.Player.Tap(source);
-                if (effect.Kind == EffectKind.OpponentLifeLoss && seat.Player.CanDrawFromLifeGain(effect.DrainLifeGain))
-                {
-                    // Activate mana abilities while holding priority, before anyone can respond to the drain.
-                    seat.Player.Mana.PrepareDescendDraw(reserve);
-                }
+                // Activate mana abilities while holding priority, before anyone can respond to the drain.
+                seat.Player.Mana.PrepareDescendDraw(reserve);
             }
             return id;
         });

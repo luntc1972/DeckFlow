@@ -353,6 +353,8 @@ public sealed record GoldfishCard
         Battlefield = 2,
     }
 
+    internal sealed record PrintedCosts(int CreatureCounters, bool SacrificeSelf, int? MaxHand, GoldfishCardFilter? Find);
+
     internal enum RecoveryFilter
     {
         Historic,
@@ -608,6 +610,9 @@ public sealed record GoldfishCard
 
         /// <summary>Shuffles, then exiles the top card to play without paying its mana cost this turn.</summary>
         ShuffleExile,
+
+        /// <summary>Searches the library for a matching card, puts it into hand and shuffles.</summary>
+        SearchToHand,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -825,6 +830,7 @@ public sealed record GoldfishCard
         internal ManaColor ArtifactTapColor { get; init; }
         internal ManaColor DiscardManaColor { get; init; }
         internal Cost? DiscardManaSeed { get; init; }
+        internal PrintedCosts? PrintedActivation { get; init; }
         internal int ActivationFoodCost { get; init; }
         internal RecoveryFilter RecoveryTarget { get; init; }
         internal bool OptionalDraw { get; init; }

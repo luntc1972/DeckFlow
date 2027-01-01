@@ -95,6 +95,7 @@ internal sealed class GoldfishDeckFacts
             || card.Effects.Any(effect => effect.Kind is >= EffectKind.DoubleStrike and <= EffectKind.Fabricate));
         HasGraveyardShuffle = Cards.Any(card => card.ShufflesGraveyard);
         HasGraveyardRecovery = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.GraveyardToHand));
+        HasActivatedSacrifice = Cards.Any(card => card.Effects.Any(effect => effect.PrintedActivation?.SacrificeSelf == true));
         HasActivations = Cards.Any(card => card.Effects.Any(effect => effect.ActivationCost is not null));
         BatchDeaths = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.CreatureDies or Trigger.OtherCreatureDies));
         ComboAttempts = GoldfishCombos.BuildAttempts(Cards, deck.Combos);
@@ -121,6 +122,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasCombatKeywords { get; }
     internal bool HasGraveyardShuffle { get; }
     internal bool HasGraveyardRecovery { get; }
+    internal bool HasActivatedSacrifice { get; }
     internal bool HasActivations { get; }
     internal bool BatchDeaths { get; }
     internal bool HasPlayableExile { get; }

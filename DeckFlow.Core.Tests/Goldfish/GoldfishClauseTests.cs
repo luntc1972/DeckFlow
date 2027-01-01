@@ -202,15 +202,14 @@ public sealed class GoldfishClauseTests
     }
 
     [Fact]
-    public void Profile_LocalClauseUnderNativeActivation_RejectsReservedLine()
+    public void Load_LocalClauseOmittingPaidAbility_RejectsPartialOverride()
     {
-        var rules = LocalRules("""
-            {"card":"Captain Sisay","note":"Reserved.",
+        var error = Assert.Throws<InvalidDataException>(() => LocalRules("""
+            {"card":"Captain Sisay","note":"Incomplete.",
              "clause":{"text":"each opponent gets two poison counters","when":"any",
                        "action":"poisonOpponents","count":2}}
-            """);
-        Assert.Throws<InvalidDataException>(() => Read("Captain Sisay", "Legendary Creature",
-            "{T}: Each opponent gets two poison counters.", rules));
+            """));
+        Assert.Contains("activation", error.Message);
     }
 
     [Fact]

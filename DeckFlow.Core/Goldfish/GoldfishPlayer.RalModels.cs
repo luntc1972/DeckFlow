@@ -39,7 +39,7 @@ internal sealed partial class GoldfishPlayer
         "Harmonic Prodigy" => "Additional magecraft triggers from Shamans and other Wizards.",
         "Ichormoon Gauntlet" => "Add loyalty or a power counter on noncreature casts.",
         JaceStrategist => "Draw for loyalty and grow a creature on the second draw.",
-        "Luxior, Giada's Gift" => "Equip an available planeswalker and animate it using loyalty.",
+        "Luxior, Giada's Gift" => "Equip a planeswalker and give it +1/+1 for each counter on it.",
         "Proft's Eidetic Memory" => "No cleanup limit and beginning-of-combat counters.",
         "Radstorm" => "Storm copies for previous own casts this turn.",
         CracklingWit => "Otter, draw and storm emblem.",
@@ -443,13 +443,14 @@ internal sealed partial class GoldfishPlayer
                     Mana.Float(new Mana(ManaColor.Blue | ManaColor.Red, amount));
                     break;
                 case "Luxior, Giada's Gift":
-                    if (Board.Find(w => w.LoyaltyCounters > 0 && !w.Creature) is not { } equipped
+                    if (p.Creature || p.EquippedCreature is not null
+                        || Board.Find(w => w.Card.IsPlaneswalker && w.LoyaltyCounters > 0 && !w.Creature) is not { } equipped
                         || !Mana.Pay(new Cost { Generic = 1 }))
                     {
                         continue;
                     }
 
-                    equipped.AnimatedBasePower = equipped.LoyaltyCounters;
+                    p.AttachTo(equipped, animateWithCounters: true);
                     break;
                 case ChandraTorch:
                     if (p.LoyaltyCounters >= 7)
@@ -555,7 +556,8 @@ internal sealed partial class GoldfishPlayer
                     continue;
             }
 
-            if (p.Card.IsPlaneswalker && p.LoyaltyCounters == 0)
+            if (p.Card.IsPlaneswalker && (p.AnimatedByCounterEquipment
+                ? GoldfishEffects.Toughness(this, p) <= 0 : p.LoyaltyCounters == 0))
             {
                 Remove(p);
             }

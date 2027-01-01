@@ -7,7 +7,6 @@ internal sealed partial class GoldfishPlayer
 {
     private const string Stargazer = "U.S.S. Stargazer, Here and There";
     private const string EnterpriseC = "U.S.S. Enterprise-C, Time-Tossed";
-    private const string CommanderData = "Lieutenant Commander Data";
     private const string Broodship = "Exploration Broodship";
     private const string Resupply = "Federation Resupply";
     private static readonly Cost OneManaForCrew = new() { Generic = 1 };
@@ -31,15 +30,12 @@ internal sealed partial class GoldfishPlayer
     internal static string? SpockModel(string name) => name switch
     {
         "Antagonist Incorporator" => "Pays one for a Borg when an artifact creature deals combat damage.",
-        "Captain Sisay" => "Taps to find a legendary card.",
         "Chimil, the Inner Sun" => "Protects spells from counterspells.",
         "Dawnsire, Sunstar Dreadnought" => "At ten charge, removes a vulnerable opposing creature or planeswalker on attack.",
         Broodship => "At eight charge, may sacrifice a land to recast a permanent once per turn.",
         Resupply => "Can pay the graveyard cost and return a creature to reuse the tutor.",
         "Jefferies Tube" => "Can spend three mana and tap to make an attacker unblockable.",
         "K'Vort-Class Raider" => "Protects itself and creatures on its controller's turn.",
-        CommanderData => "Spends power counters to draw.",
-        "Mind Stone" => "Can trade itself and one mana for a card.",
         "The Eternity Elevator" => "Uses its charge total as mana output at twenty charge.",
         "U.S.S. Defiant, Mirror Migrant" => "Phases itself out until its controller's next turn.",
         "U.S.S. Defiant, Tough Little Ship" => "Destroys an opposing artifact or enchantment on entry.",
@@ -50,37 +46,6 @@ internal sealed partial class GoldfishPlayer
         "Zefram Cochrane, Warp Pioneer" => "Casts an affordable artifact from the library once per turn.",
         _ => null,
     };
-
-    /// <summary>Finds a matching card and shuffles the remainder, even on a failed search.</summary>
-    private void SearchWithCrew(Func<GoldfishCard, bool> matches, bool putLand = false)
-    {
-        var search = CaptureLibrarySearch();
-        int selected = -1;
-        for (int i = _remaining - 1; i >= 0; i--)
-        {
-            if (matches(Card(_library[i])) && (selected < 0 || Policy.Compare(_library[i], _library[selected]) < 0))
-            {
-                selected = i;
-            }
-        }
-
-        if (selected >= 0)
-        {
-            int id = _library[selected];
-            SetAside(selected);
-            if (putLand)
-            {
-                EnterLand(id, forceTapped: true);
-            }
-            else
-            {
-                Hand.Add(id);
-            }
-        }
-
-        Shuffle();
-        search?.Resolve();
-    }
 
     /// <summary>Handles printed enter abilities once the permanent has entered.</summary>
     internal void ResolveSpock(int id, Permanent? source)
@@ -230,8 +195,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Chooses legal actions in a main phase with payment and tap checks.</summary>
     internal void ActivateSpock()
     {
-        if (!Board.Exists(static p => p.Card.Name is "Captain Sisay" or CommanderData or "Mind Stone"
-            or "Jefferies Tube" or "Zefram Cochrane, Warp Pioneer" or Broodship)
+        if (!Board.Exists(static p => p.Card.Name is "Jefferies Tube" or "Zefram Cochrane, Warp Pioneer" or Broodship)
             && !Graveyard.Any(id => Card(id).Name == Resupply))
         {
             return;
@@ -246,21 +210,6 @@ internal sealed partial class GoldfishPlayer
 
             switch (source.Card.Name)
             {
-                case "Captain Sisay" when !source.Tapped && Ready(source):
-                    Tap(source);
-                    SearchWithCrew(static card => card.IsLegendary);
-                    break;
-                case CommanderData:
-                    SpendCrewCounters();
-                    break;
-                case "Mind Stone" when !source.Tapped && Hand.Count <= 2 && _remaining > 0:
-                    if (Mana.Pay(OneManaForCrew, unavailable: [source.Id]))
-                    {
-                        Tap(source);
-                        Remove(source);
-                        Draw(1);
-                    }
-                    break;
                 case "Jefferies Tube" when !source.Tapped && !AfterCombat && _lastTubeTurn != Driver.Turn:
                     var attacker = Board.Where(p => p.Creature && !p.Tapped && Ready(p)).MaxBy(p => p.Power);
                     if (attacker is not null && Mana.Pay(new Cost { Generic = 3 }, unavailable: [source.Id]))
@@ -324,28 +273,6 @@ internal sealed partial class GoldfishPlayer
             }
             return;
         }
-    }
-
-    /// <summary>Spends only actual +1/+1 counters on creatures and keeps charge counters intact.</summary>
-    private void SpendCrewCounters()
-    {
-        if (_remaining == 0 || Board.Where(p => p.Creature).Sum(p => p.PowerCounters) < 3 || !Mana.Pay(OneManaForCrew))
-        {
-            return;
-        }
-
-        int remaining = 3;
-        foreach (var creature in Board)
-        {
-            if (creature.Creature)
-            {
-                int paid = Math.Min(remaining, creature.PowerCounters);
-                creature.PowerCounters -= paid;
-                creature.Power -= paid;
-                remaining -= paid;
-            }
-        }
-        Draw(1);
     }
 
     /// <summary>Fires Dawnsire once for declaring attackers, even when several creatures attack.</summary>

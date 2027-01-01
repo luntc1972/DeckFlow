@@ -9,7 +9,10 @@ internal sealed partial class GoldfishPlayer
         private List<Permanent>? _equippedBy;
 
         internal Permanent? EquippedCreature { get; private set; }
-        internal bool HasProtectiveEquipment => _equippedBy is { Count: > 0 } && Creature && !Removed;
+        private bool AnimatesWithCounters { get; set; }
+        internal bool AnimatedByCounterEquipment => _equippedBy?.Exists(static gear => gear.AnimatesWithCounters) == true;
+        internal bool HasProtectiveEquipment => _equippedBy?.Exists(static gear => !gear.AnimatesWithCounters) == true
+            && Creature && !Removed;
         internal bool HasEquipmentShroud => HasProtectiveEquipment
             && _equippedBy!.Exists(source => source.Card.Effects.Any(effect => effect.Kind == EffectKind.EquippedHasteShroud));
 
@@ -23,9 +26,10 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        internal void AttachTo(Permanent target)
+        internal void AttachTo(Permanent target, bool animateWithCounters = false)
         {
             DetachEquipment();
+            AnimatesWithCounters = animateWithCounters;
             EquippedCreature = target;
             (target._equippedBy ??= []).Add(this);
         }
@@ -37,6 +41,7 @@ internal sealed partial class GoldfishPlayer
             {
                 target._equippedBy!.Remove(this);
                 EquippedCreature = null;
+                target.CheckAttachments();
             }
             if (_equippedBy is { Count: > 0 })
             {

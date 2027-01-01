@@ -41,7 +41,7 @@ The pilot chooses to search. Both types must match the same card. An artifact th
 ## Which lines qualify?
 
 - Use an exact card name and copy the front-face Oracle line. For scaling tokens on entry, copy the entire printed line including quoted abilities and reminder text. For other actions, the profiler strips reminder text when matching. Escape any double quotes inside a JSON string as `\"`. Match one wholly unread line. A protection instant can also match a line the solo simulator already recognizes as an answer. Its solo answer flags remain available even if the table rule is disabled. The profiler supplies the current Station threshold even when the number is on a preceding line.
-- The [selection and proliferate handoff](#operation-reference) is the one supported replacement of a generic spell effect. Other rules cannot replace a generic effect, a native ability, a special search or a land-ramp action. Captain Sisay reserves her library activation and allows rules on separate unread lines. Lieutenant Commander Data and Ral, Crackling Wit also keep their activated abilities. Their cast triggers come from JSON. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
+- The [selection and proliferate handoff](#operation-reference) is the one supported replacement of a generic spell effect. Other rules cannot replace a generic effect, a native ability, a special search or a land-ramp action. Ral, Crackling Wit reserves its loyalty abilities. Its cast trigger comes from JSON. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
 - Set a short `note` describing the supported behavior. A covered line does not mean all of the card’s abilities work. Genesis Device’s activated sacrifice ability remains outside these rules.
 - The optional folder accepts top-level JSON files, one file per card, up to 64 KiB per file. A replacement of a bundled card must cover its bundled lines. To turn the card’s rules off entirely use `{"card":"The Seriema","enabled":false}`. Removing that file restores the embedded selection on the next invocation.
 - `--no-ai-cards` controls saved readings separately. `--ai-cards` imports and saves readings. `--card-rules` selects local files for the current command.
@@ -218,6 +218,18 @@ Use `shuffleExile` on a nonland permanent. Set `line` to the full ability, `cost
 To grant artifact mana, use an exact `line` such as `"Tap an untapped artifact you control: Add {U}."` and a matching `color` such as `"blue"`. The source can tap an untapped artifact that entered this turn. Only bundled files can set `shared: true` to recognize the same line on other cards. Omit `shared` in local overrides. When several artifacts have alternative mana abilities, the pilot tests individual choices and up to 64 combinations per group size. It can miss payments that require more combinations.
 
 [Thousand Moons Smithy](../DeckFlow.Core/Goldfish/CardRules/thousand-moons-smithy.json) uses the full double-faced name. The rule covers the front-face Gnome Soldier trigger only. It does not implement transformation or the back-face ability.
+
+## Activated draw and search
+
+Add one top-level `activation` with a complete printed `line`. The pilot pays costs before priority. Removing the source in response leaves the paid ability on the stack.
+
+| Example | Cost | Effect |
+| --- | --- | --- |
+| [Captain Sisay](../DeckFlow.Core/Goldfish/CardRules/captain-sisay.json) | `tap: true` | Use `action: "searchLibrary"`, `find: {"supertypes":["legendary"]}` and `to: "hand"`. The other supported filters are artifact alone or creature alone. Shuffle even if nothing is found. |
+| [Mind Stone](../DeckFlow.Core/Goldfish/CardRules/mind-stone.json) | `mana: "{1}"`, `tap: true`, `sacrificeSelf: true` | Use `action: "draw"` with `count` from 1 to 3. Optional `policy.maxHand` (1–20) tells the pilot when to spend the artifact. The same tap cannot also produce mana. |
+| [Lieutenant Commander Data](../DeckFlow.Core/Goldfish/CardRules/lieutenant-commander-data.json) | `mana: "{1}"`, `removeCreatureCounters: 3` | Draw one. Choose 1–3 counters from one or more creatures you control. This cost can combine counter types and replaces the tap cost. Removing a −1/−1 counter restores power and toughness. A creature reduced to zero toughness dies before priority. |
+
+Generic mana costs from `{1}` to `{99}` are optional. Use the printed cost and instruction order. Keep cast triggers on separate lines.
 
 ## Source counters
 

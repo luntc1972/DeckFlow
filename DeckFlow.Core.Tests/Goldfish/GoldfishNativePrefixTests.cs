@@ -55,8 +55,6 @@ public sealed class GoldfishNativePrefixTests
     }
 
     [Theory]
-    [InlineData("Captain Sisay", "{T}: Search your library for a legendary card.")]
-    [InlineData("Lieutenant Commander Data", "{1}, Remove three counters from this creature: Draw a card.")]
     [InlineData("Ral, Crackling Wit", "+1:")]
     [InlineData("Ral, Crackling Wit", "-3:")]
     [InlineData("Ral, Crackling Wit", "−3:")]

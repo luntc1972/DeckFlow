@@ -1,0 +1,15 @@
+{
+  "card": "Captain Sisay",
+  "note": "Taps to search for a legendary card and put it into your hand.",
+  "activation": {
+    "line": "{T}: Search your library for a legendary card, reveal that card, put it into your hand, then shuffle.",
+    "tap": true,
+    "action": "searchLibrary",
+    "find": {
+      "supertypes": [
+        "legendary"
+      ]
+    },
+    "to": "hand"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "card": "Mind Stone",
+  "note": "With two or fewer cards in hand, can pay one mana, tap and sacrifice this artifact to draw.",
+  "activation": {
+    "line": "{1}, {T}, Sacrifice this artifact: Draw a card.",
+    "mana": "{1}",
+    "tap": true,
+    "sacrificeSelf": true,
+    "action": "draw",
+    "count": 1,
+    "policy": {
+      "maxHand": 2
+    }
+  }
+}

@@ -713,7 +713,6 @@ internal sealed class GoldfishPolicy
                     continue;
                 }
 
-                GoldfishMana.ReservedPermanents reserved = effect.ActivationTaps ? new(permanent) : default;
                 while (used < ActivationLimit && !Driver.Finished && !PassOnOptionalActions && !permanent.Removed
                     && ReferenceEquals(abilities, permanent.Card.Effects) && permanent.IsActive(effect)
                     && permanent.ForeshadowCounters >= effect.ActivationForeshadowCost
@@ -727,6 +726,12 @@ internal sealed class GoldfishPolicy
                     }
 
                     if (effect.Kind == EffectKind.TargetCharge && GoldfishStation.ChooseChargeTarget(_player) is null)
+                    {
+                        break;
+                    }
+
+                    if (effect.PrintedActivation is { } choice && (_player.Hand.Count > choice.MaxHand
+                        || (effect.Kind == EffectKind.Draw && _player.Library.Length < effect.Amount)))
                     {
                         break;
                     }
@@ -801,7 +806,8 @@ internal sealed class GoldfishPolicy
                     reserve = Driver.KeepsReserveUntapped ? TableReserve() : reserve ?? Reserve(_player.Mana.Available);
                     bool doubling = effect.Kind == EffectKind.DoubleCreatureCounters;
                     bool tapDrain = effect is { Kind: EffectKind.OpponentLifeLoss, ActivationTaps: true, DrainLifeGain: > 0 };
-                    if ((doubling || tapDrain || effect.Kind is EffectKind.Proliferate or EffectKind.ShuffleExile)
+                    if ((doubling || tapDrain || effect.PrintedActivation is not null
+                        || effect.Kind is EffectKind.Proliferate or EffectKind.ShuffleExile)
                         && Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } models } seat)
                     {
                         bool finish = false;
@@ -819,18 +825,12 @@ internal sealed class GoldfishPolicy
                         continue;
                     }
 
-                    if (!_player.Mana.Pay(cost, reserve: reserve, reserved: reserved, effectLife: LifeLoss(effect)))
+                    if (!_player.PayActivatedEffect(permanent, effect, cost, reserve, spend: true, effectLife: LifeLoss(effect)))
                     {
                         break;
                     }
 
                     used++;
-                    permanent.ForeshadowCounters -= effect.ActivationForeshadowCost;
-                    if (effect.ActivationTaps)
-                    {
-                        _player.Tap(permanent);
-                    }
-
                     if (deploy >= 0)
                     {
                         GoldfishCard card = _player.Card(deploy);

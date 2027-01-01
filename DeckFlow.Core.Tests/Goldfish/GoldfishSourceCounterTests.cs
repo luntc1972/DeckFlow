@@ -91,7 +91,7 @@ public sealed class GoldfishSourceCounterTests
     }
 
     [Fact]
-    public void Cast_DisabledData_PreservesNativeCounterSpending()
+    public void Cast_DisabledData_RemovesTriggerAndCounterSpending()
     {
         var rules = LocalRules("""{"card":"Lieutenant Commander Data","enabled":false}""");
         var data = Read("Lieutenant Commander Data", "Legendary Artifact Creature — Android Officer", DataText, rules);
@@ -106,9 +106,10 @@ public sealed class GoldfishSourceCounterTests
         GoldfishEffects.AddPowerCounters(owner, source, 3);
         owner.Mana.Float(new Mana(GoldfishCard.ManaColor.Blue, 1));
         int hand = owner.Hand.Count;
-        owner.ActivateSpock();
-        Assert.Equal(0, source.PowerCounters);
-        Assert.Equal(hand + 1, owner.Hand.Count);
+        owner.Policy.Activate();
+        Assert.Equal(3, source.PowerCounters);
+        Assert.Equal(hand, owner.Hand.Count);
+        Assert.Equal(1, owner.Mana.Available);
     }
 
     [Theory]
@@ -151,12 +152,11 @@ public sealed class GoldfishSourceCounterTests
     }
 
     [Theory]
-    [InlineData("Lieutenant Commander Data", "Legendary Artifact Creature", "{1}, Remove three counters from among creatures you control: Draw a card.")]
     [InlineData("Ral, Crackling Wit", "Legendary Planeswalker — Ral", "+1: Create a 1/1 blue and red Otter creature token with prowess.")]
     [InlineData("Ral, Crackling Wit", "Legendary Planeswalker — Ral", "-3: Draw three cards, then discard two cards.")]
     public void Profile_LocalOverrideClaimingNativeActivation_RejectsLine(string name, string type, string activation)
     {
-        string trigger = name == "Ral, Crackling Wit" ? RalText : DataText.Split('\n')[0];
+        const string trigger = RalText;
         var rules = LocalRules($$"""
             {"card":"{{name}}","note":"Cannot take a native ability.","rules":[
               {"line":"{{trigger}}","when":"enters","do":[{"action":"draw","count":1,"choice":"required"}]},

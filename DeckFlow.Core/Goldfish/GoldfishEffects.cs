@@ -164,6 +164,9 @@ internal static class GoldfishEffects
             case EffectKind.ExilePermanents:
                 player.ExilePermanents(amount);
                 break;
+            case EffectKind.SearchToHand:
+                player.SearchForMatchingCard(effect.PrintedActivation!.Find!.Matches);
+                break;
             case EffectKind.ShuffleExile:
                 player.Shuffle();
                 player.ExilePlayableTop(playFree: true);

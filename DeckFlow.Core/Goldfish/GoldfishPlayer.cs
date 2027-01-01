@@ -45,7 +45,7 @@ internal sealed partial class GoldfishPlayer
                 }
             }
         }
-        internal bool Creature => _animatedFace is not null || AnimatedBasePower.HasValue
+        internal bool Creature => _animatedFace is not null || AnimatedBasePower.HasValue || AnimatedByCounterEquipment
             || (!Land && (LeavesAfterCombat || IsCreatureAtCharge(Card, Charge)));
         internal bool Artifact => (Card.Types & CardType.Artifact) != 0;
         internal int? AnimatedBasePower
@@ -65,9 +65,11 @@ internal sealed partial class GoldfishPlayer
         internal static bool IsCreatureAtCharge(GoldfishCard card, int charge) =>
             card.IsCreature || (card.Station?.CreatureTier is int tier && charge >= tier);
         internal GoldfishPlayer? ScalingController { get; init; }
-        private int ScalingBonus => ScalingController is { } owner && Card.ScalingToken is { } kind
+        internal long CounterCount => Math.Abs((long)PowerCounters) + Math.Max(0, ForeshadowCounters)
+            + Math.Max(0, Charge) + Math.Max(0, LoyaltyCounters) + Math.Max(0, Saga?.Lore ?? 0);
+        private int ScalingBonus => (ScalingController is { } owner && Card.ScalingToken is { } kind
             ? owner.ScalingTokenBonus(kind)
-            : 0;
+            : 0) + (AnimatedByCounterEquipment ? (int)Math.Min(CounterCount, int.MaxValue) : 0);
         private int _power = power;
         private readonly int _startingPower = power;
         // SetFace already adjusts _power by the difference in printed power. Animation
@@ -1394,8 +1396,15 @@ internal sealed partial class GoldfishPlayer
             LeaveRal(permanent);
         }
 
+        // Equipment can temporarily remove the planeswalker type. When it leaves,
+        // a zero-loyalty host must be checked even if other counters kept it alive.
+        var host = permanent.EquippedCreature is { AnimatedByCounterEquipment: true } wearer ? wearer : null;
         Board.Remove(permanent);
         permanent.Removed = true;
+        if (host is { Removed: false, Card.IsPlaneswalker: true, AnimatedByCounterEquipment: false, LoyaltyCounters: <= 0 })
+        {
+            Remove(host);
+        }
         if (IsCommander(permanent.Id))
         {
             CommanderInPlay[permanent.Id] = false;

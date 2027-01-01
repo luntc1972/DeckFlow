@@ -1,6 +1,13 @@
 {
   "card": "Lieutenant Commander Data",
-  "note": "Gains a +1/+1 counter for each noncreature spell cast by any player.",
+  "note": "Gains a +1/+1 counter for each noncreature spell cast by any player. Can pay one mana and remove three counters from creatures you control to draw.",
+  "activation": {
+    "line": "{1}, Remove three counters from among creatures you control: Draw a card.",
+    "mana": "{1}",
+    "removeCreatureCounters": 3,
+    "action": "draw",
+    "count": 1
+  },
   "rules": [
     {
       "line": "Whenever a player casts a noncreature spell, put a +1/+1 counter on Lieutenant Commander Data.",

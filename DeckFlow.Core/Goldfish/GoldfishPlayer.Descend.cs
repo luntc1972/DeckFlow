@@ -123,7 +123,8 @@ internal sealed partial class GoldfishPlayer
             && piece.Card.Effects.Any(effect => effect.Kind == GoldfishCard.EffectKind.DrawWithGainedLife
                 && effect.Trigger == GoldfishCard.Trigger.LifeGained && piece.IsActive(effect)));
 
-    private bool TracksGraveyard => _models.HasGraveyardShuffle || _models.HasGraveyardRecovery || HasManaModels || _models.HasLandModels || _tracksDescend
+    private bool TracksGraveyard => _models.HasGraveyardShuffle || _models.HasGraveyardRecovery || _models.HasActivatedSacrifice
+        || HasManaModels || _models.HasLandModels || _tracksDescend
         || _models.TransmuteSources.Count > 0 || _models.HasDoctorModels || _models.HasSpockModels
         || _models.HasRalModels || _models.HasCounselModels || Driver is TableGame.Seat { Game.StackPilot: not null };
 

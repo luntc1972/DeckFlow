@@ -91,7 +91,7 @@ internal sealed partial class GoldfishPlayer
                 OrderLandCards(action.Count, surveil: action.Action == GoldfishOperation.Surveil);
                 break;
             case GoldfishOperation.SearchLibrary:
-                SearchWithCrew(action.Find!.Matches, putLand: action.To == "battlefieldTapped");
+                SearchForMatchingCard(action.Find!.Matches, putLand: action.To == "battlefieldTapped");
                 break;
             case GoldfishOperation.LookAtTop:
                 LookAtTop(action);
@@ -378,5 +378,36 @@ internal sealed partial class GoldfishPlayer
         }
 
         return false;
+    }
+
+    /// <summary>Finds a matching card and shuffles the remainder, even on a failed search.</summary>
+    internal void SearchForMatchingCard(Func<GoldfishCard, bool> matches, bool putLand = false)
+    {
+        var search = CaptureLibrarySearch();
+        int selected = -1;
+        for (int i = _remaining - 1; i >= 0; i--)
+        {
+            if (matches(Card(_library[i])) && (selected < 0 || Policy.Compare(_library[i], _library[selected]) < 0))
+            {
+                selected = i;
+            }
+        }
+
+        if (selected >= 0)
+        {
+            int id = _library[selected];
+            SetAside(selected);
+            if (putLand)
+            {
+                EnterLand(id, forceTapped: true);
+            }
+            else
+            {
+                Hand.Add(id);
+            }
+        }
+
+        Shuffle();
+        search?.Resolve();
     }
 }

@@ -38,7 +38,22 @@ public sealed class GoldfishBindingRevisionTests
                     artifactMana = new { line = UrzaMana, color = "blue" },
                     shuffleExile = new { line = UrzaPlay, cost = "{5}", duration = "untilEndOfTurn", playFree = true },
                 })
-                : JsonSerializer.Serialize(new { card = name, note = "Test.", rules });
+                : name == Sisay
+                    ? JsonSerializer.Serialize(new
+                    {
+                        card = name,
+                        note = "Test.",
+                        rules,
+                        activation = new
+                        {
+                            line = SisaySearch,
+                            tap = true,
+                            action = "searchLibrary",
+                            find = new { supertypes = new[] { "legendary" } },
+                            to = "hand",
+                        },
+                    })
+                    : JsonSerializer.Serialize(new { card = name, note = "Test.", rules });
             File.WriteAllText(Path.Combine(folder.FullName, "test.json"), json);
             var deck = GoldfishCardProfiler.Profile([
                 new DeckCardEntry { Card = GoldfishCardProfilerTests.Card("Leader", "Creature", ""), IsCommander = true, Quantity = 1 },
@@ -77,17 +92,18 @@ public sealed class GoldfishBindingRevisionTests
     }
 
     [Fact]
-    public void Profile_SisayWithUnrelatedLine_BindsOnlyThatLine()
+    public void Profile_SisayWithUnrelatedLine_BindsSearchAndEntryOnce()
     {
         string line = Construct(Sisay);
         var card = Profile(Sisay, $"{line}\n{SisaySearch}", Token(line));
         Assert.Equal(line, Assert.Single(card.Rules).Line);
-        Assert.True(GoldfishRuleOwnership.OwnsNativeLine(card, SisaySearch));
+        Assert.False(GoldfishRuleOwnership.OwnsNativeLine(card, SisaySearch));
+        Assert.Single(card.Effects, effect => effect.ActivationCost is not null);
         Assert.Throws<InvalidDataException>(() => Profile(Sisay, SisaySearch, Search(SisaySearch)));
     }
 
     [Fact]
-    public void Resolve_SisayWithConstruct_TriggersOnceAndKeepsNativeSearch()
+    public void Resolve_SisayWithConstruct_TriggersOnceAndKeepsPaidSearch()
     {
         string line = Construct("this creature");
         var sisay = Profile(Sisay, $"{line}\n{SisaySearch}", Token(line)) with { HasHaste = true };
