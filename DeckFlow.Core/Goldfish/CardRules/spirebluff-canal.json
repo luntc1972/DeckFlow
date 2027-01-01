@@ -1,0 +1,8 @@
+{
+  "card": "Spirebluff Canal",
+  "note": "Allows at most two other lands to enter untapped.",
+  "landEntry": {
+    "condition": "maximumLands",
+    "count": 2
+  }
+}

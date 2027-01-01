@@ -9,7 +9,7 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
 {
     internal sealed record Definition(string Path, string Card, string Note, bool Enabled,
-        GoldfishCardRule[] Rules, string Digest, bool Local);
+        GoldfishCardRule[] Rules, string Digest, bool Local, GoldfishLandEntry? LandEntry = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -32,10 +32,16 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
                 return ReadShipped(root);
             }
 
-            Fields(root, "", "card", "note", "enabled", "rules");
+            bool land = Has(root, "landEntry");
+            Fields(root, "", "card", "note", "enabled", land ? "landEntry" : "rules");
             string card = Text(root, "card", "");
             bool enabled = Flag(root, "enabled", "") ?? true;
             string note = enabled || Has(root, "note") ? Text(root, "note", "") : "";
+            if (land)
+            {
+                return new(path, card, note, enabled, [], Digest(root), local, LandEntry(Get(root, "landEntry")));
+            }
+
             GoldfishCardRule[] rules = enabled || Has(root, "rules") ? Items(root, "rules", "", Rule) : [];
             var lines = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 0; i < rules.Length; i++)
@@ -53,6 +59,38 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
             errors.Add($"{path} — invalid JSON: {ex.Message}");
             return null;
         }
+    }
+
+    private GoldfishLandEntry LandEntry(JsonElement entry)
+    {
+        const string At = "landEntry";
+        var entryKind = TypedChoice(entry, "condition", At, Enum.GetValues<GoldfishLandCondition>());
+        string[] fields = entryKind switch
+        {
+            GoldfishLandCondition.PayLife => ["condition", "count", "lifeFloor"],
+            GoldfishLandCondition.MinimumTypedLands => ["condition", "count", "types"],
+            GoldfishLandCondition.RevealLand => ["condition", "types"],
+            GoldfishLandCondition.LegendaryCreature => ["condition"],
+            _ => ["condition", "count"],
+        };
+        Fields(entry, At, fields);
+        int count = fields.Contains("count") ? Count(entry, "count", At, 100) : 0;
+        int floor = fields.Contains("lifeFloor") ? Count(entry, "lifeFloor", At, 100) : 0;
+        ManaColor types = ManaColor.None;
+        if (fields.Contains("types"))
+        {
+            foreach (string type in Items(entry, "types", At, (item, path) =>
+                Choice(item, path, ["Plains", "Island", "Swamp", "Mountain", "Forest"])))
+            {
+                ManaColor color = GoldfishOracle.LandTypes(type);
+                if ((types & color) != 0)
+                {
+                    Error("landEntry.types", "duplicate land type");
+                }
+                types |= color;
+            }
+        }
+        return new(entryKind, count, types, floor);
     }
 
     // Embedded reading arrays are compiler inputs only. Do not extend the public or local reading contract.
@@ -113,7 +151,8 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
         }
 
         var spell = when == GoldfishRuleEvent.CastSpell ? Filter(Get(element, "spell"), $"{at}.spell", false, spell: true) : null;
-        if (actions.Length > 1 && (createsToken || when is GoldfishRuleEvent.OtherCreatureEnters
+        if (actions.Length > 1 && (createsToken || when is GoldfishRuleEvent.ManaAbility or GoldfishRuleEvent.OtherCreatureEnters
+            or GoldfishRuleEvent.CreatureDealsCombatDamageToYou
             or GoldfishRuleEvent.CastOrCopyInstantOrSorcery or GoldfishRuleEvent.OpponentCastsSpell))
         {
             Error($"{at}.do", "expected exactly one action");
@@ -146,6 +185,8 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
             GoldfishRuleEvent.Enters => [GoldfishOperation.SearchLibrary, GoldfishOperation.LookAtTop,
                 GoldfishOperation.CreateToken, GoldfishOperation.GainLife, GoldfishOperation.Draw],
             GoldfishRuleEvent.CastSpell => [GoldfishOperation.AddPowerCounters, GoldfishOperation.AddSourceCounters, GoldfishOperation.Draw],
+            GoldfishRuleEvent.CreatureDealsCombatDamageToYou => [GoldfishOperation.SacrificeToken],
+            GoldfishRuleEvent.ManaAbility => [GoldfishOperation.TapArtifactsForMana, GoldfishOperation.TapWithCreatureForMana],
             GoldfishRuleEvent.Continuous => [GoldfishOperation.GrantIndestructible, GoldfishOperation.AddPowerPerArtifact],
             GoldfishRuleEvent.OtherCreatureEnters => [GoldfishOperation.GainLife, GoldfishOperation.Draw],
             GoldfishRuleEvent.CastOrCopyInstantOrSorcery or GoldfishRuleEvent.OpponentSearchesLibrary
@@ -158,6 +199,21 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
 
         switch (name)
         {
+            case GoldfishOperation.SacrificeToken:
+                Fields(item, at, "action", "token");
+                return new(name, Count: 1)
+                {
+                    Resource = TypedChoice(item, "token", at, Enum.GetValues<GoldfishTokenType>()),
+                };
+            case GoldfishOperation.TapWithCreatureForMana:
+                Fields(item, at, "action");
+                return new(name);
+            case GoldfishOperation.TapArtifactsForMana:
+                Fields(item, at, "action", "subtype", "count");
+                return new(name, Count: Count(item, "count", at, 100))
+                {
+                    Resource = TypedChoice(item, "subtype", at, new[] { GoldfishTokenType.Food, GoldfishTokenType.Clue, GoldfishTokenType.Blood }),
+                };
             case GoldfishOperation.AddPowerPerArtifact:
             case GoldfishOperation.DrainCaster:
                 Fields(item, at, "action", "count");

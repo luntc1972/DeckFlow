@@ -7,7 +7,6 @@ internal sealed partial class GoldfishPlayer
 {
     private const string GandalfWhite = "Gandalf the White";
     private const string DoctorUrza = "Urza, Lord High Artificer";
-    private const string DoctorFoodEngine = "The Cabbage Merchant";
     private const string DoctorSpot = "Spot, Felis catus";
     private const string DoctorTop = "Sensei's Divining Top";
     private const string DoctorSeven = "Seven of Nine, Unassimilated";
@@ -31,7 +30,6 @@ internal sealed partial class GoldfishPlayer
         DoctorSpot => "Creates Food for nontoken legendary entries, including itself.",
         "Sylvan Library" => "Buys up to two extra cards above the pilot's life reserve.",
         "Teshar, Ancestor's Apostle" => "Returns a small creature on a historic cast.",
-        DoctorFoodEngine => "Sacrifices one Food when a creature deals combat damage to you.",
         DoctorUrza => "Taps artifacts for blue mana and can spend five mana for top-library access.",
         "Walking Ballista" => "Table play supports paid counters and lethal counter damage.",
         "Smothering Tithe" => "Uses the native opposing draw tax and Treasure event.",
@@ -244,15 +242,6 @@ internal sealed partial class GoldfishPlayer
             _doctorFlashTurn = Driver.Turn;
             Cast(id);
             break;
-        }
-    }
-
-    /// <summary>Each creature that connects makes the Merchant sacrifice one available Food.</summary>
-    internal void DamagedDoctor()
-    {
-        if (ControlsDoctorCard(DoctorFoodEngine))
-        {
-            TrySacrificeTokens(GoldfishTokenType.Food, 1);
         }
     }
 

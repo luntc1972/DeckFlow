@@ -187,14 +187,12 @@ GoldfishPlayer.Counsel.cs	if (_lurrusTurn != Driver.Turn && ControlsCounsel("Lur
 GoldfishPlayer.Counsel.cs	if (_orbTurn != Driver.Turn && (Driver.Life <= 8 || ControlsCounsel("Niv-Mizzet, Ghost Counsel"))
 GoldfishPlayer.Counsel.cs	&& ControlsCounsel("Zuran Orb") && Board.Find(p => p.Land && p.Tapped) is { } land)
 GoldfishPlayer.Doctor.cs	private const string GandalfWhite = "Gandalf the White";
-GoldfishPlayer.Doctor.cs	private const string DoctorFoodEngine = "The Cabbage Merchant";
 GoldfishPlayer.Doctor.cs	private const string DoctorSpot = "Spot, Felis catus";
 GoldfishPlayer.Doctor.cs	if (legend && permanent.Id >= 0 && ControlsDoctorCard(DoctorSpot))
 GoldfishPlayer.Doctor.cs	if (!Card(id).IsHistoric || !ControlsDoctorCard("Teshar, Ancestor's Apostle"))
 GoldfishPlayer.Doctor.cs	if (ControlsDoctorCard("Sylvan Library"))
 GoldfishPlayer.Doctor.cs	bool anyPermanent = ControlsDoctorCard("High Fae Trickster");
 GoldfishPlayer.Doctor.cs	if (_doctorFlashTurn == Driver.Turn || (!anyPermanent && !ControlsDoctorCard(GandalfWhite)) || Driver.Finished)
-GoldfishPlayer.Doctor.cs	if (ControlsDoctorCard(DoctorFoodEngine))
 GoldfishPlayer.Events.cs	Board.Any(permanent => !permanent.Removed && (permanent.Card.OracleText.Contains("shroud", StringComparison.OrdinalIgnoreCase)
 GoldfishPlayer.Events.cs	|| permanent.Card.OracleText.Contains("protection from blue", StringComparison.OrdinalIgnoreCase)
 GoldfishPlayer.Events.cs	|| permanent.Card.OracleText.Contains("protection from everything", StringComparison.OrdinalIgnoreCase)

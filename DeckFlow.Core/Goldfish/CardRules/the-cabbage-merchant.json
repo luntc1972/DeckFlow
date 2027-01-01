@@ -1,6 +1,6 @@
 {
   "card": "The Cabbage Merchant",
-  "note": "Creates one Food when an opponent casts a noncreature spell.",
+  "note": "Creates one Food when an opponent casts a noncreature spell. Sacrifices one Food token per creature dealing combat damage to you. Taps two Foods for one mana of any color.",
   "rules": [
     {
       "line": "Whenever an opponent casts a noncreature spell, create a Food token.",
@@ -11,6 +11,27 @@
           "action": "createToken",
           "token": "food",
           "count": 1
+        }
+      ]
+    },
+    {
+      "line": "Whenever a creature deals combat damage to you, sacrifice a Food token.",
+      "when": "creatureDealsCombatDamageToYou",
+      "do": [
+        {
+          "action": "sacrificeToken",
+          "token": "food"
+        }
+      ]
+    },
+    {
+      "line": "Tap two untapped Foods you control: Add one mana of any color.",
+      "when": "manaAbility",
+      "do": [
+        {
+          "action": "tapArtifactsForMana",
+          "subtype": "food",
+          "count": 2
         }
       ]
     }

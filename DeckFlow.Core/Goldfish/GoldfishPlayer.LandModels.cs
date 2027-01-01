@@ -23,7 +23,6 @@ internal sealed partial class GoldfishPlayer
         "Karn's Bastion" => "Pays four and taps to proliferate.",
         "The Shire" => "Uses an untapped creature and pays mana to create Food.",
         "Rivendell" => "Scries two with a legendary creature in play.",
-        "Minas Tirith" => "Checks for a legendary creature on entry.",
         "Rogue's Passage" => "Makes an available attacker unblockable.",
         "Okina, Temple to the Grandfathers" => "Pumps a legendary creature before combat.",
         "Minamo, School at Water's Edge" => "Untaps a tapped legendary permanent.",
@@ -33,65 +32,41 @@ internal sealed partial class GoldfishPlayer
         "Fabled Passage" or "Marsh Flats" or "Polluted Delta" or "Scalding Tarn" or "Tranquil Landscape"
             => "Sacrifices the fetch land and searches for an eligible land.",
         LandBoseiju or LandOtawara => "Channels from hand against a rival permanent using the legendary discount.",
-        "Turbulent Moor" or "Turbulent Springs" or "Sodden Verdure" or "Eclipsed Steppe" or "Canopy Vista" or "Prairie Stream"
-            or "Seachrome Coast" or "Spirebluff Canal" or "Concealed Courtyard" or "Dreamroot Cascade" or "Deserted Beach"
-            or "Stormcarved Coast" or "Shattered Sanctum" or "Glacial Fortress" or "Sunpetal Grove" or "Hinterland Harbor"
-            or "Isolated Chapel" or "Sulfur Falls" or "Port Town" or "Fortified Village" or "Shineshadow Snarl" or "Vineglimmer Snarl"
-            or "Godless Shrine" or "Steam Vents" or "Temple Garden" or "Hallowed Fountain" or "Breeding Pool"
-            or "Training Center" or "Rejuvenating Springs" or "Sea of Clouds" or "Vault of Champions"
-            or "Boggart Trawler // Boggart Bog" or "Witch Enchanter // Witch-Blessed Meadow"
-            or "Shatterskull Smashing // Shatterskull, the Hammer Pass" => "Uses current game state to decide whether the land enters tapped.",
         _ => null,
-    };
-
-    /// <summary>Returns the optional life cost to have a shock land or modal back face enter untapped.</summary>
-    private static int LandEntryLife(string name) => name switch
-    {
-        "Godless Shrine" or "Steam Vents" or "Temple Garden" or "Hallowed Fountain" or "Breeding Pool" => 2,
-        "Boggart Trawler // Boggart Bog" or "Witch Enchanter // Witch-Blessed Meadow"
-            or "Shatterskull Smashing // Shatterskull, the Hammer Pass" => 3,
-        _ => 0,
     };
 
     /// <summary>Checks entry conditions against the board before adding the new land.</summary>
     internal bool LandEntersTapped(GoldfishCard card)
     {
-        ManaColor pair = card.Name switch
+        if (_models.CardRules.LandEntry(card.Name) is not { } entry)
         {
-            "Glacial Fortress" or "Port Town" => ManaColor.White | ManaColor.Blue,
-            "Sunpetal Grove" or "Fortified Village" => ManaColor.White | ManaColor.Green,
-            "Hinterland Harbor" or "Vineglimmer Snarl" => ManaColor.Green | ManaColor.Blue,
-            "Isolated Chapel" or "Shineshadow Snarl" => ManaColor.White | ManaColor.Black,
-            "Sulfur Falls" => ManaColor.Blue | ManaColor.Red,
-            _ => ManaColor.None,
-        };
-        if (pair != ManaColor.None)
-        {
-            return card.Name is "Port Town" or "Fortified Village" or "Vineglimmer Snarl" or "Shineshadow Snarl"
-                ? !Hand.Exists(id => Card(id).IsLand && (Card(id).LandTypes & pair) != 0)
-                : !Board.Exists(p => p.Land && (p.Card.LandTypes & pair) != 0);
+            return !card.EntersUntapped;
         }
 
-        return card.Name switch
+        return entry.Condition switch
         {
-            "Federation Outpost" or "Ni'Var Science Academy" or "Q Continuum" or "Dreamroot Cascade" or "Deserted Beach"
-                or "Stormcarved Coast" or "Shattered Sanctum" => Board.Count(p => p.Land) < 2,
-            "Mystic Sanctuary" => Board.Count(p => p.Land && (p.Card.LandTypes & ManaColor.Blue) != 0) < 3,
-            "Eclipsed Steppe" or "Canopy Vista" or "Prairie Stream" or "Sodden Verdure" => Board.Count(p => p.Land && p.Card.IsBasicLand) < 2,
-            "Seachrome Coast" or "Spirebluff Canal" or "Concealed Courtyard" => Board.Count(p => p.Land) > 2,
-            "Training Center" or "Rejuvenating Springs" or "Sea of Clouds" or "Vault of Champions" => Driver.LivingOpponents < 2,
-            "Minas Tirith" or "The Shire" or "Rivendell" => !Board.Exists(p => p.Creature && p.Card.IsLegendary),
-            "Turbulent Moor" or "Turbulent Springs" when Driver is TableGame.Seat seat =>
-                seat.Game.Seats.Where(s => s != seat && s.Loss is null).Sum(s => s.Player.Board.Count(p => p.Land)) < 8,
-            _ => LandEntryLife(card.Name) > 0 ? Driver.Life <= 8 : !card.EntersUntapped,
+            GoldfishLandCondition.PayLife => Driver.Life <= entry.LifeFloor || Driver.Life <= entry.Count,
+            GoldfishLandCondition.MinimumLands => Board.Count(p => p.Land) < entry.Count,
+            GoldfishLandCondition.MaximumLands => Board.Count(p => p.Land) > entry.Count,
+            GoldfishLandCondition.MinimumBasicLands => Board.Count(p => p.Land && p.Card.IsBasicLand) < entry.Count,
+            GoldfishLandCondition.MinimumTypedLands =>
+                Board.Count(p => p.Land && (p.Card.LandTypes & entry.LandTypes) != 0) < entry.Count,
+            GoldfishLandCondition.RevealLand =>
+                !Hand.Exists(id => Card(id).IsLand && (Card(id).LandTypes & entry.LandTypes) != 0),
+            GoldfishLandCondition.MinimumOpponents => Driver.LivingOpponents < entry.Count,
+            GoldfishLandCondition.LegendaryCreature => !Board.Exists(p => p.Creature && p.Card.IsLegendary),
+            GoldfishLandCondition.MinimumOpponentLands when Driver is TableGame.Seat seat =>
+                seat.Game.Seats.Where(s => s != seat && s.Loss is null).Sum(s => s.Player.Board.Count(p => p.Land)) < entry.Count,
+            _ => !card.EntersUntapped,
         };
     }
 
     /// <summary>Resolves the chosen entry mode after forced tap effects have been applied.</summary>
     internal void EnterLandModel(Permanent land)
     {
-        int payment = LandEntryLife(land.Card.Name);
-        if (!land.Tapped && payment > 0 && Driver.Life > payment && !LandsEnterUntapped)
+        if (!land.Tapped && _models.CardRules.LandEntry(land.Card.Name) is
+            { Condition: GoldfishLandCondition.PayLife, Count: int payment }
+            && Driver.Life > payment && !LandsEnterUntapped)
         {
             Driver.ChangeLife(-payment, checkForLoss: true);
         }

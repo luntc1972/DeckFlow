@@ -801,7 +801,7 @@ internal static class TableCombat
             defender.Poison += fighter.Poison(playerDamage);
             attacker.Player.QueueCombatDamage(fighter.Permanent, playerDamage);
             attacker.Player.CombatSpock(fighter.Permanent, playerDamage, defender.Position);
-            defender.Player.DamagedDoctor();
+            defender.Player.QueueCombatDamageTaken();
             if (IsCommander(attacker, fighter))
             {
                 int total = PriorDamage(attacker, defender, fighter) + playerDamage;

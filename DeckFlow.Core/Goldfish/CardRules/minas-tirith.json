@@ -1,0 +1,7 @@
+{
+  "card": "Minas Tirith",
+  "note": "Checks for a legendary creature on entry.",
+  "landEntry": {
+    "condition": "legendaryCreature"
+  }
+}

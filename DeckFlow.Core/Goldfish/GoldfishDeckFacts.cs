@@ -11,7 +11,9 @@ internal sealed class GoldfishDeckFacts
         CardRules = cardRules;
         Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).Select(cardRules.BindSparseRules).ToArray());
         HasManaModels = Cards.Any(c => GoldfishPlayer.ManaModel(c.Name) is not null);
-        HasLandModels = Cards.Any(c => GoldfishPlayer.LandModel(c.Name) is not null || GoldfishPlayer.IsBasicFetchLand(c));
+        HasLandModels = Cards.Any(c => GoldfishPlayer.LandModel(c.Name) is not null
+            || GoldfishPlayer.IsBasicFetchLand(c) || cardRules.LandEntry(c.Name) is not null);
+        HasCombatDamageTakenRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CreatureDealsCombatDamageToYou));
         HasCreatureEntryRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OtherCreatureEnters));
         HasEntryReplacements = Cards.Any(c => c.TapsOpposingCreatures || c.Name == "Blind Obedience");
         HasMagecraftRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery));
@@ -45,7 +47,9 @@ internal sealed class GoldfishDeckFacts
         HasArtifactTokenReplacement = Cards.Any(card => card.Effects.Any(effect => effect.Kind is EffectKind.ReplaceClueFoodTreasure or EffectKind.ReplaceFoodWithFoodAndTreasure));
         HasArtifactBlueMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ArtifactBlueMana));
         HasTokenGreenMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.TokenGreenMana));
-        TracksArtifactTokens = HasArtifactTokenReplacement || HasArtifactBlueMana || HasTokenGreenMana || Cards.Any(card => card.Effects.Any(effect =>
+        HasArtifactManaGroups = Cards.Any(card => card.Rules.Any(rule =>
+            rule.Actions[0].Action == GoldfishOperation.TapArtifactsForMana));
+        TracksArtifactTokens = HasArtifactManaGroups || HasArtifactTokenReplacement || HasArtifactBlueMana || HasTokenGreenMana || Cards.Any(card => card.Effects.Any(effect =>
             effect.Kind == EffectKind.AnimateArtifacts || effect.TokensEnterTapped));
         HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
         TracksDescend = Cards.Any(card => card.Effects.Any(effect => effect.RequiresDescendEight));
@@ -62,8 +66,8 @@ internal sealed class GoldfishDeckFacts
         HasTokenBatchEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.TokenBatchEntered));
         HasWinotaAttack = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.WinotaAttack));
         HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
-        NeedsTriggerQueue = HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents || HasOpponentDrawEvents || HasAltarEntryEvents
-            || HasLegendaryCastEvents || HasTokenBatchEvents || HasCreatureEntryRules
+        NeedsTriggerQueue = HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents
+            || HasOpponentDrawEvents || HasAltarEntryEvents || HasLegendaryCastEvents || HasTokenBatchEvents || HasCreatureEntryRules
             || Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
                 or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge or Trigger.SelfCountersAdded
@@ -122,6 +126,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasDiscardEvents { get; }
     internal bool HasManaModels { get; }
     internal bool HasLandModels { get; }
+    internal bool HasCombatDamageTakenRules { get; }
     internal bool HasCreatureEntryRules { get; }
     internal bool HasEntryReplacements { get; }
     internal bool HasMagecraftRules { get; }
@@ -152,6 +157,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasHistoricCastEvents { get; }
     internal bool HasAltarEntryEvents { get; }
     internal bool HasTokenGreenMana { get; }
+    internal bool HasArtifactManaGroups { get; }
     internal bool HasTookFoodReplacement { get; }
     internal bool NeedsTriggerQueue { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> ComboAttempts { get; }

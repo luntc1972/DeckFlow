@@ -1,0 +1,8 @@
+{
+  "card": "Stormcarved Coast",
+  "note": "Requires two other lands to enter untapped.",
+  "landEntry": {
+    "condition": "minimumLands",
+    "count": 2
+  }
+}

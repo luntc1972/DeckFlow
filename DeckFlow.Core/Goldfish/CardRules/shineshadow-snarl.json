@@ -1,0 +1,11 @@
+{
+  "card": "Shineshadow Snarl",
+  "note": "Enters untapped if a Plains or Swamp card can be revealed from hand.",
+  "landEntry": {
+    "condition": "revealLand",
+    "types": [
+      "Plains",
+      "Swamp"
+    ]
+  }
+}

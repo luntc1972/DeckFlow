@@ -1,0 +1,12 @@
+{
+  "card": "Isolated Chapel",
+  "note": "Enters untapped if you control a Plains or Swamp.",
+  "landEntry": {
+    "condition": "minimumTypedLands",
+    "count": 1,
+    "types": [
+      "Plains",
+      "Swamp"
+    ]
+  }
+}

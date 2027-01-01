@@ -1,0 +1,8 @@
+{
+  "card": "Turbulent Moor",
+  "note": "Requires eight lands among opponents at the table to enter untapped.",
+  "landEntry": {
+    "condition": "minimumOpponentLands",
+    "count": 8
+  }
+}

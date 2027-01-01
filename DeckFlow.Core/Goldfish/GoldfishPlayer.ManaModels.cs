@@ -13,7 +13,6 @@ internal sealed partial class GoldfishPlayer
         "Talisman of Progress" or "Talisman of Creativity" or "Talisman of Hierarchy"
             => "Colorless mana or one life for colored mana.",
         "Pentad Prism" => "Sunburst from the colors available in the payment and spendable charge counters.",
-        "Springleaf Drum" => "Tap an untapped creature without a mana ability alongside the Drum.",
         "Songs of the Damned" => "Black mana equal to the creature cards in the graveyard.",
         "Cabal Ritual" => "Threshold checks the graveyard before adding black mana.",
         "Culling the Weak" => "Sacrifice a creature on cast for four black mana on resolution.",

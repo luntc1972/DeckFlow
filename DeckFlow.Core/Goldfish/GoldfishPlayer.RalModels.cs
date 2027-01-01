@@ -46,7 +46,6 @@ internal sealed partial class GoldfishPlayer
         "Radstorm" => "Storm copies for previous own casts this turn.",
         CracklingWit => "Otter, draw and storm emblem.",
         StormConduit => "Targeted damage on casts and copies, scry or copy the next spell.",
-        "Sapphire Medallion" => "Reduce blue spell generic costs.",
         "Silundi Vision // Silundi Isle" => "Find a spell in the top six.",
         "Temur Battle Rage" => "Approximate double strike as extra attacking power with conditional trample.",
         Stella => "Playable exile on the second spell for this turn and tap for copies.",
@@ -67,17 +66,9 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Checks whether this player ignores the maximum hand size.</summary>
     internal bool RalUnlimitedHand() => Board.Exists(p => !p.Land && p.Card.Name is "Wizard Class" or "Proft's Eidetic Memory");
 
-    /// <summary>Checks blue mana symbols and the temporary transformed Ral discount before cost payment.</summary>
-    internal int RalBlueDiscount(GoldfishCard card)
-    {
-        int discount = _ralDiscountUntil > Driver.OwnTurns && card.IsInstantOrSorcerySpell ? 1 : 0;
-        if (card.CastingCost.Symbols.Any(symbol => (symbol.Colors & ManaColor.Blue) != 0))
-        {
-            discount += Board.Count(p => !p.Land && p.Card.Name == "Sapphire Medallion");
-        }
-
-        return discount;
-    }
+    /// <summary>Applies the temporary transformed Ral discount before cost payment.</summary>
+    internal int RalDiscount(GoldfishCard card) =>
+        _ralDiscountUntil > Driver.OwnTurns && card.IsInstantOrSorcerySpell ? 1 : 0;
 
     /// <summary>Selects a creature to receive counters, preferring immediate attackers.</summary>
     private Permanent? RalTarget() => Board.Where(p => p.Creature && !p.Removed)

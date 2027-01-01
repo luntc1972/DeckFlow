@@ -1,0 +1,12 @@
+{
+  "card": "Sulfur Falls",
+  "note": "Enters untapped if you control an Island or Mountain.",
+  "landEntry": {
+    "condition": "minimumTypedLands",
+    "count": 1,
+    "types": [
+      "Island",
+      "Mountain"
+    ]
+  }
+}

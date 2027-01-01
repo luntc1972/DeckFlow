@@ -1,0 +1,12 @@
+{
+  "card": "Hinterland Harbor",
+  "note": "Enters untapped if you control a Forest or Island.",
+  "landEntry": {
+    "condition": "minimumTypedLands",
+    "count": 1,
+    "types": [
+      "Forest",
+      "Island"
+    ]
+  }
+}

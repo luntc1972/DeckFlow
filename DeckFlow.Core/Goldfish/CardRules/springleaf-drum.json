@@ -1,0 +1,13 @@
+{
+  "card": "Springleaf Drum",
+  "note": "Taps together with an untapped creature for one mana of any color.",
+  "rules": [
+    {
+      "line": "{T}, Tap an untapped creature you control: Add one mana of any color.",
+      "when": "manaAbility",
+      "do": [
+        { "action": "tapWithCreatureForMana" }
+      ]
+    }
+  ]
+}

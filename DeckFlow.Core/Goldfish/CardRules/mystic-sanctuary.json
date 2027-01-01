@@ -1,0 +1,11 @@
+{
+  "card": "Mystic Sanctuary",
+  "note": "Requires three other Islands to enter untapped.",
+  "landEntry": {
+    "condition": "minimumTypedLands",
+    "count": 3,
+    "types": [
+      "Island"
+    ]
+  }
+}

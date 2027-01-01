@@ -41,7 +41,7 @@ The pilot chooses to search. Both types must match the same card. An artifact th
 ## Which lines qualify?
 
 - Use an exact card name and copy the front-face Oracle line. For scaling tokens on entry, copy the entire printed line including quoted abilities and reminder text. For other actions, the profiler strips reminder text when matching. Escape any double quotes inside a JSON string as `\"`. Match one wholly unread line. The profiler supplies the current Station threshold even when the number is on a preceding line.
-- A rule cannot replace a generic effect, a native ability, a special search or a land-ramp action. Urza, Lord High Artificer and Captain Sisay reserve their activated abilities and allow rules on separate unread lines. Lieutenant Commander Data and Ral, Crackling Wit also keep their activated abilities. Their cast triggers come from JSON. The Cabbage Merchant reserves its combat-damage trigger. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
+- A rule cannot replace a generic effect, a native ability, a special search or a land-ramp action. Urza, Lord High Artificer and Captain Sisay reserve their activated abilities and allow rules on separate unread lines. Lieutenant Commander Data and Ral, Crackling Wit also keep their activated abilities. Their cast triggers come from JSON. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
 - Set a short `note` describing the supported behavior. A covered line does not mean all of the card’s abilities work. Genesis Device’s activated sacrifice ability remains outside these rules.
 - The optional folder accepts top-level JSON files, one file per card, up to 64 KiB per file. A replacement of a bundled card must cover its bundled lines. To turn the card’s rules off entirely use `{"card":"The Seriema","enabled":false}`. Removing that file restores the embedded selection on the next invocation.
 - `--no-ai-cards` controls saved readings separately. `--ai-cards` imports and saves readings. `--card-rules` selects local files for the current command.
@@ -174,9 +174,38 @@ These table-only events watch each opponent separately. Omit `controller` and `s
 
 List actions in printed order. Queued life-gain triggers wait for the rule to finish. A draw must come last because some native draw reactions resolve immediately. Leave lines with actions after a draw unmodeled.
 
+## Land entry conditions
+
+Use `landEntry` in place of `rules` to set the tap condition on a land face. Use the exact full card name, including both names on a modal double-faced card. The simulator checks the condition before adding the land. A land entering this way does not count itself. This setting leaves unrelated abilities and line coverage intact.
+
+```json
+{
+  "card": "Glacial Fortress",
+  "note": "Enters untapped if you control a Plains or Island.",
+  "landEntry": { "condition": "minimumTypedLands", "count": 1, "types": ["Plains", "Island"] }
+}
+```
+
+| Condition | When the land can enter untapped |
+| --- | --- |
+| `minimumLands`, `minimumBasicLands`, `minimumTypedLands` | You control at least `count` matching lands. For typed lands, give a `types` list. A dual land matching two types counts once. |
+| `maximumLands` | You control at most `count` lands. |
+| `revealLand` | You can show a land in hand matching any of the supplied `types`. Omit `count`. |
+| `minimumOpponents`, `minimumOpponentLands` | At least `count` opponents remain or they control at least `count` lands in total, respectively. Solo play uses the normal land profile for the opponent land count. |
+| `legendaryCreature` | You control a legendary creature. Omit `count`. |
+| `payLife` | The pilot pays `count` life when current life exceeds both `lifeFloor` and the cost. A forced tapped entry or a separate effect granting untapped entry skips payment. |
+
+Use integers from 1 to 100 and distinct basic land types from `Plains`, `Island`, `Swamp`, `Mountain` and `Forest`. See [Breeding Pool](../DeckFlow.Core/Goldfish/CardRules/breeding-pool.json) for the payment example. Disabling a land definition restores the tap behavior from its underlying land profile.
+
 ## Opponent casts and native abilities
 
-[The Cabbage Merchant](../DeckFlow.Core/Goldfish/CardRules/the-cabbage-merchant.json) uses `opponentCastsSpell` with scope `noncreature` and a single `createToken` action. In the stack pilot, the Food trigger goes above the spell. Players can respond before the Food exists. The legacy scheduler checks listeners before casting flash responses, so a Merchant entering in response sees only later spells. It charges the shared trigger budget and skips the reaction when that budget is exhausted. A local file containing `{"card":"The Cabbage Merchant","enabled":false}` disables that rule. Creatures dealing combat damage to the controller still cause Food sacrifices. This change does not implement the separate mana ability.
+[The Cabbage Merchant](../DeckFlow.Core/Goldfish/CardRules/the-cabbage-merchant.json) uses `opponentCastsSpell` with scope `noncreature` and a single `createToken` action. In the stack pilot, the Food trigger goes above the spell. Players can respond before the Food exists. The legacy scheduler checks listeners before casting flash responses, so a Merchant entering in response sees only later spells. It charges the shared trigger budget and skips the reaction when that budget is exhausted. A local file containing `{"card":"The Cabbage Merchant","enabled":false}` disables all three abilities.
+
+- Use `creatureDealsCombatDamageToYou` with `{"action":"sacrificeToken","token":"food"}` to sacrifice one token per creature that deals combat damage to the controller. The trigger chooses a resource on resolution, including tapped tokens. The other supported token types are `clue`, `blood` and `treasure`.
+- Use `manaAbility` with `{"action":"tapWithCreatureForMana"}` to tap the source and an untapped creature for one mana of any color. [Springleaf Drum](../DeckFlow.Core/Goldfish/CardRules/springleaf-drum.json) can use a creature that just entered. The pilot pairs the source with an otherwise idle creature, keeping it out of convoke and other mana payments. During a ritual forecast it tracks both taps before planning the follow-up spell.
+- Use `manaAbility` with `{"action":"tapArtifactsForMana","subtype":"food","count":2}` to tap two untapped Foods for one mana of any color. The source can be tapped. This activation bypasses the stack and can use tokens or printed artifact subtypes. The other supported subtypes are `clue` and `blood`. Enter a cost from 1 to 100. A payment cannot also spend those artifacts through another mana ability.
+
+The five Medallions use the shipped `spellsCostLess` effect. Set `spells` to `white`, `blue`, `black`, `red` or `green` to match the spell’s color. Each matching permanent reduces only the generic part of the cost. See [Sapphire Medallion](../DeckFlow.Core/Goldfish/CardRules/sapphire-medallion.json).
 
 For a partial migration, remove the old C# handler for the migrated line. Add the exact card name and the prefixes of abilities that C# still handles to [NativeLinePrefixes.json](../DeckFlow.Core/Goldfish/NativeLinePrefixes.json). Include alternate printed forms where needed, such as the two minus signs on loyalty abilities. A prefix must identify only the ability being retained. Test the default, an override and disabled rules. Once the last native handler is gone, remove the reservation.
 
@@ -221,6 +250,9 @@ Each rule contains a printed `line`, a `when` event and an ordered `do` array. T
 | `castOrCopyInstantOrSorcery` or `opponentCastsSpell` | `createToken` | One action. Set `token` to `treasure` or `food` and `count` from 1 to 100. |
 | `opponentCastsSpell` | `drainCaster` | Supply `count` from 1 to 100. The caster loses that much life and the controller gains that much. |
 | `opponentCastsSpell` | `recruit` | No additional fields. |
+| `creatureDealsCombatDamageToYou` | `sacrificeToken` | One action. Set `token` to `food`, `clue`, `blood` or `treasure`. |
+| `manaAbility` | `tapWithCreatureForMana` | Tap the source and one untapped creature. No additional fields. |
+| `manaAbility` | `tapArtifactsForMana` | One action. Set `subtype` to `food`, `clue` or `blood` and `count` to the number of artifacts tapped for one mana of any color. |
 | `continuous` | `addPowerPerArtifact` | Supply `count` from 1 to 100. The source gains that much power per artifact you control while it is a creature. |
 | `continuous` | `grantIndestructible` | `to` is a filter object selecting protected permanents you control. Use `excludeSource: true` for “other”. |
 

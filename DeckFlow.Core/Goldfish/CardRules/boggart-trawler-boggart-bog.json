@@ -1,0 +1,9 @@
+{
+  "card": "Boggart Trawler // Boggart Bog",
+  "note": "Pays 3 life to enter untapped when above 8 life unless untapped entry is already granted.",
+  "landEntry": {
+    "condition": "payLife",
+    "count": 3,
+    "lifeFloor": 8
+  }
+}

@@ -16,6 +16,9 @@ internal enum GoldfishOperation
     GrantIndestructible,
     AddPowerPerArtifact,
     ShippedEffect,
+    TapArtifactsForMana,
+    TapWithCreatureForMana,
+    SacrificeToken,
 }
 
 internal enum GoldfishSourceCounter

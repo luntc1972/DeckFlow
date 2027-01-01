@@ -20,7 +20,7 @@ public sealed class GoldfishMerchantTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void Cast_OpponentNoncreatureSpell_OnlyEnabledRuleCreatesFoodAndDamageStillConsumesIt(bool stack, bool disabled)
+    public void Cast_OpponentNoncreatureSpell_OnlyEnabledRulesCreateAndConsumeFood(bool stack, bool disabled)
     {
         var merchant = ProfileMerchant(disabled
             ? LocalRules($$"""{"card":"{{Merchant}}","enabled":false}""")
@@ -72,14 +72,14 @@ public sealed class GoldfishMerchantTests
                 }
                 Assert.Equal(disabled ? 0 : 1, Food());
 
-                // Seed an extra token so the disabled case still tests the independent damage ability.
+                // A disabled card must leave even a pre-existing token alone.
                 owner.MakeTokens(GoldfishTokenType.Food, 1);
-                // Make the Merchant's controller the only lethal target and leave no blocker.
+                // The Merchant is the largest threat, but cannot block while tapped.
                 owner.Tap(owner.Board.Single(piece => piece.Card.Name == Merchant));
-                game.Seats[0].Life = 2;
+                double before = game.Seats[0].Life;
                 TableCombat.Attack(game, active, [active.Player.Board.Single(piece => piece.Card.Name == "Bear")]);
-                Assert.True(game.Seats[0].Life <= 0);
-                Assert.Equal(disabled ? 0 : 1, Food());
+                Assert.Equal(before - 2, game.Seats[0].Life);
+                Assert.Equal(1, Food());
                 checkedDamage = true;
             }
         });
@@ -91,7 +91,7 @@ public sealed class GoldfishMerchantTests
         }
         else
         {
-            Assert.Equal(CastLine, Assert.Single(merchant.Rules).Line);
+            Assert.Equal([CastLine, DamageLine, ManaLine], merchant.Rules.Select(rule => rule.Line));
         }
     }
 
@@ -126,28 +126,123 @@ public sealed class GoldfishMerchantTests
         Assert.True(checkedResponse);
     }
 
-    [Fact]
-    public void Profile_LocalOverrideCannotClaimDamageLine_RejectsDuplicateOwner()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Combat_TwoCreaturesConnect_QueuesOneTypedSacrificeForEach(bool stack)
     {
+        const string name = "Mysterious Curator";
+        const string line = "Whenever a creature deals combat damage to you, sacrifice a Clue token.";
         var rules = LocalRules($$"""
             {
-              "card": "{{Merchant}}",
-              "note": "Attempts to take over a native combat trigger.",
+              "card": "{{name}}",
+              "note": "Lose one Clue for each creature that connects.",
               "rules": [
-                { "line": "{{CastLine}}", "when": "opponentCastsSpell", "scope": "noncreature",
-                  "do": [{ "action": "createToken", "token": "food", "count": 1 }] },
-                { "line": "{{DamageLine}}", "when": "enters", "do": [{ "action": "draw", "count": 1, "choice": "required" }] }
+                { "line": "{{line}}", "when": "creatureDealsCombatDamageToYou",
+                  "do": [{ "action": "sacrificeToken", "token": "clue" }] }
               ]
             }
             """);
-        var error = Assert.Throws<InvalidDataException>(() => ProfileMerchant(rules));
-        Assert.Contains("native ability owns this line", error.Message);
+        var listener = ProfileListener(rules, name, line);
+        var decks = Create();
+        decks[0] = Deck([Blank], [listener]);
+        decks[1] = Deck([Blank], [Creature("Bear", 2) with { HasHaste = true }, Creature("Cat", 1) with { HasHaste = true }]);
+        var observed = new List<int>();
+        GoldfishPlayer? observer = null;
+        var pilot = new GoldfishStackPilot
+        {
+            UseCardModels = true,
+            BeforePriority = _ =>
+            {
+                if (observer is not null)
+                {
+                    int clues = observer.ResourceTokenCount(GoldfishTokenType.Clue);
+                    observed.Add(clues);
+                    // Both abilities are already on the stack. Removing the listener cannot undo the second.
+                    if (clues == 2 && observer.Board.FirstOrDefault(piece => piece.Card.Name == name) is { } source)
+                    {
+                        observer.Remove(source);
+                    }
+                }
+            },
+        };
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: stack ? pilot : null);
+        var owner = game.Seats[0].Player;
+        bool checkedDamage = false;
+        game.Run(default, active =>
+        {
+            if (game.Turn == 1)
+            {
+                Assert.True(owner.Cast(1, free: true));
+                owner.Tap(owner.Board.Single(piece => piece.Card.Name == name));
+                owner.MakeTokens(GoldfishTokenType.Clue, 3);
+                owner.MakeTokens(GoldfishTokenType.Food, 1);
+            }
+            if (game.Turn == 2)
+            {
+                Assert.True(active.Player.Cast(1, free: true));
+                Assert.True(active.Player.Cast(2, free: true));
+                double before = game.Seats[0].Life;
+                observer = owner;
+                TableCombat.Attack(game, active, active.Player.Board.Where(piece => piece.Card.Name is "Bear" or "Cat").ToArray());
+                observer = null;
+                Assert.Equal(before - 3, game.Seats[0].Life);
+                Assert.Equal(1, owner.ResourceTokenCount(GoldfishTokenType.Clue));
+                Assert.Equal(1, owner.ResourceTokenCount(GoldfishTokenType.Food));
+                if (stack)
+                {
+                    Assert.Equal([3, 2, 1], observed.Distinct());
+                }
+                checkedDamage = true;
+            }
+        });
+        Assert.True(checkedDamage);
     }
 
-    private static GoldfishCard ProfileMerchant(GoldfishCardRules rules)
+    [Fact]
+    public void Load_OverrideOmitsOnlyCombatTrigger_RejectsPartialDefinition()
     {
-        string text = CastLine + "\n" + DamageLine + "\n" + ManaLine;
-        var source = Card(Merchant, "Legendary Creature — Human Citizen", text, "{2}{G}", 3) with
+        var error = Assert.Throws<InvalidDataException>(() => LocalRules($$"""
+            {
+              "card": "{{Merchant}}",
+              "note": "Omit combat damage.",
+              "rules": [
+                { "line": "{{CastLine}}", "when": "opponentCastsSpell", "scope": "noncreature",
+                  "do": [{ "action": "createToken", "token": "food", "count": 1 }] },
+                { "line": "{{ManaLine}}", "when": "manaAbility",
+                  "do": [{ "action": "tapArtifactsForMana", "subtype": "food", "count": 2 }] }
+              ]
+            }
+            """));
+        Assert.Contains("partial override removes", error.Message);
+        Assert.Contains(DamageLine, error.Message);
+    }
+
+    [Theory]
+    [InlineData("""{"action":"sacrificeToken","token":"creature"}""")]
+    [InlineData("""{"action":"sacrificeToken","token":"food","count":2}""")]
+    [InlineData("""{"action":"sacrificeToken","token":"food"},{"action":"sacrificeToken","token":"clue"}""")]
+    public void Load_UnsupportedDamageAction_RejectsRule(string actions)
+    {
+        var error = Assert.Throws<InvalidDataException>(() => LocalRules($$"""
+            {
+              "card": "Faulty Curator",
+              "note": "Invalid token sacrifice.",
+              "rules": [
+                { "line": "{{DamageLine}}", "when": "creatureDealsCombatDamageToYou", "do": [{{actions}}] }
+              ]
+            }
+            """));
+        Assert.Contains("rules[0].do", error.Message);
+    }
+
+    internal static GoldfishCard ProfileMerchant(GoldfishCardRules rules) =>
+        ProfileListener(rules, Merchant, CastLine + "\n" + DamageLine + "\n" + ManaLine);
+
+    private static GoldfishCard ProfileListener(GoldfishCardRules rules, string name, string text)
+    {
+        var source = Card(name, "Legendary Creature — Human Citizen", text, "{2}{G}", 3) with
         {
             Power = "2",
             Toughness = "2",
@@ -157,10 +252,10 @@ public sealed class GoldfishMerchantTests
             new DeckCardEntry { Card = source, Quantity = 1 },
             new DeckCardEntry { Card = Card("Filler", "Artifact", ""), Quantity = 59 },
         ], cardRules: rules);
-        return deck.Library.Single(card => card.Name == Merchant);
+        return deck.Library.Single(card => card.Name == name);
     }
 
-    private static GoldfishCardRules LocalRules(string json)
+    internal static GoldfishCardRules LocalRules(string json)
     {
         var folder = Directory.CreateTempSubdirectory();
         try

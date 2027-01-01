@@ -105,6 +105,9 @@ internal sealed partial class GoldfishPlayer
 
         switch (action.Action)
         {
+            case GoldfishOperation.SacrificeToken when action.Resource is { } resource:
+                TrySacrificeTokens(resource, amount);
+                break;
             case GoldfishOperation.CreateToken when action.Resource is { } token:
                 MakeTokens(token, amount);
                 break;

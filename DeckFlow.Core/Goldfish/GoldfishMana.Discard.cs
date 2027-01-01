@@ -95,7 +95,8 @@ internal sealed partial class GoldfishMana
     {
         int life = (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife;
         if (!player.HasBogWitchMana || player.Driver.Finished || !cost.IsPayable || life < 0
-            || SelectManaDiscard(excluded, pending) < 0)
+            || SelectManaDiscard(excluded, pending) < 0
+            || (_groups is not null && Pay(cost, tax, spend: false, reserve: reserve, unavailable: unavailable, effectLife: effectLife)))
         {
             return null;
         }
@@ -111,27 +112,29 @@ internal sealed partial class GoldfishMana
             }
 
             seedExcluded[^1] = witch.Id;
-            Refresh(seedExcluded);
-            if (!CanPay(BogWitchSeed, tax: 0, reserve: null, life))
+            Refresh(seedExcluded, cost: cost, reserve: reserve);
+            int option = 0;
+            do
             {
-                continue;
-            }
+                if (!CanPay(BogWitchSeed, tax: 0, reserve: null, life))
+                {
+                    continue;
+                }
 
-            int used = Array.IndexOf(_spent, 1, 0, _sourceCount);
-            if (used < 0)
-            {
-                continue;
-            }
+                int used = Array.IndexOf(_spent, 1, 0, _sourceCount);
+                int floating = _floating.Count;
+                if (used < 0 || !SpendForecastWitchSeed(used, ref floating))
+                {
+                    continue;
+                }
 
-            int floating = _floating.Count;
-            if (SpendForecastWitchSeed(used, ref floating))
-            {
                 AddForecastFloating(new Mana(ManaColor.Black, 3), floating++);
                 if (CanPay(cost, tax, reserve, life, persistentReserve: player.Driver.KeepsReserveUntapped, floatingCount: floating))
                 {
                     return witch;
                 }
             }
+            while (TryNextForecast(seedExcluded, cost, reserve, option++, extraPips: 1));
         }
 
         return null;
@@ -141,7 +144,7 @@ internal sealed partial class GoldfishMana
     private bool SpendForecastWitchSeed(int used, ref int floating)
     {
         Mana remaining = _sources[used] with { Amount = _sources[used].Amount - 1 };
-        if (used <= floating)
+        if (used <= floating || _groups?.IsGroupSlot(used) == true)
         {
             _sources[used] = remaining;
             return true;

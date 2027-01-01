@@ -299,7 +299,13 @@ public static class GoldfishReadingReader
             "instant" => GoldfishSpellFilter.Instant,
             "sorcery" => GoldfishSpellFilter.Sorcery,
             "instantOrSorcery" => GoldfishSpellFilter.InstantOrSorcery,
-            _ => throw Invalid(path + ".spells", "expected all, creature, noncreature, artifact, instant, sorcery or instantOrSorcery"),
+            "white" => GoldfishSpellFilter.White,
+            "blue" => GoldfishSpellFilter.Blue,
+            "black" => GoldfishSpellFilter.Black,
+            "red" => GoldfishSpellFilter.Red,
+            "green" => GoldfishSpellFilter.Green,
+            _ => throw Invalid(path + ".spells",
+                "expected all, creature, noncreature, artifact, instant, sorcery, instantOrSorcery, white, blue, black, red or green"),
         } : default;
 
         Cost? cost = null;

@@ -1,0 +1,7 @@
+{
+  "card": "Rivendell",
+  "note": "Requires a legendary creature to enter untapped.",
+  "landEntry": {
+    "condition": "legendaryCreature"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "card": "Temple Garden",
+  "note": "Pays 2 life to enter untapped when above 8 life unless untapped entry is already granted.",
+  "landEntry": {
+    "condition": "payLife",
+    "count": 2,
+    "lifeFloor": 8
+  }
+}

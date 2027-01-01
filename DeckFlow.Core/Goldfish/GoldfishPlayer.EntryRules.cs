@@ -57,11 +57,11 @@ internal sealed partial class GoldfishPlayer
                     continue;
                 }
 
-                _triggers.EnqueueEntryRule(this, source, index);
+                _triggers.EnqueueRule(this, source, index);
                 queued = true;
                 if (doubled)
                 {
-                    _triggers.EnqueueEntryRule(this, source, index);
+                    _triggers.EnqueueRule(this, source, index);
                 }
             }
         }

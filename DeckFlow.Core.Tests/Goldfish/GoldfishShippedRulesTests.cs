@@ -1,4 +1,5 @@
 using DeckFlow.Core.Goldfish;
+using DeckFlow.Core.Manabase;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishCardProfilerTests;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
@@ -46,6 +47,76 @@ public sealed class GoldfishShippedRulesTests
             Assert.Equal(artifact ? 2 : 3, active.Player.CostToPay(2, out _).Generic);
             Assert.Equal(artifact ? 3 : 2, active.Player.CostToPay(3, out _).Generic);
         });
+    }
+
+    [Theory]
+    [InlineData("Sapphire Medallion", "Blue", "{U}", true)]
+    [InlineData("Sapphire Medallion", "Blue", "{U}", false)]
+    [InlineData("Pearl Medallion", "White", "{W}", true)]
+    [InlineData("Jet Medallion", "Black", "{B}", false)]
+    [InlineData("Ruby Medallion", "Red", "{R}", true)]
+    [InlineData("Emerald Medallion", "Green", "{G}", false)]
+    public void CostToPay_ColorReducer_UsesSpellColorAndOnlyReducesGenericMana(string name, string color, string pip, bool stack)
+    {
+        string line = color + " spells you cast cost {1} less to cast.";
+        var deck = Profile(Card(name, "Artifact", line, "{2}", 2),
+            Card("Matching", "Sorcery", "", "{2}" + pip, 3),
+            Card("Uncolored", "Artifact", "", "{2}", 2),
+            Card("Devoid", "Creature", "Devoid", "{2}" + pip, 3),
+            Card("Mixed", "Creature", "", "{2}{W}{U}{B}{R}{G}", 7),
+            Card("Other", "Instant", "", pip == "{U}" ? "{2}{R}" : "{2}{U}", 3));
+        var reducer = deck.Library[0];
+        Assert.Equal(EffectKind.SpellsCostLess, Assert.Single(reducer.Effects).Kind);
+
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], deck.Library.Take(6).ToArray());
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true },
+            stackPilot: stack ? new GoldfishStackPilot { UseCardModels = true } : null);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            var player = active.Player;
+            player.Hand.Remove(1);
+            player.Resolve(1);
+            var cost = player.CostToPay(2, out _);
+            Assert.Equal(1, cost.Generic);
+            Assert.Single(cost.Symbols);
+            Assert.Equal(2, player.CostToPay(3, out _).Generic);
+            Assert.Equal(2, player.CostToPay(4, out _).Generic);
+            Assert.Equal(1, player.CostToPay(5, out _).Generic);
+            Assert.Equal(2, player.CostToPay(6, out _).Generic);
+            player.Remove(Assert.Single(player.Board, piece => piece.Card.Name == name));
+            Assert.Equal(2, player.CostToPay(2, out _).Generic);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CostToPay_SapphireMedallion_OnlyActiveJsonReducesCommanderTax(bool disabled)
+    {
+        var rules = disabled
+            ? GoldfishMerchantTests.LocalRules("""{"card":"Sapphire Medallion","enabled":false}""")
+            : GoldfishCardRules.Default;
+        var source = Card("Sapphire Medallion", "Artifact", "Blue spells you cast cost {1} less to cast.", "{2}", 2);
+        var (commanders, library) = GoldfishCardProfiler.ProfileCards([
+            new DeckCardEntry { Card = Card("Captain", "Legendary Creature", "", "{U}", 1), Quantity = 1, IsCommander = true },
+            new DeckCardEntry { Card = source, Quantity = 1 },
+        ], rules);
+        var player = new GoldfishGame(Deck(commanders.ToArray(), library.ToArray()), null, 1, 0, new GoldfishStatistics(),
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }).Player!;
+        player.Open();
+        player.Hand.Remove(1);
+        player.Resolve(1);
+        player.TakeFromOrigin(0);
+        var cost = player.CostToPay(0, out int tax);
+        Assert.Equal(disabled ? 2 : 1, cost.Generic + tax);
+        Assert.Single(cost.Symbols);
     }
 
     [Theory]

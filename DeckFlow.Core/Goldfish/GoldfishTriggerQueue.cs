@@ -174,8 +174,8 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
         }
     }
 
-    /// <summary>Queues an entry rule with the same budget and cycle protection as native listeners.</summary>
-    internal void EnqueueEntryRule(GoldfishPlayer controller, GoldfishPlayer.Permanent source, int ruleIndex)
+    /// <summary>Queues a single-action rule with the same budget and cycle protection as native listeners.</summary>
+    internal void EnqueueRule(GoldfishPlayer controller, GoldfishPlayer.Permanent source, int ruleIndex)
     {
         if (BeginEvent())
         {
@@ -209,10 +209,14 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
 
             _path = _paths.Count;
             _paths.Add(entry);
-            var effect = entry.EffectIndex >= 0
-                ? entry.Source.Card.Effects[entry.EffectIndex]
-                : entry.Source.Card.Rules[~entry.EffectIndex].Actions[0].Effect
-                    ?? throw new InvalidOperationException("Missing compiled creature entry effect.");
+            if (entry.EffectIndex < 0)
+            {
+                var rule = entry.Source.Card.Rules[~entry.EffectIndex];
+                entry.Controller.ResolveRuleAction(entry.Source, rule.Actions[0], 1);
+                continue;
+            }
+
+            var effect = entry.Source.Card.Effects[entry.EffectIndex];
             GoldfishEffects.ApplyEffect(entry.Controller, effect, entry.Source, entry.Amount, entry.CasterPosition, entry.Subject);
         }
 

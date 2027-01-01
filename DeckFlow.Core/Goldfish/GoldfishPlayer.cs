@@ -178,7 +178,7 @@ internal sealed partial class GoldfishPlayer
         _shuffle = shuffle;
         _script = script;
         PolicyRandom = policy;
-        Mana = new GoldfishMana(this);
+        Mana = new GoldfishMana(this, facts.HasArtifactManaGroups);
         Policy = new GoldfishPolicy(this, driver is TableGame.Seat ? facts.TableComboAttempts : facts.ComboAttempts,
             deck.BreakTiesBySlot, chooser);
     }
@@ -301,7 +301,7 @@ internal sealed partial class GoldfishPlayer
             return FreeCost;
         }
 
-        if (_models.HasRalModels && cost.Generic > 0 && RalBlueDiscount(card) is int reduction && reduction > 0)
+        if (_models.HasRalModels && cost.Generic > 0 && RalDiscount(card) is int reduction && reduction > 0)
         {
             cost = cost with { Generic = Math.Max(0, cost.Generic - reduction) };
             discounted = true;
@@ -350,6 +350,11 @@ internal sealed partial class GoldfishPlayer
         GoldfishSpellFilter.Instant => (card.Types & CardType.Instant) != 0,
         GoldfishSpellFilter.Sorcery => (card.Types & CardType.Sorcery) != 0,
         GoldfishSpellFilter.InstantOrSorcery => card.IsInstantOrSorcerySpell,
+        GoldfishSpellFilter.White => (card.PermanentColors & ManaColor.White) != 0,
+        GoldfishSpellFilter.Blue => (card.PermanentColors & ManaColor.Blue) != 0,
+        GoldfishSpellFilter.Black => (card.PermanentColors & ManaColor.Black) != 0,
+        GoldfishSpellFilter.Red => (card.PermanentColors & ManaColor.Red) != 0,
+        GoldfishSpellFilter.Green => (card.PermanentColors & ManaColor.Green) != 0,
         _ => false,
     };
 

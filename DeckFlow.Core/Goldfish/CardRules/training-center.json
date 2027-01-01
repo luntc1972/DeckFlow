@@ -1,0 +1,8 @@
+{
+  "card": "Training Center",
+  "note": "Requires two living opponents to enter untapped.",
+  "landEntry": {
+    "condition": "minimumOpponents",
+    "count": 2
+  }
+}

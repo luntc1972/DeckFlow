@@ -1,0 +1,11 @@
+{
+  "card": "Fortified Village",
+  "note": "Enters untapped if a Plains or Forest card can be revealed from hand.",
+  "landEntry": {
+    "condition": "revealLand",
+    "types": [
+      "Plains",
+      "Forest"
+    ]
+  }
+}

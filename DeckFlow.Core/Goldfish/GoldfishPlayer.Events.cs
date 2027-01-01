@@ -735,6 +735,33 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Collects the defender's listeners once per connecting creature, before combat deaths.</summary>
+    internal void QueueCombatDamageTaken()
+    {
+        if (!_models.HasCombatDamageTakenRules || _triggers is null)
+        {
+            return;
+        }
+
+        foreach (var source in Board)
+        {
+            if (source.Removed || source.Land)
+            {
+                continue;
+            }
+
+            var rules = source.Card.Rules;
+            for (int index = 0; index < rules.Count; index++)
+            {
+                var rule = rules[index];
+                if (rule.When == GoldfishRuleEvent.CreatureDealsCombatDamageToYou && source.Charge >= rule.MinimumCharge)
+                {
+                    _triggers.EnqueueRule(this, source, index);
+                }
+            }
+        }
+    }
+
     /// <summary>Applies the life gain and resolves the resulting listeners.</summary>
     internal void GainLife(int amount)
     {

@@ -1,0 +1,11 @@
+{
+  "card": "Vineglimmer Snarl",
+  "note": "Enters untapped if a Forest or Island card can be revealed from hand.",
+  "landEntry": {
+    "condition": "revealLand",
+    "types": [
+      "Forest",
+      "Island"
+    ]
+  }
+}

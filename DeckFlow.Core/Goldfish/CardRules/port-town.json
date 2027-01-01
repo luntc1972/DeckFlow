@@ -1,0 +1,11 @@
+{
+  "card": "Port Town",
+  "note": "Enters untapped if a Plains or Island card can be revealed from hand.",
+  "landEntry": {
+    "condition": "revealLand",
+    "types": [
+      "Plains",
+      "Island"
+    ]
+  }
+}

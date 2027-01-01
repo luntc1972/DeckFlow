@@ -1,0 +1,12 @@
+{
+  "card": "Sunpetal Grove",
+  "note": "Enters untapped if you control a Plains or Forest.",
+  "landEntry": {
+    "condition": "minimumTypedLands",
+    "count": 1,
+    "types": [
+      "Plains",
+      "Forest"
+    ]
+  }
+}

@@ -9,4 +9,9 @@ internal enum GoldfishSpellFilter
     Instant,
     Sorcery,
     InstantOrSorcery,
+    White,
+    Blue,
+    Black,
+    Red,
+    Green,
 }

@@ -77,6 +77,10 @@ public sealed class GoldfishCardRules
 
                     if (replacement.Enabled)
                     {
+                        if (bundled.LandEntry is not null && replacement.LandEntry is null)
+                        {
+                            errors.Add($"{replacement.Path} landEntry — disable the whole card or retain its land entry condition.");
+                        }
                         foreach (var old in bundled.Rules.Where(r => !replacement.Rules.Any(n => n.Line == r.Line)))
                         {
                             errors.Add($"{replacement.Path} rules — partial override removes \"{old.Line}\". Disable the whole card or retain this line.");
@@ -198,8 +202,8 @@ public sealed class GoldfishCardRules
 
         var migrated = definition.Rules.Where(rule => rule.Actions[0].Token.HasValue
             || rule.Actions.Any(action => action.Action is GoldfishOperation.AddPowerPerArtifact or GoldfishOperation.AddSourceCounters)
-            || rule.When is GoldfishRuleEvent.CastOrCopyInstantOrSorcery
-                or GoldfishRuleEvent.OpponentSearchesLibrary or GoldfishRuleEvent.OpponentDrawsSecondCard
+            || rule.When is GoldfishRuleEvent.ManaAbility or GoldfishRuleEvent.CastOrCopyInstantOrSorcery
+                or GoldfishRuleEvent.OpponentSearchesLibrary or GoldfishRuleEvent.OpponentDrawsSecondCard or GoldfishRuleEvent.CreatureDealsCombatDamageToYou
             || (rule.When == GoldfishRuleEvent.OpponentCastsSpell && rule.Actions[0].Action != GoldfishOperation.DrawUnlessPaid))
             .Select(rule => GoldfishStation.TryTier(rule.Line, out int tier, out _)
                 ? rule with { MinimumCharge = tier } : rule)
@@ -207,11 +211,32 @@ public sealed class GoldfishCardRules
         return migrated.Length == 0 ? card : card with { Rules = Array.AsReadOnly(migrated) };
     }
 
+    internal GoldfishLandEntry? LandEntry(string name) =>
+        _cards.TryGetValue(name, out var definition) && definition.Card == name && definition.Enabled
+            ? definition.LandEntry : null;
+
     internal GoldfishCard Bind(GoldfishCard card, int frontCount, string frontOracle)
     {
         if (!_cards.TryGetValue(card.Name, out var definition) || definition.Card != card.Name || !definition.Enabled)
         {
             return card;
+        }
+
+        if (definition.LandEntry is not null)
+        {
+            if (!card.HasLandFace && !card.IsLand)
+            {
+                if (definition.Local)
+                {
+                    throw new InvalidDataException($"{definition.Path} landEntry — {card.Name} has no land face.");
+                }
+                return card;
+            }
+            return card with
+            {
+                IsModelled = true,
+                SimulationNote = card.SimulationNote is { } native ? $"{native} {definition.Note}" : definition.Note,
+            };
         }
 
         var rules = new List<GoldfishCardRule>();
@@ -353,6 +378,11 @@ public sealed class GoldfishCardRules
                 continue;
             }
 
+            if (d.LandEntry is { } entry)
+            {
+                result.Add($"{owner} landEntry {GoldfishCardRuleReader.RuleName(entry.Condition)}");
+            }
+
             foreach (var rule in d.Rules)
             {
                 var bound = card.Rules.FirstOrDefault(r => r.Line == rule.Line);
@@ -368,7 +398,7 @@ public sealed class GoldfishCardRules
                     }
                 }
                 string modes = rule.When is GoldfishRuleEvent.OpponentCastsSpell
-                    or GoldfishRuleEvent.OpponentSearchesLibrary or GoldfishRuleEvent.OpponentDrawsSecondCard
+                    or GoldfishRuleEvent.OpponentSearchesLibrary or GoldfishRuleEvent.OpponentDrawsSecondCard or GoldfishRuleEvent.CreatureDealsCombatDamageToYou
                     || (rule.When == GoldfishRuleEvent.CastSpell && rule.Controller == "opponent") ? "table only" : "solo and table";
                 string status = bound is null ? "unsupported, skipped"
                     : $"matched {RuleName(bound.When)}, minimum charge {bound.MinimumCharge}, {modes}";

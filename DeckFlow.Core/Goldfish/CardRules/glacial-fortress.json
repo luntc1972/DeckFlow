@@ -1,0 +1,12 @@
+{
+  "card": "Glacial Fortress",
+  "note": "Enters untapped if you control a Plains or Island.",
+  "landEntry": {
+    "condition": "minimumTypedLands",
+    "count": 1,
+    "types": [
+      "Plains",
+      "Island"
+    ]
+  }
+}
