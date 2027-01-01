@@ -242,7 +242,7 @@ After combat, the table pilot saves surplus Food once it has recovered its start
 
 [Graveyard play](docs/goldfish-card-rules.md#playing-cards-from-the-graveyard) tracks the actual card milled by Tablet of Discovery and the per-turn permission from Lurrus.
 
-[Spacecraft triggers](docs/goldfish-card-rules.md#spacecraft-triggers) configure attacks, entry and death triggers, and combat damage for Dawnsire, Defiant, Enterprise-C, Enterprise-E and Prometheus.
+[Spacecraft triggers](docs/goldfish-card-rules.md#spacecraft-triggers) configure attacks, entry and death triggers, and combat damage for Dawnsire, Defiant, Enterprise-C, Enterprise-E and Prometheus. Simultaneous deaths across the table finish before a death trigger resolves.
 
 [Shared combat and timing keywords](docs/goldfish-card-rules.md#shared-combat-and-timing-keywords) support combined strike keywords in the stack pilot and variable printed instant and sorcery discounts.
 

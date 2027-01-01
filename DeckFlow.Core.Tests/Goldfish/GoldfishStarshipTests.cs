@@ -147,6 +147,109 @@ public sealed class GoldfishStarshipTests
         });
     }
 
+    [Theory]
+    [InlineData(false, "fixed")]
+    [InlineData(true, "fixed")]
+    [InlineData(false, "shrink")]
+    [InlineData(true, "shrink")]
+    [InlineData(false, "damage")]
+    [InlineData(true, "damage")]
+    [InlineData(false, "combat")]
+    [InlineData(true, "combat")]
+    [InlineData(false, "power")]
+    [InlineData(true, "power")]
+    [InlineData(false, "lethal")]
+    [InlineData(true, "lethal")]
+    public void Resolve_SimultaneousDeaths_OnlySurvivingOpponentsSeeExchangeDraws(bool stack, string action)
+    {
+        const string text = "Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life.";
+        var source = Card("Sheoldred, the Apocalypse", "Legendary Creature — Phyrexian Praetor", text, "{2}{B}{B}", 4)
+            with
+        { Power = "4", Toughness = "5" };
+        var (_, library) = GoldfishCardProfiler.ProfileCards([new DeckCardEntry { Card = source, Quantity = 1 }],
+            GoldfishCardRules.Default);
+        var punisher = Assert.Single(library);
+        var witness = TableTestDecks.Creature("Witness", 1, new Effect(EffectKind.LifeGain, Trigger.OtherCreatureDies, 1))
+            with
+        { Toughness = 1 };
+        var owner = Deck([Blank], [Read(Exchange, ExchangeText, ship: true)]);
+        var pilot = stack ? new GoldfishStackPilot { UseCardModels = true } : null;
+        var game = new TableGame([owner, Deck([Blank], [punisher, witness]), Deck([Blank], [punisher]), Deck([Blank], [])],
+            7, 0, [0, 1, 2, 3], new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true }, stackPilot: pilot);
+        bool ran = false;
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            Assert.True(seat.Player.Cast(1, free: true));
+            var ship = Assert.Single(seat.Player.Board);
+            ship.Charge = 3;
+            var rival = game.Seats[1];
+            var dying = Enter(rival, 1);
+            var listener = Enter(rival, 2);
+            var survivor = Enter(game.Seats[2], 1);
+            GoldfishEffects.AddPowerCounters(game.Seats[2].Player, survivor, 1, notify: false);
+            var before = seat.Player.Hand.ToArray();
+            Assert.NotEmpty(before);
+            double life = seat.Life;
+            double rivalLife = rival.Life;
+            int damage = action is "damage" or "power" ? 5 : 0;
+            bool lethal = action == "lethal";
+            bool combat = action == "combat" || lethal;
+
+            void ResolveDeaths()
+            {
+                switch (action)
+                {
+                    case "fixed":
+                        seat.Sweep(new(TableRemoval.Kind.Sweep, TableRemoval.Victims.Creature, ToughnessLimit: 5));
+                        break;
+                    case "power":
+                        TableCombat.DealDamageByPower(seat.Player, AddCreature(seat, TableTestDecks.Creature("Dealer", 5)));
+                        break;
+                    case "lethal":
+                    case "combat":
+                        game.ResolveCombat(seat, rival, lethal ? 42 : 3, 4, 2, false, [ship], [dying, listener]);
+                        break;
+                    default:
+                        game.ResolveVariableSweep(seat, Blank, damage > 0, 5);
+                        break;
+                }
+            }
+
+            if (pilot is null)
+            {
+                ResolveDeaths();
+            }
+            else
+            {
+                pilot.AdvanceTurnAction(ResolveDeaths);
+            }
+
+            Assert.DoesNotContain(ship, seat.Player.Board);
+            Assert.Empty(rival.Player.Board);
+            Assert.Equal(lethal, rival.Loss is not null);
+            Assert.Same(survivor, Assert.Single(game.Seats[2].Player.Board));
+            Assert.Equal(before.Length, seat.Player.Hand.Count);
+            Assert.Empty(before.Intersect(seat.Player.Hand));
+            Assert.Equal(life + (combat ? 4 : action == "power" ? 0 : -damage) - 2 * before.Length, seat.Life);
+            // The departing listener still sees its fellow creature die exactly once.
+            Assert.Equal(lethal ? 0 : rivalLife - (combat ? 1 : damage) + 1, rival.Life);
+            ran = true;
+        });
+        Assert.True(ran);
+
+        static GoldfishPlayer.Permanent Enter(TableGame.Seat owner, int id)
+        {
+            Assert.True(owner.Player.Hand.Remove(id));
+            owner.Player.Resolve(id);
+            return owner.Player.Board.Single(permanent => permanent.Id == id);
+        }
+    }
+
     [Fact]
     public void RemoveCreatures_SimultaneousShuffle_FinishesBatchBeforeExchange()
     {

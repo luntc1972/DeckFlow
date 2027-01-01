@@ -683,6 +683,8 @@ internal sealed partial class TableGame
     internal void ResolveCombat(Seat attacker, Seat defender, int damage, int lifeGain, int defenderLifeGain, bool commanderLethal,
         List<GoldfishPlayer.Permanent>? attackingDeaths, List<GoldfishPlayer.Permanent>? defendingDeaths)
     {
+        // A dying source on an earlier seat must not resolve until all simultaneous deaths are complete.
+        using var deathsPending = DeferTriggers();
         ChangeLife([new(attacker.Position, lifeGain, attacker.Position, TableLossCause.Combat),
             new(defender.Position, defenderLifeGain, defender.Position, TableLossCause.Combat),
             new(defender.Position, -damage, attacker.Position, TableLossCause.Combat)], checkForLoss: false);
@@ -715,7 +717,6 @@ internal sealed partial class TableGame
                 : commanderLethal ? TableLossCause.CommanderDamage : TableLossCause.Poison, attacker.Position);
             defender.Player.LeaveTable();
         }
-        _queue.Resolve();
     }
 
     /// <summary>Finds a legal Cyclonic Rift overload interaction for the current table.</summary>
@@ -781,9 +782,13 @@ internal sealed partial class TableGame
         return enemyVictim && enemyPower >= 2L * ownPower;
     }
 
+    /// <summary>Holds the shared trigger queue until all seats have completed a simultaneous event.</summary>
+    internal GoldfishTriggerQueue.RuleScope DeferTriggers() => _queue.DeferUntilRuleCompletes();
+
     /// <summary>Applies one announced X to the creatures and players present on resolution.</summary>
     internal void ResolveVariableSweep(Seat caster, GoldfishCard spell, bool damage, int x)
     {
+        using var deathsPending = DeferTriggers();
         var victims = new List<GoldfishPlayer.Permanent>?[TableSimulator.SeatCount];
         Span<LifeChange> changes = stackalloc LifeChange[TableSimulator.SeatCount];
         int count = 0;
@@ -830,12 +835,12 @@ internal sealed partial class TableGame
         {
             ChangeLife(changes[..count]);
         }
-        _queue.Resolve();
     }
 
     /// <summary>Applies the selected sweeper to the relevant table permanents.</summary>
     private void Sweep(Seat caster, TableRemoval.Interaction removal)
     {
+        using var deathsPending = DeferTriggers();
         var victims = new List<GoldfishPlayer.Permanent>?[TableSimulator.SeatCount];
         foreach (int position in Order)
         {
@@ -869,7 +874,6 @@ internal sealed partial class TableGame
                 RemoveDeaths(seat, dying, removal.Exile);
             }
         }
-        _queue.Resolve();
     }
 
     /// <summary>Removes the creatures marked to die together.</summary>

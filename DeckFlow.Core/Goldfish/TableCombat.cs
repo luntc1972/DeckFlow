@@ -838,6 +838,7 @@ internal static class TableCombat
 
         var driver = controller.Driver;
         var table = (driver as Seat)?.Game;
+        using var deferred = table?.DeferTriggers();
         var dealer = ReadFighter(controller, new GoldfishEffects.BoardStats(controller), source);
         IEnumerable<GoldfishPlayer> players = table is null
             ? [controller] : table.Seats.Where(seat => seat.Loss is null).Select(seat => seat.Player);
@@ -880,7 +881,15 @@ internal static class TableCombat
         }
         foreach (var (owner, victims) in losses)
         {
-            owner.RemoveCreatures(victims);
+            owner.QueueCreatureDeaths(victims);
+        }
+        foreach (var (owner, victims) in losses)
+        {
+            owner.PutInGraveyard(victims);
+        }
+        if (table is null)
+        {
+            controller.ResolveTriggers();
         }
         if (dealer.Infect)
         {
