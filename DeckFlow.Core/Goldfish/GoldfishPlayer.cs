@@ -294,6 +294,33 @@ internal sealed partial class GoldfishPlayer
         (!HasManaModels || CanCastManaModel(id)) && CanCastCounsel(id)
         && (!Driver.ChecksCastingRestrictions || Driver.MayCastSpell(Card(id), !fromTop && Hand.Contains(id)));
 
+    /// <summary>Checks table restrictions for a line of casts before its first payment.</summary>
+    internal bool MayCastSequence(ReadOnlySpan<int> spells, ReadOnlySpan<int> followup = default)
+    {
+        if (!Driver.ChecksCastingRestrictions)
+        {
+            return true;
+        }
+
+        // Project the same categories as TakeFromOrigin without recording a cast.
+        var earlier = (Spells: 0, Noncreature: 0, Nonartifact: 0);
+        for (int index = 0; index < spells.Length + followup.Length; index++)
+        {
+            int id = index < spells.Length ? spells[index] : followup[index - spells.Length];
+            GoldfishCard card = Card(id);
+            if (!Driver.MayCastSpell(card, Hand.Contains(id), earlier))
+            {
+                return false;
+            }
+
+            earlier.Spells++;
+            earlier.Noncreature += card.IsCreature ? 0 : 1;
+            earlier.Nonartifact += card.Types.HasFlag(CardType.Artifact) ? 0 : 1;
+        }
+
+        return true;
+    }
+
     /// <summary>Resolves alternative costs, Ballista's chosen X, commander tax, and eligible reductions.</summary>
     internal Cost CostToPay(int id, out int tax, out bool discounted, int walkingBallistaX = 1, Cost? alternativeCost = null,
         double? forecastLife = null)

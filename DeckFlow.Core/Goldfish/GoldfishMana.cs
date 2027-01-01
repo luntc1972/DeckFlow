@@ -401,6 +401,18 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
     private bool CanDiscardForMana(int id, int excluded, ReadOnlySpan<int> pending) =>
         id != excluded && !pending.Contains(id) && !player.Policy.IsPiece(id) && !GoldfishPolicy.IsHeldAnswer(player.Card(id));
 
+    /// <summary>Checks the ritual casts and the spells they fund before any mana is spent.</summary>
+    private bool MayCastRitualPlan(List<int> plan, int excluded, ReadOnlySpan<int> pending)
+    {
+        if (!player.Driver.ChecksCastingRestrictions)
+        {
+            return true;
+        }
+
+        ReadOnlySpan<int> followup = excluded >= 0 ? stackalloc int[] { excluded } : pending;
+        return player.MayCastSequence(CollectionsMarshal.AsSpan(plan), followup);
+    }
+
     /// <summary>Finds a sequence of rituals that can fund the target cost without committing the casts.</summary>
     internal List<int>? PlanRituals(Cost cost, int tax = 0, Cost? reserve = null,
         ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int excluded = -1, int effectLife = 0,
@@ -477,7 +489,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             plan.Add(id);
             if (CanPayAfterRituals(target, pending, progress))
             {
-                return true;
+                return MayCastRitualPlan(plan, target.Excluded, pending);
             }
         }
 
@@ -740,9 +752,11 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
                 progress, out RitualProgress next))
             {
                 plan.Add(candidate.Id);
-                if (CanPayAfterRituals(target, pending, next)
-                    || (remaining > 1 && stepsLeft > 0 && SearchRituals(target, pending, unavailable, next, plan,
-                        SaveRitualBranch(next.Count), remaining - 1, ref stepsLeft)))
+                // Adding more rituals cannot make a restricted cast in this branch legal.
+                if (MayCastRitualPlan(plan, target.Excluded, pending)
+                    && (CanPayAfterRituals(target, pending, next)
+                        || (remaining > 1 && stepsLeft > 0 && SearchRituals(target, pending, unavailable, next, plan,
+                            SaveRitualBranch(next.Count), remaining - 1, ref stepsLeft))))
                 {
                     return true;
                 }

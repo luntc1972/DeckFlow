@@ -48,8 +48,9 @@ internal interface IGoldfishDriver
     bool AnswerSpell(GoldfishCard spell, bool commander, TableRemoval.Target target) => AnswerSpell(spell, commander);
     /// <summary>Indicates whether this game needs to check continuous casting restrictions.</summary>
     bool ChecksCastingRestrictions => false;
-    /// <summary>Checks whether the seat may cast this spell from the indicated zone.</summary>
-    bool MayCastSpell(GoldfishCard spell, bool fromHand) => true;
+    /// <summary>Checks the spell's origin and counts earlier planned casts toward turn limits.</summary>
+    bool MayCastSpell(GoldfishCard spell, bool fromHand,
+        (int Spells, int Noncreature, int Nonartifact) earlier = default) => true;
     /// <summary>Reports a completed casting action to the game before the spell resolves.</summary>
     void SpellCast() { }
     /// <summary>Reports completed draws to any opposing abilities that care about them.</summary>

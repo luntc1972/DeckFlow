@@ -58,9 +58,10 @@ internal sealed partial class TableGame
         /// <summary>Indicates whether this game needs to check continuous casting restrictions.</summary>
         bool IGoldfishDriver.ChecksCastingRestrictions => _game._hasCastingRestrictions;
 
-        /// <summary>Checks whether the seat may cast this spell from the indicated zone.</summary>
-        bool IGoldfishDriver.MayCastSpell(GoldfishCard spell, bool fromHand) =>
-            _game.MayCastUnderTableRules(this, spell, fromHand);
+        /// <summary>Checks the spell's origin and counts earlier planned casts toward turn limits.</summary>
+        bool IGoldfishDriver.MayCastSpell(GoldfishCard spell, bool fromHand,
+            (int Spells, int Noncreature, int Nonartifact) earlier) =>
+            _game.MayCastUnderTableRules(this, spell, fromHand, earlier);
 
         /// <summary>Queues opposing reactions to this seat casting a spell.</summary>
         void IGoldfishDriver.SpellCast()

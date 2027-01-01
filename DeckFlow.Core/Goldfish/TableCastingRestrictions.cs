@@ -7,7 +7,8 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed partial class TableGame
 {
     /// <summary>Requires every active restriction to allow the proposed cast from its source zone.</summary>
-    private bool MayCastUnderTableRules(Seat caster, GoldfishCard spell, bool fromHand)
+    private bool MayCastUnderTableRules(Seat caster, GoldfishCard spell, bool fromHand,
+        (int Spells, int Noncreature, int Nonartifact) earlier)
     {
         foreach (Seat controller in Seats)
         {
@@ -19,7 +20,7 @@ internal sealed partial class TableGame
             foreach (GoldfishPlayer.Permanent piece in controller.Player.Board)
             {
                 if (!piece.Removed && piece.Card.CastingRestriction != Rule.None
-                    && !SatisfiesCastingRule(piece.Card.CastingRestriction, controller, caster, spell, fromHand))
+                    && !SatisfiesCastingRule(piece.Card.CastingRestriction, controller, caster, spell, fromHand, earlier))
                 {
                     return false;
                 }
@@ -30,13 +31,15 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Applies one restriction using the caster’s turn counts, spell types and relation to the controller.</summary>
-    private bool SatisfiesCastingRule(Rule rule, Seat controller, Seat caster, GoldfishCard spell, bool fromHand) => rule switch
-    {
-        Rule.OneSpell => caster.Player.SpellsCastThisTurn == 0,
-        Rule.OneNoncreature => spell.IsCreature || caster.Player.NoncreatureSpellsCastThisTurn == 0,
-        Rule.OneNonartifact => spell.Types.HasFlag(CardType.Artifact) || caster.Player.NonartifactSpellsCastThisTurn == 0,
-        Rule.OpponentsFromHand => controller == caster || fromHand,
-        Rule.OpponentsDuringYourTurn or Rule.OpponentsSpellsAndAbilitiesDuringYourTurn => controller != _active || controller == caster,
-        _ => true,
-    };
+    private bool SatisfiesCastingRule(Rule rule, Seat controller, Seat caster, GoldfishCard spell, bool fromHand,
+        (int Spells, int Noncreature, int Nonartifact) earlier) => rule switch
+        {
+            Rule.OneSpell => caster.Player.SpellsCastThisTurn + earlier.Spells == 0,
+            Rule.OneNoncreature => spell.IsCreature || caster.Player.NoncreatureSpellsCastThisTurn + earlier.Noncreature == 0,
+            Rule.OneNonartifact => spell.Types.HasFlag(CardType.Artifact)
+                || caster.Player.NonartifactSpellsCastThisTurn + earlier.Nonartifact == 0,
+            Rule.OpponentsFromHand => controller == caster || fromHand,
+            Rule.OpponentsDuringYourTurn or Rule.OpponentsSpellsAndAbilitiesDuringYourTurn => controller != _active || controller == caster,
+            _ => true,
+        };
 }

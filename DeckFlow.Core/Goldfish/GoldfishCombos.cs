@@ -264,7 +264,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 pending[handPieces++] = id;
             }
 
-            if (!ready || (boardOnly && handPieces > 0))
+            if (!ready || (boardOnly && handPieces > 0) || !player.MayCastSequence(pending[..handPieces]))
             {
                 continue;
             }
