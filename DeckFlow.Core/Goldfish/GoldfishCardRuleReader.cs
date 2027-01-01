@@ -46,25 +46,48 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             // Only bundled templates may apply across names. A local override always selects one card.
             if (!local && Has(root, "resolveIndividually"))
             {
-                Fields(root, "", "resolveIndividually", "note");
+                Fields(root, "", "resolveIndividually", "boundedLoops", "note");
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                var combos = Items(root, "resolveIndividually", "", (item, at) =>
+                string[] Pieces(JsonElement item, string at)
                 {
-                    Fields(item, at, "pieces");
                     var names = Items(item, "pieces", at, (name, field) => Choice(name, field, []));
                     if (names.Length is < 2 or > 4 || names.Any(name => name != name.Trim() || name.Any(char.IsControl))
                         || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length)
                     {
                         Error(at + ".pieces", "expected two to four distinct card names without outer whitespace or controls");
                     }
-                    Array.Sort(names, StringComparer.OrdinalIgnoreCase);
-                    if (!seen.Add(string.Join('\n', names)))
+                    var sorted = names.Order(StringComparer.OrdinalIgnoreCase);
+                    if (!seen.Add(string.Join('\n', sorted)))
                     {
                         Error(at + ".pieces", "duplicate combination regardless of piece order");
                     }
                     return names;
+                }
+
+                var combos = Items(root, "resolveIndividually", "", (item, at) =>
+                {
+                    Fields(item, at, "pieces");
+                    return Pieces(item, at);
                 });
-                return new(path, "", Text(root, "note", ""), true, [], Digest(root), false, ComboPolicy: new(combos));
+                var loops = !Has(root, "boundedLoops") ? [] : Items(root, "boundedLoops", "", (item, at) =>
+                {
+                    var names = Pieces(item, at);
+                    var action = TypedChoice<EffectKind>(item, "activate", at,
+                        [EffectKind.DoubleCreatureCounters, EffectKind.SacrificeArtifactForCounter, EffectKind.SacrificeFoodForDraw]);
+                    bool doubling = action == EffectKind.DoubleCreatureCounters;
+                    bool food = action == EffectKind.SacrificeFoodForDraw;
+                    Fields(item, at, doubling ? ["activate", "pieces", "fuel"]
+                        : food ? ["activate", "pieces", "foodCost"] : ["activate", "pieces"]);
+                    int foodCost = food ? Count(item, "foodCost", at, 100) : 0;
+                    bool treasure = doubling && Text(item, "fuel", at, "treasure", "tokenMana") == "treasure";
+                    if (doubling && names.Length != 3 || food && names.Length != 2
+                        || action == EffectKind.SacrificeArtifactForCounter && names.Length is not (2 or 3))
+                    {
+                        Error(at + ".pieces", "unexpected piece count for the selected replay");
+                    }
+                    return new GoldfishComboPolicy.Loop(names, action, treasure, foodCost);
+                });
+                return new(path, "", Text(root, "note", ""), true, [], Digest(root), false, ComboPolicy: new(combos, loops));
             }
             if (!local && Has(root, "landText"))
             {

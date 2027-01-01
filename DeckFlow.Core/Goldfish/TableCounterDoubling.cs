@@ -4,64 +4,40 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Goldfish;
 
-/// <summary>Implements the bounded Bristly Bill and Lonis artifact-engine finishes.</summary>
+/// <summary>Implements bounded counter doubling funded by token mana.</summary>
 internal sealed partial class TableGame
 {
-    private const string BillName = "Bristly Bill, Spine Sower";
-    private const string JaheiraName = "Jaheira, Friend of the Forest";
-    private const int BillManaCost = 5;
-
-    private static readonly Cost BillCost = new()
-    {
-        Generic = 3,
-        Symbols = [new Symbol(ManaColor.Green), new Symbol(ManaColor.Green)],
-    };
-
-    private static readonly Regex UnresolvedBillLoopEffect = new(
+    private static readonly Regex UnresolvedDoublingLoopEffect = new(
         @"\b(?:triggers an additional time|(?:when|whenever)\b[^.,\n]*\b(?:counters?|artifacts?|tokens?|permanents?)\b)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    /// <summary>Recognizes the exact Bill and Lonis combo with either supported fuel card.</summary>
-    internal static bool IsBillLonisLoop(GoldfishCombo combo) =>
-        combo.CardNames.Count == 3 && combo.CardNames.Contains(BillName, StringComparer.OrdinalIgnoreCase)
-        && combo.CardNames.Contains(LonisName, StringComparer.OrdinalIgnoreCase)
-        && (UsesManufactor(combo) || combo.CardNames.Contains(JaheiraName, StringComparer.OrdinalIgnoreCase));
+    private static bool DoublesCounters(GoldfishCard card) => card.IsCreature && DoublingCost(card) is not null;
 
-    /// <summary>Lists supported finishers when the deck contains the exact Bill and Lonis pieces.</summary>
-    internal static IEnumerable<string> BillLonisPayoffs(GoldfishCombo combo, IReadOnlyList<GoldfishCard> cards)
+    // Repeated payments can only spend Treasures or green token mana in this proof.
+    private static Cost? DoublingCost(GoldfishCard card)
     {
-        if (!IsBillLonisLoop(combo) || !cards.Any(IsBill) || !cards.Any(IsLonis)
-            || !cards.Any(card => IsBillFuel(card, UsesManufactor(combo))))
+        foreach (var effect in card.Effects)
         {
-            yield break;
+            if (effect is
+                {
+                    Kind: EffectKind.DoubleCreatureCounters, Trigger: Trigger.Activation, MinimumCharge: 0,
+                    ActivationCost: { IsPayable: true, HasX: false, Life: 0 } cost, ActivationTaps: false,
+                } && cost.Generic + cost.Symbols.Count > 0
+                && cost.Symbols.All(symbol => symbol is { Colors: ManaColor.Green, GenericAlternative: 0 }))
+            {
+                return cost;
+            }
         }
-
-        foreach (string payoff in CounterDamagePayoffs(cards))
-        {
-            yield return payoff;
-        }
-
-        foreach (string payoff in EntryMillPayoffs(cards))
-        {
-            yield return payoff;
-        }
+        return null;
     }
 
-    /// <summary>Identifies the Bill and Lonis variant funded by Academy Manufactor.</summary>
-    private static bool UsesManufactor(GoldfishCombo combo) =>
-        combo.CardNames.Contains(ManufactorName, StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Checks Bristly Bill's creature type and exact counter-doubling activation.</summary>
-    private static bool IsBill(GoldfishCard card) => card.Name == BillName && card.IsCreature
-        && HasOracleLine(card, "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.");
-
     /// <summary>Require the relevant live resource capability before projecting repeat activations.</summary>
-    private static bool IsBillFuel(GoldfishCard card, bool expand) => card.IsCreature && (expand
+    private static bool IsCounterFuel(GoldfishCard card, bool expand) => card.IsCreature && (expand
         ? ExpandsResources(card)
         : card.Effects.Any(effect => effect is { Kind: EffectKind.TokenGreenMana, Trigger: Trigger.Continuous, MinimumCharge: 0 }));
 
-    /// <summary>Attempts to pay for and replay a funded Bill and Lonis finish.</summary>
-    private bool TryBillLonisPayoff(Seat caster, GoldfishCombo combo, string payoff)
+    /// <summary>Attempts to pay for and replay a funded counter doubling loop.</summary>
+    private bool TryCounterDoubling(Seat caster, GoldfishComboPolicy.Loop loop, string payoff)
     {
         if (caster != _active || !caster.MainPhase || caster.Loss is not null || Finished || _queue.IsResolving)
         {
@@ -69,23 +45,25 @@ internal sealed partial class TableGame
         }
 
         GoldfishPlayer player = caster.Player;
-        bool expand = UsesManufactor(combo);
+        bool expand = loop.UseTreasures;
         var millSource = FindEntryMill(player, payoff);
         bool mill = millSource is not null;
-        Permanent? bill = player.Board.Find(piece => !piece.Removed && piece.Creature && IsBill(piece.Card));
-        Permanent? lonis = player.Board.Find(piece => !piece.Removed && piece.Creature && IsLonis(piece.Card));
-        Permanent? fuel = player.Board.Find(piece => !piece.Removed && piece.Creature && IsBillFuel(piece.Card, expand));
+        Permanent? doubler = player.Board.Find(piece => !piece.Removed && piece.Creature && loop.Accepts(0, piece.Card) && DoublesCounters(piece.Card));
+        Permanent? investigator = player.Board.Find(piece => !piece.Removed && piece.Creature && loop.Accepts(1, piece.Card) && InvestigatesForCounters(piece.Card));
+        Permanent? fuel = player.Board.Find(piece => !piece.Removed && piece.Creature && loop.Accepts(2, piece.Card) && IsCounterFuel(piece.Card, expand));
         Permanent? converter = millSource ?? FindCounterPayoff(player, payoff);
-        if (bill is null || lonis is null || fuel is null || converter is null)
+        if (doubler is null || investigator is null || fuel is null || converter is null)
         {
             return false;
         }
 
-        List<Permanent> pieces = [bill, lonis, fuel, converter];
+        Cost cost = DoublingCost(doubler.Card)!;
+        int payment = cost.Generic + cost.Symbols.Count;
+        List<Permanent> pieces = [doubler, investigator, fuel, converter];
         Permanent? replacement = expand ? fuel : null;
         Span<LifeChange> shots = stackalloc LifeChange[TableSimulator.SeatCount - 1];
-        if (!PlanBillLoop(caster, pieces, mill, replacement, shots, out _)
-            || !player.Mana.Pay(BillCost))
+        if (!PlanDoublingLoop(caster, pieces, mill, replacement, payment, shots, out _)
+            || !player.Mana.Pay(cost))
         {
             return false;
         }
@@ -93,7 +71,7 @@ internal sealed partial class TableGame
         caster.RecordCatalogAttempt();
         if (!ResolveComboPieces(caster, [], pieces, []) || Finished || caster.Loss is not null
             || pieces.Any(piece => piece.Removed || !player.Board.Contains(piece))
-            || !PlanBillLoop(caster, pieces, mill, replacement, shots, out int rounds))
+            || !PlanDoublingLoop(caster, pieces, mill, replacement, payment, shots, out int rounds))
         {
             return true;
         }
@@ -103,20 +81,20 @@ internal sealed partial class TableGame
         {
             if (round > 0 && expand)
             {
-                player.SetTokenCount(GoldfishTokenType.Treasure, player.TokenCount(GoldfishTokenType.Treasure) - BillManaCost);
-                player.TreasurePaymentCommitted(BillManaCost);
+                player.SetTokenCount(GoldfishTokenType.Treasure, player.TokenCount(GoldfishTokenType.Treasure) - payment);
+                player.TreasurePaymentCommitted(payment);
             }
-            else if (round > 0 && !TapFreshBillClues(player))
+            else if (round > 0 && !TapFreshDoublingClues(player, payment))
             {
                 break;
             }
 
-            int made = lonis.PowerCounters;
+            int made = investigator.PowerCounters;
             foreach (Permanent creature in player.Board)
             {
-                if (IsCounteredBillCreature(creature))
+                if (IsCounteredDoublingCreature(creature))
                 {
-                    GoldfishEffects.AddPowerCounters(player, creature, creature.PowerCounters, notify: creature != lonis);
+                    GoldfishEffects.AddPowerCounters(player, creature, creature.PowerCounters, notify: creature != investigator);
                 }
             }
 
@@ -150,17 +128,17 @@ internal sealed partial class TableGame
         return true;
     }
 
-    /// <summary>Taps the newly made eligible Clues that fund the next activation through Jaheira.</summary>
-    private static bool TapFreshBillClues(GoldfishPlayer player)
+    /// <summary>Taps the newly made eligible Clues that fund the next activation with a granted mana ability.</summary>
+    private static bool TapFreshDoublingClues(GoldfishPlayer player, int payment)
     {
         if (!player.Mana.CanTapTokenMana)
         {
             return false;
         }
 
-        var clues = new List<Permanent>(BillManaCost);
-        // The last activation created at least five fresh noncreature Clues.
-        for (int index = player.Board.Count - 1; index >= 0 && clues.Count < BillManaCost; index--)
+        var clues = new List<Permanent>(payment);
+        // The last activation created enough fresh noncreature Clues.
+        for (int index = player.Board.Count - 1; index >= 0 && clues.Count < payment; index--)
         {
             Permanent token = player.Board[index];
             if (token.ResourceToken == GoldfishTokenType.Clue && !token.Tapped && !token.Creature && !token.Removed)
@@ -169,7 +147,7 @@ internal sealed partial class TableGame
             }
         }
 
-        if (clues.Count != BillManaCost)
+        if (clues.Count != payment)
         {
             return false;
         }
@@ -183,15 +161,15 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Computes the required number of safe doublings and verifies the chosen payoff.</summary>
-    private bool PlanBillLoop(Seat caster, IReadOnlyList<Permanent> pieces, bool mill, Permanent? replacement,
+    private bool PlanDoublingLoop(Seat caster, IReadOnlyList<Permanent> pieces, bool mill, Permanent? replacement, int payment,
         Span<LifeChange> shots, out int rounds)
     {
         rounds = 0;
-        Permanent lonis = pieces[1];
+        Permanent investigator = pieces[1];
         Permanent converter = pieces[3];
-        if (lonis.PowerCounters < BillManaCost || (!mill && converter.PowerCounters <= 0)
+        if (investigator.PowerCounters < payment || (!mill && converter.PowerCounters <= 0)
             || Seats.Any(seat => seat.Loss is null && seat.Player.Board.Any(piece =>
-                !piece.Removed && !pieces.Contains(piece) && HasUnresolvedBillEffect(piece.Card))))
+                !piece.Removed && !pieces.Contains(piece) && HasUnresolvedDoublingEffect(piece.Card))))
         {
             return false;
         }
@@ -213,7 +191,7 @@ internal sealed partial class TableGame
         }
 
         long factor = 1;
-        long seed = mill ? lonis.PowerCounters : converter.PowerCounters;
+        long seed = mill ? investigator.PowerCounters : converter.PowerCounters;
         int tokensPerInvestigation = replacement is null ? 1 : 3;
         long investigationsNeeded = (required + (long)tokensPerInvestigation - 1) / tokensPerInvestigation;
         while (mill ? seed * (factor - 1) < investigationsNeeded : seed * factor < required)
@@ -223,23 +201,23 @@ internal sealed partial class TableGame
         }
 
         GoldfishPlayer player = caster.Player;
-        long clues = lonis.PowerCounters * (factor - 1);
-        return rounds > 0 && FitsBillTokens(player, GoldfishTokenType.Clue, clues)
-            && (replacement is null || (FitsBillTokens(player, GoldfishTokenType.Food, clues)
-                && FitsBillTokens(player, GoldfishTokenType.Treasure, clues)))
-            && player.Board.All(piece => !IsCounteredBillCreature(piece) || FitsBillCounters(player, piece, factor));
+        long clues = investigator.PowerCounters * (factor - 1);
+        return rounds > 0 && FitsDoublingTokens(player, GoldfishTokenType.Clue, clues)
+            && (replacement is null || (FitsDoublingTokens(player, GoldfishTokenType.Food, clues)
+                && FitsDoublingTokens(player, GoldfishTokenType.Treasure, clues)))
+            && player.Board.All(piece => !IsCounteredDoublingCreature(piece) || FitsDoublingCounters(player, piece, factor));
     }
 
     /// <summary>Checks that the planned token production stays within the tracked count range.</summary>
-    private static bool FitsBillTokens(GoldfishPlayer player, GoldfishTokenType type, long increase) =>
+    private static bool FitsDoublingTokens(GoldfishPlayer player, GoldfishTokenType type, long increase) =>
         player.TokenCount(type) + increase <= int.MaxValue;
 
-    /// <summary>Identifies a live creature with a positive counter count that Bill can double.</summary>
-    private static bool IsCounteredBillCreature(Permanent piece) =>
+    /// <summary>Identifies a live creature with a positive counter count to double.</summary>
+    private static bool IsCounteredDoublingCreature(Permanent piece) =>
         !piece.Removed && piece.Creature && piece.PowerCounters > 0;
 
     /// <summary>Checks that the planned creature counters and power fit the modeled counter rules.</summary>
-    private static bool FitsBillCounters(GoldfishPlayer player, Permanent piece, long factor)
+    private static bool FitsDoublingCounters(GoldfishPlayer player, Permanent piece, long factor)
     {
         long finalCounters = piece.PowerCounters * factor;
         long finalPower = piece.Power + finalCounters - piece.PowerCounters;
@@ -249,7 +227,7 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Detects extra triggers or replacements that can invalidate the bounded loop.</summary>
-    private static bool HasUnresolvedBillEffect(GoldfishCard card) =>
-        UnresolvedBillLoopEffect.IsMatch(card.OracleText) || card.Effects.Any(effect =>
+    private static bool HasUnresolvedDoublingEffect(GoldfishCard card) =>
+        UnresolvedDoublingLoopEffect.IsMatch(card.OracleText) || card.Effects.Any(effect =>
             effect.Trigger is Trigger.TokenMade or Trigger.AnyTokenMade or Trigger.TokenBatchEntered or Trigger.TokenSacrificed or Trigger.ClueSacrificed);
 }

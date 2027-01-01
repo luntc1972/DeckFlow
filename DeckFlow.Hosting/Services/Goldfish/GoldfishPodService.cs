@@ -101,7 +101,7 @@ public sealed class GoldfishPodService(
 
         GoldfishDeck deck = GoldfishCardProfiler.Profile(resolved, cardRules: cardRules);
         var deckCards = deck.Commanders.Concat(deck.Library).ToArray();
-        var (combos, skipped) = GoldfishComboBuilder.Build(comboResult, deckCards, index);
+        var (combos, skipped) = GoldfishComboBuilder.Build(comboResult, deckCards, index, deck.CardRules);
 
         return new GoldfishPreparedDeck(combos.Count == 0 ? deck : new GoldfishDeck(deck.Commanders, deck.Library, combos, deck.CardRules), warnings, skipped);
     }

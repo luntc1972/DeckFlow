@@ -269,6 +269,21 @@ Use `castSpell` for spells that were cast, including spells later countered. Ord
 
 For timing, source eligibility and the ordering of simultaneous triggers, see [the design decision](decisions/0014-goldfish-source-counters.md).
 
+## Bounded combo loops
+
+Use the bundled [combo policy](../DeckFlow.Core/Goldfish/CardRules/combo-resolution.json) to register combinations that the table simulator can repeat a finite number of times. A catalog label cannot win the game for these combinations. Each role must have an enabled ability and the simulator must find a way to finish, enough resources and legal targets. A mill finish empties libraries. Losing for an empty library still requires an attempted draw.
+
+Add an object to `boundedLoops`. The catalog can list cards in any order. Inside the policy, list `pieces` in role order, with the activated ability first. The same combination cannot appear twice or also appear in `resolveIndividually`.
+
+| `activate` | Roles in order | Other fields |
+| --- | --- | --- |
+| `doubleCreatureCounters` | Double counters, investigate when counters are added, create one of each resource or grant token mana | Use `fuel: "treasure"` or `fuel: "tokenMana"`. The activated ability supplies the actual mana cost. |
+| `sacrificeArtifactForCounter` | Sacrifice outlet, investigate and put counters on another creature for Clue sacrifices | Two pieces |
+| `sacrificeArtifactForCounter` | Sacrifice outlet, create a tapped Treasure per Food sacrificed, expand each resource token into all three | Three pieces |
+| `sacrificeFoodForDraw` | Add a Food and sacrifice Foods to draw one card, create a tapped Treasure per Food sacrificed | Set `foodCost` to match the draw activation. Each Food produces two entries. Counter damage also needs a token-triggered counter source. |
+
+Local card definitions can disable the relevant abilities, which prevents the shortcut. The policy itself is bundled with Core. A new kind of loop needs a separate check that it can be paid for, resolved and stopped safely.
+
 ## Combos that resolve one effect at a time
 
 [The combo policy](../DeckFlow.Core/Goldfish/CardRules/combo-resolution.json) lists combinations whose actual draws, payments and triggers determine whether they win. The pilot still prioritizes finding and keeping the pieces. A catalog win label alone cannot end the game for a listed combination.

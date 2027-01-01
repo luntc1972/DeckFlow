@@ -40,7 +40,7 @@ public sealed class TableTookVendingTests
             [new DeckFlow.Core.Manabase.DeckCardEntry { Card = Card(name, "Artifact", text, "{1}", 1), Quantity = 1 }], rules);
         var source = Assert.Single(cards);
         var combo = new GoldfishCombo([Took.Name, Vending.Name], GoldfishComboResult.CardDraw);
-        var payoffs = TableGame.TookVendingPayoffs(combo, [Took, Vending, source, source]);
+        var payoffs = TableGame.LoopPayoffs(GoldfishCardRules.Default.ComboPolicy.FindLoop(combo.CardNames)!, [Took, Vending, source, source]);
         if (disabled)
         {
             Assert.Empty(payoffs);
@@ -116,6 +116,53 @@ public sealed class TableTookVendingTests
         });
 
         Assert.Equal(wins, game.Winner == game.Seats[0]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TryReplay_AlternateNamesAndFoodCost_RequiresMatchingLiveRolesAndAccountsForEveryEntry(bool stack)
+    {
+        var baker = Took with
+        {
+            Name = "Baker",
+            Effects = Took.Effects.Select(effect => effect.Kind == GoldfishCard.EffectKind.SacrificeFoodForDraw
+                ? effect with { ActivationFoodCost = 2 } : effect).ToArray(),
+        };
+        var machine = Vending with { Name = "Machine" };
+        var loop = new GoldfishComboPolicy.Loop([baker.Name, machine.Name],
+            GoldfishCard.EffectKind.SacrificeFoodForDraw, false, 2);
+        var game = CreateGame(Altar, pilot: stack ? new GoldfishStackPilot { UseCardModels = true } : null);
+        bool ran = false;
+        game.Run(default, caster =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            ran = true;
+            var player = caster.Player;
+            Add(player, baker, 1);
+            var wrong = Add(player, Vending, 2);
+            Add(player, Altar, 3);
+            player.MillFromTop(player.Library.Length - 2);
+            AddTappedFoods(player, 2);
+            var opponents = game.Seats.Where(seat => seat != caster).ToArray();
+            foreach (var opponent in opponents)
+            {
+                opponent.Player.MillFromTop(opponent.Player.Library.Length - 8);
+            }
+
+            Assert.False(caster.TryReplay(loop, Altar.Name));
+            Assert.Equal(2, player.Library.Length);
+            player.RemoveFromBoard(wrong);
+            Add(player, machine, 2);
+            Assert.True(caster.TryReplay(loop, Altar.Name));
+            Assert.Equal(0, player.Library.Length);
+            Assert.Equal(4, player.ResourceTokenCount(GoldfishTokenType.Treasure));
+            Assert.All(opponents, opponent => Assert.Equal(0, opponent.Player.Library.Length));
+        });
+        Assert.True(ran);
     }
 
     /// <summary>Every successful draw produces six mill triggers and an empty library still requires a failed draw.</summary>

@@ -1,5 +1,12 @@
 {
-  "note": "Keep these combinations in search and discard priorities. Only their actual effects can win the game.",
+  "note": "Keep these combinations in search and discard priorities. Only their actual effects can win the game. Replay bounded loops only with a verified payoff.",
+  "boundedLoops": [
+    {"activate": "doubleCreatureCounters", "fuel": "treasure", "pieces": ["Bristly Bill, Spine Sower", "Lonis, Genetics Expert", "Academy Manufactor"]},
+    {"activate": "doubleCreatureCounters", "fuel": "tokenMana", "pieces": ["Bristly Bill, Spine Sower", "Lonis, Genetics Expert", "Jaheira, Friend of the Forest"]},
+    {"activate": "sacrificeArtifactForCounter", "pieces": ["Extruder", "Lonis, Genetics Expert"]},
+    {"activate": "sacrificeArtifactForCounter", "pieces": ["Extruder", "Nuka-Cola Vending Machine", "Academy Manufactor"]},
+    {"activate": "sacrificeFoodForDraw", "foodCost": 3, "pieces": ["Peregrin Took", "Nuka-Cola Vending Machine"]}
+  ],
   "resolveIndividually": [
     { "pieces": ["Niv-Mizzet, Ghost Counsel", "Starving Revenant"] },
     { "pieces": ["Niv-Mizzet, Ghost Counsel", "Sheoldred, the Apocalypse"] },

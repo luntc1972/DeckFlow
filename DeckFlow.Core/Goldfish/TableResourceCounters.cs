@@ -3,26 +3,16 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Goldfish;
 
-/// <summary>Replays the supported Vending Machine, Manufactor, and Extruder engine.</summary>
+/// <summary>Replays a Food-to-Treasure replacement and artifact sacrifice loop.</summary>
 internal sealed partial class TableGame
 {
-    private const string VendingMachineName = "Nuka-Cola Vending Machine";
-
-    /// <summary>Identifies the exact three-card artifact engine.</summary>
-    internal static bool IsVendingExtruderLoop(GoldfishCombo combo) =>
-        combo.CardNames.Count == 3
-        && combo.CardNames.Contains(VendingMachineName, StringComparer.OrdinalIgnoreCase)
-        && combo.CardNames.Contains(ManufactorName, StringComparer.OrdinalIgnoreCase)
-        && combo.CardNames.Contains(ExtruderName, StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Checks that Vending Machine has the supported Food replacement pathway.</summary>
-    private static bool IsNativeVendingMachine(GoldfishCard card) =>
-        card.Name == VendingMachineName && card.Types.HasFlag(CardType.Artifact)
+    private static bool CreatesTreasureFromFood(GoldfishCard card) =>
+        card.Types.HasFlag(CardType.Artifact)
         && card.Effects.Any(effect => effect.Kind == EffectKind.Treasure && effect.Trigger == Trigger.TokenSacrificed
-            && effect.TokenType == GoldfishTokenType.Food && effect.Amount == 1 && effect.TokensEnterTapped);
+            && effect.MinimumCharge == 0 && effect.TokenType == GoldfishTokenType.Food && effect.Amount == 1 && effect.TokensEnterTapped);
 
     /// <summary>Attempts the finite artifact loop with the mill or damage payoff.</summary>
-    private bool TryVendingExtruderPayoff(Seat caster, string payoff)
+    private bool TryResourceCounters(Seat caster, GoldfishComboPolicy.Loop loop, string payoff)
     {
         GoldfishPlayer player = caster.Player;
         if (caster != _active || caster.Loss is not null || !caster.MainPhase || Finished || _queue.IsResolving
@@ -31,13 +21,13 @@ internal sealed partial class TableGame
             return false;
         }
 
-        Permanent? vending = player.Board.Find(piece => !piece.Removed && IsNativeVendingMachine(piece.Card));
-        Permanent? expander = player.Board.Find(piece => !piece.Removed && ExpandsResources(piece.Card));
-        Permanent? extruder = player.Board.Find(IsUsableExtruder);
+        Permanent? treasureSource = player.Board.Find(piece => !piece.Removed && loop.Accepts(1, piece.Card) && CreatesTreasureFromFood(piece.Card));
+        Permanent? expander = player.Board.Find(piece => !piece.Removed && loop.Accepts(2, piece.Card) && ExpandsResources(piece.Card));
+        Permanent? sacrificeSource = player.Board.Find(piece => IsUsableSacrificeSource(piece) && loop.Accepts(0, piece.Card));
         var millSource = FindEntryMill(player, payoff);
         bool mill = millSource is not null;
         Permanent? converter = millSource ?? FindCounterPayoff(player, payoff);
-        if (vending is null || expander is null || extruder is null || converter is null)
+        if (treasureSource is null || expander is null || sacrificeSource is null || converter is null)
         {
             return false;
         }
@@ -53,8 +43,8 @@ internal sealed partial class TableGame
 
         // Each paid activation can create three permanents or add one counter before any bonuses.
         int iterations = mill ? (RemainingOpponentCards(caster) + 2) / 3 : required - converter.PowerCounters;
-        List<Permanent> pieces = [vending, expander, extruder, converter];
-        Permanent target = mill ? extruder : converter;
+        List<Permanent> pieces = [treasureSource, expander, sacrificeSource, converter];
+        Permanent target = mill ? sacrificeSource : converter;
         using var entryMill = player.ReplayEntryMill(mill, stackTokens: StackPilot is { UseCardModels: true });
         for (int iteration = 0; iteration < iterations && _queue.HasRoom; iteration++)
         {
@@ -66,7 +56,7 @@ internal sealed partial class TableGame
 
             caster.RecordCatalogAttempt();
             if (!ResolveComboPieces(caster, [], pieces, []) || Finished || caster.Loss is not null
-                || !TryVendingExtruderActivation(caster, target, mill ? converter : null))
+                || !TryFoodCountersActivation(caster, target, mill ? converter : null))
             {
                 break;
             }
@@ -83,8 +73,8 @@ internal sealed partial class TableGame
         return true;
     }
 
-    /// <summary>Sacrifices one Food and resolves the resulting tokens before applying Extruder's counter.</summary>
-    private bool TryVendingExtruderActivation(Seat caster, Permanent target, Permanent? millSource)
+    /// <summary>Sacrifices one Food and resolves the resulting tokens before applying the counter.</summary>
+    private bool TryFoodCountersActivation(Seat caster, Permanent target, Permanent? millSource)
     {
         GoldfishPlayer player = caster.Player;
         int food = player.ResourceTokenCount(GoldfishTokenType.Food);
@@ -116,7 +106,7 @@ internal sealed partial class TableGame
             }
         }
 
-        // Vending's trigger resolves before the Extruder activation that paid its cost.
+        // The token trigger resolves before the activation that paid its cost.
         if (!target.Removed && target.Creature)
         {
             GoldfishEffects.AddPowerCounters(player, target, 1);

@@ -8,25 +8,11 @@ namespace DeckFlow.Core.Tests.Goldfish;
 /// <summary>Board and seed requirements for exact artifact engines.</summary>
 public sealed class TableArtifactEngineTests
 {
-    private static readonly GoldfishCard Lonis = new()
+    private static readonly GoldfishCard Lonis = TableTestDecks.Lonis with { Power = 1, Toughness = 3 };
+    private static readonly GoldfishCard Extruder = TableTestDecks.Engine("Extruder", "Artifact Creature",
+        "Echo {4}\nSacrifice an artifact: Put a +1/+1 counter on target creature.", "{4}", 4) with
     {
-        Name = "Lonis, Genetics Expert",
-        IsPermanent = true,
-        IsCreature = true,
-        Types = CardType.Creature,
         Toughness = 3,
-        OracleText = "Whenever one or more +1/+1 counters are put on Lonis, investigate that many times.\n"
-            + "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.",
-    };
-
-    private static readonly GoldfishCard Extruder = new()
-    {
-        Name = "Extruder",
-        IsPermanent = true,
-        IsCreature = true,
-        Types = CardType.Artifact | CardType.Creature,
-        Toughness = 3,
-        OracleText = "Echo {4}\nSacrifice an artifact: Put a +1/+1 counter on target creature.",
     };
 
     private static readonly GoldfishCard Altar = new()

@@ -208,15 +208,16 @@ internal sealed partial class TableGame
         /// <summary>Pays for and resolves the pieces of a supported combo for this seat.</summary>
         bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
             => _game.ResolveComboPieces(this, pending, boardPieces, tapPieces);
-        /// <summary>Attempts the supported Peregrin Took and Vending Machine finish.</summary>
-        internal bool TryTookVendingPayoff(string payoff) => _game.TryTookVendingPayoff(this, payoff);
-        /// <summary>Attempts the registered artifact engine with its selected finisher.</summary>
-        internal bool TryArtifactEnginePayoff(GoldfishCombo combo, string payoff) => IsVendingExtruderLoop(combo)
-            ? _game.TryVendingExtruderPayoff(this, payoff)
-            : _game.TryLonisExtruderPayoff(this, payoff);
-
-        /// <summary>Attempts the supported Bristly Bill and Lonis finish.</summary>
-        internal bool TryBillLonisPayoff(GoldfishCombo combo, string payoff) => _game.TryBillLonisPayoff(this, combo, payoff);
+        /// <summary>Runs the registered action only after checking the current board and costs.</summary>
+        internal bool TryReplay(GoldfishComboPolicy.Loop loop, string payoff) => loop.Activate switch
+        {
+            GoldfishCard.EffectKind.DoubleCreatureCounters => _game.TryCounterDoubling(this, loop, payoff),
+            GoldfishCard.EffectKind.SacrificeFoodForDraw => _game.TryFoodDraw(this, loop, payoff),
+            GoldfishCard.EffectKind.SacrificeArtifactForCounter => loop.Pieces.Length == 2
+                ? _game.TryInvestigateCounters(this, loop, payoff)
+                : _game.TryResourceCounters(this, loop, payoff),
+            _ => false,
+        };
 
         /// <summary>Attempts to add a counter to a creature that can spend it to deal damage.</summary>
         internal void GrowCounterDamage() => _game.GrowCounterDamage(this);

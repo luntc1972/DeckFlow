@@ -7,7 +7,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
 {
     /// <summary>Describes a candidate line and its required pieces.</summary>
     internal sealed record Attempt(GoldfishCombo Combo, IReadOnlyList<string> CardNames, string? Payoff, int MinimumCharge,
-        bool UsesArtifactEngine = false, bool UsesBillLonis = false, bool UsesTookVending = false, bool ResolveIndividually = false);
+        GoldfishComboPolicy.Loop? Replay = null, bool ResolveIndividually = false);
 
     private readonly IReadOnlyList<Attempt> _attempts = attempts;
     private int _lastAttempt;
@@ -29,8 +29,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 continue;
             }
 
-            if (pieceCount is 0 or > 4 || TableGame.IsBillLonisLoop(combo) || TableGame.IsTookVendingLoop(combo)
-                || TableGame.IsVendingExtruderLoop(combo))
+            if (pieceCount is 0 or > 4 || policy.FindLoop(combo.CardNames) is not null)
             {
                 continue;
             }
@@ -66,25 +65,20 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 continue;
             }
 
-            foreach (string payoff in TableGame.BillLonisPayoffs(combo, cards))
+            if (policy.FindLoop(combo.CardNames) is not { } loop)
             {
-                tableAttempts ??= new List<Attempt>(attempts);
-                tableAttempts.Add(new Attempt(combo, [.. combo.CardNames, payoff], payoff, 0, UsesBillLonis: true));
+                continue;
             }
 
-            foreach (string payoff in TableGame.ArtifactEnginePayoffs(combo, cards))
+            foreach (string payoff in TableGame.LoopPayoffs(loop, cards))
             {
                 tableAttempts ??= new List<Attempt>(attempts);
-                tableAttempts.Add(new Attempt(combo, [.. combo.CardNames, payoff], payoff, 0, UsesArtifactEngine: true));
-            }
-
-            foreach (string payoff in TableGame.TookVendingPayoffs(combo, cards))
-            {
-                tableAttempts ??= new List<Attempt>(attempts);
-                IReadOnlyList<string> pieces = cards.Any(card => card.Name == payoff && TableGame.IsCounterDamageSource(card))
+                bool needsCounterSource = loop.Activate == GoldfishCard.EffectKind.SacrificeFoodForDraw
+                    && cards.Any(card => card.Name == payoff && TableGame.IsCounterDamageSource(card));
+                IReadOnlyList<string> pieces = needsCounterSource
                     ? [.. combo.CardNames, cards.First(TableGame.IsTokenCounterSource).Name, payoff]
                     : [.. combo.CardNames, payoff];
-                tableAttempts.Add(new Attempt(combo, pieces, payoff, 0, UsesTookVending: true));
+                tableAttempts.Add(new Attempt(combo, pieces, payoff, 0, Replay: loop));
             }
         }
 
@@ -193,31 +187,9 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 continue;
             }
 
-            if (combo.UsesBillLonis)
+            if (combo.Replay is { } loop)
             {
-                if (player.Driver is TableGame.Seat pilot && pilot.TryBillLonisPayoff(combo.Combo, combo.Payoff!))
-                {
-                    _lastAttempt = player.Driver.Turn;
-                    return true;
-                }
-
-                continue;
-            }
-
-            if (combo.UsesTookVending)
-            {
-                if (player.Driver is TableGame.Seat pilot && pilot.TryTookVendingPayoff(combo.Payoff!))
-                {
-                    _lastAttempt = player.Driver.Turn;
-                    return true;
-                }
-
-                continue;
-            }
-
-            if (combo.UsesArtifactEngine)
-            {
-                if (player.Driver is TableGame.Seat pilot && pilot.TryArtifactEnginePayoff(combo.Combo, combo.Payoff!))
+                if (player.Driver is TableGame.Seat pilot && pilot.TryReplay(loop, combo.Payoff!))
                 {
                     _lastAttempt = player.Driver.Turn;
                     return true;

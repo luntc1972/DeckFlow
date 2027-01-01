@@ -3,88 +3,56 @@ using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Goldfish;
 
-/// <summary>Executes the bounded Peregrin Took and Vending Machine artifact finishes.</summary>
+/// <summary>Executes the bounded Food sacrifice and draw replay.</summary>
 internal sealed partial class TableGame
 {
-    private const string TookName = "Peregrin Took";
-    private const string VendingName = "Nuka-Cola Vending Machine";
-    private const int LoopFoodCost = 3;
-    private const int TookVendingEntries = 6;
-
-    /// <summary>Identifies the exact Peregrin Took and Vending Machine combo.</summary>
-    internal static bool IsTookVendingLoop(GoldfishCombo combo) => combo.CardNames.Count == 2
-        && combo.CardNames.Contains(TookName, StringComparer.OrdinalIgnoreCase)
-        && combo.CardNames.Contains(VendingName, StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Lists the supported payoff cards available for the Took and Vending loop.</summary>
-    internal static IEnumerable<string> TookVendingPayoffs(GoldfishCombo combo, IReadOnlyList<GoldfishCard> cards)
-    {
-        if (!IsTookVendingLoop(combo) || !cards.Any(AddsFoodAndDrawsForFood) || !cards.Any(IsNativeVendingMachine))
-        {
-            yield break;
-        }
-
-        if (cards.Any(IsTokenCounterSource))
-        {
-            foreach (string payoff in CounterDamagePayoffs(cards))
-            {
-                yield return payoff;
-            }
-        }
-
-        foreach (string payoff in EntryMillPayoffs(cards))
-        {
-            yield return payoff;
-        }
-    }
-
-    /// <summary>Require the exact resource yield and draw rate used by this finite replay.</summary>
-    private static bool AddsFoodAndDrawsForFood(GoldfishCard card) => card.IsCreature
+    private static bool AddsFoodAndDrawsForFood(GoldfishCard card, int foodCost) => card.IsCreature
         && card.Effects.Any(effect => effect is { Trigger: Trigger.Continuous, MinimumCharge: 0, Replacement: { Batch: true } rule }
             && rule.Outputs == GoldfishTokenReplacement.Bit(GoldfishTokenType.Food))
         && card.Effects.Any(effect => effect is
-        { Kind: EffectKind.SacrificeFoodForDraw, Trigger: Trigger.Activation, ActivationFoodCost: LoopFoodCost, Amount: 1 });
+        { Kind: EffectKind.SacrificeFoodForDraw, Trigger: Trigger.Activation, Amount: 1, MinimumCharge: 0 }
+            && effect.ActivationFoodCost == foodCost);
 
     /// <summary>Recognizes a creature's token-triggered counter effect for counter damage.</summary>
     internal static bool IsTokenCounterSource(GoldfishCard card) => card.IsCreature
         && card.Effects.Any(effect => effect is
         { Kind: EffectKind.OtherCreatureCounter, Trigger: Trigger.AnyTokenMade, Amount: 1 });
 
-    /// <summary>Attempts the funded Took and Vending loop with a supported payoff.</summary>
-    private bool TryTookVendingPayoff(Seat caster, string payoff)
+    /// <summary>Attempts the funded Food draw loop with a supported payoff.</summary>
+    private bool TryFoodDraw(Seat caster, GoldfishComboPolicy.Loop loop, string payoff)
     {
         GoldfishPlayer player = caster.Player;
         if (caster != _active || !caster.MainPhase || caster.Loss is not null || Finished || _queue.IsResolving
-            || player.ResourceTokenCount(GoldfishTokenType.Food) < LoopFoodCost)
+            || player.ResourceTokenCount(GoldfishTokenType.Food) < loop.FoodCost)
         {
             return false;
         }
 
-        Permanent? took = player.Board.Find(piece => !piece.Removed && piece.Creature && AddsFoodAndDrawsForFood(piece.Card));
-        Permanent? vending = player.Board.Find(piece => !piece.Removed && IsNativeVendingMachine(piece.Card));
+        Permanent? foodSource = player.Board.Find(piece => !piece.Removed && piece.Creature && loop.Accepts(0, piece.Card) && AddsFoodAndDrawsForFood(piece.Card, loop.FoodCost));
+        Permanent? treasureSource = player.Board.Find(piece => !piece.Removed && loop.Accepts(1, piece.Card) && CreatesTreasureFromFood(piece.Card));
         var millSource = FindEntryMill(player, payoff);
         bool mill = millSource is not null;
         Permanent? counterSource = mill ? null : player.Board.Find(piece => !piece.Removed && piece.Creature && IsTokenCounterSource(piece.Card));
         Permanent? converter = millSource ?? FindCounterPayoff(player, payoff);
-        if (took is null || vending is null || converter is null || (!mill && counterSource is null))
+        if (foodSource is null || treasureSource is null || converter is null || (!mill && counterSource is null))
         {
             return false;
         }
 
-        int draws = RequiredTookVendingDraws(caster, converter, took, mill);
+        int draws = RequiredDraws(caster, converter, foodSource, mill, loop.FoodCost);
         if (draws < 0 || draws > player.Library.Length)
         {
             return false;
         }
 
-        List<Permanent> pieces = counterSource is null ? [took, vending, converter] : [took, vending, counterSource, converter];
+        List<Permanent> pieces = counterSource is null ? [foodSource, treasureSource, converter] : [foodSource, treasureSource, counterSource, converter];
         caster.RecordCatalogAttempt();
         if (!ResolveComboPieces(caster, [], pieces, []))
         {
             return true;
         }
 
-        draws = RequiredTookVendingDraws(caster, converter, took, mill);
+        draws = RequiredDraws(caster, converter, foodSource, mill, loop.FoodCost);
         if (draws < 0 || draws > player.Library.Length)
         {
             return true;
@@ -97,8 +65,8 @@ internal sealed partial class TableGame
         {
             for (int step = 0; step < draws && ComboIntact(caster, pieces, []); step++)
             {
-                int remaining = RequiredTookVendingDraws(caster, converter, took, mill);
-                if (remaining <= 0 || remaining > player.Library.Length || !PlayTookVendingActivation(caster, mill))
+                int remaining = RequiredDraws(caster, converter, foodSource, mill, loop.FoodCost);
+                if (remaining <= 0 || remaining > player.Library.Length || !PlayFoodDrawActivation(caster, mill, loop.FoodCost))
                 {
                     break;
                 }
@@ -111,7 +79,7 @@ internal sealed partial class TableGame
 
         Span<LifeChange> shots = stackalloc LifeChange[TableSimulator.SeatCount - 1];
         if (!mill && ComboIntact(caster, pieces, [])
-            && FindCounterShots(caster, converter, shots, out int count, out int required, modeledReplacement: took))
+            && FindCounterShots(caster, converter, shots, out int count, out int required, modeledReplacement: foodSource))
         {
             ResolveCounterShots(caster, converter, shots[..count], required, byCombo: true);
         }
@@ -120,32 +88,34 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Computes how many draw activations are needed to reach the current payoff.</summary>
-    private int RequiredTookVendingDraws(Seat caster, Permanent converter, Permanent took, bool mill)
+    private int RequiredDraws(Seat caster, Permanent converter, Permanent foodSource, bool mill, int foodCost)
     {
+        // Each sacrificed Food creates one tapped Treasure and its replacement adds one Food.
+        int entriesPerDraw = foodCost * 2;
         if (mill)
         {
-            return CanMillTable(caster, modeledReplacement: took)
-                ? (RemainingOpponentCards(caster) + TookVendingEntries - 1) / TookVendingEntries
+            return CanMillTable(caster, modeledReplacement: foodSource)
+                ? (RemainingOpponentCards(caster) + entriesPerDraw - 1) / entriesPerDraw
                 : -1;
         }
 
         Span<LifeChange> shots = stackalloc LifeChange[TableSimulator.SeatCount - 1];
-        if (!FindCounterShots(caster, converter, shots, out _, out int required, checkCounters: false, modeledReplacement: took))
+        if (!FindCounterShots(caster, converter, shots, out _, out int required, checkCounters: false, modeledReplacement: foodSource))
         {
             return -1;
         }
 
-        int perDraw = TookVendingEntries * caster.Player.CounterAmount(converter.Card, 1);
+        int perDraw = entriesPerDraw * caster.Player.CounterAmount(converter.Card, 1);
         return (Math.Max(0, required - converter.PowerCounters) + perDraw - 1) / perDraw;
     }
 
-    /// <summary>Pays three Food, accounts for resulting tokens and milling, and resolves the mandatory draw.</summary>
-    private bool PlayTookVendingActivation(Seat caster, bool mill)
+    /// <summary>Pays Food, accounts for resulting tokens and milling, and resolves the mandatory draw.</summary>
+    private bool PlayFoodDrawActivation(Seat caster, bool mill, int foodCost)
     {
         GoldfishPlayer player = caster.Player;
         int food = player.ResourceTokenCount(GoldfishTokenType.Food);
         int treasures = player.ResourceTokenCount(GoldfishTokenType.Treasure);
-        if (!player.TryPayFoodForDraw(LoopFoodCost, 1, reserveMandatoryDraws: true))
+        if (!player.TryPayFoodForDraw(foodCost, 1, reserveMandatoryDraws: true))
         {
             return false;
         }
@@ -156,14 +126,14 @@ internal sealed partial class TableGame
         }
 
         bool generated = player.ResourceTokenCount(GoldfishTokenType.Food) == food
-            && player.ResourceTokenCount(GoldfishTokenType.Treasure) == treasures + LoopFoodCost;
+            && player.ResourceTokenCount(GoldfishTokenType.Treasure) == treasures + foodCost;
         if (generated && mill && !player.StackEntryMill)
         {
             foreach (Seat seat in Seats)
             {
                 if (seat != caster && seat.Loss is null)
                 {
-                    seat.Player.MillFromTop(TookVendingEntries, caster.Position);
+                    seat.Player.MillFromTop(foodCost * 2, caster.Position);
                 }
             }
         }

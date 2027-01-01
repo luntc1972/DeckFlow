@@ -2,108 +2,119 @@ using DeckFlow.Core.Goldfish;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Services.Goldfish;
-using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Hosting.Tests;
 
 /// <summary>Catalog filtering for verified table engine payoffs.</summary>
 public sealed class GoldfishComboBuilderTests
 {
-    /// <summary>Took's draw loop requires a specific converter and stays on the bounded table path.</summary>
+    private const string Took = "Peregrin Took";
+    private const string Vending = "Nuka-Cola Vending Machine";
+    private const string Lonis = "Lonis, Genetics Expert";
+    private const string Extruder = "Extruder";
+    private const string Bill = "Bristly Bill, Spine Sower";
+    private const string Jaheira = "Jaheira, Friend of the Forest";
+    private const string Manufactor = "Academy Manufactor";
+    private const string Ballista = "Walking Ballista";
+    private const string Rosie = "Rosie Cotton of South Lane";
+    private const string Altar = "Altar of the Brood";
+
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Build_MatchedTookVending_RequiresVerifiedConverter(bool hasAltar)
+    [InlineData("Near-infinite card draw", Took, Vending)]
+    [InlineData("Infinite +1/+1 counters", Lonis, Extruder)]
+    [InlineData("Win the game", Took, Vending)]
+    [InlineData("Win the game", Extruder, Lonis)]
+    [InlineData("Win the game", Vending, Extruder, Manufactor)]
+    [InlineData("Win the game", Bill, Lonis, Jaheira)]
+    [InlineData("Win the game", Manufactor, Bill, Lonis)]
+    public void Build_RegisteredLoop_RequiresEnabledPiecesAndVerifiedConverter(string result, params string[] names)
     {
-        GoldfishCard took = new()
-        {
-            Name = "Peregrin Took",
-            IsCreature = true,
-            OracleText = "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead.\n"
-                + "Sacrifice three Foods: Draw a card.",
-        };
-        GoldfishCard vending = new()
-        {
-            Name = "Nuka-Cola Vending Machine",
-            Types = CardType.Artifact,
-            OracleText = "Whenever you sacrifice a Food, create a tapped Treasure token.",
-        };
-        GoldfishCard[] cards = hasAltar
-            ? [took, vending, new GoldfishCard
-            {
-                Name = "Altar of the Brood",
-                Types = CardType.Artifact,
-                OracleText = "Whenever another permanent you control enters, each opponent mills a card.",
-            }]
-            : [took, vending];
+        VerifyLoop(result, names, Altar);
+        VerifyLoop(result, names, Ballista);
+    }
+
+    private static void VerifyLoop(string result, string[] names, string payoff)
+    {
+        var rules = GoldfishCardRules.Default;
+        bool needsCounters = payoff == Ballista && names.Contains(Took);
+        var roles = needsCounters ? names.Append(Rosie) : names;
+        var entries = roles.Append(payoff).Select(Fixture).ToArray();
         var index = new ScryfallCardNameIndex();
-        foreach (GoldfishCard card in cards)
+        foreach (var entry in entries)
         {
-            index.Add(new ScryfallCardData { Name = card.Name });
+            index.Add(entry.Card);
         }
+        var catalog = new CommanderSpellbookResult([new SpellbookCombo(names, [result], "")], []);
+        var (_, cards) = GoldfishCardProfiler.ProfileCards(entries, GoldfishCardRules.Default);
+        var (combos, skipped) = GoldfishComboBuilder.Build(catalog, cards, index, rules);
 
-        var entry = new SpellbookCombo([took.Name, vending.Name], ["Near-infinite card draw"], "");
-        var (combos, skipped) = GoldfishComboBuilder.Build(new CommanderSpellbookResult([entry], []), cards, index);
+        Assert.Equal(result == "Win the game", Assert.Single(combos).Results.HasFlag(GoldfishComboResult.Win));
+        Assert.Empty(skipped);
+        var filler = new GoldfishCard { Name = "Blank" };
+        var deck = new GoldfishDeck([filler], [.. cards, .. Enumerable.Repeat(filler, 60 - cards.Count)], combos, rules);
+        var attempt = Assert.Single(deck.Facts.TableComboAttempts);
+        Assert.Same(rules.ComboPolicy.FindLoop(names), attempt.Replay);
+        Assert.Equal(payoff, attempt.Payoff);
+        Assert.Equal(needsCounters, attempt.CardNames.Contains(Rosie));
 
-        if (hasAltar)
+        var missing = GoldfishComboBuilder.Build(catalog, cards.Where(card => card.Name != payoff).ToArray(), index, rules);
+        Assert.Empty(missing.Combos);
+        Assert.True(Assert.Single(missing.Skipped).NoSupportedPayoff);
+        foreach (string name in roles)
         {
-            Assert.False(Assert.Single(combos).Results.HasFlag(GoldfishComboResult.Win));
-            Assert.Empty(skipped);
-        }
-        else
-        {
-            Assert.Single(skipped);
-            Assert.Empty(combos);
+            var disabled = GoldfishComboBuilder.Build(catalog,
+                cards.Select(card => card.Name == name ? card with { Effects = [] } : card).ToArray(), index, rules);
+            Assert.Empty(disabled.Combos);
+            Assert.True(Assert.Single(disabled.Skipped).NoSupportedPayoff);
         }
     }
 
-    /// <summary>An artifact resource loop is retained only with a supported converter in the deck.</summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Build_MatchedLonisExtruder_RetainsWithVerifiedConverter(bool hasAltar)
+    private static DeckCardEntry Fixture(string name) => name switch
     {
-        GoldfishCard lonis = new()
+        Ballista => new DeckCardEntry
         {
-            Name = "Lonis, Genetics Expert",
-            IsCreature = true,
-            OracleText = "Whenever one or more +1/+1 counters are put on Lonis, investigate that many times.\n"
-                + "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.",
-        };
-        GoldfishCard extruder = new()
-        {
-            Name = "Extruder",
-            IsCreature = true,
-            Types = CardType.Artifact | CardType.Creature,
-            OracleText = "Sacrifice an artifact: Put a +1/+1 counter on target creature.",
-        };
-        var cardNames = new[] { lonis.Name, extruder.Name };
-        GoldfishCard[] cards = hasAltar
-            ? [lonis, extruder, new GoldfishCard
+            Card = new ScryfallCardData
             {
-                Name = "Altar of the Brood",
-                Types = CardType.Artifact,
-                OracleText = "Whenever another permanent you control enters, each opponent mills a card.",
-            }]
-            : [lonis, extruder];
-        var index = new ScryfallCardNameIndex();
-        foreach (GoldfishCard card in cards)
-        {
-            index.Add(new ScryfallCardData { Name = card.Name });
-        }
+                Name = Ballista,
+                TypeLine = "Artifact Creature — Construct",
+                ManaCost = "{X}{X}",
+                Power = "0",
+                Toughness = "0",
+                OracleText = "This creature enters with X +1/+1 counters on it.\n{4}: Put a +1/+1 counter on this creature.\n"
+                    + "Remove a +1/+1 counter from this creature: It deals 1 damage to any target.",
+            },
+            Quantity = 1,
+        },
+        Rosie => Entry(Rosie, "Creature", "When Rosie Cotton enters, create a Food token.\n"
+            + "Whenever you create a token, put a +1/+1 counter on target creature you control other than Rosie Cotton."),
+        Took => Entry(Took, "Creature",
+            "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead."
+            + "\nSacrifice three Foods: Draw a card."),
+        Vending => Entry(Vending, "Artifact",
+            "{1}, {T}: Create a Food token."
+            + "\nWhenever you sacrifice a Food, create a tapped Treasure token."),
+        Lonis => Entry(Lonis, "Creature",
+            "Evolve"
+            + "\nWhenever one or more +1/+1 counters are put on Lonis, investigate that many times."
+            + "\nWhenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control."),
+        Extruder => Entry(Extruder, "Artifact Creature",
+            "Echo {4}"
+            + "\nSacrifice an artifact: Put a +1/+1 counter on target creature."),
+        Bill => Entry(Bill, "Creature",
+            "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature."
+            + "\n{3}{G}{G}: Double the number of +1/+1 counters on each creature you control."),
+        Jaheira => Entry(Jaheira, "Creature",
+            "Tokens you control have \"{T}: Add {G}.\""),
+        Manufactor => Entry(Manufactor, "Artifact Creature",
+            "If you would create a Clue, Food, or Treasure token, instead create one of each."),
+        Altar => Entry(Altar, "Artifact",
+            "Whenever another permanent you control enters, each opponent mills a card."),
+        _ => throw new ArgumentOutOfRangeException(nameof(name)),
+    };
 
-        var catalog = new CommanderSpellbookResult([new SpellbookCombo(cardNames, ["Infinite +1/+1 counters"], "")], []);
-        var (combos, skipped) = GoldfishComboBuilder.Build(catalog, cards, index);
-
-        if (hasAltar)
-        {
-            Assert.False(Assert.Single(combos).Results.HasFlag(GoldfishComboResult.Win));
-            Assert.Empty(skipped);
-        }
-        else
-        {
-            Assert.Single(skipped);
-            Assert.Empty(combos);
-        }
-    }
+    private static DeckCardEntry Entry(string name, string type, string text) => new()
+    {
+        Card = new ScryfallCardData { Name = name, TypeLine = type, OracleText = text },
+        Quantity = 1,
+    };
 }

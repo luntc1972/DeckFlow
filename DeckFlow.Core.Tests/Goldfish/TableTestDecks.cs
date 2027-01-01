@@ -7,6 +7,14 @@ namespace DeckFlow.Core.Tests.Goldfish;
 /// <summary>Supplies reusable decks and placements for deterministic table tests.</summary>
 internal static class TableTestDecks
 {
+    internal static readonly GoldfishCard Lonis = Engine("Lonis, Genetics Expert", "Creature",
+        "Evolve\nWhenever one or more +1/+1 counters are put on Lonis, investigate that many times."
+        + "\nWhenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.", "{G}{G}{U}", 3);
+
+    internal static GoldfishCard Engine(string name, string type, string text, string cost, int value) =>
+        Assert.Single(GoldfishCardProfilerTests.Profile(GoldfishCardProfilerTests.Card(name, type, text, cost, value))
+            .Library, card => card.Name == name);
+
     /// <summary>Creates the default four-deck table used as a starting point by test fixtures.</summary>
     internal static GoldfishDeck[] Create(GoldfishCard? seatTwoCommander = null) =>
         Enumerable.Range(0, TableSimulator.SeatCount).Select(position => new GoldfishDeck(

@@ -8,18 +8,15 @@ namespace DeckFlow.Core.Tests.Goldfish;
 /// <summary>Exercises the exact Bill and Lonis engines with Walking Ballista and Altar of the Brood.</summary>
 public sealed class TableBillLonisTests
 {
-    private static readonly GoldfishCard Bill = Body("Bristly Bill, Spine Sower", 2, 2) with
+    private static readonly GoldfishCard Bill = TableTestDecks.Engine("Bristly Bill, Spine Sower", "Creature",
+        "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature."
+        + "\n{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.", "{1}{G}", 2) with
     {
-        OracleText = "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature."
-            + "\n{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.",
+        Power = 2,
+        Toughness = 2,
     };
 
-    private static readonly GoldfishCard Lonis = Body("Lonis, Genetics Expert", 1, 3) with
-    {
-        OracleText = "Evolve (Whenever a creature you control enters, if that creature has greater power or toughness than this creature, put a +1/+1 counter on this creature.)"
-            + "\nWhenever one or more +1/+1 counters are put on Lonis, investigate that many times."
-            + "\nWhenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.",
-    };
+    private static readonly GoldfishCard Lonis = TableTestDecks.Lonis with { Power = 1, Toughness = 3 };
 
     private static readonly GoldfishCard Manufactor = Assert.Single(GoldfishCardProfilerTests.Profile(
         GoldfishCardProfilerTests.Card("Academy Manufactor", "Artifact Creature",
@@ -189,18 +186,18 @@ public sealed class TableBillLonisTests
     {
         GoldfishPlayer player = seat.Player;
         player.Hand.Clear();
+        // Install the initial state without creating landfall or investigation triggers during setup.
+        for (int id = 5; id < 5 + mana; id++)
+        {
+            player.EnterLand(id, forceTapped: false);
+        }
         for (int id = 1; id <= 4; id++)
         {
             GoldfishCard card = player.Card(id);
             // The three pieces work while tapped. Neither Bill's ability nor the payoff taps.
             var permanent = new GoldfishPlayer.Permanent(card, id, player.Driver.Turn, false, true, card.Power);
             player.Board.Add(permanent);
-            GoldfishEffects.AddPowerCounters(player, permanent, id == 2 ? lonisCounters : id == 4 ? payoffCounters : 0);
-        }
-
-        for (int id = 5; id < 5 + mana; id++)
-        {
-            player.EnterLand(id, forceTapped: false);
+            GoldfishEffects.AddPowerCounters(player, permanent, id == 2 ? lonisCounters : id == 4 ? payoffCounters : 0, notify: false);
         }
     }
 }

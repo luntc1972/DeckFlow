@@ -7,10 +7,6 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Connects validated artifact engines to finite table payoffs.</summary>
 internal sealed partial class TableGame
 {
-    private const string LonisName = "Lonis, Genetics Expert";
-    private const string ExtruderName = "Extruder";
-    private const string ManufactorName = "Academy Manufactor";
-
     /// <summary>These replay projections require exactly one Clue, Food, and Treasure per matching input.</summary>
     private static bool ExpandsResources(GoldfishCard card)
     {
@@ -26,36 +22,52 @@ internal sealed partial class TableGame
         @"\b(?:graveyard from (?:anywhere|[^.\n]*library)|would be put into [^.\n]*graveyard|is milled|are milled)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    /// <summary>Lists the supported finishers available for a recognized artifact combo.</summary>
-    internal static IEnumerable<string> ArtifactEnginePayoffs(GoldfishCombo combo, IReadOnlyList<GoldfishCard> cards)
+    /// <summary>Verify every role against an enabled ability before considering the registered payoff.</summary>
+    internal static IEnumerable<string> LoopPayoffs(GoldfishComboPolicy.Loop loop, IReadOnlyList<GoldfishCard> cards)
     {
-        bool lonis = combo.CardNames.Count == 2 && combo.CardNames.Contains(LonisName, StringComparer.OrdinalIgnoreCase)
-            && combo.CardNames.Contains(ExtruderName, StringComparer.OrdinalIgnoreCase) && cards.Any(IsLonis);
-        bool vending = IsVendingExtruderLoop(combo) && cards.Any(IsNativeVendingMachine) && cards.Any(ExpandsResources);
-        if ((!lonis && !vending) || !cards.Any(IsExtruder))
+        bool Has(int role, Func<GoldfishCard, bool> capable) =>
+            cards.Any(card => loop.Accepts(role, card) && capable(card));
+
+        bool supported = loop.Activate switch
+        {
+            EffectKind.DoubleCreatureCounters => Has(0, DoublesCounters) && Has(1, InvestigatesForCounters)
+                && Has(2, card => IsCounterFuel(card, loop.UseTreasures)),
+            EffectKind.SacrificeArtifactForCounter => Has(0, SacrificesArtifactForCounter)
+                && (loop.Pieces.Length == 2 ? Has(1, InvestigatesForCounters)
+                    : Has(1, CreatesTreasureFromFood) && Has(2, ExpandsResources)),
+            EffectKind.SacrificeFoodForDraw => Has(0, card => AddsFoodAndDrawsForFood(card, loop.FoodCost)) && Has(1, CreatesTreasureFromFood),
+            _ => false,
+        };
+        if (!supported)
         {
             yield break;
         }
 
-        foreach (string payoff in CounterDamagePayoffs(cards))
+        if (loop.Activate != EffectKind.SacrificeFoodForDraw || cards.Any(IsTokenCounterSource))
         {
-            yield return payoff;
+            foreach (string payoff in CounterDamagePayoffs(cards))
+            {
+                yield return payoff;
+            }
         }
-
         foreach (string payoff in EntryMillPayoffs(cards))
         {
             yield return payoff;
         }
     }
 
-    /// <summary>Checks that the card has the creature type and printed triggers required by the Lonis engine.</summary>
-    private static bool IsLonis(GoldfishCard card) => card.Name == LonisName && card.IsCreature
-        && HasOracleLine(card, "Whenever one or more +1/+1 counters are put on Lonis, investigate that many times.")
-        && HasOracleLine(card, "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.");
+    private static bool InvestigatesForCounters(GoldfishCard card) => card.IsCreature
+        && card.Effects.Any(effect => effect is
+        { Kind: EffectKind.InvestigateFromCounters, Trigger: Trigger.SelfCountersAdded, MinimumCharge: 0 })
+        && card.Effects.Any(effect => effect is
+        { Kind: EffectKind.OtherCreatureCounter, Trigger: Trigger.ClueSacrificed, Amount: 1, MinimumCharge: 0 });
 
-    /// <summary>Checks the artifact creature and sacrifice ability required by the Extruder engine.</summary>
-    private static bool IsExtruder(GoldfishCard card) => card.Name == ExtruderName && card.IsCreature
-        && card.Types.HasFlag(CardType.Artifact) && HasOracleLine(card, "Sacrifice an artifact: Put a +1/+1 counter on target creature.");
+    private static bool SacrificesArtifactForCounter(GoldfishCard card) => card.IsCreature
+        && card.Types.HasFlag(CardType.Artifact) && card.Effects.Any(effect => effect is
+        {
+            Kind: EffectKind.SacrificeArtifactForCounter, Trigger: Trigger.Activation, Amount: 1, MinimumCharge: 0,
+            ActivationCost: { Generic: 0, Symbols.Count: 0, Life: 0 }, ActivationTaps: false,
+        });
 
     // The finite shortcut budgets one card per permanent. Other mill rates need a different bound.
     private static bool IsEntryMill(GoldfishCard card) => card.IsPermanent && card.Effects.Any(effect => effect is
@@ -67,12 +79,12 @@ internal sealed partial class TableGame
     private static Permanent? FindEntryMill(GoldfishPlayer player, string name) =>
         player.Board.Find(piece => !piece.Removed && piece.Card.Name == name && IsEntryMill(piece.Card));
 
-    /// <summary>Requires a live Extruder that entered this turn or survived after paying Echo.</summary>
-    private bool IsUsableExtruder(Permanent piece) => piece.Creature && !piece.Removed && IsExtruder(piece.Card)
-        && (piece.Entered == Turn || piece.EchoPaid);
+    /// <summary>Checks that a live sacrifice outlet has paid any outstanding echo cost.</summary>
+    private bool IsUsableSacrificeSource(Permanent piece) => piece.Creature && !piece.Removed && SacrificesArtifactForCounter(piece.Card)
+        && (piece.Entered == Turn || piece.EchoPaid || !piece.Card.Effects.Any(effect => effect.Kind == EffectKind.Echo));
 
-    /// <summary>Tries the bounded Lonis and Extruder loop with its supported finishers.</summary>
-    private bool TryLonisExtruderPayoff(Seat caster, string payoff)
+    /// <summary>Replays artifact sacrifices that add counters and trigger investigations.</summary>
+    private bool TryInvestigateCounters(Seat caster, GoldfishComboPolicy.Loop loop, string payoff)
     {
         GoldfishPlayer player = caster.Player;
         if (caster != _active || caster.Loss is not null || !caster.MainPhase || Finished
@@ -81,12 +93,12 @@ internal sealed partial class TableGame
             return false;
         }
 
-        Permanent? lonis = player.Board.Find(piece => piece.Creature && !piece.Removed && IsLonis(piece.Card));
-        Permanent? extruder = player.Board.Find(IsUsableExtruder);
+        Permanent? investigator = player.Board.Find(piece => piece.Creature && !piece.Removed && loop.Accepts(1, piece.Card) && InvestigatesForCounters(piece.Card));
+        Permanent? sacrificeSource = player.Board.Find(piece => IsUsableSacrificeSource(piece) && loop.Accepts(0, piece.Card));
         var millSource = FindEntryMill(player, payoff);
         bool mill = millSource is not null;
         Permanent? converter = millSource ?? FindCounterPayoff(player, payoff);
-        if (lonis is null || extruder is null || converter is null || ExtruderSeed(player) is not { } seed)
+        if (investigator is null || sacrificeSource is null || converter is null || ArtifactSeed(player) is not { } seed)
         {
             return false;
         }
@@ -101,8 +113,8 @@ internal sealed partial class TableGame
         }
 
         caster.RecordCatalogAttempt();
-        if (!ResolveComboPieces(caster, [], [lonis, extruder, converter], []) || Finished
-            || !player.Board.Contains(lonis) || !player.Board.Contains(extruder) || !player.Board.Contains(converter))
+        if (!ResolveComboPieces(caster, [], [investigator, sacrificeSource, converter], []) || Finished
+            || !player.Board.Contains(investigator) || !player.Board.Contains(sacrificeSource) || !player.Board.Contains(converter))
         {
             return true;
         }
@@ -113,7 +125,7 @@ internal sealed partial class TableGame
             return true;
         }
 
-        // Extruder can sacrifice any artifact. Only a Clue also triggers Lonis's payoff counter.
+        // Any artifact can pay for the first counter. Only a Clue also triggers the counter on another creature.
         if (seed != GoldfishTokenType.Clue)
         {
             if (!player.TrySacrificeTokens(seed, 1))
@@ -122,7 +134,7 @@ internal sealed partial class TableGame
             }
 
             StackPilot?.FinishModelAction();
-            if (Finished || caster.Loss is not null || !player.Board.Contains(lonis))
+            if (Finished || caster.Loss is not null || !player.Board.Contains(investigator))
             {
                 return true;
             }
@@ -135,19 +147,19 @@ internal sealed partial class TableGame
         {
             if (i > 0 || seed == GoldfishTokenType.Clue)
             {
-                if (player.Clues == 0 || !player.Board.Contains(lonis) || !player.Board.Contains(extruder) || !player.Board.Contains(converter)
+                if (player.Clues == 0 || !player.Board.Contains(investigator) || !player.Board.Contains(sacrificeSource) || !player.Board.Contains(converter)
                     || (mill ? RemainingOpponentCards(caster) == 0 : converter.PowerCounters >= required))
                 {
                     break;
                 }
 
                 player.Clues--;
-                player.QueueTrigger(Trigger.ClueSacrificed, tokenType: GoldfishTokenType.Clue, skipSource: lonis);
-                GoldfishEffects.AddPowerCounters(player, mill ? extruder : converter, 1);
+                player.QueueTrigger(Trigger.ClueSacrificed, tokenType: GoldfishTokenType.Clue, skipSource: investigator);
+                GoldfishEffects.AddPowerCounters(player, mill ? sacrificeSource : converter, 1);
             }
 
-            int made = player.CounterAmount(lonis.Card, 1);
-            GoldfishEffects.AddPowerCounters(player, lonis, 1, notify: false);
+            int made = player.CounterAmount(investigator.Card, 1);
+            GoldfishEffects.AddPowerCounters(player, investigator, 1, notify: false);
             player.MakeTokens(GoldfishTokenType.Clue, made);
             // The first investigation still resolves if the mill source left during the sacrifice triggers.
             if (mill && player.Board.Contains(converter))
@@ -174,7 +186,7 @@ internal sealed partial class TableGame
         return true;
     }
 
-    private static GoldfishTokenType? ExtruderSeed(GoldfishPlayer player)
+    private static GoldfishTokenType? ArtifactSeed(GoldfishPlayer player)
     {
         ReadOnlySpan<GoldfishTokenType> choices =
             [GoldfishTokenType.Clue, GoldfishTokenType.Blood, GoldfishTokenType.Food, GoldfishTokenType.Treasure];

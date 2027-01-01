@@ -178,11 +178,7 @@ GoldfishStation.cs	};
 Swaps/InteractionReader.cs	private const string Count = @"(?:(?:up to )?(?:one|two|three|four|five|X) |any number of )?";
 Swaps/InteractionReader.cs	overload |= clause.StartsWith("Overload ", StringComparison.OrdinalIgnoreCase);
 Swaps/InteractionReader.cs	&& !clause.Contains("only as a sorcery", StringComparison.OrdinalIgnoreCase);
-TableArtifactEngine.cs	&& HasOracleLine(card, "Whenever one or more +1/+1 counters are put on Lonis, investigate that many times.")
-TableArtifactEngine.cs	&& HasOracleLine(card, "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.");
-TableArtifactEngine.cs	&& card.Types.HasFlag(CardType.Artifact) && HasOracleLine(card, "Sacrifice an artifact: Put a +1/+1 counter on target creature.");
 TableArtifactEngine.cs	&& line is "{4}{U}: This land becomes a copy of target creature you control until end of turn, except it isn't legendary and it's a Robot artifact in addition to its other types."
-TableBillLonis.cs	&& HasOracleLine(card, "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.");
 TableCounterDamage.cs	&& !target.Player.Board.Exists(piece => !piece.Removed && HasOracleLine(piece.Card, "You have hexproof."));
 TableCounterspell.cs	if (text == Line)
 TableCounterspell.cs	return text.StartsWith(Line + "\n• ", StringComparison.Ordinal)

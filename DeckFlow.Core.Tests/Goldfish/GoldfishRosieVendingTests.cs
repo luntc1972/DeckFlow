@@ -193,7 +193,7 @@ public sealed class GoldfishRosieVendingTests
             "This creature enters with X +1/+1 counters on it.\nRemove a +1/+1 counter from this creature: It deals 1 damage to any target.",
             "{X}{X}", GoldfishCardRules.Default, 0);
         var combo = new GoldfishCombo([Took, Vending], GoldfishComboResult.CardDraw);
-        return TableGame.TookVendingPayoffs(combo, [took, vending, rosie, ballista]).Contains(ballista.Name);
+        return TableGame.LoopPayoffs(GoldfishCardRules.Default.ComboPolicy.FindLoop(combo.CardNames)!, [took, vending, rosie, ballista]).Contains(ballista.Name);
     }
 
     private static GoldfishCard Read(string name, string type, string text, string mana, GoldfishCardRules rules, int value = 3)
