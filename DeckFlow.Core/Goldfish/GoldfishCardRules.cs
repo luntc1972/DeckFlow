@@ -14,6 +14,7 @@ public sealed class GoldfishCardRules
     private readonly Dictionary<string, Definition> _fetchTemplates;
     private readonly Dictionary<string, ArtifactManaGrant> _artifactManaTemplates;
     private readonly Dictionary<string, OracleClause> _sharedClauses;
+    private readonly Dictionary<string, GoldfishPrintedAbility> _resourceTemplates;
     private readonly Dictionary<string, GoldfishCastingRestrictions.Rule> _castingTemplates;
     private readonly Dictionary<string, GoldfishTargetProfile> _targetTemplates;
     private readonly GoldfishScalingTokenTemplates _scalingTemplates;
@@ -29,6 +30,9 @@ public sealed class GoldfishCardRules
         _artifactManaTemplates = cards.Values.Any(d => d.Local) ? Default._artifactManaTemplates
             : cards.Values.Where(d => d is { Enabled: true, ArtifactMana.Shared: true })
                 .Select(d => d.ArtifactMana!).ToDictionary(grant => grant.Line, StringComparer.Ordinal);
+        _resourceTemplates = cards.Values.Any(d => d.Local) ? Default._resourceTemplates
+            : cards.Values.Where(d => d.Enabled && d.PrintedAbilities is not null).SelectMany(d => d.PrintedAbilities!)
+                .Where(a => a.ShareResource).ToDictionary(a => a.Line, StringComparer.Ordinal);
         _targetTemplates = cards.Values.Any(d => d.Local) ? Default._targetTemplates
             : cards.Values.Where(d => d.Enabled && d.TargetedSpell is not null)
                 .Select(d => d.TargetedSpell!).ToDictionary(rule => rule.Text, StringComparer.Ordinal);
@@ -641,6 +645,18 @@ public sealed class GoldfishCardRules
     internal IReadOnlyList<GoldfishPrintedAbility> ProfileAbilities(string name, string[] lines)
     {
         var abilities = PrintedAbilities(name);
+        if (abilities.Count == 0 && !_cards.ContainsKey(name))
+        {
+            List<GoldfishPrintedAbility>? shared = null;
+            foreach (string line in lines)
+            {
+                if (_resourceTemplates.TryGetValue(line, out var replacement))
+                {
+                    (shared ??= []).Add(replacement);
+                }
+            }
+            return shared is null ? [] : shared;
+        }
         // Preserve sparse, single-line inputs previously handled by the generic parser.
         if (lines.Length == 1 && abilities.Count > 1 && !_cards[name].Local && abilities.All(a => a.WordingPrefix is not null))
         {

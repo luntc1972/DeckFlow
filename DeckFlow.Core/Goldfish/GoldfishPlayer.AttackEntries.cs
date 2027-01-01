@@ -42,11 +42,11 @@ internal sealed partial class GoldfishPlayer
         if (action.AttackingToken is { } card)
         {
             var token = new Permanent(card, -1, Driver.Turn, false, true, card.Power, Driver.OwnTurns) { LeavesAfterCombat = true };
-            int extraFood = TookFoodReplacementCount;
+            var additions = CreatureBatchAdditions();
             Board.Add(token);
             // The delayed exile still applies if the chosen defender left before this trigger resolved.
             (_combatExiles ??= []).Add(token);
-            CreatureTokenEntered(token, extraFood);
+            CreatureTokenEntered(token, additions);
             return canAttackChosenDefender ? token : null;
         }
 

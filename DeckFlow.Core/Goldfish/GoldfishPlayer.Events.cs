@@ -557,8 +557,7 @@ internal sealed partial class GoldfishPlayer
     {
         clues = CounterAmount(investigator.Card, investigator.PowerCounters);
         if (_triggers is null || clues > _triggers.RemainingTriggers - 1
-            || CounterAmount(investigator.Card, 1) != 1 || TookFoodReplacementCount != 0
-            || CountManufactorReplacements() != 0 || HasExtraTokenTriggers())
+            || CounterAmount(investigator.Card, 1) != 1 || ReplacesInvestigation() || HasExtraTokenTriggers())
         {
             return null;
         }
@@ -614,8 +613,7 @@ internal sealed partial class GoldfishPlayer
         // room for the other abilities that still have to resolve this turn.
         int goal = _script?.InvestigationCounterGoal ?? (HasExtraTokenTriggers() ? PodRules.StartingLife : 256);
         return investigator.PowerCounters < goal && _triggers is { RemainingTriggers: > 32 }
-            && CounterAmount(investigator.Card, 1) == 1 && TookFoodReplacementCount == 0
-            && CountManufactorReplacements() == 0;
+            && CounterAmount(investigator.Card, 1) == 1 && !ReplacesInvestigation();
     }
 
     internal void CheckMandatoryInvestigation(Permanent investigator)
@@ -669,7 +667,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Publishes the entries of a batch of creature tokens together.</summary>
-    internal void CreatureTokenBatchEntered(int first, int count)
+    internal void CreatureTokenBatchEntered(int first, int count, ResourceBatch additions)
     {
         if (count == 0)
         {
@@ -681,7 +679,7 @@ internal sealed partial class GoldfishPlayer
             QueueCreatureEntered(Board[i], isToken: true);
         }
 
-        FinishCreatureTokenBatch(TookFoodReplacementCount);
+        FinishCreatureTokenBatch(additions);
     }
 
     /// <summary>Queues the supported listeners for a single creature's entry.</summary>

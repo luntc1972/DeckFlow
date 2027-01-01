@@ -15,11 +15,11 @@ internal static class GoldfishEffects
         bool attacking = false, IReadOnlyList<string>? subtypes = null, int? toughness = null,
         ManaColor colors = ManaColor.None, bool inBatch = false)
     {
-        int extraFood = player.TookFoodReplacementCount;
+        var additions = inBatch ? default : player.CreatureBatchAdditions();
         GoldfishPlayer.Permanent token = AddCreatureToken(player, power, evasive, attacking, subtypes, toughness, colors);
         if (!inBatch)
         {
-            player.CreatureTokenEntered(token, extraFood);
+            player.CreatureTokenEntered(token, additions);
         }
 
         return token;
@@ -56,8 +56,8 @@ internal static class GoldfishEffects
             return;
         }
 
-        int extraFood = player.TookFoodReplacementCount;
-        if (extraFood == 0 && !player.HasTokenBatchEvents)
+        var additions = player.CreatureBatchAdditions();
+        if (additions.Empty && !player.HasTokenBatchEvents)
         {
             for (int i = 0; i < count && (!stopOnFinish || !player.Driver.Finished); i++)
             {
@@ -74,7 +74,7 @@ internal static class GoldfishEffects
             batch[i] = AddCreatureToken(player, power, evasive, false, subtypes, toughness, colors);
         }
 
-        player.CreatureTokensEntered(batch, extraFood);
+        player.CreatureTokensEntered(batch, additions);
     }
 
     /// <summary>Applies the active effects on the requested card that match the event.</summary>
@@ -260,8 +260,8 @@ internal static class GoldfishEffects
                     ResolveBelladonnaToken(player, source);
                 }
                 break;
-            case EffectKind.ChooseClueFoodTreasure:
-                player.MakeTokens(player.ChooseClueFoodTreasure(), amount);
+            case EffectKind.ChooseResource:
+                player.MakeTokens(player.ChooseResource(effect.Choices!), amount);
                 break;
             case EffectKind.MillOpponents:
                 player.Driver.MillOpponents(eventAmount);
@@ -549,7 +549,7 @@ internal static class GoldfishEffects
         private readonly GoldfishPlayer _player = player;
         private readonly GoldfishPlayer.Permanent[] _teamPumps = player.Board
             .Where(source => !source.Land && source.Card.Effects.Any(effect => effect.Trigger == Trigger.Continuous
-                && effect.Kind == EffectKind.TeamPump && source.IsActive(effect))).ToArray();
+                && effect.Kind is EffectKind.TeamPump or EffectKind.NoncreatureTokenPump && source.IsActive(effect))).ToArray();
         private readonly GoldfishPlayer.Permanent[] _artifactFlight = player.Board
             .Where(source => source.Card.Effects.Any(effect => effect.Kind == EffectKind.GrantArtifactFlying && source.IsActive(effect))).ToArray();
         private readonly int _noncreatureTokens = player.NoncreatureTokenCount();
@@ -603,7 +603,7 @@ internal static class GoldfishEffects
                 }
                 else if (effect.Kind == EffectKind.NoncreatureTokenPump && permanent == attacker)
                 {
-                    power += noncreatureTokens ?? player.NoncreatureTokenCount();
+                    power += effect.Amount * (noncreatureTokens ?? player.NoncreatureTokenCount());
                 }
             }
         }

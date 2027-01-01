@@ -20,7 +20,6 @@ internal sealed partial class GoldfishPlayer
         .ToArray();
 
     private readonly int[] _tokens = new int[ArtifactTokens.Length];
-    private readonly bool _hasArtifactTokenReplacement;
     private bool _trackArtifactTokens;
 
     /// <summary>Counts the tokens of a type currently eligible for their own modeled ability.</summary>
@@ -33,23 +32,20 @@ internal sealed partial class GoldfishPlayer
         ? Board.Count(permanent => permanent.ResourceToken is not null && !permanent.Creature && !permanent.Removed)
         : _tokens.Sum();
 
-    /// <summary>Chooses a resource token using the pilot's life, hand, and available mana.</summary>
-    internal GoldfishTokenType ChooseClueFoodTreasure()
+    /// <summary>Evaluate the printed choice policy once, when the ability resolves.</summary>
+    internal GoldfishTokenType ChooseResource(IReadOnlyList<GoldfishResourceChoice> choices)
     {
-        if (Mana.Available >= 2)
+        int? available = null;
+        foreach (var choice in choices)
         {
-            if (Driver.Life <= 3)
+            if ((choice.MaxLife is not int life || Driver.Life <= life)
+                && (!choice.EmptyHand || (Hand.Count == 0 && TopCard >= 0))
+                && (choice.MinMana == 0 || (available ??= Mana.Available) >= choice.MinMana))
             {
-                return GoldfishTokenType.Food;
-            }
-
-            if (Hand.Count == 0 && TopCard >= 0)
-            {
-                return GoldfishTokenType.Clue;
+                return choice.Token;
             }
         }
-
-        return GoldfishTokenType.Treasure;
+        throw new InvalidOperationException("A resource choice must have a fallback.");
     }
 
     internal int ArtifactCount => Board.Count(permanent => permanent.Artifact && !permanent.Removed) + (_trackArtifactTokens ? 0 : _tokens.Sum());
@@ -267,74 +263,94 @@ internal sealed partial class GoldfishPlayer
         set => SetTokenCount(GoldfishTokenType.Clue, value);
     }
 
-    /// <summary>Counts active Bilbo replacements once per stable series of queued investigations.</summary>
-    private int CountBilboReplacements() => _hasArtifactTokenReplacement
-        ? Board.Count(source => !source.Removed && source.Card.Effects.Any(effect =>
-            effect.Kind == EffectKind.ReplaceFoodWithFoodAndTreasure && source.IsActive(effect))) : 0;
+    /// <summary>Counts each live source once per applicable printed replacement.</summary>
+    private int CountReplacements(GoldfishTokenReplacement rule)
+    {
+        int count = 0;
+        foreach (var source in Board)
+        {
+            if (source.Removed)
+            {
+                continue;
+            }
+            foreach (var effect in source.Card.Effects)
+            {
+                if (effect.Replacement == rule && source.IsActive(effect))
+                {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
 
-    /// <summary>Counts active Academy Manufactor replacement effects.</summary>
-    private int CountManufactorReplacements() => _hasArtifactTokenReplacement
-        ? Board.Count(source => !source.Removed && source.Card.Effects.Any(effect =>
-            effect.Kind == EffectKind.ReplaceClueFoodTreasure && source.IsActive(effect))) : 0;
+    private bool ReplacesInvestigation()
+    {
+        foreach (var rule in _models.TokenReplacements)
+        {
+            if ((rule.Batch || (rule.Inputs & GoldfishTokenReplacement.Bit(GoldfishTokenType.Clue)) != 0)
+                && CountReplacements(rule) > 0)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
-    /// <summary>Creates a resource token batch after applying the supported replacement effects.</summary>
-    internal void MakeTokens(GoldfishTokenType type, int count, bool tapped = false, bool applyTook = true, bool reportBatch = true)
+    private void ReplaceTokens(Span<int> counts)
+    {
+        var rules = _models.TokenReplacements;
+        for (int i = 0; i < rules.Count; i++)
+        {
+            var rule = rules[i];
+            int copies = _investigationSnapshot?.Replacements[i] ?? CountReplacements(rule);
+            for (int copy = 0; copy < copies; copy++)
+            {
+                rule.Apply(counts);
+            }
+        }
+    }
+
+    // Keep additions on the stack for creature batches. The four positions match GoldfishTokenType.
+    [System.Runtime.CompilerServices.InlineArray(4)]
+    internal struct ResourceBatch
+    {
+        private int _first;
+        internal readonly bool Empty => this[0] == 0 && this[1] == 0 && this[2] == 0 && this[3] == 0;
+    }
+
+    /// <summary>Compute additions before creature tokens exist, so a copy cannot modify its own creation.</summary>
+    internal ResourceBatch CreatureBatchAdditions()
+    {
+        ResourceBatch additions = default;
+        if (_models.HasBatchAdditions)
+        {
+            ReplaceTokens(additions);
+        }
+        return additions;
+    }
+
+    /// <summary>Creates one resource event after applying each active replacement in configured order.</summary>
+    internal void MakeTokens(GoldfishTokenType type, int count, bool tapped = false)
     {
         if (count <= 0)
         {
             return;
         }
-
-        if (tapped && !_trackArtifactTokens)
-        {
-            TrackExistingResourceTokens();
-        }
-
         Span<int> counts = stackalloc int[ArtifactTokens.Length];
         counts.Clear();
         counts[(int)type] = count;
-
-        int extraFood = applyTook ? TookFoodReplacementCount : 0;
-        if (extraFood == 0 && applyTook && _applyTookVendingFoodReplacement && tapped && type == GoldfishTokenType.Treasure)
-        {
-            extraFood = 1;
-        }
-
-        // Apply Took first, then let Manufactor replace all eligible artifacts in that event.
-        counts[(int)GoldfishTokenType.Food] = checked(counts[(int)GoldfishTokenType.Food] + extraFood);
-        if (_hasArtifactTokenReplacement)
-        {
-            int eligible = checked(counts[(int)GoldfishTokenType.Clue] + counts[(int)GoldfishTokenType.Food]
-                + counts[(int)GoldfishTokenType.Treasure]);
-            int replacements = _investigationSnapshot?.Manufactors ?? CountManufactorReplacements();
-            if (replacements > 0 && eligible > 0)
-            {
-                // Each additional Manufactor replaces all three of the previous one's output tokens.
-                for (int index = 1; index < replacements; index++)
-                {
-                    eligible = checked(eligible * 3);
-                }
-
-                counts[(int)GoldfishTokenType.Clue] = eligible;
-                counts[(int)GoldfishTokenType.Food] = eligible;
-                counts[(int)GoldfishTokenType.Treasure] = eligible;
-            }
-        }
-
-        if (_hasArtifactTokenReplacement && counts[(int)GoldfishTokenType.Food] > 0)
-        {
-            // Apply Bilbo after Academy and Took so each resulting Food adds a Treasure to this batch.
-            int replacements = _investigationSnapshot?.Bilbos ?? CountBilboReplacements();
-            counts[(int)GoldfishTokenType.Treasure] = checked(counts[(int)GoldfishTokenType.Treasure]
-                + counts[(int)GoldfishTokenType.Food] * replacements);
-        }
-
-        MakeArtifactTokens(counts, tapped, reportBatch);
+        ReplaceTokens(counts);
+        MakeArtifactTokens(counts, tapped, reportBatch: true);
     }
 
     /// <summary>Places each typed token in the batch and queues the resulting creation events.</summary>
     private void MakeArtifactTokens(ReadOnlySpan<int> counts, bool tapped, bool reportBatch)
     {
+        if (tapped && !_trackArtifactTokens)
+        {
+            TrackExistingResourceTokens();
+        }
         for (int index = 0; index < counts.Length; index++)
         {
             if (_trackArtifactTokens)

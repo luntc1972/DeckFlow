@@ -4,48 +4,43 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed partial class GoldfishPlayer
 {
     /// <summary>Captures the resource and board state used to validate an investigation result.</summary>
-    private sealed record InvestigationSnapshot(int ExtraFood, int Manufactors, int Bilbos, IReadOnlyList<Permanent> Listeners,
+    private sealed record InvestigationSnapshot(int[] Replacements, IReadOnlyList<Permanent> Listeners,
         IReadOnlyList<Permanent> CounterTargets);
 
     private InvestigationSnapshot? _investigationSnapshot;
-    private readonly bool _hasTookFoodReplacement;
-    private bool _applyTookVendingFoodReplacement;
+    private bool _reserveMandatoryDraws;
     private int _reservedDraws;
 
-    // This bounded line already reserves draws for Took's mandatory activations.
+    // Bounded replay reserves every mandatory draw.
     /// <summary>Checks whether optional draws can be made without exhausting the remaining library.</summary>
-    internal bool CanDrawOptionally(int count) => !_applyTookVendingFoodReplacement
+    internal bool CanDrawOptionally(int count) => !_reserveMandatoryDraws
         && Library.Length >= count + _reservedDraws;
 
-    internal int TookFoodReplacementCount => _investigationSnapshot?.ExtraFood ?? CountTookFoodReplacements();
-
-    /// <summary>Counts active Peregrin Took effects that add Food to a token creation event.</summary>
-    private int CountTookFoodReplacements() => _hasTookFoodReplacement ? Board.Count(source => !source.Removed
-        && source.Card.Effects.Any(effect => effect.Kind == GoldfishCard.EffectKind.ReplaceTokenWithAdditionalFood
-            && source.IsActive(effect))) : 0;
-
-    /// <summary>Completes entry for one creature token and applies the supported Food replacements.</summary>
-    internal void CreatureTokenEntered(Permanent creature, int extraFood)
+    /// <summary>Completes entry for one creature token and applies the configured batch additions.</summary>
+    internal void CreatureTokenEntered(Permanent creature, ResourceBatch additions)
     {
         QueueCreatureEntered(creature, isToken: true);
-        FinishCreatureTokenBatch(extraFood, creature.Tapped);
+        FinishCreatureTokenBatch(additions, creature.Tapped);
     }
 
     /// <summary>Completes entry for a creature token batch and applies its supported replacements.</summary>
-    internal void CreatureTokensEntered(IReadOnlyList<Permanent> creatures, int extraFood)
+    internal void CreatureTokensEntered(IReadOnlyList<Permanent> creatures, ResourceBatch additions)
     {
         foreach (Permanent creature in creatures)
         {
             QueueCreatureEntered(creature, isToken: true);
         }
 
-        FinishCreatureTokenBatch(extraFood);
+        FinishCreatureTokenBatch(additions);
     }
 
-    /// <summary>Publishes the completed batch after its tokens and replacement Food are placed.</summary>
-    internal void FinishCreatureTokenBatch(int extraFood, bool tapped = false)
+    /// <summary>Publishes the completed batch after its tokens and extra resources are placed.</summary>
+    internal void FinishCreatureTokenBatch(ResourceBatch additions, bool tapped = false)
     {
-        MakeTokens(GoldfishTokenType.Food, extraFood, tapped: tapped, applyTook: false, reportBatch: false);
+        if (!additions.Empty)
+        {
+            MakeArtifactTokens(additions, tapped, reportBatch: false);
+        }
         if (HasTokenBatchEvents)
         {
             QueueTrigger(GoldfishCard.Trigger.TokenBatchEntered);
@@ -58,7 +53,7 @@ internal sealed partial class GoldfishPlayer
     internal void Investigate(int count)
     {
         if (count <= 1 || (!_hasAnyTokenEvents && !_hasTokenEvents && !_hasOtherPermanentEntryEvents && !HasTokenBatchEvents
-            && TookFoodReplacementCount == 0))
+            && CreatureBatchAdditions().Empty))
         {
             MakeTokens(GoldfishTokenType.Clue, count);
             return;
@@ -72,7 +67,7 @@ internal sealed partial class GoldfishPlayer
 
         // Queued reactions cannot resolve here. The new artifact tokens cannot be
         // listeners, counter targets, or replacement sources during these investigations.
-        _investigationSnapshot = new InvestigationSnapshot(CountTookFoodReplacements(), CountManufactorReplacements(), CountBilboReplacements(),
+        _investigationSnapshot = new InvestigationSnapshot(_models.TokenReplacements.Select(CountReplacements).ToArray(),
             Board.Where(source => !source.Land && source.Card.Effects.Count > 0).ToArray(),
             Board.Where(source => source.Creature && !source.Removed).ToArray());
         try
@@ -94,32 +89,29 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Pays the bounded Took and Vending line's Food sacrifice cost.</summary>
-    internal bool TryPayTookVendingFood(int count) => TryPayFoodForDraw(count, 1, vendingProof: true);
-
     /// <summary>Reserves the full draw while the Food sacrifice triggers resolve.</summary>
-    internal bool TryPayFoodForDraw(int count, int draws, bool vendingProof = false)
+    internal bool TryPayFoodForDraw(int count, int draws, bool reserveMandatoryDraws = false)
     {
         if (count <= 0 || draws <= 0 || !CanDrawOptionally(draws))
         {
             return false;
         }
-        bool previous = _applyTookVendingFoodReplacement;
-        _applyTookVendingFoodReplacement = vendingProof;
+        bool previous = _reserveMandatoryDraws;
+        _reserveMandatoryDraws = reserveMandatoryDraws;
         _reservedDraws += draws;
         try
         {
             bool paid = TrySacrificeTokens(GoldfishTokenType.Food, count);
             if (paid && Driver is TableGame.Seat { Game.StackPilot: { } stack })
             {
-                // Keep the Food replacement and reserved draw active through the sacrifice triggers.
+                // Preserve draw capacity until all sacrifice triggers settle.
                 stack.FinishModelAction();
             }
             return paid;
         }
         finally
         {
-            _applyTookVendingFoodReplacement = previous;
+            _reserveMandatoryDraws = previous;
             _reservedDraws -= draws;
         }
     }

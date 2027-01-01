@@ -55,11 +55,10 @@ internal sealed partial class TableGame
     private static bool IsBill(GoldfishCard card) => card.Name == BillName && card.IsCreature
         && HasOracleLine(card, "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.");
 
-    /// <summary>Recognizes the Academy Manufactor or Jaheira ability that funds repeat activations.</summary>
-    private static bool IsBillFuel(GoldfishCard card, bool manufactor) => card.IsCreature && (
-        manufactor ? card.Name == ManufactorName && card.Types.HasFlag(CardType.Artifact)
-            && HasOracleLine(card, "If you would create a Clue, Food, or Treasure token, instead create one of each.")
-        : card.Name == JaheiraName && HasOracleLine(card, "Tokens you control have \"{T}: Add {G}.\""));
+    /// <summary>Require the relevant live resource capability before projecting repeat activations.</summary>
+    private static bool IsBillFuel(GoldfishCard card, bool expand) => card.IsCreature && (expand
+        ? ExpandsResources(card)
+        : card.Effects.Any(effect => effect is { Kind: EffectKind.TokenGreenMana, Trigger: Trigger.Continuous, MinimumCharge: 0 }));
 
     /// <summary>Attempts to pay for and replay a funded Bill and Lonis finish.</summary>
     private bool TryBillLonisPayoff(Seat caster, GoldfishCombo combo, string payoff)
@@ -70,12 +69,12 @@ internal sealed partial class TableGame
         }
 
         GoldfishPlayer player = caster.Player;
-        bool manufactor = UsesManufactor(combo);
+        bool expand = UsesManufactor(combo);
         var millSource = FindEntryMill(player, payoff);
         bool mill = millSource is not null;
         Permanent? bill = player.Board.Find(piece => !piece.Removed && piece.Creature && IsBill(piece.Card));
         Permanent? lonis = player.Board.Find(piece => !piece.Removed && piece.Creature && IsLonis(piece.Card));
-        Permanent? fuel = player.Board.Find(piece => !piece.Removed && piece.Creature && IsBillFuel(piece.Card, manufactor));
+        Permanent? fuel = player.Board.Find(piece => !piece.Removed && piece.Creature && IsBillFuel(piece.Card, expand));
         Permanent? converter = millSource ?? FindCounterPayoff(player, payoff);
         if (bill is null || lonis is null || fuel is null || converter is null)
         {
@@ -83,7 +82,7 @@ internal sealed partial class TableGame
         }
 
         List<Permanent> pieces = [bill, lonis, fuel, converter];
-        Permanent? replacement = manufactor ? fuel : null;
+        Permanent? replacement = expand ? fuel : null;
         Span<LifeChange> shots = stackalloc LifeChange[TableSimulator.SeatCount - 1];
         if (!PlanBillLoop(caster, pieces, mill, replacement, shots, out _)
             || !player.Mana.Pay(BillCost))
@@ -99,16 +98,15 @@ internal sealed partial class TableGame
             return true;
         }
 
-        bool nativeJaheira = !manufactor && fuel.Card.Effects.Any(effect => effect.Kind == EffectKind.TokenGreenMana);
         using var entryMill = player.ReplayEntryMill(mill);
         for (int round = 0; round < rounds; round++)
         {
-            if (round > 0 && manufactor)
+            if (round > 0 && expand)
             {
                 player.SetTokenCount(GoldfishTokenType.Treasure, player.TokenCount(GoldfishTokenType.Treasure) - BillManaCost);
                 player.TreasurePaymentCommitted(BillManaCost);
             }
-            else if (round > 0 && nativeJaheira && !TapFreshBillClues(player))
+            else if (round > 0 && !TapFreshBillClues(player))
             {
                 break;
             }
@@ -123,19 +121,13 @@ internal sealed partial class TableGame
             }
 
             player.MakeTokens(GoldfishTokenType.Clue, made);
-            if (manufactor && !fuel.Card.Effects.Any(effect => effect.Kind == EffectKind.ReplaceClueFoodTreasure))
-            {
-                player.MakeTokens(GoldfishTokenType.Food, made);
-                player.MakeTokens(GoldfishTokenType.Treasure, made);
-            }
-
             if (mill)
             {
                 foreach (Seat opponent in Seats)
                 {
                     if (opponent != caster && opponent.Loss is null)
                     {
-                        long copies = (long)made * (manufactor ? 3 : 1);
+                        long copies = (long)made * (expand ? 3 : 1);
                         opponent.Player.MillFromTop((int)Math.Min(copies, opponent.Player.Library.Length), caster.Position);
                     }
                 }

@@ -8,7 +8,7 @@ internal sealed partial class TableGame
 {
     private const string TookName = "Peregrin Took";
     private const string VendingName = "Nuka-Cola Vending Machine";
-    private const int TookFoodCost = 3;
+    private const int LoopFoodCost = 3;
     private const int TookVendingEntries = 6;
 
     /// <summary>Identifies the exact Peregrin Took and Vending Machine combo.</summary>
@@ -19,7 +19,7 @@ internal sealed partial class TableGame
     /// <summary>Lists the supported payoff cards available for the Took and Vending loop.</summary>
     internal static IEnumerable<string> TookVendingPayoffs(GoldfishCombo combo, IReadOnlyList<GoldfishCard> cards)
     {
-        if (!IsTookVendingLoop(combo) || !cards.Any(IsTook) || !cards.Any(IsNativeVendingMachine))
+        if (!IsTookVendingLoop(combo) || !cards.Any(AddsFoodAndDrawsForFood) || !cards.Any(IsNativeVendingMachine))
         {
             yield break;
         }
@@ -38,12 +38,12 @@ internal sealed partial class TableGame
         }
     }
 
-    /// <summary>Checks Peregrin Took's two exact abilities required by the loop.</summary>
-    private static bool IsTook(GoldfishCard card) => card.Name == TookName && card.IsCreature
+    /// <summary>Require the exact resource yield and draw rate used by this finite replay.</summary>
+    private static bool AddsFoodAndDrawsForFood(GoldfishCard card) => card.IsCreature
+        && card.Effects.Any(effect => effect is { Trigger: Trigger.Continuous, MinimumCharge: 0, Replacement: { Batch: true } rule }
+            && rule.Outputs == GoldfishTokenReplacement.Bit(GoldfishTokenType.Food))
         && card.Effects.Any(effect => effect is
-        { Kind: EffectKind.ReplaceTokenWithAdditionalFood, Trigger: Trigger.Continuous, Amount: 1 })
-        && card.Effects.Any(effect => effect is
-        { Kind: EffectKind.SacrificeFoodForDraw, Trigger: Trigger.Activation, ActivationFoodCost: TookFoodCost, Amount: 1 });
+        { Kind: EffectKind.SacrificeFoodForDraw, Trigger: Trigger.Activation, ActivationFoodCost: LoopFoodCost, Amount: 1 });
 
     /// <summary>Recognizes a creature's token-triggered counter effect for counter damage.</summary>
     internal static bool IsTokenCounterSource(GoldfishCard card) => card.IsCreature
@@ -55,12 +55,12 @@ internal sealed partial class TableGame
     {
         GoldfishPlayer player = caster.Player;
         if (caster != _active || !caster.MainPhase || caster.Loss is not null || Finished || _queue.IsResolving
-            || player.ResourceTokenCount(GoldfishTokenType.Food) < TookFoodCost)
+            || player.ResourceTokenCount(GoldfishTokenType.Food) < LoopFoodCost)
         {
             return false;
         }
 
-        Permanent? took = player.Board.Find(piece => !piece.Removed && piece.Creature && IsTook(piece.Card));
+        Permanent? took = player.Board.Find(piece => !piece.Removed && piece.Creature && AddsFoodAndDrawsForFood(piece.Card));
         Permanent? vending = player.Board.Find(piece => !piece.Removed && IsNativeVendingMachine(piece.Card));
         var millSource = FindEntryMill(player, payoff);
         bool mill = millSource is not null;
@@ -145,7 +145,7 @@ internal sealed partial class TableGame
         GoldfishPlayer player = caster.Player;
         int food = player.ResourceTokenCount(GoldfishTokenType.Food);
         int treasures = player.ResourceTokenCount(GoldfishTokenType.Treasure);
-        if (!player.TryPayTookVendingFood(TookFoodCost))
+        if (!player.TryPayFoodForDraw(LoopFoodCost, 1, reserveMandatoryDraws: true))
         {
             return false;
         }
@@ -156,7 +156,7 @@ internal sealed partial class TableGame
         }
 
         bool generated = player.ResourceTokenCount(GoldfishTokenType.Food) == food
-            && player.ResourceTokenCount(GoldfishTokenType.Treasure) == treasures + TookFoodCost;
+            && player.ResourceTokenCount(GoldfishTokenType.Treasure) == treasures + LoopFoodCost;
         if (generated && mill && !player.StackEntryMill)
         {
             foreach (Seat seat in Seats)

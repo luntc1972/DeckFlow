@@ -1,0 +1,22 @@
+{
+  "card": "Bilbo, Fellow Conspirator",
+  "note": "Add a Treasure for each Food created.",
+  "abilities": [
+    {
+      "line": "If you would create a Food token, instead create a Food token and a Treasure token.",
+      "requires": "creature",
+      "when": "continuous",
+      "kind": "replaceTokens",
+      "scope": "each",
+      "share": true,
+      "from": [
+        "food"
+      ],
+      "to": [
+        "food",
+        "treasure"
+      ],
+      "order": 30
+    }
+  ]
+}

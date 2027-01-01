@@ -619,20 +619,6 @@ internal static class GoldfishOracle
     /// <summary>Recognizes a supported instruction and appends its native effect.</summary>
     private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost, bool sourceEnters = false)
     {
-        if (timing == Trigger.Resolution
-            && text.Equals("If you would create a Clue, Food, or Treasure token, instead create one of each", StringComparison.OrdinalIgnoreCase))
-        {
-            effects.Add(new Effect(EffectKind.ReplaceClueFoodTreasure, Trigger.Continuous, 0));
-            return text.Length;
-        }
-
-        if (timing == Trigger.Resolution
-            && text.Equals("If you would create a Food token, instead create a Food token and a Treasure token", StringComparison.OrdinalIgnoreCase))
-        {
-            effects.Add(new Effect(EffectKind.ReplaceFoodWithFoodAndTreasure, Trigger.Continuous, 0));
-            return text.Length;
-        }
-
         if (text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
             || text.Equals("proliferate", StringComparison.OrdinalIgnoreCase))
         {

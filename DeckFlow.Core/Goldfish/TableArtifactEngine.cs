@@ -11,6 +11,17 @@ internal sealed partial class TableGame
     private const string ExtruderName = "Extruder";
     private const string ManufactorName = "Academy Manufactor";
 
+    /// <summary>These replay projections require exactly one Clue, Food, and Treasure per matching input.</summary>
+    private static bool ExpandsResources(GoldfishCard card)
+    {
+        int resources = GoldfishTokenReplacement.Bit(GoldfishTokenType.Clue)
+            | GoldfishTokenReplacement.Bit(GoldfishTokenType.Food) | GoldfishTokenReplacement.Bit(GoldfishTokenType.Treasure);
+        // The replay exempts this source from the unresolved-effects scan. Only its replacement is covered.
+        return card.Types.HasFlag(CardType.Artifact) && card.OracleText.AsSpan().Trim().IndexOfAny('\r', '\n') < 0
+            && card.Effects is [{ Trigger: Trigger.Continuous, MinimumCharge: 0, Replacement: { } rule }]
+            && rule.Inputs == resources && rule.Outputs == resources;
+    }
+
     private static readonly Regex UnresolvedMill = new(
         @"\b(?:graveyard from (?:anywhere|[^.\n]*library)|would be put into [^.\n]*graveyard|is milled|are milled)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -20,7 +31,7 @@ internal sealed partial class TableGame
     {
         bool lonis = combo.CardNames.Count == 2 && combo.CardNames.Contains(LonisName, StringComparer.OrdinalIgnoreCase)
             && combo.CardNames.Contains(ExtruderName, StringComparer.OrdinalIgnoreCase) && cards.Any(IsLonis);
-        bool vending = IsVendingExtruderLoop(combo) && cards.Any(IsNativeVendingMachine) && cards.Any(IsNativeManufactor);
+        bool vending = IsVendingExtruderLoop(combo) && cards.Any(IsNativeVendingMachine) && cards.Any(ExpandsResources);
         if ((!lonis && !vending) || !cards.Any(IsExtruder))
         {
             yield break;

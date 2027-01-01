@@ -34,6 +34,16 @@ public sealed class TableVendingExtruderTests
     };
 
     [Fact]
+    public void AddTableAttempts_ReplacementHasAdditionalUnmodeledRestriction_RejectsReplay()
+    {
+        var combo = new GoldfishCombo([Vending.Name, Manufactor.Name, Extruder.Name], GoldfishComboResult.Win);
+        var restricted = TestCard(Manufactor.Name, "Artifact Creature — Assembly-Worker",
+            Manufactor.OracleText + "\nPlayers can't sacrifice artifacts.", "{3}", 3);
+        Assert.Contains(restricted.Effects, effect => effect.Replacement is not null);
+        Assert.Empty(GoldfishCombos.AddTableAttempts([], [Vending, restricted, Extruder, Ballista], [combo]));
+    }
+
+    [Fact]
     public void AddTableAttempts_MultipleCounterDamageSources_TriesEachDistinctPayoff()
     {
         var combo = new GoldfishCombo([Vending.Name, Manufactor.Name, Extruder.Name], GoldfishComboResult.Win);

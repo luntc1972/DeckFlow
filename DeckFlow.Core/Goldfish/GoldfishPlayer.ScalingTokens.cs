@@ -33,13 +33,13 @@ internal sealed partial class GoldfishPlayer
             GoldfishScalingToken.GnomeSoldier => GnomeSoldierToken,
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
-        int extraFood = TookFoodReplacementCount;
+        var additions = CreatureBatchAdditions();
         var creature = new Permanent(card, -1, Driver.Turn, false, false, card.Power, Driver.OwnTurns)
         {
             ScalingController = this,
         };
         Board.Add(creature);
-        CreatureTokenEntered(creature, extraFood);
+        CreatureTokenEntered(creature, additions);
     }
 
     // ArtifactCount includes pooled tokens and all active artifact creatures.

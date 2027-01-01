@@ -142,9 +142,9 @@ Each `line` must match one front-face line, including any quoted grant. Omit rem
 | `tokenSacrificed` | `otherCreatureCounter` | Use `tokens: ["clue"]` and `count` for another creature you control. |
 | `tokenSacrificed` | `cantBeBlocked` | Use `tokens` with one of `"clue"` or `"food"`, `duration: "untilEndOfTurn"`, and `affected` set to `source` or `sourceAndUpToOneOther`. Set `activateBeforeCombat: true` to spend one resource when doing so can help an attacker. See [Martha Jones](../DeckFlow.Core/Goldfish/CardRules/martha-jones.json). |
 | `tokenSacrificed` | `explore` | Use `tokens` with `"clue"`, `"food"` or both. Set `count: 1`. |
-| `continuous` | `tokenGreenMana` or `addFoodToTokenCreation` | Grant tokens a green mana ability or add a Food to each batch of tokens. |
+| `continuous` | `tokenGreenMana` or `replaceTokens` | Grant tokens a green mana ability or replace token creation. The older `addFoodToTokenCreation` form still works. |
 | `continuous` | `noncreatureTokenPump` | A creature gets +1/+1 per noncreature token. Set `count: 1`. |
-| `enters` | `chooseClueFoodTreasure` | Create one of these tokens. Set `count: 1`. |
+| `enters` | `chooseResource` | Choose a token using ordered conditions. Set `count: 1`. The older `chooseClueFoodTreasure` form still works. |
 | `entersOrAttacks` | `food` | Make `count` Food tokens. |
 
 See [Lonis](../DeckFlow.Core/Goldfish/CardRules/lonis-genetics-expert.json) for multiple lines and [Astrid](../DeckFlow.Core/Goldfish/CardRules/astrid-peth.json) for one line that watches two token types. The simulator still uses native strategy and combo logic for some of these cards.
@@ -569,6 +569,18 @@ Attack triggers use the creatures declared as attackers. A creature that enters 
 
 - [Winota, Joiner of Forces](../DeckFlow.Core/Goldfish/CardRules/winota-joiner-of-forces.json) uses `nonSubtypeAttacks` with `lookAtTop`. Each declared non-Human generates one look per source. Choose the eligible Human with the highest power, grant indestructible for the turn and put the remaining cards on the bottom in random order. The subtype and look count come from the action.
 - [U.S.S. Stargazer, Here and There](../DeckFlow.Core/Goldfish/CardRules/uss-stargazer-here-and-there.json) uses `selfAttacks` with `createToken`. Declare token characteristics, `to: "tappedAndAttacking"` and `exile: "endOfCombat"`. The delayed exile tracks the specific token.
+
+## Token replacements and choices
+
+Use `kind: "replaceTokens"` with `when: "continuous"`. A lower `order` applies first. Each applicable source modifies a token creation event once.
+
+| Example | Behavior |
+| --- | --- |
+| [Peregrin Took](../DeckFlow.Core/Goldfish/CardRules/peregrin-took.json) | `scope: "batch"` adds `to: ["food"]` once for the event, including a batch of creature tokens. |
+| [Academy Manufactor](../DeckFlow.Core/Goldfish/CardRules/academy-manufactor.json) | `scope: "each"` replaces each token listed in `from` with one of every type listed in `to`. Both lists contain Clue, Food and Treasure. |
+| [Bilbo, Fellow Conspirator](../DeckFlow.Core/Goldfish/CardRules/bilbo-fellow-conspirator.json) | `from: ["food"]` and `to: ["food", "treasure"]` add a Treasure for each Food in the event. |
+
+For `chooseResource`, list `choices` in priority order with an unconditional last choice. [The Third Doctor](../DeckFlow.Core/Goldfish/CardRules/the-third-doctor.json) uses `minMana`, `maxLife` and `emptyHand`. A choice creates the indicated `token` and the normal replacements apply.
 
 ## Targeted stack spells
 

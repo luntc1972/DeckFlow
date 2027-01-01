@@ -231,9 +231,9 @@ internal sealed partial class GoldfishPlayer
                 Toughness = 1,
             };
             var token = new Permanent(borg, -1, Driver.Turn, false, false, 1, Driver.OwnTurns);
-            int extraFood = TookFoodReplacementCount;
+            var additions = CreatureBatchAdditions();
             Board.Add(token);
-            CreatureTokenEntered(token, extraFood);
+            CreatureTokenEntered(token, additions);
         }
     }
 }

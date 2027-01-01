@@ -64,8 +64,6 @@ GoldfishOracle.cs	bool grantFlying = text.Equals("Other artifact creatures you c
 GoldfishOracle.cs	bool animateArtifacts = text.Equals(
 GoldfishOracle.cs	"Each noncreature artifact you control becomes a 4/4 artifact creature until end of turn.", StringComparison.OrdinalIgnoreCase);
 GoldfishOracle.cs	text.TrimEnd('.').Equals("Instant and sorcery spells you cast cost {1} less to cast", StringComparison.OrdinalIgnoreCase);
-GoldfishOracle.cs	&& text.Equals("If you would create a Clue, Food, or Treasure token, instead create one of each", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	&& text.Equals("If you would create a Food token, instead create a Food token and a Treasure token", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
 GoldfishOracle.cs	|| text.Equals("proliferate", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	EffectKind kind = text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
@@ -184,10 +182,7 @@ TableArtifactEngine.cs	&& HasOracleLine(card, "Whenever one or more +1/+1 counte
 TableArtifactEngine.cs	&& HasOracleLine(card, "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.");
 TableArtifactEngine.cs	&& card.Types.HasFlag(CardType.Artifact) && HasOracleLine(card, "Sacrifice an artifact: Put a +1/+1 counter on target creature.");
 TableArtifactEngine.cs	&& line is "{4}{U}: This land becomes a copy of target creature you control until end of turn, except it isn't legendary and it's a Robot artifact in addition to its other types."
-TableBillLonis.cs	private const string JaheiraName = "Jaheira, Friend of the Forest";
 TableBillLonis.cs	&& HasOracleLine(card, "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.");
-TableBillLonis.cs	&& HasOracleLine(card, "If you would create a Clue, Food, or Treasure token, instead create one of each.")
-TableBillLonis.cs	: card.Name == JaheiraName && HasOracleLine(card, "Tokens you control have \"{T}: Add {G}.\""));
 TableCounterDamage.cs	&& !target.Player.Board.Exists(piece => !piece.Removed && HasOracleLine(piece.Card, "You have hexproof."));
 TableCounterspell.cs	if (text == Line)
 TableCounterspell.cs	return text.StartsWith(Line + "\n• ", StringComparison.Ordinal)

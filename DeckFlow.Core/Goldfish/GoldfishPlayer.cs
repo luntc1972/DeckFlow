@@ -214,12 +214,10 @@ internal sealed partial class GoldfishPlayer
         _hasDiscardEvents = facts.HasDiscardEvents;
         HasDiscardMana = facts.HasDiscardMana;
         _trackArtifactTokens = facts.TracksArtifactTokens;
-        _hasArtifactTokenReplacement = facts.HasArtifactTokenReplacement;
         _hasAnyTokenEvents = facts.HasAnyTokenEvents;
         _hasHistoricCastEvents = facts.HasHistoricCastEvents;
         _hasOtherPermanentEntryEvents = facts.HasOtherPermanentEntryEvents;
         HasTokenGreenMana = facts.HasTokenGreenMana;
-        _hasTookFoodReplacement = facts.HasTookFoodReplacement;
         _hasFirstTapUntap = facts.HasFirstTapUntap;
         HasCounterRules = facts.HasCounterRules;
         _hasCostReducers = facts.HasCostReducers;
@@ -1310,7 +1308,7 @@ internal sealed partial class GoldfishPlayer
         }
         else
         {
-            CreatureTokenEntered(copy, TookFoodReplacementCount);
+            CreatureTokenEntered(copy, CreatureBatchAdditions());
         }
 
         GoldfishEffects.Apply(this, card, Trigger.Resolution, copy, entryCount: entryCount);

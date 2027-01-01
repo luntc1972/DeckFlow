@@ -1,0 +1,25 @@
+{
+  "card": "Academy Manufactor",
+  "note": "Replace each Clue, Food, or Treasure with one of each.",
+  "abilities": [
+    {
+      "line": "If you would create a Clue, Food, or Treasure token, instead create one of each.",
+      "requires": "artifactCreature",
+      "when": "continuous",
+      "kind": "replaceTokens",
+      "scope": "each",
+      "share": true,
+      "from": [
+        "clue",
+        "food",
+        "treasure"
+      ],
+      "to": [
+        "clue",
+        "food",
+        "treasure"
+      ],
+      "order": 20
+    }
+  ]
+}

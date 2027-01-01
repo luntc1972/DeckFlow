@@ -6,7 +6,10 @@
       "line": "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead.",
       "requires": "creature",
       "when": "continuous",
-      "kind": "addFoodToTokenCreation"
+      "kind": "replaceTokens",
+      "scope": "batch",
+      "to": ["food"],
+      "order": 10
     },
     {
       "line": "Sacrifice three Foods: Draw a card.",

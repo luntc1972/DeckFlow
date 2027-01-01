@@ -13,7 +13,12 @@
       "line": "When The Third Doctor enters, create your choice of a Clue token, a Food token, or a Treasure token.",
       "requires": "creature",
       "when": "enters",
-      "kind": "chooseClueFoodTreasure",
+      "kind": "chooseResource",
+      "choices": [
+        { "token": "food", "minMana": 2, "maxLife": 3 },
+        { "token": "clue", "minMana": 2, "emptyHand": true },
+        { "token": "treasure" }
+      ],
       "count": 1
     }
   ]

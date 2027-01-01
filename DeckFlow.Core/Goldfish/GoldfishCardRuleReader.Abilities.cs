@@ -6,7 +6,7 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed partial class GoldfishCardRuleReader
 {
-    private GoldfishPrintedAbility PrintedAbility(JsonElement item, string at, string card)
+    private GoldfishPrintedAbility PrintedAbility(JsonElement item, string at, string card, bool local)
     {
         string line = Text(item, "line", at);
         if (line.Contains('\n') || line.Contains('\r') || line != line.Trim() || GoldfishCardProfiler.RuleLine(line).Length == 0)
@@ -27,6 +27,10 @@ internal sealed partial class GoldfishCardRuleReader
         };
         string when = Text(item, "when", at);
         string kind = Text(item, "kind", at);
+        if (kind is "replaceTokens" or "addFoodToTokenCreation" or "chooseResource" or "chooseClueFoodTreasure" or "noncreatureTokenPump")
+        {
+            return ResourceAbility(item, at, card, line, required, when, kind, local);
+        }
         if (required == CardType.Instant)
         {
             Text(item, "policy", at, "whenAttacked");
@@ -124,7 +128,7 @@ internal sealed partial class GoldfishCardRuleReader
         {
             return DiscardMana(item, at, line, required);
         }
-        if (kind is "evolve" or "noncreatureTokenPump" && (required & CardType.Creature) == 0)
+        if (kind is "evolve" && (required & CardType.Creature) == 0)
         {
             Error(at + ".requires", "expected a creature source");
         }
@@ -139,7 +143,7 @@ internal sealed partial class GoldfishCardRuleReader
             ("tokenSacrificed", "cantBeBlocked") => [.. allowed, "tokens", "duration", "affected", "activateBeforeCombat"],
             ("tokenSacrificed", "treasure") => [.. allowed, "tokens", "tapped", "count"],
             ("tokenSacrificed", _) => [.. allowed, "tokens", "count"],
-            (_, "targetCreatureCounter" or "otherCreatureCounter" or "evolve" or "noncreatureTokenPump" or "chooseClueFoodTreasure" or "food") => [.. allowed, "count"],
+            (_, "targetCreatureCounter" or "otherCreatureCounter" or "evolve" or "food") => [.. allowed, "count"],
             _ => allowed,
         });
 
@@ -161,15 +165,12 @@ internal sealed partial class GoldfishCardRuleReader
             ("continuous", "tokenGreenMana") => new(EffectKind.TokenGreenMana, Trigger.Continuous, 1),
             ("turnStart", "echo") => new(EffectKind.Echo, Trigger.TurnStart, PrintedCost(item, at, line, echo: true).Generic),
             ("activation", "targetCreatureCounter") => SacrificeArtifact(),
-            ("continuous", "addFoodToTokenCreation") => new(EffectKind.ReplaceTokenWithAdditionalFood, Trigger.Continuous, 1),
             ("activation", "graveyardToHand") => GraveyardRecovery(),
             ("activation", "draw") => new(EffectKind.SacrificeFoodForDraw, Trigger.Activation, Amount())
             {
                 ActivationCost = new Cost(),
                 ActivationFoodCost = Count(item, "sacrificeFood", at, 100),
             },
-            ("continuous", "noncreatureTokenPump") => new(EffectKind.NoncreatureTokenPump, Trigger.Continuous, Amount(1)),
-            ("enters", "chooseClueFoodTreasure") => new(EffectKind.ChooseClueFoodTreasure, Trigger.Resolution, Amount(1)),
             ("anyTokenMade", "otherCreatureCounter") => new(EffectKind.OtherCreatureCounter, Trigger.AnyTokenMade, Amount(1)),
             ("enters", "food") => new(EffectKind.Food, Trigger.Resolution, Amount()),
             ("activation", "food") => new(EffectKind.Food, Trigger.Activation, Amount())

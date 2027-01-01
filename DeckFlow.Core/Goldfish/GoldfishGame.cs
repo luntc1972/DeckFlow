@@ -379,7 +379,6 @@ internal sealed class GoldfishGame : IGoldfishDriver
             {
                 var attacker = attackers[i];
                 battleCry += Keyword(attacker, EffectKind.BattleCry);
-                bool batch = player.HasTokenBatchEvents || player.TookFoodReplacementCount > 0;
                 foreach (Effect mobilize in attacker.Card.Effects)
                 {
                     if (mobilize.Kind != EffectKind.Mobilize || attacker.Removed || attacker.Land
@@ -388,6 +387,8 @@ internal sealed class GoldfishGame : IGoldfishDriver
                         continue;
                     }
 
+                    var additions = player.CreatureBatchAdditions();
+                    bool batch = player.HasTokenBatchEvents || !additions.Empty;
                     int first = player.Board.Count;
                     for (int j = 0; j < mobilize.Amount && !Finished; j++)
                     {
@@ -397,13 +398,15 @@ internal sealed class GoldfishGame : IGoldfishDriver
 
                     if (batch)
                     {
-                        player.CreatureTokenBatchEntered(first, player.Board.Count - first);
+                        player.CreatureTokenBatchEntered(first, player.Board.Count - first, additions);
                     }
                 }
 
                 int myriad = Keyword(attacker, EffectKind.Myriad);
                 for (int j = 0; j < myriad && !Finished; j++)
                 {
+                    var additions = player.CreatureBatchAdditions();
+                    bool batch = player.HasTokenBatchEvents || !additions.Empty;
                     // Copies with entry listeners must see siblings from the same Myriad trigger.
                     bool simultaneous = attacker.Card.Rules.Any(rule => rule.When == GoldfishRuleEvent.OtherCreatureEnters);
                     int firstCopy = extraAttackers?.Count ?? 0;
@@ -429,7 +432,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
                     }
                     if (batch)
                     {
-                        player.FinishCreatureTokenBatch(player.TookFoodReplacementCount);
+                        player.FinishCreatureTokenBatch(additions);
                     }
                 }
             }

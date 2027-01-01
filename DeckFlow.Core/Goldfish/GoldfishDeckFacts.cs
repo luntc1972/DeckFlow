@@ -50,13 +50,16 @@ internal sealed class GoldfishDeckFacts
         HasFirstTapUntap = Cards.Any(card => card.UntapsFirstTap);
         HasCounterRules = Cards.Any(card => card.CounterMultiplier > 1 || card.TapCounterBonus > 0);
         HasCostReducers = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SpellsCostLess));
-        HasTookFoodReplacement = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ReplaceTokenWithAdditionalFood));
-        HasArtifactTokenReplacement = Cards.Any(card => card.Effects.Any(effect => effect.Kind is EffectKind.ReplaceClueFoodTreasure or EffectKind.ReplaceFoodWithFoodAndTreasure));
+        TokenReplacements = Cards.SelectMany(card => card.Effects)
+            .Where(effect => effect.Trigger == Trigger.Continuous && effect.Replacement is not null)
+            .Select(effect => effect.Replacement!).Distinct()
+            .OrderBy(rule => rule.Order).ThenBy(rule => rule.Inputs).ThenBy(rule => rule.Outputs).ToArray();
+        HasBatchAdditions = TokenReplacements.Any(rule => rule.Batch);
         HasArtifactTapMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ArtifactTapMana));
         HasTokenGreenMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.TokenGreenMana));
         HasArtifactManaGroups = Cards.Any(card => card.Rules.Any(rule =>
             rule.Actions[0].Action == GoldfishOperation.TapArtifactsForMana));
-        TracksArtifactTokens = HasArtifactManaGroups || HasArtifactTokenReplacement || HasArtifactTapMana || HasTokenGreenMana || Cards.Any(card => card.Effects.Any(effect =>
+        TracksArtifactTokens = HasArtifactManaGroups || TokenReplacements.Any(rule => !rule.Batch) || HasArtifactTapMana || HasTokenGreenMana || Cards.Any(card => card.Effects.Any(effect =>
             effect.Kind == EffectKind.AnimateArtifacts || effect.TokensEnterTapped));
         HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
         _descendThresholds = Cards.SelectMany(card => card.Effects).Select(effect => effect.MinimumGraveyardPermanents)
@@ -147,7 +150,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasTokenEvents { get; }
 
     internal bool TracksArtifactTokens { get; }
-    internal bool HasArtifactTokenReplacement { get; }
+    internal IReadOnlyList<GoldfishTokenReplacement> TokenReplacements { get; }
     internal bool HasAnyTokenEvents { get; }
     internal bool HasDiscardEvents { get; }
     internal bool HasManaModels { get; }
@@ -206,7 +209,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasOtherPermanentEntryEvents { get; }
     internal bool HasTokenGreenMana { get; }
     internal bool HasArtifactManaGroups { get; }
-    internal bool HasTookFoodReplacement { get; }
+    internal bool HasBatchAdditions { get; }
     internal bool NeedsTriggerQueue { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> ComboAttempts { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> TableComboAttempts { get; }

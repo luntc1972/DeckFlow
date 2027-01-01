@@ -64,7 +64,7 @@ public static class GoldfishReadingDescription
         EffectKind.SacrificeArtifactForCounter => "sacrifice an artifact to put a +1/+1 counter on a creature",
         EffectKind.MillOpponents => "mill each opponent for each entering permanent",
         EffectKind.TokenGreenMana => "your tokens can tap for green mana",
-        EffectKind.ReplaceTokenWithAdditionalFood => "create an additional Food with each batch of tokens",
+        EffectKind.ReplaceTokens => "apply a replacement to token creation",
         EffectKind.Annihilator => $"the defending player sacrifices {effect.Amount} permanents",
         EffectKind.ShuffleGraveyard => "shuffle your graveyard into your library",
         EffectKind.GraveyardToHand => $"sacrifice {effect.ActivationFoodCost} Food to return a target {GoldfishCardRuleReader.RuleName(effect.RecoveryTarget)} card from your graveyard to your hand",
@@ -85,7 +85,7 @@ public static class GoldfishReadingDescription
         EffectKind.SpellsUncounterable => "prevent spells you control from being countered",
         EffectKind.ShuffleExile => "shuffle your library, then exile the top card to play without paying its mana cost this turn",
         EffectKind.Investigate => $"you create {Amount(effect, estimate, "Clue")}",
-        EffectKind.NoncreatureTokenPump => "this creature gets +1/+1 for each noncreature token you control",
+        EffectKind.NoncreatureTokenPump => $"this creature gets +{effect.Amount}/+{effect.Amount} for each noncreature token you control",
         EffectKind.DiscardMana => "you can "
             + (effect.DiscardManaSeed is { } seed ? $"pay one {seed.Symbols[0].Colors.ToString().ToLowerInvariant()} mana, " : "")
             + (effect.ActivationTaps ? "tap, and " : "")
@@ -97,7 +97,7 @@ public static class GoldfishReadingDescription
             ? "this creature and up to one other target creature can't be blocked this turn"
             : "this creature can't be blocked this turn",
         EffectKind.BelladonnaTokenEntry => "the first three token entries each turn gain 1 life, draw a card, then give each of your creatures a +1/+1 counter",
-        EffectKind.ChooseClueFoodTreasure => "you create your choice of a Clue, Food, or Treasure",
+        EffectKind.ChooseResource => "you create your choice of a Clue, Food, or Treasure",
         EffectKind.Food => $"you create {Amount(effect, estimate, "Food")}",
         EffectKind.SpellsCostLess => $"your {SpellGroup(effect.SpellFilter)} cost {Amount(effect, estimate, "less generic mana")}",
         EffectKind.Blood => $"you create {Amount(effect, estimate, "Blood")}",

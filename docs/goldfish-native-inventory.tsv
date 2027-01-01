@@ -1,10 +1,5 @@
 card	category	behavior	source	mechanic	test	status	fileLiterals	anchor
-Academy Manufactor	replacement	Replace a resource with a Clue, Food and Treasure	GoldfishOracle.cs	Resource substitution	ArtifactTokenStateTests.cs	open	0	text.Equals("If you would create a Clue, Food, or Treasure token, instead create one of each"
-Academy Manufactor	replacement	Expand each Clue, Food or Treasure into all three resources	GoldfishPlayer.Tokens.cs	Repeated resource substitution	ArtifactTokenStateTests.cs	open	0	int replacements = _investigationSnapshot?.Manufactors ?? CountManufactorReplacements();
-Academy Manufactor	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Academy Manufactor	combo	Require the Manufactor replacement for the Vending Machine and Extruder route	TableArtifactEngine.cs	Combo prerequisite predicates	TableVendingExtruderTests.cs	open	1	-
-Academy Manufactor	replacement	Account for additional token types funding repeats	TableBillLonis.cs	Resource replacement projection	TableBillLonisTests.cs	open	0	HasOracleLine(card, "If you would create a Clue, Food, or Treasure token, instead create one of each."
-Academy Manufactor	replacement	Require exact replacement creating three resource types	TableVendingExtruder.cs	Token replacement accounting	TableVendingExtruderTests.cs	open	0	card.Name == ManufactorName && card.Types.HasFlag(CardType.Artifact)
 Animate Dead	policy	Requires a creature in the graveyard before casting	GoldfishPlayer.Counsel.cs	graveyard eligibility	missing	open	3	-
 Animate Dead	resolution	Reanimates an eligible creature from the pilot's graveyard	GoldfishPlayer.Counsel.cs	graveyard return	missing	open	-	-
 Antagonist Incorporator	trigger	Pays one for a Borg when an artifact creature deals combat damage	GoldfishPlayer.Spock.cs	artifact creature combat damage	missing	open	2	-
@@ -13,8 +8,6 @@ Argothian Elder	combo	Require a ready source and two lands generating at least f
 Belladonna Took	resolution	Reset the ordinal each turn and apply life, draw or team counters	GoldfishEffects.cs	Per-source resolution count	GoldfishWordingTests.cs	open	0	BelladonnaTokenEntry
 Belladonna Took	trigger	Select the first three token outcomes by resolution count this turn	GoldfishOracle.cs	Per-source ordinal trigger	GoldfishWordingTests.cs	open	2	text.Equals("you gain 1 life if this is the first time this ability has resolved this turn. "
 Beseech the Mirror	resolution	Finds a card for hand without bargaining	GoldfishPlayer.Counsel.cs	library search	GoldfishOpponentObservationTests.cs	open	2	-
-Bilbo, Fellow Conspirator	replacement	Add Treasure when replacing Food	GoldfishOracle.cs	Resource substitution	DoctorFoodEngineTests.cs	open	0	text.Equals("If you would create a Food token, instead create a Food token and a Treasure token"
-Bilbo, Fellow Conspirator	replacement	Add Treasure for the resulting Food	GoldfishPlayer.Tokens.cs	Ordered resource substitution	DoctorFoodEngineTests.cs	open	0	int replacements = _investigationSnapshot?.Bilbos ?? CountBilboReplacements();
 Black Market Connections	ownership	Suppress generic effects for the native modal model	GoldfishOracle.cs	Exclusive ability ownership	missing	open	1	-
 Black Market Connections	policy	Selects Treasure and draw above four life	GoldfishPlayer.Counsel.cs	life reserve	missing	open	2	-
 Black Market Connections	trigger	Uses the Treasure and draw modes while life permits	GoldfishPlayer.Counsel.cs	first main mode choice	missing	open	-	-
@@ -77,7 +70,7 @@ Jace, Arcane Strategist	activation	Adds loyalty and draws a card	GoldfishPlayer.
 Jace, Arcane Strategist	trigger	Grows a creature on the second draw	GoldfishPlayer.RalModels.cs	second draw	missing	open	-	-
 Jadzia Dax, Living Legacy	trigger	Adds a counter and produces green mana at the first main phase	GoldfishPlayer.Doctor.cs	first main counters and mana	missing	open	1	-
 Jaheira, Friend of the Forest	mana	Enable tapping tokens for green while respecting other token payments	GoldfishMana.cs	Granted token mana ability	GoldfishJaheiraTests.cs	open	0	3x CanTapTokenMana
-Jaheira, Friend of the Forest	mana	Tap fresh Clues to fund the next activation	TableBillLonis.cs	Repeated token mana payment	TableBillLonisTests.cs	open	1	HasOracleLine(card, "Tokens you control have
+Jaheira, Friend of the Forest	mana	Tap fresh Clues to fund the next activation	TableBillLonis.cs	Repeated token mana payment	TableBillLonisTests.cs	open	1	combo.CardNames.Contains(JaheiraName
 Jefferies Tube	activation	Can spend three mana and tap to make an attacker unblockable	GoldfishPlayer.Spock.cs	temporary evasion	missing	open	3	-
 K'rrik, Son of Yawgmoth	mana	Can pay life for black mana symbols on spells	GoldfishPlayer.Counsel.cs	alternate life payment	missing	open	2	-
 Kambal, Consul of Allocation	profile	Gate stack support on exact text for two-life opponent drain	GoldfishStackPilot.cs	Validate compiled trigger and actions	GoldfishStackTableTests.cs	open	0	that player loses 2 life and you gain 2 life.
@@ -100,13 +93,8 @@ Nuka-Cola Vending Machine	combo	Account for Treasure and Food entries from sacri
 Nuka-Cola Vending Machine	combo	Recognize Food sacrifice triggering Treasure creation	TableVendingExtruder.cs	Sacrifice-triggered resource loop	TableVendingExtruderTests.cs	open	1	-
 Oko, Thief of Crowns	activation	Uses +2 to create Food once per turn	GoldfishPlayer.Doctor.cs	loyalty Food creation	DoctorCardModelTests.cs	open	2	-
 Peregrin Took	combo	Route Took and Vending Machine attempts to supported payoff enumeration	GoldfishCombos.cs	Combo requirements and payoff routing	TableTookVendingTests.cs	open	0	foreach (string payoff in TableGame.TookVendingPayoffs(combo, cards))
-Peregrin Took	replacement	Include extra Food in creature token creation	GoldfishEffects.cs	Token batch expansion	GoldfishPeregrinTookTests.cs	open	0	SacrificeFoodForDraw
-Peregrin Took	combo	Apply the special Food replacement while proving a Vending loop	GoldfishPlayer.Tokens.cs	Conditional loop state	TableTookVendingTests.cs	open	0	int extraFood = applyTook ? TookFoodReplacementCount : 0;
-Peregrin Took	replacement	Add Food before other resource replacements	GoldfishPlayer.Tokens.cs	Ordered token replacement	GoldfishPeregrinTookTests.cs	open	-	-
-Peregrin Took	combo	Enable extra Food during the Vending combo payment	GoldfishPlayer.TookVending.cs	Conditional replacement context	TableTookVendingTests.cs	open	0	_applyTookVendingFoodReplacement = vendingProof
-Peregrin Took	replacement	Count active extra Food sources for token batches	GoldfishPlayer.TookVending.cs	Source-counted resource addition	GoldfishPeregrinTookTests.cs	open	-	-
 Peregrin Took	activation	Sacrifice three Foods per draw and respect library bounds	TableTookVending.cs	Repeated resource cost and draw limit	TableTookVendingTests.cs	open	1	-
-Peregrin Took	combo	Require draw activation and extra Food replacement	TableTookVending.cs	Linked sacrifice and replacement loop	TableTookVendingTests.cs	open	-	ActivationFoodCost: TookFoodCost, Amount: 1
+Peregrin Took	combo	Require draw activation and extra Food replacement	TableTookVending.cs	Linked sacrifice and replacement loop	TableTookVendingTests.cs	open	-	ActivationFoodCost: LoopFoodCost, Amount: 1
 Proft's Eidetic Memory	continuous	Removes the cleanup hand limit	GoldfishPlayer.RalModels.cs	hand size	missing	open	3	-
 Proft's Eidetic Memory	trigger	Grants counters for extra draws before combat	GoldfishPlayer.RalModels.cs	combat counters	missing	open	-	-
 Proft's Eidetic Memory	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
@@ -176,8 +164,6 @@ The Theorist, Jace Beleren	activation	Creates an Illusion and adds loyalty	Goldf
 The Theorist, Jace Beleren	activation	Draws three and gives the team counters equal to hand size	GoldfishPlayer.RalModels.cs	loyalty finisher	missing	open	-	-
 The Theorist, Jace Beleren	policy	Uses the finisher at six loyalty with a creature present	GoldfishPlayer.RalModels.cs	loyalty choice	missing	open	-	-
 The Theorist, Jace Beleren	trigger	Draws at the beginning of each opposing draw step	GoldfishPlayer.RalModels.cs	opponent draw	missing	open	-	-
-The Third Doctor	continuous	Calculate power and toughness from noncreature token count	GoldfishEffects.cs	Filtered stat scaling	GoldfishWordingTests.cs	open	0	3x NoncreatureToken
-The Third Doctor	policy	Prefer Food at low life or a Clue with an empty hand over Treasure when affordable	GoldfishPlayer.Tokens.cs	Resource choice scoring	missing	open	0	NoncreatureToken
 Toxic Deluge	activation	Pays life on cast to determine the reduction	GoldfishPlayer.Counsel.cs	life payment	missing	open	3	-
 Toxic Deluge	resolution	Pays life for a creature toughness reduction	GoldfishPlayer.Counsel.cs	X toughness reduction	missing	open	-	-
 Toxic Deluge	ownership	Suppress the generic sweep before resolving the special model	GoldfishPlayer.cs	Exclusive sweep ownership	missing	open	1	-

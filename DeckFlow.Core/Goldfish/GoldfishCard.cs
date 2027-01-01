@@ -549,17 +549,14 @@ public sealed record GoldfishCard
         /// <summary>Grant flying to the controller's other artifact creatures while the source remains.</summary>
         GrantArtifactFlying,
 
-        /// <summary>Replace Clue, Food, or Treasure creation with one of each per token.</summary>
-        ReplaceClueFoodTreasure,
+        /// <summary>Apply an ordered replacement to a token creation event.</summary>
+        ReplaceTokens,
 
-        /// <summary>Add a Treasure for each Food created in the same replacement event.</summary>
-        ReplaceFoodWithFoodAndTreasure,
-
-        /// <summary>Gives the source +1/+1 for each noncreature token its controller controls.</summary>
-        NoncreatureTokenPump,
+        /// <summary>Gives the source a bonus for each noncreature token its controller controls.</summary>
+        NoncreatureTokenPump = ReplaceTokens + 2,
 
         /// <summary>Creates the controller's choice of a Clue, Food, or Treasure.</summary>
-        ChooseClueFoodTreasure,
+        ChooseResource,
 
         /// <summary>Rewards the first three token-entry triggers resolved each turn.</summary>
         BelladonnaTokenEntry,
@@ -606,11 +603,8 @@ public sealed record GoldfishCard
         /// <summary>Allow controlled tokens to tap for one green mana.</summary>
         TokenGreenMana = 69,
 
-        /// <summary>Add one Food to a token creation event.</summary>
-        ReplaceTokenWithAdditionalFood,
-
         /// <summary>Sacrifice Food to draw a card.</summary>
-        SacrificeFoodForDraw,
+        SacrificeFoodForDraw = 71,
 
 
         /// <summary>Positive combat damage can destroy a creature regardless of its toughness.</summary>
@@ -918,6 +912,8 @@ public sealed record GoldfishCard
         internal Cost? DiscardManaSeed { get; init; }
         internal int TriggerLifeLoss { get; init; }
         internal PrintedCosts? PrintedActivation { get; init; }
+        internal GoldfishTokenReplacement? Replacement { get; init; }
+        internal IReadOnlyList<GoldfishResourceChoice>? Choices { get; init; }
         internal int ActivationFoodCost { get; init; }
         internal RecoveryFilter RecoveryTarget { get; init; }
         internal bool OptionalDraw { get; init; }
