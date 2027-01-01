@@ -14,8 +14,9 @@ internal sealed partial class GoldfishCardRuleReader
             Error(at + ".line", "expected one nonempty, trimmed Oracle line");
         }
 
-        CardType required = Text(item, "requires", at, "artifact", "creature", "artifactCreature", "artifactEquipment") switch
+        CardType required = Text(item, "requires", at, "artifact", "creature", "artifactCreature", "artifactEquipment", "enchantment") switch
         {
+            "enchantment" => CardType.Enchantment,
             "artifactEquipment" => CardType.Artifact | CardType.Equipment,
             "artifact" => CardType.Artifact,
             "creature" => CardType.Creature,
@@ -26,6 +27,22 @@ internal sealed partial class GoldfishCardRuleReader
         if ((required & CardType.Equipment) != 0 || kind is "equippedHaste" or "equip")
         {
             return EquipmentAbility(item, at, line, required, when, kind);
+        }
+        if (when == "opponentDrawsCard" && kind == "treasureUnlessPaid")
+        {
+            Fields(item, at, "line", "requires", "when", "kind", "cost");
+            string cost = Text(item, "cost", at);
+            if (!Regex.IsMatch(cost, @"\A\{[1-9][0-9]?\}\z")
+                || line != $"Whenever an opponent draws a card, that player may pay {cost}. If the player doesn't, you create a Treasure token.")
+            {
+                Error(at + ".cost", "expected a matching generic payment for one Treasure unless paid");
+                return new(line, required, new Effect(EffectKind.OpponentDrawTax, Trigger.OpponentDrawsCard, 0));
+            }
+            return new(line, required, new Effect(EffectKind.OpponentDrawTax, Trigger.OpponentDrawsCard, GoldfishCostParser.Parse(cost).Generic));
+        }
+        if (required == CardType.Enchantment)
+        {
+            Error(at + ".requires", "expected an artifact or creature for this ability");
         }
         if (when == "activation" && kind == "discardMana")
         {

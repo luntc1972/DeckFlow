@@ -127,15 +127,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
                 return true;
             }
         }
-        if (card.Name == "Sheoldred, the Apocalypse")
-        {
-            return SupportsSheoldred(card);
-        }
         if (GoldfishRuleOwnership.HasExclusiveModel(card) || GoldfishPlayer.ModelFor(card.Name) is not null)
         {
             return false;
         }
-        if (SupportsPayment(card) || SupportsEventRules(card) || SupportsTargeted(card))
+        if (SupportsPayment(card) || SupportsEventRules(card) || SupportsTargeted(card) || SupportsDrawLoss(card))
         {
             return true;
         }
@@ -457,7 +453,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             CaptureAbility(owner, source, source.Card.Rules[~index]);
             return;
         }
-        if (!UseCardModels && (subject is not null || !SupportedTrigger(source.Card.Effects[index]) && !SupportsSheoldred(source.Card)))
+        if (!UseCardModels && (subject is not null || !SupportedTrigger(source.Card.Effects[index]) && !SupportsDrawLoss(source.Card)))
         {
             throw new NotSupportedException("Unexpected trigger in the stack pilot.");
         }

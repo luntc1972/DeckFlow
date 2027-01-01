@@ -1,5 +1,4 @@
 GoldfishCardProfiler.Lines.cs	if (!backFace && line.Equals(GoldfishOracle.ArtifactBlueManaLine, StringComparison.OrdinalIgnoreCase)
-GoldfishCardProfiler.Lines.cs	if (!backFace && line.StartsWith("Whenever an opponent draws a card,", StringComparison.OrdinalIgnoreCase)
 GoldfishCardProfiler.Lines.cs	if (!backFace && !clause.Contains(':'))
 GoldfishCardProfiler.Lines.cs	sentence.Equals("You may look at the top card of your library any time", StringComparison.OrdinalIgnoreCase)
 GoldfishCardProfiler.Saga.cs	if (line.Length == "{T}: Add {C}.".Length && line.StartsWith("{T}: Add {", StringComparison.Ordinal)
@@ -18,6 +17,7 @@ GoldfishCardProfiler.cs	|| subject.Equals(GoldfishOracle.ShortName(cardName), St
 GoldfishCardRuleReader.Abilities.cs	if (line.Contains('\n') || line.Contains('\r') || line != line.Trim() || GoldfishCardProfiler.RuleLine(line).Length == 0)
 GoldfishCardRuleReader.Abilities.cs	|| (echo ? line != $"Echo {cost}" : !line.StartsWith(cost + (tap ? ", {T}: " : ": "), StringComparison.Ordinal)))
 GoldfishCardRuleReader.Clause.cs	if (text != text.Trim() || text.Contains('.') || text.Contains('\n') || text.Contains('\r'))
+GoldfishCardRuleReader.Clause.cs	if (action == "drawingPlayerLosesLife" && !text.Equals($"they lose {count} life", StringComparison.OrdinalIgnoreCase))
 GoldfishCardRuleReader.ConditionalMana.cs	string[] allowed = condition switch
 GoldfishCardRuleReader.ConditionalMana.cs	{
 GoldfishCardRuleReader.ConditionalMana.cs	ManaCondition.MinimumArtifacts => ["line", "requires", "tap", "amount", "condition", "count"],
@@ -64,7 +64,6 @@ GoldfishOracle.cs	private const string GhostCounsel = "Niv-Mizzet, Ghost Counsel
 GoldfishOracle.cs	private const string GhostCounselDrain = "{T}: Each opponent loses 1 life and you gain 1 life.";
 GoldfishOracle.cs	private const string GhostCounselDraw = "you may pay that much life. If you do, draw that many cards.";
 GoldfishOracle.cs	internal const string ArtifactBlueManaLine = "Tap an untapped artifact you control: Add {U}.";
-GoldfishOracle.cs	private const string TithePaymentLine = "that player may pay {2}. If the player doesn't, you create a Treasure token.";
 GoldfishOracle.cs	&& text.TrimStart('•', ' ').Equals("Each player may discard their hand and draw five cards.", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	&& text == "target opponent loses that much life.")
 GoldfishOracle.cs	Effect? revenant = (timing, text) switch
@@ -90,7 +89,6 @@ GoldfishOracle.cs	&& text.Equals("you gain 1 life if this is the first time this
 GoldfishOracle.cs	+ "If it's the second time, draw a card. If it's the third time, put a +1/+1 counter on each creature you control.",
 GoldfishOracle.cs	StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (timing == Trigger.TokenBatchEntered && text.Equals("you may draw a card.", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	if (timing == Trigger.OpponentDrawsCard && text.Equals(TithePaymentLine, StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	bool grantFlying = text.Equals("Other artifact creatures you control have flying.", StringComparison.OrdinalIgnoreCase);
 GoldfishOracle.cs	bool animateArtifacts = text.Equals(
 GoldfishOracle.cs	"Each noncreature artifact you control becomes a 4/4 artifact creature until end of turn.", StringComparison.OrdinalIgnoreCase);
@@ -128,7 +126,8 @@ GoldfishOracle.cs	if (condition == "you discard a card" && subject == "feast of 
 GoldfishOracle.cs	if (condition == "a player discards a card" && subject == "confessor")
 GoldfishOracle.cs	if (condition == "a player discards one or more cards" && subject == "tinybones, pocket nuisance")
 GoldfishOracle.cs	if (condition == "one or more tokens you control enter" && subject == "mister fantastic, reed richards")
-GoldfishOracle.cs	if (condition == "an opponent draws a card" && subject == "smothering tithe")
+GoldfishOracle.cs	if (condition == "an opponent draws a card")
+GoldfishOracle.cs	string action = instruction.EndsWith('.') ? instruction[..^1] : instruction;
 GoldfishOracle.cs	if (condition == "you sacrifice a clue")
 GoldfishOracle.cs	if (condition == "a token you control enters" && subject == "belladonna took")
 GoldfishOracle.cs	if (condition is "a commander you control enters or attacks" or "a commander you control enters the battlefield or attacks")
@@ -176,7 +175,6 @@ GoldfishOracle.cs	"ten" => 10,
 GoldfishOracle.cs	_ => int.Parse(text, CultureInfo.InvariantCulture),
 GoldfishOracle.cs	};
 GoldfishPlayer.Counsel.cs	if (cost.Symbols.Count > 0 && ControlsCounsel("K'rrik, Son of Yawgmoth"))
-GoldfishPlayer.Counsel.cs	if (ControlsCounsel("Sheoldred, the Apocalypse"))
 GoldfishPlayer.Counsel.cs	if (ControlsCounsel("Lotho, Corrupt Shirriff"))
 GoldfishPlayer.Counsel.cs	if (ControlsCounsel("Blind Obedience") && Mana.Pay(new Cost { Symbols = [new(ManaColor.White | ManaColor.Black)] }))
 GoldfishPlayer.Counsel.cs	if (Driver.Life > 4 && ControlsCounsel("Black Market Connections"))
@@ -200,7 +198,6 @@ GoldfishPlayer.LandActivations.cs	GoldfishLandTarget.LegendaryPermanent => piece
 GoldfishPlayer.LandActivations.cs	_ => false,
 GoldfishPlayer.LandActivations.cs	};
 GoldfishPlayer.LandChannel.cs	return (opposing || !ability.Destroy) && controller.Loss is null && !target.Removed && controller.Player.Board.Contains(target)
-GoldfishStackPilot.Events.cs	&& card.OracleText == "Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life."
 GoldfishStackPilot.Events.cs	if (line == "Flash" || card.Station is not null && (line.StartsWith("Station (", StringComparison.Ordinal)
 GoldfishStackPilot.Events.cs	|| line.EndsWith("+ | Flying", StringComparison.Ordinal)))
 GoldfishStackPilot.Payments.cs	&& card.OracleText == "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."

@@ -84,6 +84,9 @@ public static class GoldfishReadingDescription
         EffectKind.Blood => $"you create {Amount(effect, estimate, "Blood")}",
         EffectKind.Treasure => $"you create {Amount(effect, estimate, "Treasure")}",
         EffectKind.OpponentLifeLoss => $"each opponent loses {Amount(effect, estimate, "life")}",
+        EffectKind.OpponentDrawTax => $"create a Treasure unless the drawing player pays {{{effect.Amount}}}",
+        EffectKind.TargetOpponentLifeLoss when effect.Trigger == Trigger.OpponentDrawsCard =>
+            $"the drawing player loses {Amount(effect, estimate, "life")}",
         EffectKind.TargetOpponentLifeLoss => $"one opponent loses {Amount(effect, estimate, "life")}",
         EffectKind.ForeshadowCounter => $"you put {Amount(effect, estimate, "foreshadow counter")} on this enchantment",
         EffectKind.ColoredMana => $"you add {Amount(effect, estimate)} mana of any color",
@@ -177,6 +180,7 @@ public static class GoldfishReadingDescription
         Trigger.TokenBatchEntered => "when one or more tokens you control enter together",
         Trigger.TokenMade => $"when you create a {effect.TokenType?.ToString() ?? "token"}",
         Trigger.TokenSacrificed => $"when you sacrifice a {effect.TokenType?.ToString() ?? "token"}",
+        Trigger.OpponentDrawsCard => "when an opponent draws a card",
         Trigger.OpponentCastsSpell => "when an opponent casts a spell (inactive without opposition)",
         Trigger.ClueSacrificed => "when you sacrifice a Clue",
         Trigger.SelfCountersAdded => "when +1/+1 counters are put on this creature",

@@ -224,13 +224,6 @@ Serum Snare	ownership	Reserve named interaction model	TableGame.Interactions.cs	
 Serum Snare	resolution	Proliferate after bouncing a permanent of mana value at most three	TableRemoval.cs	Conditional bounce rider	InteractionCardModelTests.cs	open	2	-
 Seven of Nine, Unassimilated	trigger	Draws and conditionally discards based on differently named lands	GoldfishPlayer.Doctor.cs	land name check	missing	open	1	-
 Sheoldred, the Apocalypse	combo	Resolve pair with Niv-Mizzet through native abilities	GoldfishCombos.cs	Data-selected native combo route	missing	open	1	-
-Sheoldred, the Apocalypse	trigger	Each opponent loses two life per draw	GoldfishPlayer.Counsel.cs	opposing draw life loss	GoldfishStackEventTests.cs	open	2	-
-Sheoldred, the Apocalypse	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Sheoldred, the Apocalypse	profile	Validate exact creature and draw trigger support	GoldfishStackPilot.Events.cs	Capability-based trigger support	GoldfishStackEventTests.cs	open	2	Whenever an opponent draws a card, they lose 2 life.
-Sheoldred, the Apocalypse	trigger	Capture two life loss when an opponent draws	GoldfishStackPilot.Events.cs	Opponent draw trigger with event player	GoldfishStackEventTests.cs	open	-	-
-Sheoldred, the Apocalypse	profile	Allow a named model on the restricted stack path	GoldfishStackPilot.cs	Scheduling capability check	GoldfishStackEventTests.cs	open	1	-
-Sheoldred, the Apocalypse	trigger	Accept opponent draw loss outside the generic trigger set	GoldfishStackPilot.cs	Opponent draw event	GoldfishStackEventTests.cs	open	-	-
-Sheoldred, the Apocalypse	combo	Allow repeated draw-triggered life gain alongside life-payment draws	GoldfishTriggerQueue.cs	Explicit progressing cycle	missing	open	2	-
 Shore Leave Planet	policy	Exempt unusable land copy activation during mill	TableArtifactEngine.cs	Activation feasibility during loop	TableArtifactEngineTests.cs	open	0	This land becomes a copy of target creature
 Sickening Dreams	activation	Discards spare cards on cast	GoldfishPlayer.Counsel.cs	discard cost	missing	open	7	-
 Sickening Dreams	resolution	Discards spare cards for symmetric damage	GoldfishPlayer.Counsel.cs	discard count damage	missing	open	-	-
@@ -240,8 +233,6 @@ Slip Out the Back	ownership	Reserve named interaction model	TableGame.Interactio
 Slip Out the Back	resolution	Phase a creature out with an added counter	TableGame.Interactions.cs	Temporary phasing and counter placement	InteractionCardModelTests.cs	open	-	-
 Slip Out the Back	resolution	Return phased creature before untapping without entry triggers	TableGame.Interactions.cs	Deferred phasing return	InteractionCardModelTests.cs	open	-	-
 Slip Out the Back	resolution	Use phasing instead of removing a creature	TableRemoval.cs	Phasing rider	InteractionCardModelTests.cs	open	2	-
-Smothering Tithe	trigger	Offer a two-mana payment on opponent draw and create Treasure if unpaid	GoldfishOracle.cs	Opponent payment trigger	SmotheringTitheTests.cs	open	1	text.Equals(TithePaymentLine
-Smothering Tithe	trigger	Uses the native opposing draw tax and Treasure event	GoldfishPlayer.Doctor.cs	optional draw tax	SmotheringTitheTests.cs	open	1	-
 Spot, Felis catus	trigger	Creates Food for nontoken legendary entries, including itself	GoldfishPlayer.Doctor.cs	legendary entry Food	DoctorCardModelTests.cs	open	1	-
 Staff of Domination	combo	Require a ready Staff with the one-mana reset ability	TableRepeatableUntapFinish.cs	Untap activation and reset cost	TableRepeatableUntapFinishTests.cs	open	1	HasOracleLine(staff.Card, "{1}: Untap this artifact."
 Staff of Domination	combo	Require the three-mana tap ability to untap a creature	TableRepeatableUntapFinish.cs	Targeted untap cost	TableRepeatableUntapFinishTests.cs	open	-	HasOracleLine(staff.Card, "{3}, {T}: Untap target creature."
@@ -255,7 +246,7 @@ Starving Revenant	trigger	Drain on draw if descend eight holds	GoldfishOracle.cs
 Starving Revenant	policy	Choose how many cards to keep based on life and descend shortfall	GoldfishPlayer.Descend.cs	Threshold-aware library selection	StarvingRevenantTests.cs	open	0	seen == 2 && _graveyardPermanents == 7
 Starving Revenant	resolution	Surveil then draw and lose life for kept cards	GoldfishPlayer.Descend.cs	Prior-choice count	StarvingRevenantTests.cs	open	-	-
 Starving Revenant	trigger	Require descend eight when capturing the drain trigger	GoldfishPlayer.Events.cs	Intervening threshold check	StarvingRevenantTests.cs	open	0	|| (effect.RequiresDescendEight && !HasDescendEight)
-Starving Revenant	combo	Allow repeated descend drains alongside life-payment draws	GoldfishTriggerQueue.cs	Explicit progressing cycle	StarvingRevenantTests.cs	open	0	bool currentDrain = current.RequiresDescendEight || (source.Card.Name == "Sheoldred, the Apocalypse"
+Starving Revenant	combo	Allow repeated descend drains alongside life-payment draws	GoldfishTriggerQueue.cs	Explicit progressing cycle	StarvingRevenantTests.cs	open	0	static bool EnablesDraw(GoldfishCard.Effect effect) => effect.RequiresDescendEight
 Stealth Mission	resolution	Two counters and unblockable this turn	GoldfishPlayer.RalModels.cs	counters and temporary evasion	missing	open	2	-
 Stella Lee, Wild Card	activation	Taps to copy an instant or sorcery after three casts	GoldfishPlayer.RalModels.cs	copy	missing	open	1	-
 Stella Lee, Wild Card	trigger	Exiles a playable card after the second spell	GoldfishPlayer.RalModels.cs	second spell	missing	open	-	-

@@ -8,6 +8,84 @@ namespace DeckFlow.Core.Tests.Goldfish;
 /// <summary>Smothering Tithe uses each opponent's real draws and real payments.</summary>
 public sealed class SmotheringTitheTests
 {
+    private const string Name = "Smothering Tithe";
+    private const string Line = "Whenever an opponent draws a card, that player may pay {2}. If the player doesn't, you create a Treasure token.";
+    private const string Toll = "Collector of Pages";
+    private const string One = "Whenever an opponent draws a card, that player may pay {1}. If the player doesn't, you create a Treasure token.";
+    private const string Local = $$"""
+        {"card":"{{Toll}}","note":"Create Treasure for each unpaid draw.",
+         "abilities":[{"line":"{{One}}","requires":"enchantment","when":"opponentDrawsCard",
+                       "kind":"treasureUnlessPaid","cost":"{1}"}]}
+        """;
+
+    [Fact]
+    public void Profile_DrawTax_OwnsOneLineAndRespectsDisable()
+    {
+        var card = Read(Name, Line, GoldfishCardRules.Default);
+        Assert.True(card.PrintedAbilitiesBound);
+        Assert.Equal(GoldfishCardStatus.Full, card.ReadingStatus);
+        Assert.Equal(2, Assert.Single(card.Effects).Amount);
+        Assert.Null(GoldfishPlayer.ModelFor(Name));
+        var disabled = GoldfishMerchantTests.LocalRules("""{"card":"Smothering Tithe","enabled":false}""");
+        Assert.Empty(Read(Name, Line, disabled).Effects);
+        Assert.Empty(Read(Name, One, GoldfishCardRules.Default).Effects);
+    }
+
+    [Theory]
+    [InlineData("{0}")]
+    [InlineData("{R}")]
+    [InlineData("{2}")]
+    public void Load_DrawTax_RejectsWrongOrUnsupportedCost(string cost)
+    {
+        string invalid = Local.Replace("\"cost\":\"{1}\"", $"\"cost\":\"{cost}\"");
+        Assert.Throws<InvalidDataException>(() => GoldfishMerchantTests.LocalRules(invalid));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Draw_OneManaTax_ChargesOnlyDrawerOncePerCard(bool stack)
+    {
+        var rules = GoldfishMerchantTests.LocalRules(Local);
+        var tax = Read(Toll, One, rules);
+        var decks = TableTestDecks.Create();
+        decks[1] = Deck([Blank], [tax]) with { CardRules = rules };
+        var pilot = stack ? new GoldfishStackPilot { UseCardModels = true } : null;
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        bool ran = false;
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            ran = true;
+            var owner = game.Seats[1].Player;
+            Assert.True(owner.Hand.Remove(1));
+            owner.Resolve(1);
+            active.Player.Mana.Float(new Mana(ManaColor.Blue, 1));
+            if (pilot is null)
+            {
+                active.Player.Draw(2);
+            }
+            else
+            {
+                pilot.AdvanceTurnAction(() => active.Player.Draw(2));
+            }
+            Assert.Equal(0, active.Player.Mana.Available);
+            Assert.Equal(1, owner.Mana.Treasure);
+        });
+        Assert.True(ran);
+    }
+
+    private static GoldfishCard Read(string name, string line, GoldfishCardRules rules)
+    {
+        var (_, library) = GoldfishCardProfiler.ProfileCards(
+            [new DeckFlow.Core.Manabase.DeckCardEntry { Card = Card(name, "Enchantment", line), Quantity = 1 }], rules);
+        return Assert.Single(library);
+    }
+
     /// <summary>Verifies that the drawing opponent must fund each separate Tithe payment from their own mana.</summary>
     [Fact]
     public void Draw_TitheUsesDrawingOpponentsManaPerCard()

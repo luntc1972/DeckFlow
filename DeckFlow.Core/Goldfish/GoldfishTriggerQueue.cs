@@ -119,12 +119,13 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             return true;
         }
 
-        bool previousDrain = previous.RequiresDescendEight || (parent.Source.Card.Name == "Sheoldred, the Apocalypse"
-            && previous.Trigger == GoldfishCard.Trigger.CardDrawn && previous.Kind == GoldfishCard.EffectKind.LifeGain);
-        bool currentDrain = current.RequiresDescendEight || (source.Card.Name == "Sheoldred, the Apocalypse"
-            && current.Trigger == GoldfishCard.Trigger.CardDrawn && current.Kind == GoldfishCard.EffectKind.LifeGain);
-        return (previousDrain && current.Kind == GoldfishCard.EffectKind.DrawWithGainedLife)
-            || (currentDrain && previous.Kind == GoldfishCard.EffectKind.DrawWithGainedLife);
+        // DrawWithGainedLife only pays when life and library suffice. Each repetition consumes cards.
+        static bool EnablesDraw(GoldfishCard.Effect effect) => effect.RequiresDescendEight
+            || (effect is { Kind: GoldfishCard.EffectKind.LifeGain, Trigger: GoldfishCard.Trigger.CardDrawn, Amount: > 0 }
+                && effect == new GoldfishCard.Effect(effect.Kind, effect.Trigger, effect.Amount));
+
+        return (EnablesDraw(previous) && current.Kind == GoldfishCard.EffectKind.DrawWithGainedLife)
+            || (EnablesDraw(current) && previous.Kind == GoldfishCard.EffectKind.DrawWithGainedLife);
     }
 
     /// <summary>Schedules an effect unless the current trigger path would repeat it.</summary>

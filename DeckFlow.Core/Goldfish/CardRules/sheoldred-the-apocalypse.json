@@ -1,0 +1,10 @@
+{
+  "card": "Sheoldred, the Apocalypse",
+  "note": "Each opponent loses 2 life for each card they draw.",
+  "clause": {
+    "text": "they lose 2 life",
+    "when": "opponentDrawsCard",
+    "action": "drawingPlayerLosesLife",
+    "count": 2
+  }
+}

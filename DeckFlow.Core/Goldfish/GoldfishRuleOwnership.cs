@@ -47,7 +47,7 @@ internal static class GoldfishRuleOwnership
             "Tezzeret, Cruel Captain" or "Winota, Joiner of Forces" or
             "Doctor Doom, Unrivaled" or "Enduring Tenacity" or
             "Grand Abolisher" or "Harmonic Prodigy" or "K'Vort-Class Raider" or "Niv-Mizzet, Ghost Counsel" or
-            "Proft's Eidetic Memory" or "Sheoldred, the Apocalypse" or
+            "Proft's Eidetic Memory" or
             "The Eternity Elevator" or "The Lord Master of Hell" or
             "The Mind Stone" or "The Ozolith" or "The Soul Stone" or "U.S.S. Defiant, Tough Little Ship" or
             "U.S.S. Prometheus, Prototype" or "U.S.S. Stargazer, Here and There" or "Ulamog, the Infinite Gyre" or

@@ -113,18 +113,13 @@ internal sealed partial class GoldfishPlayer
                 {
                     DrawRal(count);
                 }
-                if (Driver is TableGame.Seat self)
+                if (reactions is not null && Driver is TableGame.Seat self)
                 {
                     foreach (var rival in self.Game.Seats)
                     {
-                        if (rival == self || rival.Loss is not null)
+                        if (rival != self && rival.Loss is null)
                         {
-                            continue;
-                        }
-                        reactions?.Resolve(rival.Player);
-                        if (rival.Player._models.HasCounselModels)
-                        {
-                            rival.Player.OpponentDrawCounsel(self, count);
+                            reactions.Resolve(rival.Player);
                         }
                     }
                 }

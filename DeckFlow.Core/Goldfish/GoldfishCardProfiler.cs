@@ -122,7 +122,7 @@ public static partial class GoldfishCardProfiler
         bool powerFromLandNames = creature && (card.Power ?? card.CardFaces?.FirstOrDefault()?.Power) == "*"
             && frontLines.Any(line => GoldfishOracle.LandNamePower.IsMatch(line));
         int tokenLine = RestoreTokenLine(cardRules, fact.Name, fact.FrontOracleText, frontLines);
-        var abilities = GoldfishOracle.Abilities(frontLines, fact.Name, spacecraft, permanent).ToArray();
+        var abilities = GoldfishOracle.Abilities(frontLines, fact.Name, spacecraft, permanent, cardRules).ToArray();
         if (tokenLine >= 0)
         {
             // The generic parser would otherwise read only the 0/0 prefix and make a second token.

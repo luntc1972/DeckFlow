@@ -20,7 +20,7 @@ internal sealed partial class GoldfishCardRuleReader
             Error(At + ".text", "expected one trimmed instruction without its final period");
         }
         string action = Text(item, "action", At, "landsEnterUntapped", "repeatProliferate", "manaAnyColor",
-            "poisonOpponents", "createToken");
+            "poisonOpponents", "createToken", "drawingPlayerLosesLife");
         string[] allowed = ["text", "when", "action"];
         if (!local)
         {
@@ -33,11 +33,12 @@ internal sealed partial class GoldfishCardRuleReader
             "createToken" => [.. allowed, "token", "count"],
             _ => [.. allowed, "count"],
         });
-        Trigger? timing = Text(item, "when", At, "resolution", "landfall", "otherNontokenCreatureEnters", "any") switch
+        Trigger? timing = Text(item, "when", At, "resolution", "landfall", "otherNontokenCreatureEnters", "opponentDrawsCard", "any") switch
         {
             "resolution" => Trigger.Resolution,
             "landfall" => Trigger.Landfall,
             "otherNontokenCreatureEnters" => Trigger.OtherNontokenCreatureEnters,
+            "opponentDrawsCard" => Trigger.OpponentDrawsCard,
             _ => null,
         };
         if (action is "landsEnterUntapped" or "repeatProliferate" && timing != Trigger.Resolution)
@@ -50,6 +51,14 @@ internal sealed partial class GoldfishCardRuleReader
         }
 
         int count = action == "landsEnterUntapped" ? 0 : Count(item, "count", At, 10);
+        if ((action == "drawingPlayerLosesLife") != (timing == Trigger.OpponentDrawsCard))
+        {
+            Error(At + ".when", "drawingPlayerLosesLife requires opponentDrawsCard");
+        }
+        if (action == "drawingPlayerLosesLife" && !text.Equals($"they lose {count} life", StringComparison.OrdinalIgnoreCase))
+        {
+            Error(At + ".text", "expected the printed life loss for the drawing opponent");
+        }
         if (action == "repeatProliferate" && count < 2)
         {
             Error(At + ".count", "expected at least two repetitions");
@@ -59,6 +68,7 @@ internal sealed partial class GoldfishCardRuleReader
         {
             "landsEnterUntapped" => new Effect(EffectKind.UntappedLands, Trigger.Continuous, 0),
             "repeatProliferate" => new Effect(EffectKind.DoubleProliferate, Trigger.Continuous, count),
+            "drawingPlayerLosesLife" => new Effect(EffectKind.TargetOpponentLifeLoss, Trigger.OpponentDrawsCard, count),
             "manaAnyColor" => new Effect(EffectKind.ColoredMana, timing.GetValueOrDefault(), count),
             "createToken" => new Effect(SelectedResource(), timing.GetValueOrDefault(), count),
             _ => new Effect(EffectKind.PoisonEachOpponent, timing.GetValueOrDefault(), count),

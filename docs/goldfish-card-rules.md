@@ -63,12 +63,13 @@ Use a `clause` to model one instruction within a line. For example, [Prologue to
 }
 ```
 
-Copy the instruction after its trigger, omitting the final period. Matching ignores case. The timing must also match. Use `landfall`, `otherNontokenCreatureEnters` or `resolution` for an untriggered instruction. Only `poisonOpponents` accepts `any`, which inherits timing from the surrounding ability.
+Copy the instruction after its trigger, omitting the final period. Matching ignores case. The timing must also match. Use `landfall`, `otherNontokenCreatureEnters` or `opponentDrawsCard` for the matching trigger. Use `resolution` for an untriggered instruction. Only `poisonOpponents` accepts `any`, which inherits timing from the surrounding ability.
 
 | Action | Parameters |
 |---|---|
 | `landsEnterUntapped` | Use `resolution` and the entire untriggered instruction. The effect lasts while its source is active. |
 | `repeatProliferate` | Use `resolution` and the entire untriggered instruction. Set `count` from 2 to 10. Each active replacement multiplies the number of proliferations. |
+| `drawingPlayerLosesLife` | Use `opponentDrawsCard`. Set `count` from 1 to 10 to match the amount in `they lose 2 life` or the corresponding printed instruction. [Sheoldred](../DeckFlow.Core/Goldfish/CardRules/sheoldred-the-apocalypse.json) triggers once per card. The legacy table simulation shares a limit of 1,000 triggers per turn and skips additional triggers once it reaches that limit. |
 | `manaAnyColor`, `poisonOpponents` | Set `count` from 1 to 10. |
 | `createToken` | Set `count` from 1 to 10 and `token` to `food` or `treasure`. For a choice use `tokens` and `choose`, as in [Tireless Provisioner](../DeckFlow.Core/Goldfish/CardRules/tireless-provisioner.json). |
 
@@ -95,10 +96,11 @@ Use `abilities` for the event and effect pairs below. Use `rules` for the separa
 }
 ```
 
-Each `line` must match one front-face line, including any quoted grant. Omit reminder text on unquoted lines. Set `requires` to `artifact`, `creature` or `artifactCreature`. Every listed line must match before the group takes effect. A local mismatch fails validation. The report marks a mismatched bundled group as unmatched. To override a group, retain each line exactly once, or disable the entire card. Disabling a group leaves unrelated generic keyword handling intact.
+Each `line` must match one front-face line, including any quoted grant. Omit reminder text on unquoted lines. Set `requires` to `artifact`, `creature` or `artifactCreature`. The draw tax also accepts `enchantment`. Every listed line must match before the group takes effect. A local mismatch fails validation. The report marks a mismatched bundled group as unmatched. To override a group, retain each line exactly once, or disable the entire card. Disabling a group leaves unrelated generic keyword handling intact.
 
 | `when` | `kind` | Other fields and behavior |
 |---|---|---|
+| `opponentDrawsCard` | `treasureUnlessPaid` | Use the entire two-sentence line and the matching generic `cost` from `"{1}"` to `"{99}"`. The drawing opponent chooses whether to pay on resolution. See [Smothering Tithe](../DeckFlow.Core/Goldfish/CardRules/smothering-tithe.json). |
 | `activation` | `discardMana` | Each activation discards one card. Set `color` to a single mana color or `colorless`, `count` from 1 to 10, and `tap` to `true` or `false`. A tap ability may also specify a one-symbol `cost` such as `"{B}"`. The printed line must match the costs and output exactly. See [Skirge Familiar](../DeckFlow.Core/Goldfish/CardRules/skirge-familiar.json) and [Bog Witch](../DeckFlow.Core/Goldfish/CardRules/bog-witch.json). |
 | `activation` | `graveyardToHand` | Set `target` to `historic`, `artifact` or `creature`. Set `sacrificeFood` to the printed cost (1 to 100). Choose a card in your graveyard before paying. The pilot spends Food tokens first and can also sacrifice Food artifacts. A card that leaves and returns to the graveyard is a new object and the ability loses its target. |
 | `activation` | `draw` | Pay `sacrificeFood` Food for `count` cards. Both are positive integers through 100. The pilot reserves the full draw during payment. The numbers in JSON govern execution, so check both against the printed wording when authoring a rule. |

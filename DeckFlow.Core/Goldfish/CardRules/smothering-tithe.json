@@ -1,0 +1,13 @@
+{
+  "card": "Smothering Tithe",
+  "note": "Create a Treasure for each card an opponent draws unless that player pays two mana.",
+  "abilities": [
+    {
+      "line": "Whenever an opponent draws a card, that player may pay {2}. If the player doesn't, you create a Treasure token.",
+      "requires": "enchantment",
+      "when": "opponentDrawsCard",
+      "kind": "treasureUnlessPaid",
+      "cost": "{2}"
+    }
+  ]
+}

@@ -45,12 +45,6 @@ public static partial class GoldfishCardProfiler
             return new GoldfishOracleLine(line, GoldfishLineStatus.PartlyRead);
         }
 
-        if (!backFace && line.StartsWith("Whenever an opponent draws a card,", StringComparison.OrdinalIgnoreCase)
-            && card.Effects.Any(effect => effect.Kind == EffectKind.OpponentDrawTax))
-        {
-            return new GoldfishOracleLine(line, GoldfishLineStatus.PartlyRead);
-        }
-
         if (!backFace && GoldfishCastingRestrictions.ReadLine(line) == GoldfishCastingRestrictions.Rule.OpponentsSpellsAndAbilitiesDuringYourTurn)
         {
             return new GoldfishOracleLine(line, GoldfishLineStatus.PartlyRead);

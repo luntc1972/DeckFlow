@@ -39,7 +39,6 @@ internal sealed partial class GoldfishPlayer
         "March of Wretched Sorrow" => "Pays X for creature damage and life gain.",
         "Reanimate" => "Returns a creature from the pilot's graveyard and loses life equal to mana value.",
         "Revival // Revenge" => "Uses the six-mana Revenge half and a single life-loss target.",
-        "Sheoldred, the Apocalypse" => "Each opponent loses two life per draw.",
         "Sickening Dreams" => "Discards spare cards for symmetric damage.",
         "Silence" => "Blocks opposing spell casts for the rest of the turn.",
         "Starscape Cleric" => "Can pay offspring to add a second drain source.",
@@ -130,23 +129,6 @@ internal sealed partial class GoldfishPlayer
         if (!Card(discarded).IsLand)
         {
             GoldfishEffects.CreateToken(this, 1, colors: ManaColor.White, subtypes: ["Human", "Soldier"]);
-        }
-    }
-
-    /// <summary>Reacts to each card drawn by an opponent.</summary>
-    private void OpponentDrawCounsel(TableGame.Seat rival, int count)
-    {
-        if (Driver is TableGame.Seat { Game.StackPilot: { } pilot })
-        {
-            pilot.CaptureOpponentDraw(this, rival, count);
-            return;
-        }
-        if (ControlsCounsel("Sheoldred, the Apocalypse"))
-        {
-            for (int i = 0; i < count && !Driver.Finished && rival.Loss is null; i++)
-            {
-                Driver.DrainOpponents(true, 2, rival.Position);
-            }
         }
     }
 

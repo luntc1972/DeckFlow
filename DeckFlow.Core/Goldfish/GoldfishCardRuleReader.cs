@@ -360,7 +360,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             Error($"{at}.do", "expected exactly one action");
         }
 
-        // Native draw reactions such as Sheoldred still resolve synchronously.
+        // A draw can dispatch more search or second-draw reactions before control returns.
         if (when is GoldfishRuleEvent.OpponentSearchesLibrary or GoldfishRuleEvent.OpponentDrawsSecondCard
             && actions.Length > 1 && Array.Exists(actions[..^1], action => action.Action == GoldfishOperation.Draw))
         {

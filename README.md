@@ -148,6 +148,8 @@ Rosie Cotton of South Lane creates a Food on entry and can put a +1/+1 counter o
 
 The table models Dovin's Veto as uncounterable, gives the countered spell's controller the Swan Song Bird, and can sacrifice a nontoken blue creature when Flare of Denial cannot be paid in mana.
 
+[Sheoldred, the Apocalypse](DeckFlow.Core/Goldfish/CardRules/sheoldred-the-apocalypse.json) makes each opponent lose two life per card they draw. The stack pilot queues a separate trigger for each card, even when one spell draws several cards. The trigger affects that opponent without targeting them. [Smothering Tithe](DeckFlow.Core/Goldfish/CardRules/smothering-tithe.json) gives that same player a separate chance to pay two mana per draw and creates one Treasure for each unpaid trigger.
+
 Niv-Mizzet, Ghost Counsel can tap to drain each opponent for one and gain one life when eligible to activate. Its controller can spend a life-gain event on that many cards when the resulting life total stays positive and the library has enough cards.
 
 Ral, Monsoon Mage and Archmage of Runes reduce the generic cost of each instant and sorcery by one while they are on the battlefield. Archmage also draws a card for each instant or sorcery you cast, including a cast that is countered. Planeswalkers with known printed loyalty enter with that many loyalty counters, and proliferate adds one to existing loyalty. Ral flips on actual instant and sorcery casts during his turn. On a win, the pilot returns him as Ral, Leyline Prodigy with two loyalty plus the number of eligible spells already cast that turn. His loyalty activations remain unread.

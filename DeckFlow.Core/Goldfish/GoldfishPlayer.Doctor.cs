@@ -31,7 +31,6 @@ internal sealed partial class GoldfishPlayer
         "Teshar, Ancestor's Apostle" => "Returns a small creature on a historic cast.",
         DoctorUrza => "Taps artifacts for blue mana and can spend five mana for top-library access.",
         "Walking Ballista" => "Table play supports paid counters and lethal counter damage.",
-        "Smothering Tithe" => "Uses the native opposing draw tax and Treasure event.",
         _ => null,
     };
 

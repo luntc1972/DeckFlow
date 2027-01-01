@@ -31,7 +31,6 @@ internal static class GoldfishOracle
     private static readonly Regex Activation = Pattern(
         @"^(?:strange new worlds — )?(?<cost>(?:\{[0-9WUBRGC/]+\})+)(?<tap>, \{T\})?:\s*(?<effect>.+)$");
     internal const string ArtifactBlueManaLine = "Tap an untapped artifact you control: Add {U}.";
-    private const string TithePaymentLine = "that player may pay {2}. If the player doesn't, you create a Treasure token.";
 
     private static readonly Regex LegendaryCreatureMana = Pattern(
         @"^tap an untapped legendary creature you control: add one mana of any color\.?$");
@@ -316,13 +315,6 @@ internal static class GoldfishOracle
                 continue;
             }
 
-            if (timing == Trigger.OpponentDrawsCard && text.Equals(TithePaymentLine, StringComparison.OrdinalIgnoreCase))
-            {
-                effects.Add(new Effect(EffectKind.OpponentDrawTax, timing, 2) { MinimumCharge = charge });
-                indexes.Add(lineIndex);
-                continue;
-            }
-
             bool grantFlying = text.Equals("Other artifact creatures you control have flying.", StringComparison.OrdinalIgnoreCase);
             bool animateArtifacts = text.Equals(
                 "Each noncreature artifact you control becomes a 4/4 artifact creature until end of turn.", StringComparison.OrdinalIgnoreCase);
@@ -579,7 +571,7 @@ internal static class GoldfishOracle
 
     /// <summary>Separates the Oracle lines into abilities with modeled timing and charge requirements.</summary>
     internal static IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters)> Abilities(
-        IReadOnlyList<string> lines, string cardName, bool spacecraft, bool permanent)
+        IReadOnlyList<string> lines, string cardName, bool spacecraft, bool permanent, GoldfishCardRules rules)
     {
         int charge = 0;
         for (int lineIndex = 0; lineIndex < lines.Count; lineIndex++)
@@ -613,7 +605,8 @@ internal static class GoldfishOracle
             }
 
             Trigger? timing = trigger.Success
-                ? GetTrigger(trigger.Groups["prefix"].Value, trigger.Groups["condition"].Value, cardName)
+                ? GetTrigger(trigger.Groups["prefix"].Value, trigger.Groups["condition"].Value, cardName,
+                    trigger.Groups["effect"].Value, permanent, rules)
                 : Trigger.Resolution;
             if (timing is not null && !KickedRider.IsMatch(trigger.Success ? trigger.Groups["effect"].Value : ability))
             {
@@ -968,7 +961,8 @@ internal static class GoldfishOracle
             || subject.StartsWith("this ", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static Trigger? GetTrigger(string prefix, string condition, string cardName)
+    private static Trigger? GetTrigger(string prefix, string condition, string cardName,
+        string instruction, bool permanent, GoldfishCardRules rules)
     {
         condition = condition.ToLowerInvariant();
         if (prefix.Equals("at ", StringComparison.OrdinalIgnoreCase))
@@ -1007,9 +1001,13 @@ internal static class GoldfishOracle
             return Trigger.TokenBatchEntered;
         }
 
-        if (condition == "an opponent draws a card" && subject == "smothering tithe")
+        if (condition == "an opponent draws a card")
         {
-            return Trigger.OpponentDrawsCard;
+            // Other draw instructions may have unsupported riders or payment choices.
+            string action = instruction.EndsWith('.') ? instruction[..^1] : instruction;
+            return permanent && (rules.NamedClause(cardName, out _)?.Matches(Trigger.OpponentDrawsCard, action) == true
+                || rules.SharedClause(action)?.Matches(Trigger.OpponentDrawsCard, action) == true)
+                ? Trigger.OpponentDrawsCard : null;
         }
 
         if (condition == "you sacrifice a clue")

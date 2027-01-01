@@ -6,16 +6,44 @@ internal sealed partial class GoldfishStackPilot
 {
     private int _emptyDraws;
 
-    private static readonly Effect SheoldredLoss = new(EffectKind.TargetOpponentLifeLoss, Trigger.OpponentDrawsCard, 2);
-
-    private static bool SupportsSheoldred(GoldfishCard card) =>
-        card is { Name: "Sheoldred, the Apocalypse", IsCreature: true, Rules.Count: 0 }
-        && card.OracleText == "Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life."
-        && card.Effects is
-        [
-        { Kind: EffectKind.Deathtouch, Trigger: Trigger.Continuous },
-        { Kind: EffectKind.LifeGain, Trigger: Trigger.CardDrawn, Amount: 2 }
-        ];
+    // A scripted creature must account for every printed line with its own exact, unmodified effect.
+    private static bool SupportsDrawLoss(GoldfishCard card)
+    {
+        if (card is not { IsCreature: true, IsPermanent: true, Types: CardType.Creature, Rules.Count: 0, ClauseLine: int clause }
+            || card.ReadingStatus != GoldfishCardStatus.Full || (uint)clause >= (uint)card.Lines.Count
+            || card.Effects.Count != card.Lines.Count || card.EffectLineIndexes.Count != card.Lines.Count)
+        {
+            return false;
+        }
+        string[] printed = card.OracleText.Split('\n');
+        if (printed.Length != card.Lines.Count)
+        {
+            return false;
+        }
+        for (int i = 0; i < printed.Length; i++)
+        {
+            var effect = card.Effects[i];
+            if (card.EffectLineIndexes[i] != i || card.Lines[i].Text != printed[i] || effect.Amount <= 0
+                || effect != new Effect(effect.Kind, effect.Trigger, effect.Amount))
+            {
+                return false;
+            }
+            string? expected = (effect.Kind, effect.Trigger) switch
+            {
+                (EffectKind.TargetOpponentLifeLoss, Trigger.OpponentDrawsCard) when i == clause =>
+                    $"Whenever an opponent draws a card, they lose {effect.Amount} life.",
+                (EffectKind.LifeGain, Trigger.CardDrawn) when i != clause =>
+                    $"Whenever you draw a card, you gain {effect.Amount} life.",
+                (EffectKind.Deathtouch, Trigger.Continuous) when i != clause && effect.Amount == 1 => "Deathtouch",
+                _ => null,
+            };
+            if (printed[i] != expected)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
 
     private static bool SupportsEventRules(GoldfishCard card)
     {
@@ -79,21 +107,6 @@ internal sealed partial class GoldfishStackPilot
 
     internal void CaptureAbility(GoldfishPlayer owner, GoldfishPlayer.Permanent source, GoldfishCardRule rule) =>
         Capture(owner, new Item(source.Id, Source: source, Rule: rule));
-
-    internal void CaptureOpponentDraw(GoldfishPlayer owner, TableGame.Seat rival, int count)
-    {
-        foreach (var source in owner.Board)
-        {
-            if (source.Removed || source.Land || source.Card.Name != "Sheoldred, the Apocalypse")
-            {
-                continue;
-            }
-            for (int i = 0; i < count && !_stack.Stopped; i++)
-            {
-                Capture(owner, new Item(source.Id, Source: source, Effect: SheoldredLoss, Caster: rival.Position));
-            }
-        }
-    }
 
     // One printed ability occupies one frame. Any resulting draw, life or search triggers wait for its completion.
     private static void ResolveAbility(GoldfishPlayer owner, GoldfishPlayer.Permanent source, GoldfishCardRule rule)
