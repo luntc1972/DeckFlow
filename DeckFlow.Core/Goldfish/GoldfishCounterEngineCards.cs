@@ -8,7 +8,7 @@ namespace DeckFlow.Core.Goldfish;
 internal static class GoldfishCounterEngineCards
 {
     private static readonly Regex CounterTargetRestriction = new(
-        @"(?:^|\n|,\s*)(?:shroud\b|protection from (?<quality>[^,.\n(]+)(?:,\s*(?:and )?from (?<quality>[^,.\n(]+))*)"
+        @"(?:^|\n|,\s*)(?:shroud\b|(?:(?<hexproof>hexproof)\b|protection(?= from ))(?: from (?<quality>[^,.\n(]+)(?:,\s*(?:and )?from (?<quality>[^,.\n(]+))*)?)"
         + @"|can't be the target of (?:spells or abilities(?! your opponents control)|(?<nongreen>nongreen spells or abilities from nongreen sources))",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -77,7 +77,15 @@ internal static class GoldfishCounterEngineCards
             || GoldfishEffects.Toughness(player, entrant) > GoldfishEffects.Toughness(player, source));
 
     /// <summary>Checks whether the permanent can receive the modeled power counter.</summary>
-    internal static bool CanTargetForCounter(Permanent source, Permanent target)
+    internal static bool CanTargetForCounter(Permanent source, Permanent target) =>
+        CanTarget(new AbilitySource(source.Card, source.Creature, source.Artifact), target, opposing: false);
+
+    private readonly record struct AbilitySource(GoldfishCard Card, bool Creature, bool Artifact);
+
+    internal static bool CanTargetFromHand(GoldfishCard source, Permanent target, bool opposing) =>
+        CanTarget(new AbilitySource(source, source.IsCreature, source.Types.HasFlag(CardType.Artifact)), target, opposing);
+
+    private static bool CanTarget(AbilitySource source, Permanent target, bool opposing)
     {
         if (target.HasEquipmentShroud)
         {
@@ -85,6 +93,10 @@ internal static class GoldfishCounterEngineCards
         }
         foreach (Match restriction in CounterTargetRestriction.Matches(target.Card.OracleText))
         {
+            if (!opposing && restriction.Groups["hexproof"].Success)
+            {
+                continue;
+            }
             if (restriction.Groups["nongreen"].Success)
             {
                 if ((SourceColors(source) & ManaColor.Green) == 0)
@@ -112,10 +124,10 @@ internal static class GoldfishCounterEngineCards
         return true;
     }
 
-    private static ManaColor SourceColors(Permanent source) => source.Card.PermanentColors | source.Card.CreatureColors;
+    private static ManaColor SourceColors(AbilitySource source) => source.Card.PermanentColors | source.Card.CreatureColors;
 
     // Hexproof permits the controller's own ability. Unrecognized protection clauses remain conservative.
-    private static bool ProtectedFrom(Permanent source, string quality)
+    private static bool ProtectedFrom(AbilitySource source, string quality)
     {
         const string ManaValue = "mana value ";
         const string OrGreater = " or greater";
@@ -128,13 +140,14 @@ internal static class GoldfishCounterEngineCards
             "red" => (colors & ManaColor.Red) != 0,
             "green" => (colors & ManaColor.Green) != 0,
             "colorless" => colors == ManaColor.None,
-            "all colors" => colors != ManaColor.None,
+            "all colors" or "each color" => colors != ManaColor.None,
             "monocolored" => System.Numerics.BitOperations.PopCount((uint)colors) == 1,
             "multicolored" => System.Numerics.BitOperations.PopCount((uint)colors) > 1,
             "spells" => false,
             _ when quality.EndsWith(" spells", StringComparison.Ordinal) => false,
             "creatures" => source.Creature,
             "artifacts" => source.Artifact,
+            "lands" => source.Card.IsLand,
             "legendary creatures" => source.Creature && source.Card.IsLegendary,
             _ when quality.Length > ManaValue.Length + OrGreater.Length && quality.StartsWith(ManaValue, StringComparison.Ordinal)
                 && quality.EndsWith(OrGreater, StringComparison.Ordinal)

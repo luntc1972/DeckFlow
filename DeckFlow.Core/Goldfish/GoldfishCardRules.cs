@@ -111,6 +111,10 @@ public sealed class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} manaModes — disable the whole card or retain its mana modes.");
                         }
+                        if (bundled.LandChannel is not null && replacement.LandChannel is null)
+                        {
+                            errors.Add($"{replacement.Path} landChannel — disable the whole card or retain its channel ability.");
+                        }
                         if (bundled.LandActivation is not null && replacement.LandActivation is null)
                         {
                             errors.Add($"{replacement.Path} landActivation — disable the whole card or retain its activated ability.");
@@ -273,6 +277,11 @@ public sealed class GoldfishCardRules
         if (definition.LandUpkeep is { } upkeep && card.IsLand && card.Effects.Count == 0)
         {
             card = card with { Effects = [upkeep.Effect] };
+        }
+        if (definition.LandChannel is { } channel && card.IsLand && card.LandActivation is null
+            && !card.Effects.Any(effect => effect.ActivationCost is not null))
+        {
+            return card with { LandChannel = channel };
         }
         if (definition.LandActivation is { } activation && card.IsLand && !card.Effects.Any(effect => effect.ActivationCost is not null))
         {
@@ -483,6 +492,22 @@ public sealed class GoldfishCardRules
                     EffectLineIndexes = [.. card.EffectLineIndexes, index],
                 };
             }
+        }
+
+        if (definition.LandChannel is { } channel)
+        {
+            string? prior = definition.Local ? null
+                : channel.Line.Replace("Discard this card:", $"Discard {card.Name}:", StringComparison.Ordinal);
+            int index = FindLandLine(channel.Line, prior);
+            if (index < 0)
+            {
+                if (definition.Local)
+                {
+                    throw new InvalidDataException($"{definition.Path} landChannel.line — {card.Name} requires one unclaimed channel ability.");
+                }
+                return card;
+            }
+            return CoverLandLine(index) with { LandChannel = channel };
         }
 
         if (definition.LandActivation is { } activation)
@@ -746,6 +771,12 @@ public sealed class GoldfishCardRules
             {
                 string status = card.Effects.Contains(upkeep.Effect) ? "bound" : "unmatched";
                 result.Add($"{owner} landUpkeep {status} {upkeep.Line}");
+            }
+
+            if (d.LandChannel is { } channel)
+            {
+                string status = card.LandChannel is null ? "unmatched" : "bound";
+                result.Add($"{owner} landChannel {status} {channel.Line}");
             }
 
             if (d.LandActivation is { } landAction)

@@ -32,6 +32,23 @@ internal sealed partial class GoldfishStackPilot
         });
     }
 
+    internal bool ActivateChannel(TableGame.Seat seat, GoldfishPlayer.ChannelChoice choice)
+    {
+        if (!CanActivateAtDecision(seat) || !seat.Player.CanPayChannel(choice, out var cost))
+        {
+            return false;
+        }
+        return AdvanceRoot(() =>
+        {
+            int id = _stack.Commit(seat.Position, new Item(choice.CardId, Channel: choice));
+            if (id != 0)
+            {
+                seat.Player.PayChannel(choice, cost);
+            }
+            return id;
+        });
+    }
+
     internal bool ActivateLandAbility(TableGame.Seat seat, GoldfishPlayer.LandActivationChoice choice)
     {
         if (!CanActivateAtDecision(seat) || !seat.Player.PayLandActivation(choice, spend: false))

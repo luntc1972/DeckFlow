@@ -40,6 +40,7 @@ public sealed record GoldfishCard
     public Mana PermanentMana { get; init; }
 
     internal GoldfishLandActivation? LandActivation { get; init; }
+    internal GoldfishLandChannel? LandChannel { get; init; }
     internal bool ChargeMana { get; init; }
     internal ManaColor DamageManaColors { get; init; }
     internal ManaCondition ConditionalMana { get; init; }

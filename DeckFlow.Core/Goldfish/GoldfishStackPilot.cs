@@ -14,7 +14,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         TargetedSpell? Targeted = null, bool Free = false, ModelSpell? Model = null,
         GoldfishPlayer.Permanent? Subject = null, ModelAbility Ability = ModelAbility.None,
         GoldfishPlayer.LandActivationChoice? LandActivation = null,
-        GoldfishPlayer.GraveyardTarget? GraveyardTarget = null);
+        GoldfishPlayer.GraveyardTarget? GraveyardTarget = null, GoldfishPlayer.ChannelChoice? Channel = null)
+    {
+        // Channel has no battlefield source. It is never a spell or a second card to move on completion.
+        internal bool IsAbility => Source is not null || Station is not null || Ability != ModelAbility.None || Channel is not null;
+    }
 
     internal sealed record ModelSpell(GoldfishCard Spell, TableRemoval.Target Target, int Counters, bool Wins, int Charge);
 
@@ -92,7 +96,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
                     continue;
                 }
                 previous = card;
-                if (!Supports(card) || card.LandActivation is not null || deck.CardRules.LandFetch(card) is not null)
+                if (!Supports(card) || card.LandActivation is not null || card.LandChannel is not null || deck.CardRules.LandFetch(card) is not null)
                 {
                     throw new NotSupportedException($"The stack pilot cannot schedule {card.Name}.");
                 }
@@ -363,7 +367,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     private bool TryCounterThreat(TableGame.Seat seat)
     {
         if (!_stack.TryGet(_stack.TopId, out var target) || target.Controller == seat.Position
-            || target.Payload.Source is not null || target.Payload.TargetId != 0)
+            || target.Payload.IsAbility || target.Payload.TargetId != 0)
         {
             return false;
         }
@@ -401,7 +405,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         var answer = _answers[index];
         var player = seat.Player;
         int id = answer.CardId;
-        if (!_stack.TryGet(answer.TargetId, out var target) || target.Payload.Source is not null)
+        if (!_stack.TryGet(answer.TargetId, out var target) || target.Payload.IsAbility)
         {
             return RejectAnswer(index, "no target spell");
         }
@@ -499,6 +503,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             _game.ResolveBallistaDamage(frame.Controller, target);
             return StackOutcome.Resolved;
         }
+        if (item.Channel is { } channel)
+        {
+            return player.ResolveChannel(channel) ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
+        }
         if (item.LandActivation is { } landChoice)
         {
             return player.ResolveLandActivation(landChoice) ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
@@ -560,7 +568,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         else if (item.TargetId != 0)
         {
-            if (!_stack.TryGet(item.TargetId, out var target) || target.Payload.Source is not null
+            if (!_stack.TryGet(item.TargetId, out var target) || target.Payload.IsAbility
                 || !TableCounterspell.Matches(Spell(frame), Spell(target)))
             {
                 return StackOutcome.AllTargetsIllegal;
@@ -598,7 +606,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             _trace.Add($"Complete {frame.Id} {outcome}");
         }
-        if (frame.Payload.Source is not null || frame.Payload.CopyOf is not null
+        if (frame.Payload.IsAbility || frame.Payload.CopyOf is not null
             || outcome is StackOutcome.RemovedWithPlayer or StackOutcome.Stopped or StackOutcome.GameEnded)
         {
             return;

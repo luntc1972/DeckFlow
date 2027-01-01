@@ -1,0 +1,16 @@
+{
+  "card": "Boseiju, Who Endures",
+  "note": "Discard from hand to destroy an opposing permanent and allow its controller a land search.",
+  "landChannel": {
+    "line": "Channel — {1}{G}, Discard this card: Destroy target artifact, enchantment, or nonbasic land an opponent controls. That player may search their library for a land card with a basic land type, put it onto the battlefield, then shuffle. This ability costs {1} less to activate for each legendary creature you control.",
+    "cost": "{1}{G}",
+    "discount": "legendaryCreatures",
+    "action": "destroy",
+    "targets": [
+      "artifact",
+      "enchantment",
+      "nonbasicLand"
+    ],
+    "replacement": "basicLandType"
+  }
+}

@@ -39,7 +39,6 @@ Blind Obedience	trigger	Offers a hybrid mana payment to drain opponents on cast	
 Bog Witch	activation	Spend black mana and tap the Witch before discarding for three black	GoldfishMana.Discard.cs	Composite mana cost	TableBogWitchTests.cs	open	0	if (!CanPay(BogWitchSeed, tax: 0, reserve: null, life)
 Bog Witch	mana	Forecast a black seed payment and three mana after discard	GoldfishMana.Discard.cs	Composite mana forecast	TableBogWitchTests.cs	open	-	-
 Bog Witch	activation	Recognize paid tap and discard for black mana	GoldfishOracle.cs	Composite mana ability cost	TableBogWitchTests.cs	open	1	-
-Boseiju, Who Endures	land	Channels from hand against a rival permanent using the legendary discount	GoldfishPlayer.LandModels.cs	channel ability	GoldfishActivationAndSearchTests.cs	open	1	-
 Bristly Bill, Spine Sower	combo	Route Bill and Lonis attempts to supported payoff enumeration	GoldfishCombos.cs	Combo requirements and payoff routing	TableBillLonisTests.cs	open	0	foreach (string payoff in TableGame.BillLonisPayoffs(combo, cards))
 Bristly Bill, Spine Sower	policy	Avoid unnecessary counter doubling or a forced loop	GoldfishPolicy.cs	State-based activation preference	TableBillLonisTests.cs	open	0	2x DoubleCreatureCounters
 Bristly Bill, Spine Sower	activation	Commit a paid counter doubling activation	GoldfishStackPilot.Models.cs	Stackable paid activation	GoldfishStackCatalogTests.cs	open	0	_stack.Commit(seat.Position, new Item(source.Id, Source: source, Effect: effect))
@@ -186,7 +185,6 @@ Ominous Seas	resolution	Add foreshadow counters on draw	GoldfishEffects.cs	Named
 Ominous Seas	activation	Spend eight foreshadow counters for a Kraken	GoldfishOracle.cs	Counter payment and typed token	GoldfishWordingTests.cs	open	2	-
 Ominous Seas	trigger	Add a foreshadow counter on draw	GoldfishOracle.cs	Named counter trigger	GoldfishWordingTests.cs	open	-	-
 Ominous Seas	activation	Check and spend foreshadow counters for an activation	GoldfishPolicy.cs	Named counter cost	GoldfishWordingTests.cs	open	0	permanent.ForeshadowCounters -= effect.ActivationForeshadowCost;
-Otawara, Soaring City	land	Channels from hand against a rival permanent using the legendary discount	GoldfishPlayer.LandModels.cs	channel ability	missing	open	1	-
 Peregrin Took	combo	Route Took and Vending Machine attempts to supported payoff enumeration	GoldfishCombos.cs	Combo requirements and payoff routing	TableTookVendingTests.cs	open	0	foreach (string payoff in TableGame.TookVendingPayoffs(combo, cards))
 Peregrin Took	replacement	Include extra Food in creature token creation	GoldfishEffects.cs	Token batch expansion	GoldfishPeregrinTookTests.cs	open	0	SacrificeFoodForDraw
 Peregrin Took	combo	Apply the special Food replacement while proving a Vending loop	GoldfishPlayer.Tokens.cs	Conditional loop state	TableTookVendingTests.cs	open	0	int extraFood = applyTook ? TookFoodReplacementCount : 0;

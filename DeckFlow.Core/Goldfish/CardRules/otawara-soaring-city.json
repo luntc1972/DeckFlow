@@ -1,0 +1,16 @@
+{
+  "card": "Otawara, Soaring City",
+  "note": "Discard from hand to return an opposing permanent to hand.",
+  "landChannel": {
+    "line": "Channel — {3}{U}, Discard this card: Return target artifact, creature, enchantment, or planeswalker to its owner's hand. This ability costs {1} less to activate for each legendary creature you control.",
+    "cost": "{3}{U}",
+    "discount": "legendaryCreatures",
+    "action": "returnToHand",
+    "targets": [
+      "artifact",
+      "creature",
+      "enchantment",
+      "planeswalker"
+    ]
+  }
+}

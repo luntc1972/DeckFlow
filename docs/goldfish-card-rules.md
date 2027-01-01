@@ -358,6 +358,15 @@ Use `sacrifice: true` alongside `tap: true` for a source that must leave as part
 - [Inventors’ Fair](../DeckFlow.Core/Goldfish/CardRules/inventors-fair.json) pairs `action: "searchToHand"` and `type: "artifact"` with `minimumArtifacts: 3`. Check this threshold at activation. The search uses the library at resolution. Its separate `landUpkeep` ability uses `action: "gainLife"` with a positive `count`. That condition must hold both as upkeep starts and as the trigger resolves.
 - [Treasure Vault](../DeckFlow.Core/Goldfish/CardRules/treasure-vault.json) sets `cost: "{X}{X}"` and `count: "X"` for `createToken`. Each Treasure costs two mana. The optional `policy` sets `afterCombat`, `minimumLands` and `minimumX`. These guide the pilot’s decision. The pilot saves existing Treasures when choosing X. The value of X is fixed when the ability goes on the stack.
 
+## Channel from hand
+
+Use `landChannel` on the land. Copy the complete Oracle `line`, including its discount. Use the printed braced `cost` with one colored symbol and set `discount: "legendaryCreatures"`. Each legendary creature reduces the generic part by one. Use the printed order for the `targets` array.
+
+- [Boseiju, Who Endures](../DeckFlow.Core/Goldfish/CardRules/boseiju-who-endures.json) uses `action: "destroy"` with `artifact`, `enchantment` and `nonbasicLand`. An opponent must control the target. With `replacement: "basicLandType"`, that opponent chooses to search when a matching land remains. The pilot skips known indestructible targets. If the target gains indestructible in response and remains legal, the search still happens.
+- [Otawara, Soaring City](../DeckFlow.Core/Goldfish/CardRules/otawara-soaring-city.json) uses `action: "returnToHand"` with `artifact`, `creature`, `enchantment` and `planeswalker`. You may also target your own permanent, even if it has hexproof. Shroud still prevents targeting.
+
+The table pilot chooses an opposing permanent during its main phase and channels at most once per turn. It pays mana and discards the card before priority. Discard triggers can resolve above the ability. Effects that copy or counter spells cannot select channel. If the target becomes illegal, the cost stays paid and the ability has no effect.
+
 ## Mana with a damage cost
 
 Use `manaModes` for a nonland artifact that taps for one colorless mana safely or one colored mana with one damage. See [Talisman of Progress](../DeckFlow.Core/Goldfish/CardRules/talisman-of-progress.json).

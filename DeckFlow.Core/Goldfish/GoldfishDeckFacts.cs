@@ -16,7 +16,7 @@ internal sealed class GoldfishDeckFacts
         HasPostcombatLandActivations = Cards.Any(c => c.LandActivation?.Policy?.AfterCombat == true);
         HasLandModels = HasFetchLands || Cards.Any(c => GoldfishPlayer.LandModel(c.Name) is not null
             || cardRules.LandEntry(c.Name) is not null
-            || cardRules.LandTrigger(c.Name) is not null || c.LandActivation is not null);
+            || cardRules.LandTrigger(c.Name) is not null || c.LandActivation is not null || c.LandChannel is not null);
         HasCombatDamageTakenRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CreatureDealsCombatDamageToYou));
         HasCreatureEntryRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OtherCreatureEnters));
         HasEntryReplacements = Cards.Any(c => c.TapsOpposingCreatures || c.Name == "Blind Obedience");

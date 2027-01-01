@@ -5,15 +5,10 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Handles land choices that depend on the current board or cards in hand.</summary>
 internal sealed partial class GoldfishPlayer
 {
-    private const string LandBoseiju = "Boseiju, Who Endures";
-    private const string LandOtawara = "Otawara, Soaring City";
-    private int _lastChannelTurn = -1;
-
     /// <summary>Describes supplemental behavior beyond native land mana and cycling.</summary>
     internal static string? LandModel(string name) => name switch
     {
         "Urza's Saga" => "Supports Construct creation and the final artifact search.",
-        LandBoseiju or LandOtawara => "Channels from hand against a rival permanent using the legendary discount.",
         _ => null,
     };
 
@@ -266,79 +261,5 @@ internal sealed partial class GoldfishPlayer
 
         Tap(land);
         return true;
-    }
-
-    /// <summary>Channels against an eligible permanent controlled by a living rival.</summary>
-    private void ChannelLand()
-    {
-        if (Driver is not TableGame.Seat seat || _lastChannelTurn == Driver.Turn || Driver.Finished)
-        {
-            return;
-        }
-
-        int slot = Hand.FindIndex(id => Card(id).Name is LandBoseiju or LandOtawara);
-        if (slot < 0)
-        {
-            return;
-        }
-
-        int id = Hand[slot];
-        bool destroy = Card(id).Name == LandBoseiju;
-        Permanent? best = null;
-        GoldfishPlayer? owner = null;
-        foreach (var rival in seat.Game.Seats)
-        {
-            if (rival == seat || rival.Loss is not null)
-            {
-                continue;
-            }
-
-            foreach (var piece in rival.Player.Board)
-            {
-                bool eligible = piece.Artifact || piece.Card.Types.HasFlag(CardType.Enchantment)
-                    || (destroy ? piece.Land && !piece.Card.IsBasicLand : piece.Creature || piece.Card.StartingLoyalty.HasValue);
-                if (eligible && !TableProtection.IsActive(rival.Player, piece)
-                    && (!destroy || !TableProtection.IsIndestructible(rival.Player, piece))
-                    && (best is null || piece.Card.ManaValue > best.Card.ManaValue))
-                {
-                    best = piece;
-                    owner = rival.Player;
-                }
-            }
-        }
-
-        var cost = new Cost
-        {
-            Generic = Math.Max(0, (destroy ? 1 : 3) - Board.Count(p => p.Creature && p.Card.IsLegendary)),
-            Symbols = [new Symbol(destroy ? ManaColor.Green : ManaColor.Blue)],
-        };
-        if (best is null || owner is null || !Mana.Pay(cost))
-        {
-            return;
-        }
-
-        _lastChannelTurn = Driver.Turn;
-        DiscardCard(id);
-        if (Driver.Finished || best.Removed)
-        {
-            return;
-        }
-
-        if (!destroy)
-        {
-            owner.ReturnToHand(best);
-            return;
-        }
-
-        owner.Remove(best);
-        int replacement = owner.DoctorChoice(owner.Library.ToArray(), c => c.IsLand && c.LandTypes != ManaColor.None);
-        if (replacement >= 0)
-        {
-            var search = owner.CaptureLibrarySearch();
-            owner.SetAside(owner.Library.IndexOf(replacement));
-            owner.EnterLand(replacement);
-            owner.Shuffle();
-            search?.Resolve();
-        }
     }
 }

@@ -325,7 +325,7 @@ public sealed class GoldfishActivationAndSearchTests
     public void ActivateLandModels_BoseijuMakesAnOpponentSearchOffTurn_TriggersArchivistOnce()
     {
         GoldfishDeck profiled = Profile(Card("Boseiju, Who Endures", "Legendary Land",
-            "{T}: Add {G}.\nChannel — {1}{G}, Discard Boseiju, Who Endures: Destroy target artifact, enchantment, or nonbasic land an opponent controls. That player may search their library for a land card with a basic land type, put it onto the battlefield, then shuffle."),
+            "{T}: Add {G}.\nChannel — {1}{G}, Discard this card: Destroy target artifact, enchantment, or nonbasic land an opponent controls. That player may search their library for a land card with a basic land type, put it onto the battlefield, then shuffle. This ability costs {1} less to activate for each legendary creature you control."),
             Card("Forest", "Basic Land — Forest", "({T}: Add {G}.)") with { ProducedMana = ["G"] });
         GoldfishCard forest = profiled.Library[1];
         TableGame table = ArchivistTable([profiled.Library[0], forest, forest],

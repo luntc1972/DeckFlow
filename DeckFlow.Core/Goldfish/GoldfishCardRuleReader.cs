@@ -13,6 +13,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         ManaColor DamageManaColors = ManaColor.None, bool ChargeMana = false, GoldfishRitual? Ritual = null,
         GoldfishPrintedAbility[]? PrintedAbilities = null, GoldfishLandFetch? LandFetch = null, string? LandText = null,
         OracleClause? Clause = null,
+        GoldfishLandChannel? LandChannel = null,
         GoldfishLandActivation? LandActivation = null, GoldfishPrintedAbility? LandUpkeep = null);
 
     internal Definition? Read(Stream stream, bool local)
@@ -44,6 +45,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     LandFetch: LandFetch(Get(root, "landFetch")), LandText: Text(root, "landText", ""));
             }
 
+            bool channel = Has(root, "landChannel");
             bool land = Has(root, "landEntry") || Has(root, "landTrigger") || Has(root, "landFetch") || Has(root, "landActivation") || Has(root, "landUpkeep");
             bool mana = Has(root, "manaModes");
             bool charge = Has(root, "chargeMana");
@@ -52,6 +54,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             bool clause = Has(root, "clause");
             Fields(root, "", clause ? ["card", "note", "enabled", "clause"]
                 : printed ? ["card", "note", "enabled", "abilities"]
+                : channel ? ["card", "note", "enabled", "landChannel"]
                 : land ? ["card", "note", "enabled", "landEntry", "landTrigger", "landFetch", "landActivation", "landUpkeep"]
                 : ["card", "note", "enabled", mana ? "manaModes" : charge ? "chargeMana" : ritual ? "ritual" : "rules"]);
             string card = Text(root, "card", "");
@@ -94,6 +97,10 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             {
                 return new(path, card, note, enabled, [], Digest(root), local,
                     DamageManaColors: ManaModes(Get(root, "manaModes")));
+            }
+            if (channel)
+            {
+                return new(path, card, note, enabled, [], Digest(root), local, LandChannel: LandChannel(Get(root, "landChannel")));
             }
             if (land)
             {

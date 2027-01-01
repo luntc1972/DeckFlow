@@ -18,7 +18,7 @@ internal sealed partial class GoldfishStackPilot
 
     private bool CanAnswerSpell(GoldfishCard answer, StackFrame<Item> target)
     {
-        if (target.Payload.Source is not null || target.Payload.Station is not null)
+        if (target.Payload.IsAbility)
         {
             return false;
         }

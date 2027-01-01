@@ -198,6 +198,7 @@ GoldfishPlayer.LandActivations.cs	GoldfishLandTarget.LegendaryCreature => piece.
 GoldfishPlayer.LandActivations.cs	GoldfishLandTarget.LegendaryPermanent => piece.Card.IsLegendary,
 GoldfishPlayer.LandActivations.cs	_ => false,
 GoldfishPlayer.LandActivations.cs	};
+GoldfishPlayer.LandChannel.cs	return (opposing || !ability.Destroy) && controller.Loss is null && !target.Removed && controller.Player.Board.Contains(target)
 GoldfishStackPilot.Events.cs	&& card.OracleText == "Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life."
 GoldfishStackPilot.Events.cs	if (line == "Flash" || card.Station is not null && (line.StartsWith("Station (", StringComparison.Ordinal)
 GoldfishStackPilot.Events.cs	|| line.EndsWith("+ | Flying", StringComparison.Ordinal)))
