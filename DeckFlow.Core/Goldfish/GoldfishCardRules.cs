@@ -128,6 +128,10 @@ public sealed class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} targetedSpell — keep the targeting rule or disable the card.");
                         }
+                        if (bundled.Counterspell is { } counter && replacement.Counterspell != counter)
+                        {
+                            errors.Add($"{replacement.Path} counterspell — keep the printed instructions or disable the card.");
+                        }
                         if (bundled.CastingRestriction is { } lockRule && replacement.CastingRestriction != lockRule)
                         {
                             errors.Add($"{replacement.Path} castingRestriction — keep the printed restriction or disable the card.");
@@ -213,6 +217,11 @@ public sealed class GoldfishCardRules
                     && shipped.Lines.SequenceEqual(damage.Lines)))
             {
                 errors.Add($"{definition.Path} spellMode.lines — expected an exact bundled creature damage instruction.");
+            }
+            if (definition.Local && definition.Counterspell?.Gift is { } gift
+                && !Default._cards.Values.Any(d => d.Counterspell?.Gift == gift))
+            {
+                errors.Add($"{definition.Path} counterspell.gift — expected the exact bundled declined gift.");
             }
             if (definition.TargetedSpell is { } target)
             {
@@ -726,6 +735,37 @@ public sealed class GoldfishCardRules
     internal GoldfishCounterDamage? CounterDamageTemplate =>
         _cards.Values.FirstOrDefault(definition => definition is { Enabled: true, CounterDamage: not null })?.CounterDamage;
 
+    internal TableCounterspell.Rule? Counterspell(string name, GoldfishCard.CardType types, string text,
+        out bool managed, out string? note)
+    {
+        managed = false;
+        note = null;
+        if (!_cards.TryGetValue(name, out var definition) || definition.Card != name)
+        {
+            return null;
+        }
+        if (!definition.Enabled)
+        {
+            managed = definition.Counterspell is not null || Default._cards.GetValueOrDefault(name)?.Counterspell is not null;
+            return null;
+        }
+        if (definition.Counterspell is not { } rule)
+        {
+            return null;
+        }
+        managed = true;
+        if (types != GoldfishCard.CardType.Instant || !rule.MatchesText(text, definition.Local))
+        {
+            if (definition.Local)
+            {
+                throw new InvalidDataException($"{definition.Path} counterspell — expected an instant with the printed instructions.");
+            }
+            return null;
+        }
+        note = definition.Note;
+        return rule;
+    }
+
     internal GoldfishCard Bind(GoldfishCard card, int frontCount, string frontOracle, string? printedCost = null)
     {
         _cards.TryGetValue(card.Name, out var definition);
@@ -734,7 +774,7 @@ public sealed class GoldfishCardRules
             definition = null;
         }
         card = BindArtifactMana(card, definition, frontCount, frontOracle);
-        if (definition is null)
+        if (definition is null || definition.Counterspell is not null)
         {
             return card;
         }
@@ -1227,6 +1267,11 @@ public sealed class GoldfishCardRules
                     string status = card.PrintedAbilitiesBound ? "bound" : "unmatched";
                     result.Add($"{owner} {status} {ability.Effect.Kind} {ability.Line}");
                 }
+            }
+            if (d.Counterspell is { } counter)
+            {
+                string status = TableCounterspell.Response(card) == counter ? "bound" : "unmatched";
+                result.Add($"{owner} {status} counterspell {d.Note}");
             }
             if (d.CounterDamage is { } outlet)
             {

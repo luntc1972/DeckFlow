@@ -178,6 +178,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
 
     // A paid counter with only a targeting clause needs no rider or alternate-cost handler.
     private bool CanCounter(GoldfishCard card) => IsCounter(card)
+        || UseCardModels && TableCounterspell.Response(card) is not null
         || UseCardModels && card.Types.HasFlag(CardType.Instant) && TableCounterspell.IsSupported(card)
             && card.OracleText.StartsWith("Counter target ", StringComparison.OrdinalIgnoreCase)
             && !card.OracleText.Contains(" unless ", StringComparison.OrdinalIgnoreCase)
@@ -245,7 +246,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
     }
 
-    private int Commit(TableGame.Seat seat, int cardId, int targetId, Cost? payment = null, int tax = 0, Cost? reserve = null)
+    private int Commit(TableGame.Seat seat, int cardId, int targetId, Cost? payment = null, int tax = 0, Cost? reserve = null,
+        GoldfishPlayer.Permanent? sacrifice = null)
     {
         int id = _stack.Commit(seat.Position, new Item(cardId, targetId, Free: payment is null));
         if (id == 0)
@@ -257,6 +259,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             effectLife: GoldfishPolicy.LifeLoss(seat.Player, cardId)))
         {
             throw new InvalidOperationException("A preflighted spell payment became unavailable.");
+        }
+        if (sacrifice is not null)
+        {
+            seat.Player.RemoveCreatures([sacrifice]);
         }
         if (targetId != 0)
         {
@@ -407,7 +413,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     private bool TryCounterThreat(TableGame.Seat seat)
     {
         if (!_stack.TryGet(_stack.TopId, out var target) || target.Controller == seat.Position
-            || target.Payload.IsAbility || target.Payload.TargetId != 0)
+            || target.Payload.IsAbility)
         {
             return false;
         }
@@ -417,8 +423,17 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             aim.Controller == seat && aim.Permanent is { } permanent && TableGame.IsCorePermanent(seat, permanent));
         protectsCore |= target.Payload.Model?.Target is { Controller: { } owner, Permanent: { } piece }
             && owner == seat && TableGame.IsCorePermanent(seat, piece);
-        if (TableCounterspell.CannotBeCountered(spell) || caster.Player.SpellsUncounterable()
-            || target.Payload.Model?.Wins != true && !protectsCore && (!TableGame.IsCounterThreat(spell) || _game.OpponentWithHighestThreat(seat) != caster))
+        bool defendingSpell = false;
+        bool wouldCounterOwnSpell = false;
+        if (target.Payload.TargetId != 0 && _stack.TryGet(target.Payload.TargetId, out var defended)
+            && defended.Controller == seat.Position && CanCounter(spell))
+        {
+            defendingSpell = true;
+            wouldCounterOwnSpell = !CannotCounter(defended);
+        }
+        bool protectedSpell = CannotCounter(target);
+        if (target.Payload.Model?.Wins != true && !protectsCore && !defendingSpell
+            && (!TableGame.IsCounterThreat(spell) || _game.OpponentWithHighestThreat(seat) != caster))
         {
             return false;
         }
@@ -427,14 +442,15 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         foreach (int id in player.HandWithFreeAnswersFirst())
         {
             var card = player.Card(id);
-            if (!CanCounter(card) || !player.MayCast(id) || !CanAnswerSpell(card, target))
+            if (!CanCounter(card) || !player.MayCast(id) || !CanAnswerSpell(card, target)
+                || protectedSpell && TableCounterspell.Response(card)?.ReturnToHand != true
+                || wouldCounterOwnSpell && TableCounterspell.Response(card)?.AllOthers == true)
             {
                 continue;
             }
-            var payment = player.CostToPay(id, out int tax);
-            if (player.Mana.Pay(payment, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(player, id)))
+            if (TableGame.PrepareCounterPayment(player, id, out var payment, out int tax, out var sacrifice))
             {
-                return Commit(seat, id, target.Id, payment, tax) != 0;
+                return Commit(seat, id, target.Id, payment, tax, sacrifice: sacrifice) != 0;
             }
         }
         return false;
@@ -453,13 +469,12 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             return RejectAnswer(index, "illegal answer");
         }
-        Cost payment = player.CostToPay(id, out int tax);
-        if (!player.Mana.Pay(payment, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(player, id)))
+        if (!TableGame.PrepareCounterPayment(player, id, out var payment, out int tax, out var sacrifice))
         {
             return RejectAnswer(index, "cannot pay");
         }
 
-        if (Commit(seat, id, answer.TargetId, payment, tax) == 0)
+        if (Commit(seat, id, answer.TargetId, payment, tax, sacrifice: sacrifice) == 0)
         {
             return false;
         }
@@ -477,6 +492,9 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         return false;
     }
+
+    private bool CannotCounter(StackFrame<Item> frame) =>
+        TableCounterspell.CannotBeCountered(Spell(frame)) || _game.Seats[frame.Controller].Player.SpellsUncounterable();
 
     private GoldfishCard Spell(StackFrame<Item> frame) =>
         frame.Payload.CopyOf ?? frame.Payload.Model?.Spell ?? _game.Seats[frame.Controller].Player.Card(frame.Payload.CardId);
@@ -670,6 +688,18 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             return ResolveCopySpell(frame);
         }
+        else if (item.TargetId != 0 && TableCounterspell.Response(Spell(frame)) is { AllOthers: true })
+        {
+            // The proposed threat was only a policy hint. This mode has no targets.
+            for (int index = _stack.Depth - 1; index >= 0; index--)
+            {
+                var other = _stack.FrameAt(index);
+                if (!other.Payload.IsAbility && !CannotCounter(other))
+                {
+                    _stack.Counter(other.Id);
+                }
+            }
+        }
         else if (item.TargetId != 0)
         {
             if (!_stack.TryGet(item.TargetId, out var target) || target.Payload.IsAbility
@@ -677,11 +707,12 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             {
                 return StackOutcome.AllTargetsIllegal;
             }
-            if (!TableCounterspell.CannotBeCountered(Spell(target))
-                && !_game.Seats[target.Controller].Player.SpellsUncounterable())
+            bool returns = TableCounterspell.Response(Spell(frame))?.ReturnToHand == true;
+            if (returns || !CannotCounter(target))
             {
-                _stack.Counter(target.Id);
+                _stack.RemoveSpell(target.Id, returns);
             }
+            TableGame.ApplyCounterRider(_game.Seats[target.Controller], player, Spell(frame), Spell(target));
         }
         else
         {
@@ -734,7 +765,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             return;
         }
         var seat = _game.Seats[frame.Controller];
-        if (outcome == StackOutcome.Countered)
+        if (outcome == StackOutcome.ReturnedToHand)
+        {
+            TableGame.FinishAnsweredSpell(seat.Player, frame.Payload.CardId, returnToHand: true);
+        }
+        else if (outcome == StackOutcome.Countered)
         {
             seat.SpellsCountered++;
             TableGame.FinishAnsweredSpell(seat.Player, frame.Payload.CardId);

@@ -224,6 +224,12 @@ public static partial class GoldfishCardProfiler
             && frontLines.Any(line => SentenceBoundary.Split(line).Any(GoldfishAnswerWording.IsRemoval));
         bool instantSpeed = spellIsInstant || HasWord(keywordLines, "Flash");
         Answer answers = instantSpeed && (counterspell || newCounterspell) ? Answer.Counterspell : Answer.None;
+        var response = cardRules.Counterspell(fact.Name, types, fact.FrontOracleText, out bool managedCounter, out string? counterNote);
+        if (managedCounter)
+        {
+            answers = response is null ? Answer.None : Answer.Counterspell;
+            newCounterspell = false;
+        }
         if (spellIsInstant && InstantTargetProtection.IsMatch(text))
         {
             answers |= Answer.TargetedRemoval;
@@ -317,6 +323,11 @@ public static partial class GoldfishCardProfiler
             HasEntrySearchTrigger = permanent && searchLine >= 0
                 && abilities.Any(a => a.LineIndex == searchLine && (a.SourceEnters || a.Timing == Trigger.EntersOrAttacks)),
         };
+        if (managedCounter)
+        {
+            profile = profile with { OracleText = fact.FrontOracleText };
+            profile = profile with { Counterspell = TableCounterspell.ReadProfile(profile, cardRules) };
+        }
         var frontProfiledLines = new List<GoldfishOracleLine>(frontLines.Length);
         var withoutNewRemoval = newTargeted ? profile with { IsTargetedRemoval = false } : null;
         var linesWithoutNewRemoval = newTargeted ? new GoldfishOracleLine[frontLines.Length] : null;
@@ -343,7 +354,7 @@ public static partial class GoldfishCardProfiler
             }));
         }
 
-        string? simulationNote = GoldfishPlayer.ModelFor(fact.Name);
+        string? simulationNote = counterNote ?? GoldfishPlayer.ModelFor(fact.Name);
         if (text.Contains("Transmute", StringComparison.Ordinal)
             && ReadTransmute(frontProfiledLines, profile.ManaValue) is { } transmute)
         {
@@ -409,7 +420,7 @@ public static partial class GoldfishCardProfiler
             profile = profile with { LandMana = IndependentSagaMana(frontLines) };
         }
         profile = cardRules.Bind(profile, frontLines.Length, fact.FrontOracleText, fact.ManaCost);
-        return profile with { Counterspell = TableCounterspell.ReadProfile(profile) };
+        return profile with { Counterspell = TableCounterspell.ReadProfile(profile, cardRules) };
 
         // Both answer profiles must retain ownership after a saved reading selects the fallback.
         void MarkRead(int index)

@@ -1,0 +1,10 @@
+{
+  "card": "Dovin's Veto",
+  "note": "Counters a noncreature spell and cannot be countered.",
+  "counterspell": {
+    "line": "This spell can't be countered.\nCounter target noncreature spell.",
+    "action": "counter",
+    "target": "noncreature",
+    "uncounterable": true
+  }
+}

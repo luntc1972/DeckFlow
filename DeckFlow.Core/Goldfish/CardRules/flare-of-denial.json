@@ -1,0 +1,10 @@
+{
+  "card": "Flare of Denial",
+  "note": "May sacrifice a nontoken blue creature instead of paying the mana cost.",
+  "counterspell": {
+    "line": "You may sacrifice a nontoken blue creature rather than pay this spell's mana cost.\nCounter target spell.",
+    "action": "counter",
+    "target": "any",
+    "sacrificeNontokenCreature": "blue"
+  }
+}

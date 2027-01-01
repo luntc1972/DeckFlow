@@ -525,6 +525,19 @@ Use one to three X symbols and no other mana in the casting cost. If present, th
 
 Table play chooses a payable X while preserving the selected mana reserve. A free cast gets zero counters from X. The policy spends counters for lethal damage, including in response to pending player hexproof. It also considers threatened creatures before a protection spell resolves. A player already protected from opposing targets cannot be chosen. Finite combo attempts use the actual names of the profiled damage source and token-triggered counter source. The historical report field `WalkingBallistaWins` counts wins from this mechanic.
 
+## Counterspells
+
+Use `counterspell` with the printed `line`, an `action` and, for targeted actions, a `target`. The scripted stack can respond to a counterspell. The default table simulator sees a single pending spell.
+
+| Example | Settings |
+| --- | --- |
+| [Dovin’s Veto](../DeckFlow.Core/Goldfish/CardRules/dovins-veto.json) | `action: "counter"`, `target: "noncreature"` and `uncounterable: true`. |
+| [Flare of Denial](../DeckFlow.Core/Goldfish/CardRules/flare-of-denial.json) | `target: "any"` and `sacrificeNontokenCreature: "blue"` give an alternative to paying mana. |
+| [Swan Song](../DeckFlow.Core/Goldfish/CardRules/swan-song.json) | Set `target: "enchantmentInstantSorcery"`. The `controllerToken` object sets `power`, `toughness`, `color`, `subtypes` and `flying` for the targeted spell’s controller. This effect still happens if a legal target becomes uncounterable. |
+| [Reject Imperfection](../DeckFlow.Core/Goldfish/CardRules/reject-imperfection.json) | `proliferateAtMost: 3` checks the targeted spell’s mana value. |
+| [Reverse the Polarity](../DeckFlow.Core/Goldfish/CardRules/reverse-the-polarity.json) | `action: "counterOthers"` omits `target` and attempts to counter each other spell still on the stack. Only this mode is supported. |
+| [Bilbo’s Gambit](../DeckFlow.Core/Goldfish/CardRules/bilbos-gambit.json) | `action: "returnToHand"` and `target: "any"` work even on uncounterable spells. The bundled `gift` text has `policy: "decline"`. No Treasure or casting restriction applies. |
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

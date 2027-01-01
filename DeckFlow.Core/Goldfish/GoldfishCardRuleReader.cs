@@ -20,7 +20,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         ConditionalManaAbility? ConditionalMana = null, GoldfishComboPolicy? ComboPolicy = null,
         GoldfishCastingRestrictions.Rule? CastingRestriction = null, GoldfishTargetProfile? TargetedSpell = null,
         GoldfishCounterDamage? CounterDamage = null,
-        GoldfishCardSpellMode? SpellMode = null);
+        GoldfishCardSpellMode? SpellMode = null, TableCounterspell.Rule? Counterspell = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -87,11 +87,13 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             bool printed = Has(root, "abilities");
             bool counterDamage = Has(root, "counterDamage");
             bool targetedSpell = Has(root, "targetedSpell");
+            bool counterspell = Has(root, "counterspell");
             bool restriction = Has(root, "castingRestriction");
             bool clause = Has(root, "clause");
             Fields(root, "", conditionalMana ? ["card", "note", "enabled", "conditionalMana"]
                 : counterDamage ? ["card", "note", "enabled", "counterDamage"]
                 : targetedSpell ? ["card", "note", "enabled", "targetedSpell"]
+                : counterspell ? ["card", "note", "enabled", "counterspell"]
                 : restriction ? ["card", "note", "enabled", "castingRestriction"]
                 : spellMode ? ["card", "note", "enabled", "spellMode"]
                 : saga ? ["card", "note", "enabled", "saga"]
@@ -123,6 +125,11 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             {
                 return new(path, card, note, enabled, [], Digest(root), local,
                     TargetedSpell: ReadTargetedSpell(Get(root, "targetedSpell"), local));
+            }
+            if (counterspell)
+            {
+                return new(path, card, note, enabled, [], Digest(root), local,
+                    Counterspell: ReadCounterspell(Get(root, "counterspell")));
             }
             if (restriction)
             {

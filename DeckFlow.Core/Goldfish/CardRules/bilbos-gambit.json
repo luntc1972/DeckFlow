@@ -1,0 +1,15 @@
+{
+  "card": "Bilbo's Gambit",
+  "note": "Returns a spell to hand without promising the optional gift.",
+  "counterspell": {
+    "line": "Return target spell to its owner's hand.",
+    "action": "returnToHand",
+    "target": "any",
+    "gift": {
+      "policy": "decline",
+      "line": "Gift a Treasure",
+      "reminder": "(You may promise an opponent a gift as you cast this spell. If you do, they create a Treasure token before its other effects. It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+      "rider": "If the gift was promised, players can't cast spells this turn."
+    }
+  }
+}

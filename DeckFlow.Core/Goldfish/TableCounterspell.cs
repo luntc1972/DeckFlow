@@ -13,11 +13,38 @@ internal static partial class TableCounterspell
         RegexOptions.IgnoreCase)]
     private static partial Regex Wording();
 
-    private const string SwanBird = "Its controller creates a 2/2 blue Bird creature token with flying";
-    private const string FlareAlternative = "You may sacrifice a nontoken blue creature rather than pay this spell's mana cost";
+    internal sealed record DeclinedGift(string Line, string Reminder, string Rider);
+
+    /// <summary>Describes only the instructions played by the response policy.</summary>
+    internal sealed record Rule(string Line, bool Uncounterable, ManaColor Sacrifice, TableControllerToken? ControllerToken,
+        int? ProliferateAtMost, bool AllOthers, bool ReturnToHand, DeclinedGift? Gift)
+    {
+        internal bool MatchesText(string text, bool local)
+        {
+            if (text == Line)
+            {
+                // Sparse bundled fixtures can omit the gift. A local declaration must match the whole spell.
+                return Gift is null || !local;
+            }
+            if (AllOthers)
+            {
+                // The policy chooses this mode only. Leave all other modes unread.
+                return text.StartsWith(Line + "\n• ", StringComparison.Ordinal)
+                    && text[Line.Length..].Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                        .All(part => part.StartsWith("• ", StringComparison.Ordinal) && part != Line[(Line.IndexOf('\n') + 1)..]);
+            }
+            if (Gift is { } gift)
+            {
+                string instructions = $"\n{Line} {gift.Rider}";
+                return text == gift.Line + instructions || text == $"{gift.Line} {gift.Reminder}{instructions}";
+            }
+            return ProliferateAtMost is not null && text == Line
+                + " (Choose any number of permanents and/or players, then give each another counter of each kind already there.)";
+        }
+    }
 
     /// <summary>Stores the supported counterspell target restrictions and additional effects.</summary>
-    internal sealed record Profile(bool IsCounter, bool CannotBeCountered, Match? Wording,
+    internal sealed record Profile(bool IsCounter, bool CannotBeCountered, Match? Wording, Rule? Rule,
         (bool Permanent, Answer Answers, string Text, string Name, CardType Types) Inputs);
 
     /// <summary>Carries the target spell and table facts used to evaluate a counterspell.</summary>
@@ -29,10 +56,16 @@ internal static partial class TableCounterspell
         card.Counterspell is { } profile && profile.Inputs == Inputs(card) ? profile : ReadProfile(card);
 
     /// <summary>Parses a supported counterspell's target restrictions and associated clauses.</summary>
-    internal static Profile ReadProfile(GoldfishCard card)
+    internal static Profile ReadProfile(GoldfishCard card, GoldfishCardRules? rules = null)
     {
+        var rule = (rules ?? GoldfishCardRules.Default).Counterspell(card.Name, card.Types, card.OracleText, out bool managed, out _);
+        if (managed && (rule is null || card.IsPermanent))
+        {
+            // A disabled or stale printed response must not fall through to generic counter parsing.
+            return new(false, false, null, null, Inputs(card));
+        }
         bool isCounter = !card.IsPermanent
-            && (HandlesStackSpell(card) || card.Answers.HasFlag(Answer.Counterspell) || card.OracleText.Contains("counter target", StringComparison.OrdinalIgnoreCase));
+            && (rule is not null || card.Answers.HasFlag(Answer.Counterspell) || card.OracleText.Contains("counter target", StringComparison.OrdinalIgnoreCase));
         bool cannotBeCountered = card.OracleText.Replace('’', '\'').Split('\n', '.')
             .Select(line => line.Trim())
             .Any(line => line.StartsWith("this spell can't be countered", StringComparison.OrdinalIgnoreCase)
@@ -40,37 +73,21 @@ internal static partial class TableCounterspell
         Match? wording = card.Types.HasFlag(CardType.Instant)
             ? card.OracleText.Split('\n', '.').Select(line => Wording().Match(line.Trim())).FirstOrDefault(match => match.Success)
             : null;
-        return new Profile(isCounter, cannotBeCountered, wording, Inputs(card));
+        return new Profile(isCounter, rule?.Uncounterable ?? cannotBeCountered, wording, rule, Inputs(card));
     }
 
-    /// <summary>Identifies stack responses whose text is outside the single-target counter grammar.</summary>
-    private static bool HandlesStackSpell(GoldfishCard card) =>
-        (card.Types & CardType.Instant) != 0 && card.Name switch
-        {
-            "Reverse the Polarity" => card.OracleText.Contains("Counter all other spells", StringComparison.OrdinalIgnoreCase),
-            "Bilbo's Gambit" => card.OracleText.Contains("Return target spell", StringComparison.OrdinalIgnoreCase),
-            _ => false,
-        };
+    /// <summary>Returns the exact printed response for the currently bound card.</summary>
+    internal static Rule? Response(GoldfishCard card) => GetProfile(card).Rule;
 
-    /// <summary>Checks whether the spell is protected from countering.</summary>
+    /// <summary>Matches the two stack interactions without a singular counter-target instruction.</summary>
+    private static bool HandlesStackSpell(GoldfishCard card) =>
+        Response(card) is { AllOthers: true } or { ReturnToHand: true };
+
     internal static bool CannotBeCountered(GoldfishCard spell) => GetProfile(spell).CannotBeCountered;
 
-    /// <summary>Detects the counterspell rider that gives the countered spell's controller a Bird.</summary>
-    internal static bool GivesCasterBird(GoldfishCard card) => card.Name == "Swan Song"
-        && card.OracleText.Contains(SwanBird, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Identifies the additional cost requiring a blue creature sacrifice.</summary>
-    internal static bool CanSacrificeBlueCreature(GoldfishCard card) => card.Name == "Flare of Denial"
-        && card.OracleText.Contains(FlareAlternative, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Checks whether a modeled counterspell rider is accounted for by the reader.</summary>
-    internal static bool ReadsAnswerRider(GoldfishCard card, string clause) => card.Name switch
-    {
-        "Dovin's Veto" => clause.Equals("This spell can't be countered", StringComparison.OrdinalIgnoreCase),
-        "Swan Song" => clause.Equals(SwanBird, StringComparison.OrdinalIgnoreCase),
-        "Flare of Denial" => clause.Equals(FlareAlternative, StringComparison.OrdinalIgnoreCase),
-        _ => false,
-    };
+    internal static bool ReadsAnswerRider(GoldfishCard card, string clause) =>
+        card.Counterspell?.Rule is { } rule
+        && rule.Line.Split('\n', '.').Any(part => part.Trim() == clause.TrimEnd('.'));
 
     /// <summary>Marks a spell as protected against counterspells for its current cast.</summary>
     internal static GoldfishCard WithCounterProtection(GoldfishCard spell) =>

@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed partial class TableGame
 {
     private List<(Seat Owner, Permanent Card)>? _slippedCreatures;
-    private GoldfishPlayer? _gambitCaster;
+    private GoldfishPlayer? _returnSpellCaster;
 
     /// <summary>Reports only the modes used by the interaction policy.</summary>
     internal static string? InteractionModel(string name) => name switch
@@ -15,34 +15,36 @@ internal sealed partial class TableGame
         "Chaos Warp" => "Shuffles the chosen permanent into its owner's library and reveals a possible replacement.",
         "Aetherize" => "The defending seat may pay to return all declared attackers to hand.",
         "Rapid Hybridization" => "Destroys the target and gives its controller a green 3/3 Frog Lizard.",
-        "Reject Imperfection" => "Counters a spell and proliferates for mana value three or less.",
-        "Reverse the Polarity" => "Uses the counter mode against a single pending spell.",
         "Serum Snare" => "Bounces a nonland permanent and proliferates for mana value three or less.",
         "Untimely Malfunction" => "Uses the destroy-artifact mode.",
         "Slip Out the Back" => "Puts a power counter on an opposing creature and phases it out.",
-        "Bilbo's Gambit" => "Returns a pending spell to hand without promising the optional gift.",
         _ => null,
     };
 
-    /// <summary>Handles additional instructions of a successfully paid response.</summary>
+    /// <summary>Resolve the rest of the instructions even when the legal target cannot be countered.</summary>
     internal static void ApplyCounterRider(Seat caster, GoldfishPlayer player, GoldfishCard answer, GoldfishCard spell)
     {
-        if (answer.Name == "Reject Imperfection" && spell.ManaValue <= 3)
+        var response = TableCounterspell.Response(answer);
+        if (response?.ProliferateAtMost is int limit && spell.ManaValue <= limit)
         {
             player.Proliferate();
         }
-        else if (answer.Name == "Bilbo's Gambit")
+        if (response?.ControllerToken is { } token && caster.Loss is null)
         {
-            caster.Game._gambitCaster = caster.Player;
+            token.Create(caster.Player);
         }
     }
 
     /// <summary>Preserves the command-zone choice when the answered card was a commander.</summary>
-    internal static void FinishAnsweredSpell(GoldfishPlayer player, int id)
+    internal static void FinishAnsweredSpell(GoldfishPlayer player, int id, bool returnToHand = false)
     {
-        if (player.Driver is Seat seat && seat.Game._gambitCaster == player)
+        if (player.Driver is Seat seat && seat.Game._returnSpellCaster == player)
         {
-            seat.Game._gambitCaster = null;
+            seat.Game._returnSpellCaster = null;
+            returnToHand = true;
+        }
+        if (returnToHand)
+        {
             if (id >= player.CommanderCount)
             {
                 player.Hand.Add(id);

@@ -1,0 +1,10 @@
+{
+  "card": "Reject Imperfection",
+  "note": "Proliferates when the targeted spell has mana value three or less.",
+  "counterspell": {
+    "line": "Counter target spell. If that spell's mana value was 3 or less, proliferate.",
+    "action": "counter",
+    "target": "any",
+    "proliferateAtMost": 3
+  }
+}

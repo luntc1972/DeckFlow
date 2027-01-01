@@ -1,0 +1,8 @@
+{
+  "card": "Reverse the Polarity",
+  "note": "Uses only the mode that counters all other spells.",
+  "counterspell": {
+    "line": "Choose one —\n• Counter all other spells.",
+    "action": "counterOthers"
+  }
+}

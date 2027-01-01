@@ -34,7 +34,7 @@ internal sealed partial class TableGame
         bool protectsCore = target.Removal.Kind == TableRemoval.Kind.Targeted
             && owner is not null && permanent is not null && IsCorePermanent(owner, permanent);
         bool counterable = !TableCounterspell.CannotBeCountered(spell) && !caster.Player.SpellsUncounterable();
-        bool ordinaryCounter = counterable && (wins || IsCounterThreat(spell));
+        bool ordinaryCounter = wins || IsCounterThreat(spell);
         bool overloadedBounce = target.Removal.Kind == TableRemoval.Kind.OpponentsBounce;
         if (!protectsCore && !ordinaryCounter && !overloadedBounce)
         {
@@ -45,8 +45,8 @@ internal sealed partial class TableGame
         {
             bool defending = protectsCore && seat == owner;
             bool defendingBoard = overloadedBounce && seat.Player.Board.Any(piece => !piece.Land && IsCorePermanent(seat, piece));
-            if (counterable && (defending || defendingBoard || (ordinaryCounter && (wins || OpponentWithHighestThreat(seat) == caster)))
-                && TryCounterSpell(seat, caster, spell))
+            if ((defending || defendingBoard || (ordinaryCounter && (wins || OpponentWithHighestThreat(seat) == caster)))
+                && TryCounterSpell(seat, caster, spell, counterable))
             {
                 if (defending)
                 {
@@ -93,53 +93,60 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Tries to pay for and cast a supported counter against the pending spell.</summary>
-    private static bool TryCounterSpell(Seat seat, Seat caster, GoldfishCard spell)
+    private static bool TryCounterSpell(Seat seat, Seat caster, GoldfishCard spell, bool counterable)
     {
         GoldfishPlayer player = seat.Player;
         foreach (int id in player.HandWithFreeAnswersFirst())
         {
             GoldfishCard answer = player.Card(id);
-            if (!player.MayCast(id) || !TableCounterspell.Matches(answer, spell)
-                || (!player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: GoldfishPolicy.LifeLoss(player, id))
-                    && !TryPayCounterspellSacrifice(player, answer)))
+            bool returns = TableCounterspell.Response(answer)?.ReturnToHand == true;
+            if ((!counterable && !returns) || !player.MayCast(id) || !TableCounterspell.Matches(answer, spell)
+                || !PrepareCounterPayment(player, id, out var cost, out int tax, out var sacrifice)
+                || !player.Mana.Pay(cost, tax, effectLife: GoldfishPolicy.LifeLoss(player, id)))
             {
                 continue;
             }
-
-            caster.SpellsCountered++;
+            if (sacrifice is not null)
+            {
+                player.RemoveCreatures([sacrifice]);
+            }
             seat.CounterspellsUsed++;
             player.TakeFromOrigin(id);
             player.Resolve(id);
             ApplyCounterRider(caster, player, answer, spell);
-            if (caster.Loss is null && TableCounterspell.GivesCasterBird(answer))
+            if (returns)
             {
-                GoldfishEffects.CreateToken(caster.Player, 2, evasive: true, subtypes: ["Bird"], toughness: 2, colors: ManaColor.Blue);
+                caster.Game._returnSpellCaster = caster.Player;
             }
-
+            else
+            {
+                caster.SpellsCountered++;
+            }
             return true;
         }
-
         return false;
     }
 
-    /// <summary>Pays a supported counterspell's additional creature sacrifice cost.</summary>
-    private static bool TryPayCounterspellSacrifice(GoldfishPlayer player, GoldfishCard answer)
+    /// <summary>Choose a legal alternative without sacrificing a creature until the scheduler accepts the spell.</summary>
+    internal static bool PrepareCounterPayment(GoldfishPlayer player, int id, out Cost cost, out int tax, out Permanent? sacrifice)
     {
-        if (!TableCounterspell.CanSacrificeBlueCreature(answer))
+        sacrifice = null;
+        cost = player.CostToPay(id, out tax);
+        int life = GoldfishPolicy.LifeLoss(player, id);
+        if (player.Mana.Pay(cost, tax, spend: false, effectLife: life))
+        {
+            return true;
+        }
+        ManaColor color = TableCounterspell.Response(player.Card(id))?.Sacrifice ?? ManaColor.None;
+        if (color == ManaColor.None)
         {
             return false;
         }
-
-        Permanent? creature = player.Board
-            .Where(piece => !piece.Removed && piece.Id >= 0 && piece.Creature && piece.Card.CreatureColors.HasFlag(ManaColor.Blue))
+        sacrifice = player.Board
+            .Where(piece => !piece.Removed && piece.Id >= 0 && piece.Creature && piece.Card.CreatureColors.HasFlag(color))
             .MinBy(piece => player.IsCommander(piece.Id));
-        if (creature is null)
-        {
-            return false;
-        }
-
-        player.RemoveCreatures([creature]);
-        return true;
+        cost = player.CostToPay(id, out tax, out _, alternativeCost: new Cost());
+        return sacrifice is not null && player.Mana.Pay(cost, tax, spend: false, effectLife: life);
     }
 
     /// <summary>Pays for and resolves pending combo spells while allowing legal opposing answers.</summary>
@@ -174,7 +181,7 @@ internal sealed partial class TableGame
                 if (!pilot.CastModel(caster, id, player.Mana.ApplyPaidSpellProtection(spell),
                     remaining: remaining, unavailable: tapPieces.ToArray(), wins: last, modeTarget: modeTarget))
                 {
-                    if (pilot.RootOutcome == StackOutcome.Countered)
+                    if (pilot.RootOutcome is StackOutcome.Countered or StackOutcome.ReturnedToHand)
                     {
                         caster.CombosStopped++;
                     }

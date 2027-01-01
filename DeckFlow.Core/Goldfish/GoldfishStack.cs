@@ -10,6 +10,7 @@ internal enum StackOutcome : byte
     RemovedWithPlayer,
     GameEnded,
     Stopped,
+    ReturnedToHand,
 }
 
 /// <summary>Indicates where the turn driver should resume after processing priority.</summary>
@@ -92,6 +93,7 @@ internal sealed class GoldfishStack<T> where T : struct
     }
 
     internal bool HasPending => _pending.Count != 0;
+    internal StackFrame<T> FrameAt(int index) => _stack[index];
     internal int Depth => _stack.Count;
     internal int TopId => Depth == 0 ? 0 : _stack[^1].Id;
     internal string? StopReason { get; private set; }
@@ -179,14 +181,16 @@ internal sealed class GoldfishStack<T> where T : struct
     }
 
     /// <summary>A second answer to a spell already removed cannot succeed.</summary>
-    internal bool Counter(int id)
+    internal bool Counter(int id) => RemoveSpell(id, false);
+
+    internal bool RemoveSpell(int id, bool returnToHand)
     {
         int index = Find(id);
         if (index < 0)
         {
             return false;
         }
-        Remove(_stack, index, StackOutcome.Countered);
+        Remove(_stack, index, returnToHand ? StackOutcome.ReturnedToHand : StackOutcome.Countered);
         return true;
     }
 

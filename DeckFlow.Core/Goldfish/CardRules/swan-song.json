@@ -1,0 +1,16 @@
+{
+  "card": "Swan Song",
+  "note": "The target spell's controller gets a flying Bird even if the spell cannot be countered.",
+  "counterspell": {
+    "line": "Counter target enchantment, instant, or sorcery spell. Its controller creates a 2/2 blue Bird creature token with flying.",
+    "action": "counter",
+    "target": "enchantmentInstantSorcery",
+    "controllerToken": {
+      "power": 2,
+      "toughness": 2,
+      "color": "blue",
+      "subtypes": "Bird",
+      "flying": true
+    }
+  }
+}
