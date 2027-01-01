@@ -79,14 +79,15 @@ public sealed partial class AgentCommandTests
                 reason = reason ?? Reason
             });
 
-        internal void SeedRuling(string deckName, string reason, string cardName = CardName, bool waiting = false) =>
+        internal void SeedRuling(string deckName, string reason, string cardName = CardName, bool waiting = false,
+            RulingSavedBy savedBy = RulingSavedBy.Owner) =>
             Rulings.Save(new RulingException
             {
                 Name = cardName,
                 Add = [CutLabRoleKeys.Ramp],
                 Remove = [],
                 Reason = reason
-            }, saveToWaitingList: waiting, deckName, nameChecked: true, savedBy: RulingSavedBy.Owner);
+            }, saveToWaitingList: waiting, deckName, nameChecked: true, savedBy: savedBy);
 
         private string? GetEnvironment(string name) => name switch
         {

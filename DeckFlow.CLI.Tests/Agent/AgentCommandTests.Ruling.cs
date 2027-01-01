@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeckFlow.CLI.Agent;
+using DeckFlow.CLI.AgentTools.Rulings;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.CutLab;
 
@@ -190,11 +191,11 @@ public sealed partial class AgentCommandTests
 
     /// <summary>Reports deck replacement without disclosing the previous entry's reason.</summary>
     [Fact]
-    public async Task Ruling_SaveOverExistingDeckRuling_ReportsReplacementWithoutOldReason()
+    public async Task Ruling_SaveOverAgentDeckRuling_ReportsReplacementWithoutOldReason()
     {
         using var run = new RulingFixture();
         await run.InitAsync();
-        run.SeedRuling(RulingFixture.DeckName, "Previous deck reason.");
+        AssertOk(await run.InvokeAsync(RulingFixture.SaveInput(reason: "Previous deck reason.")), "ruling");
 
         var reply = AssertOk(await run.InvokeAsync(RulingFixture.SaveInput()), "ruling");
         var data = reply.GetProperty("data");
@@ -202,6 +203,31 @@ public sealed partial class AgentCommandTests
         Assert.False(data.GetProperty("firstRulingForDeck").GetBoolean());
         Assert.DoesNotContain("Previous deck reason.", reply.GetRawText(), StringComparison.Ordinal);
         Assert.Equal(RulingFixture.Reason, Assert.Single(run.Rulings.Read().Decks[RulingFixture.DeckName]).Reason);
+    }
+
+    /// <summary>Reports an owner refusal and leaves a failed record without affecting later lists.</summary>
+    [Fact]
+    public async Task Ruling_SaveOverOwnerDeckRuling_RefusesAndKeepsOwnerRuling()
+    {
+        using var run = new RulingFixture { IsSupervised = true };
+        await run.InitAsync();
+        run.SeedRuling(RulingFixture.DeckName, "Owner deck reason.");
+        var original = File.ReadAllBytes(run.SnapshotPath);
+
+        var result = await run.InvokeAsync(RulingFixture.SaveInput());
+
+        AssertError(result, "ruling", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+        Assert.Equal("The owner saved a ruling for this card in this deck, and only the owner can change it.",
+            Text(result.Json.GetProperty("error"), "message"));
+        Assert.Equal(original, File.ReadAllBytes(run.SnapshotPath));
+        var failed = Assert.Single(run.State.RulingSaves!);
+        Assert.Equal(AgentRulingSaveOutcome.Failed, failed.Outcome);
+
+        var reply = AssertOk(await run.InvokeAsync(ListRulingsInput), "ruling");
+        var entry = Assert.Single(reply.GetProperty("data").GetProperty("rulings").EnumerateArray());
+        Assert.Equal(RulingFixture.CardName, Text(entry, "cardName"));
+        Assert.Equal("owner", Text(entry, "savedBy"));
+        Assert.Equal(AgentRulingSaveOutcome.Failed, Assert.Single(run.State.RulingSaves!).Outcome);
     }
 
     /// <summary>Requires a deck name for deck scope before recording a save attempt.</summary>
@@ -291,7 +317,7 @@ public sealed partial class AgentCommandTests
         await withWaiting.InitAsync();
         var input = RulingFixture.SaveInput(scope: "all");
         var first = AssertOk(await withoutWaiting.InvokeAsync(input), "ruling").GetProperty("data");
-        withWaiting.SeedRuling("other-deck", "Private waiting reason.", waiting: true);
+        withWaiting.SeedRuling("other-deck", "Private waiting reason.", waiting: true, savedBy: RulingSavedBy.Agent);
 
         var reply = AssertOk(await withWaiting.InvokeAsync(input), "ruling");
         var second = reply.GetProperty("data");

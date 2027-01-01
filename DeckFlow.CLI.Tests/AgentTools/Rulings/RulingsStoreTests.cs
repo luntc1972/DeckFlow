@@ -112,14 +112,16 @@ public sealed class RulingsStoreTests : IDisposable
 
     /// <summary>Checks that invalid saved-by values are reported as invalid ruling data.</summary>
     [Theory]
-    [InlineData("\"robot\"")]
-    [InlineData("3")]
-    [InlineData("null")]
-    [InlineData("\"Agent\"")]
-    public void Read_InvalidSavedBy_ReportsInvalidRulingData(string json)
+    [InlineData("\"robot\"", false)]
+    [InlineData("3", false)]
+    [InlineData("null", false)]
+    [InlineData("\"Agent\"", false)]
+    [InlineData("\"robot\"", true)]
+    public void Read_InvalidSavedBy_ReportsInvalidRulingData(string json, bool waiting)
     {
         var root = JsonNode.Parse(LegacySnapshot)!;
-        root["decks"]!["deck"]![0]!["savedBy"] = JsonNode.Parse(json);
+        var entry = waiting ? root["suggestions"]![0]! : root["decks"]!["deck"]![0]!;
+        entry["savedBy"] = JsonNode.Parse(json);
         File.WriteAllText(FilePath, root.ToJsonString());
 
         var error = Assert.Throws<AgentToolInputException>(() => Store.Read());
@@ -128,23 +130,95 @@ public sealed class RulingsStoreTests : IDisposable
         Assert.Contains("savedBy", error.Message);
     }
 
-    /// <summary>Checks that replacement uses the latest saver's provenance in both entries.</summary>
+    /// <summary>Protects the owner's deck ruling using the same card matching as replacement.</summary>
+    [Theory]
+    [InlineData("Sol Ring")]
+    [InlineData("sol  ring")]
+    public void Save_AgentOverOwnerDeckRuling_RefusesAndPreservesBytes(string name)
+    {
+        var store = Store;
+        store.Save(Example(), saveToWaitingList: false, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Owner);
+        var original = File.ReadAllBytes(FilePath);
+
+        var error = Assert.Throws<RulingSaveRefusedException>(() => store.Save(Example(name),
+            saveToWaitingList: false, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Agent));
+
+        Assert.Contains("in this deck", error.Message);
+        Assert.Equal(original, File.ReadAllBytes(FilePath));
+    }
+
+    /// <summary>Protects a deck ruling saved before ownership was recorded.</summary>
+    [Fact]
+    public void Save_AgentOverLegacyDeckRuling_RefusesAndPreservesBytes()
+    {
+        File.WriteAllText(FilePath, LegacySnapshot);
+        var original = File.ReadAllBytes(FilePath);
+
+        var error = Assert.Throws<RulingSaveRefusedException>(() => Store.Save(Example(),
+            saveToWaitingList: false, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Agent));
+
+        Assert.Contains("in this deck", error.Message);
+        Assert.Equal(original, File.ReadAllBytes(FilePath));
+    }
+
+    /// <summary>Protects both entries when either targeted entry belongs to the owner.</summary>
+    [Theory]
+    [InlineData(true, "on the every-deck waiting list")]
+    [InlineData(false, "in this deck")]
+    public void Save_AgentScopeAllWithOneOwnerEntry_RefusesAndPreservesBoth(bool ownerWaiting, string reason)
+    {
+        var store = Store;
+        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Agent);
+        store.Save(Example() with { Reason = "Owner reason." }, saveToWaitingList: ownerWaiting,
+            deckName: ownerWaiting ? null : "deck", nameChecked: true, savedBy: RulingSavedBy.Owner);
+        var original = File.ReadAllBytes(FilePath);
+
+        var error = Assert.Throws<RulingSaveRefusedException>(() => store.Save(Example() with { Reason = "New reason." },
+            saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Agent));
+
+        Assert.Contains(reason, error.Message);
+        Assert.Equal(original, File.ReadAllBytes(FilePath));
+    }
+
+    /// <summary>Allows agent replacement of an agent deck ruling.</summary>
+    [Fact]
+    public void Save_AgentOverAgentDeckRuling_ReplacesDeckRuling()
+    {
+        var store = Store;
+        var first = Example();
+        store.Save(first, saveToWaitingList: false, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Agent);
+        var replacement = first with { Reason = "New reason." };
+
+        var result = store.Save(replacement, saveToWaitingList: false, deckName: "deck", nameChecked: true,
+            savedBy: RulingSavedBy.Agent);
+
+        Assert.Equal(first.Reason, result.ReplacedDeckRuling?.Reason);
+        var saved = Assert.Single(store.Read().Decks["deck"]);
+        Assert.Equal(replacement.Reason, saved.Reason);
+        Assert.Equal(RulingSavedBy.Agent, saved.SavedBy);
+    }
+
+    /// <summary>Allows the owner to replace existing entries regardless of who saved them.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Save_ReplacingRulingWithDifferentSaver_PersistsLatestSaver(bool ownerReplacesAgent)
+    public void Save_OwnerOverExistingRulings_ReplacesBothAsOwner(bool originallyAgent)
     {
         var store = Store;
-        var first = ownerReplacesAgent ? RulingSavedBy.Agent : RulingSavedBy.Owner;
-        var latest = ownerReplacesAgent ? RulingSavedBy.Owner : RulingSavedBy.Agent;
+        var first = originallyAgent ? RulingSavedBy.Agent : RulingSavedBy.Owner;
         store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: first);
+        var replacement = Example() with { Reason = "Owner replacement." };
 
-        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: latest);
+        store.Save(replacement, saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Owner);
 
         var snapshot = store.Read();
-        Assert.Equal(latest, Assert.Single(snapshot.Suggestions).SavedBy);
-        Assert.Equal(latest, Assert.Single(snapshot.Decks["deck"]).SavedBy);
-        Assert.Equal(!ownerReplacesAgent, File.ReadAllText(FilePath).Contains("\"savedBy\"", StringComparison.Ordinal));
+        var waiting = Assert.Single(snapshot.Suggestions);
+        var deck = Assert.Single(snapshot.Decks["deck"]);
+        Assert.Equal(replacement.Reason, waiting.Exception.Reason);
+        Assert.Equal(replacement.Reason, deck.Reason);
+        Assert.Equal(RulingSavedBy.Owner, waiting.SavedBy);
+        Assert.Equal(RulingSavedBy.Owner, deck.SavedBy);
+        Assert.DoesNotContain("\"savedBy\"", File.ReadAllText(FilePath));
     }
 
     /// <summary>Checks that rewriting a mixed file preserves existing provenance.</summary>

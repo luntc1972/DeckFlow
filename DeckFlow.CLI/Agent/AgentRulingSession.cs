@@ -69,6 +69,7 @@ internal sealed class AgentRulingSession(
 
         string? folder = null;
         string? deckName = null;
+        string? refusal = null;
         var result = runStore.SaveRuling<AgentRulingSaveReply?>(runId, state =>
         {
             folder = RequireFolder();
@@ -101,6 +102,11 @@ internal sealed class AgentRulingSession(
                     Reason = record.Reason
                 }, saveToWaitingList, deckName, nameChecked: true, savedBy: RulingSavedBy.Agent);
             }
+            catch (RulingSaveRefusedException exception)
+            {
+                refusal = exception.Message;
+                saved = null;
+            }
             catch (Exception exception) when (AgentRunDeckRulingsRules.IsRulingsStoreFailure(exception))
             {
                 saved = null;
@@ -115,7 +121,13 @@ internal sealed class AgentRulingSession(
                     saved.ReplacedDeckRuling is not null, saved.FirstRulingForDeck, new AgentRulingUntrusted(record.Reason)));
         });
 
-        return AgentCommandException.Require(result) ?? throw Unavailable(WriteFailure);
+        var reply = AgentCommandException.Require(result);
+        if (refusal is not null)
+        {
+            throw new AgentCommandException(refusal);
+        }
+
+        return reply ?? throw Unavailable(WriteFailure);
     }
 
     private string RequireCurrentCardName(string runId, AgentRunState state, Guid cardId)

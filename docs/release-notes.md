@@ -21,6 +21,8 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - Supervised deckbuilding agents can list a run's deck rulings and save a correction for a card in the current decklist with `agent ruling`. Name the deck with `tool draft-run-spec --deck-name <name>` and set `DECKFLOW_RULINGS_DIR` before launch. Every-deck suggestions still wait for owner review. Cut Lab observations in a named run now apply and report the deck's saved rulings.
   Role-count goals in a named run now apply them too.
 
+- A supervised agent cannot replace a ruling the owner saved for the same card in the deck or on the every-deck waiting list. Earlier rulings count as the owner’s. If a save is refused, the agent should report the disagreement to the owner instead of retrying.
+
 - Saved rulings record whether the owner or a supervised agent saved them. `tool ruling-list` and `agent ruling` list show who saved each ruling. A CLI older than this release cannot read a rulings file once a supervised agent has saved into it.
 
 ### Unreleased — Cut Lab commander minimums

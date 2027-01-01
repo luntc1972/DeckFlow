@@ -40,6 +40,7 @@ internal sealed class RulingsStore(
     public RulingsSnapshot Read() => ReadSnapshot(retryUnderLock: true);
 
     /// <summary>Saves a ruling to the waiting list, the named deck, or both as one change.</summary>
+    /// <exception cref="RulingSaveRefusedException">The agent save would replace an owner ruling.</exception>
     public RulingSaveResult Save(RulingException ruling, bool saveToWaitingList, string? deckName, bool nameChecked,
         RulingSavedBy savedBy)
     {
@@ -67,6 +68,11 @@ internal sealed class RulingsStore(
                     DeckName = deckName,
                     NameChecked = nameChecked
                 });
+                if (savedBy == RulingSavedBy.Agent && replacedWaiting?.SavedBy == RulingSavedBy.Owner)
+                {
+                    throw new RulingSaveRefusedException(
+                        "The owner saved a ruling for this card on the every-deck waiting list, and only the owner can change it.");
+                }
             }
 
             if (deckName is not null)
@@ -84,6 +90,12 @@ internal sealed class RulingsStore(
                     NameChecked = nameChecked,
                     FromEveryDeckRuling = saveToWaitingList
                 });
+                if (savedBy == RulingSavedBy.Agent && replacedDeck?.SavedBy == RulingSavedBy.Owner)
+                {
+                    throw new RulingSaveRefusedException(
+                        "The owner saved a ruling for this card in this deck, and only the owner can change it.");
+                }
+
                 if (deck.Count > RulingRules.MaxRulingsPerDeck)
                 {
                     throw new AgentToolInputException($"{DeckSizeProblem(deckName)} {RulingRules.SaveFailed}");

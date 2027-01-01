@@ -75,9 +75,13 @@ public sealed class RulingSaveToolTests : IDisposable
         var waiting = Assert.Single(snapshot.Suggestions);
         Assert.Equal("Island", waiting.Exception.Name);
         Assert.Equal("x", waiting.DeckName);
+        Assert.Equal(RulingSavedBy.Owner, waiting.SavedBy);
         var ruling = Assert.Single(snapshot.Decks["x"]);
         Assert.Equal("Island", ruling.Name);
         Assert.True(ruling.FromEveryDeckRuling);
+        Assert.Equal(RulingSavedBy.Owner, ruling.SavedBy);
+        var path = Path.Combine(_fixture.FolderPath, "cutlab-rulings.json");
+        Assert.DoesNotContain("\"savedBy\"", File.ReadAllText(path));
     }
 
     /// <summary>Checks the waiting entry and fixed warning when no deck is specified.</summary>

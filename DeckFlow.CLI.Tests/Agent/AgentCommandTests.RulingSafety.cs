@@ -107,12 +107,30 @@ public sealed partial class AgentCommandTests
     {
         using var run = new RulingFixture();
         await run.InitAsync();
-        SeedPrivateRuling(run);
+        run.SeedRuling(PrivateRulingDeck, PrivateRulingReason, waiting: true,
+            savedBy: scope == "all" ? RulingSavedBy.Agent : RulingSavedBy.Owner);
 
         var result = await run.InvokeAsync(RulingFixture.SaveInput(scope));
 
         AssertOk(result, "ruling");
         AssertNoPrivateRulingMarkers(run, result);
+    }
+
+    /// <summary>Reports an I/O error during replacement as an unavailable rulings file.</summary>
+    [Fact]
+    public async Task Ruling_SaveWithIoFailure_ReportsUnavailableAndRecordsFailedSave()
+    {
+        using var run = new RulingFixture { BeforeReplace = () => throw new IOException("Simulated write failure.") };
+        await run.InitAsync();
+        run.SeedRuling(RulingFixture.DeckName, "Another card's ruling.", cardName: "Other card");
+        var original = File.ReadAllBytes(run.SnapshotPath);
+
+        var error = await Assert.ThrowsAsync<AgentCommandException>(() => run.RunHandlerAsync(RulingFixture.SaveInput()));
+
+        Assert.Equal(AgentErrorCode.RulingsUnavailable, error.Code);
+        Assert.Equal(UnwritableRulingsFile, error.Message);
+        Assert.Equal(original, File.ReadAllBytes(run.SnapshotPath));
+        Assert.Equal(AgentRulingSaveOutcome.Failed, Assert.Single(run.State.RulingSaves!).Outcome);
     }
 
     /// <summary>Returns fixed errors for malformed rulings JSON and records the save as failed.</summary>
