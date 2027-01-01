@@ -82,24 +82,24 @@ internal static class AgentSwapTestPreflight
         bool approvedCardMissing = useApprovedList && spec.Pool.Entries.Any(entry => !catalog.Names.ContainsKey(entry.CardId));
         var approvedNames = useApprovedList
             ? spec.Pool.Entries.Select(entry => catalog.Names.GetValueOrDefault(entry.CardId)).OfType<string>()
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToLookup(ApprovedKey, NameComparer)
-            : null;
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            : [];
         var incoming = swaps.Select(swap => swap.In).Distinct(StringComparer.Ordinal).ToDictionary(name => name, name =>
         {
-            string[] approvedMatches = approvedNames?[ApprovedKey(name)].ToArray() ?? [];
-            bool approvedFrontFaceOnly = false;
-            if (approvedCardMissing && approvedMatches.Length > 0)
+            var candidates = approvedNames;
+            if (approvedCardMissing)
             {
                 // A missing approved card could share this front face.
-                approvedMatches = approvedMatches.Where(approved => SameName(name, approved)).ToArray();
-                approvedFrontFaceOnly = approvedMatches.Length == 0;
+                string frontKey = FrontKey(name);
+                candidates = approvedNames.Where(approved => NameComparer.Equals(FrontKey(approved), frontKey)).ToArray();
             }
-            string? approvedName = ApprovedName(name, approvedMatches);
+            var approvedMatches = NameMatches(candidates, name, approved => approved, permitAlias: !approvedCardMissing);
+            bool approvedFrontFaceOnly = approvedCardMissing && candidates.Length > 0 && approvedMatches.Length == 0;
+            string? approvedName = approvedMatches.Length == 1 ? approvedMatches[0] : null;
             var deck = DeckMatches(approvedName ?? name, permitAlias: approvedName is null);
             string officialName = approvedName ?? (deck.Length == 1 ? catalog.Names[deck[0].CardId] : name);
             return (ApprovedMatchCount: approvedMatches.Length, ApprovedFrontFaceOnly: approvedFrontFaceOnly,
-                ApprovedName: approvedName, Deck: deck, Name: officialName);
+                Deck: deck, Name: officialName);
         }, StringComparer.Ordinal);
 
         Refuse(swaps.FirstOrDefault(swap => SameName(
@@ -134,7 +134,7 @@ internal static class AgentSwapTestPreflight
             catalog.Cards.Values.Any(card => SameName(card.Name, name) && IsKnownNonbasic(card.TypeLine))),
             "is added twice in one variant");
 
-        if (approvedNames is not null)
+        if (useApprovedList)
         {
             foreach (var swap in swaps)
             {
@@ -142,7 +142,7 @@ internal static class AgentSwapTestPreflight
                 Refuse(match.ApprovedFrontFaceOnly ? swap.In : null,
                     "may be an allowed card whose details this run does not have. Use the complete card name");
                 Refuse(match.ApprovedMatchCount == 0 ? swap.In : null, "is not in the run's allowed cards");
-                Refuse(match.ApprovedName is null && match.ApprovedMatchCount > 1 ? swap.In : null,
+                Refuse(match.ApprovedMatchCount > 1 ? swap.In : null,
                     "matches multiple allowed cards. Use the complete card name");
             }
         }
@@ -160,9 +160,8 @@ internal static class AgentSwapTestPreflight
 
         return new AgentSwapTestPlan(officialVariants, keep, spec.ToolSettings.Bracket ?? 4, spec.ToolSettings.Bracket is null);
 
-        string ApprovedKey(string name) => CardNormalizer.Normalize(approvedCardMissing
-            ? CardNormalizer.SplitNameFaces(name, CardNormalizer.EqualsIgnoringAccents)[0]
-            : name);
+        static string FrontKey(string name) =>
+            CardNormalizer.Normalize(CardNormalizer.SplitNameFaces(name, CardNormalizer.EqualsIgnoringAccents)[0]);
 
         AgentCardQuantity[] DeckMatches(string name, bool permitAlias = true) =>
             NameMatches(revision.Entries, name, entry => catalog.Names[entry.CardId], permitAlias);
@@ -179,19 +178,6 @@ internal static class AgentSwapTestPreflight
         }
 
         return candidates.Where(candidate => NameComparer.Equals(CardNormalizer.Normalize(nameFor(candidate)), fullKey)).ToArray();
-    }
-
-    private static string? ApprovedName(string incoming, string[] names)
-    {
-        // A complete name is only needed to distinguish cards that share a front face.
-        if (names.Length == 1)
-        {
-            return names[0];
-        }
-
-        string fullKey = FullKey(incoming);
-        string[] exact = names.Where(name => NameComparer.Equals(FullKey(name), fullKey)).ToArray();
-        return exact.Length == 1 ? exact[0] : null;
     }
 
     private static bool SameName(string first, string second) => NameComparer.Equals(FullKey(first), FullKey(second));

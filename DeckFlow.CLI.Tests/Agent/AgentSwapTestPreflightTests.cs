@@ -188,6 +188,7 @@ public sealed class AgentSwapTestPreflightTests
 
     [Theory]
     [InlineData("Fire // Ice", "Fire // Fire")]
+    [InlineData("Fire // Ice", "Fire / Fire")]
     [InlineData("A", "A // A // B")]
     public void Check_OutgoingNameWithDifferentFaces_IsNotInDeck(string storedName, string outgoing)
     {
@@ -317,7 +318,6 @@ public sealed class AgentSwapTestPreflightTests
     }
 
     [Theory]
-    [InlineData("Arcane Signet // Unrelated", "Arcane Signet")]
     [InlineData("Epee", "Épée")]
     public void Check_ApprovedAlias_UsesCanonicalCatalogName(string incoming, string expected)
     {
@@ -340,7 +340,6 @@ public sealed class AgentSwapTestPreflightTests
 
     [Theory]
     [InlineData("Split")]
-    [InlineData("Split // Third Side")]
     public void Check_AmbiguousApprovedAlias_RequiresAnExactCardName(string incoming)
     {
         var cards = new Dictionary<Guid, AgentRunCatalogCard>(PinnedCatalog.Cards)
@@ -367,6 +366,54 @@ public sealed class AgentSwapTestPreflightTests
         Assert.Equal($"'{incoming}' matches multiple allowed cards. Use the complete card name.", error.Message);
         var exact = AgentSwapTestPreflight.Check(new([new([new("Forest", "Split // Second Side")])]), state, deck, catalog);
         Assert.Equal("Split // Second Side", Assert.Single(Assert.Single(exact.Variants)).In);
+    }
+
+    [Theory]
+    [InlineData("Split // Missing Side", "Split // First Side", false)]
+    [InlineData("Split / Missing Side", "Split // First Side", false)]
+    [InlineData("Split // Split", "Split // First Side", false)]
+    [InlineData("Arcane Signet // Unrelated", "Arcane Signet", false)]
+    [InlineData("Split // Third Side", "Split // First Side", true)]
+    [InlineData("SP", "SP//dr, Piloted by Peni", false)]
+    public void Check_ApprovedNameWithDifferentFaces_IsNotInAllowedCards(
+        string incoming, string approvedName, bool approveSecondSide)
+    {
+        var catalog = approveSecondSide ? SplitCatalog() : CatalogWithSignetName(approvedName);
+        var deck = Deck with { Entries = Deck.Entries.Where(card => card.CardId != Sword).ToArray() };
+        var state = PinnedState();
+        if (approveSecondSide)
+        {
+            state = state with
+            {
+                RunSpec = state.RunSpec with
+                {
+                    Pool = state.RunSpec.Pool with
+                    {
+                        Entries = [.. state.RunSpec.Pool.Entries, new() { CardId = Sword, Quantity = 1 }],
+                    },
+                },
+            };
+        }
+
+        var input = new AgentSwapTestInput([new([new("Forest", incoming)])]);
+        var error = Assert.Throws<AgentCommandException>(() =>
+            AgentSwapTestPreflight.Check(input, state, deck, catalog));
+
+        Assert.Equal(AgentErrorCode.InvalidRunInput, error.Code);
+        Assert.Equal($"'{incoming}' is not in the run's allowed cards.", error.Message);
+    }
+
+    [Theory]
+    [InlineData("Split//First Side", "Split // First Side")]
+    [InlineData("Split", "Split // First Side")]
+    [InlineData("SP//dr, Piloted by Peni", "SP//dr, Piloted by Peni")]
+    public void Check_ApprovedName_UsesCanonicalCatalogName(string incoming, string approvedName)
+    {
+        var input = new AgentSwapTestInput([new([new("Forest", incoming)])]);
+
+        var plan = AgentSwapTestPreflight.Check(input, PinnedState(), Deck, CatalogWithSignetName(approvedName));
+
+        Assert.Equal(approvedName, Assert.Single(Assert.Single(plan.Variants)).In);
     }
 
     [Theory]
@@ -451,12 +498,15 @@ public sealed class AgentSwapTestPreflightTests
             error.Message);
     }
 
-    [Fact]
-    public void Check_ApprovedCardMissingFromCatalog_AcceptsCompleteStoredName()
+    [Theory]
+    [InlineData("Split // First Side")]
+    [InlineData("Split//First Side")]
+    public void Check_ApprovedCardMissingFromCatalog_AcceptsCompleteStoredName(string incoming)
     {
-        var input = new AgentSwapTestInput([new([new("Old Idol", "Split // First Side")])]);
+        var input = new AgentSwapTestInput([new([new("Old Idol", incoming)])]);
+        var catalog = CatalogWithSignetName("Split // First Side");
 
-        var plan = AgentSwapTestPreflight.Check(input, StateWithMissingApprovedCard(), Deck, SplitCatalog());
+        var plan = AgentSwapTestPreflight.Check(input, StateWithMissingApprovedCard(), Deck, catalog);
 
         Assert.Equal("Split // First Side", Assert.Single(Assert.Single(plan.Variants)).In);
     }
@@ -479,6 +529,10 @@ public sealed class AgentSwapTestPreflightTests
     private static AgentCommandCardCatalog CatalogWithSwordName(string name) =>
         new(PinnedCatalog.Cards.ToDictionary(pair => pair.Key,
             pair => pair.Key == Sword ? pair.Value with { Name = name } : pair.Value));
+
+    private static AgentCommandCardCatalog CatalogWithSignetName(string name) =>
+        new(PinnedCatalog.Cards.ToDictionary(pair => pair.Key,
+            pair => pair.Key == Signet ? pair.Value with { Name = name } : pair.Value));
 
     private static AgentCommandCardCatalog SplitCatalog() => new(new Dictionary<Guid, AgentRunCatalogCard>
     {
