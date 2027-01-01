@@ -205,6 +205,11 @@ internal sealed partial class GoldfishStackPilot
                     return;
                 }
                 PassPriority(TurnStep.Cleanup);
+                // Priority during cleanup creates another cleanup step, including a new expiry.
+                foreach (var seat in _game.Seats)
+                {
+                    seat.Player.ExpirePlayerHexproof();
+                }
             }
             finally
             {

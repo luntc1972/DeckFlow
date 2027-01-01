@@ -29,7 +29,14 @@ public sealed class GoldfishNativePrefixTests
         {
             using var stream = assembly.GetManifestResourceStream(path)!;
             var definition = new GoldfishCardRuleReader(path, []).Read(stream, local: false)!;
-            cards.Add(definition.LandText is { } text ? "\0" + text : definition.Card, definition.Digest);
+            string key = definition switch
+            {
+                { ComboPolicy: not null } => "\0combo",
+                { StackAbilities: not null } => "\0stack",
+                { LandText: { } text } => "\u0001" + text,
+                _ => "\u0002" + definition.Card,
+            };
+            cards.Add(key, definition.Digest);
         }
 
         using var prefixes = assembly.GetManifestResourceStream("DeckFlow.Core.Goldfish.NativeLinePrefixes.json")!;

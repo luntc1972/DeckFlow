@@ -317,6 +317,21 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Looks up the card represented by a deck slot.</summary>
     internal GoldfishCard Card(int id) => _cards[id];
+
+    private bool _hexproofUntilEndOfTurn;
+    internal bool HasPlayerHexproof => _hexproofUntilEndOfTurn
+        || Board.Exists(piece => !piece.Removed && piece.Card.PlayerHexproof == PlayerHexproofDuration.WhileControlled);
+
+    internal void ExpirePlayerHexproof() => _hexproofUntilEndOfTurn = false;
+
+    private void ResolvePlayerHexproof(GoldfishCard card)
+    {
+        if (card.PlayerHexproof == PlayerHexproofDuration.UntilEndOfTurn)
+        {
+            _hexproofUntilEndOfTurn = true;
+        }
+    }
+
     internal bool HasCounterDamage { get; }
 
     /// <summary>Checks whether the commander has yet to be cast from its origin.</summary>
@@ -793,6 +808,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Clears turn-scoped permissions and effects and removes permanents scheduled to leave.</summary>
     internal void EndTurnState()
     {
+        ExpirePlayerHexproof();
         _tapCounterBonus = 0;
         // Phasing out keeps the object, but effects lasting until end of turn still expire.
         if (_phased is not null)
@@ -1182,6 +1198,7 @@ internal sealed partial class GoldfishPlayer
         {
             return null;
         }
+        ResolvePlayerHexproof(card);
         Permanent? permanent = null;
         if (card.IsPermanent)
         {

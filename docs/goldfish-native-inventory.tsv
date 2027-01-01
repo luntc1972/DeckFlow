@@ -37,7 +37,6 @@ Doctor Doom, Unrivaled	resolution	Dispatch queued draw and alternate win	Goldfis
 Dreamtide Whale	trigger	Proliferates on a second spell	GoldfishPlayer.RalModels.cs	second spell	missing	open	1	-
 Dreamtide Whale	trigger	Tracks time counters through upkeep	GoldfishPlayer.RalModels.cs	vanishing	missing	open	-	-
 Dreamtide Whale	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Esper Sentinel	profile	Gate stack support on exact text for first noncreature spell tax based on power	GoldfishStackPilot.Payments.cs	Validate compiled trigger and actions	GoldfishStackPaymentTests.cs	open	0	first noncreature spell each turn
 Federation Resupply	activation	Can pay the graveyard cost and return a creature to reuse the tutor	GoldfishPlayer.Spock.cs	graveyard recast cost	missing	open	1	-
 Finale of Devastation	resolution	Pays X from spare mana to recruit a creature, with the team bonus at ten	GoldfishPlayer.Doctor.cs	X creature search and team bonus	missing	open	2	-
 Harmonic Prodigy	replacement	Additional magecraft triggers from Shamans and other Wizards	GoldfishPlayer.RalModels.cs	trigger multiplier by subtype	GoldfishMagecraftRuleTests.cs	open	2	-
@@ -46,7 +45,6 @@ Ichormoon Gauntlet	trigger	Add loyalty or a power counter on noncreature casts	G
 Jadzia Dax, Living Legacy	trigger	Adds a counter and produces green mana at the first main phase	GoldfishPlayer.Doctor.cs	first main counters and mana	missing	open	1	-
 Jefferies Tube	activation	Can spend three mana and tap to make an attacker unblockable	GoldfishPlayer.Spock.cs	temporary evasion	missing	open	3	-
 K'rrik, Son of Yawgmoth	mana	Can pay life for black mana symbols on spells	GoldfishPlayer.Counsel.cs	alternate life payment	missing	open	2	-
-Kambal, Consul of Allocation	profile	Gate stack support on exact text for two-life opponent drain	GoldfishStackPilot.cs	Validate compiled trigger and actions	GoldfishStackTableTests.cs	open	0	that player loses 2 life and you gain 2 life.
 Lurrus of the Dream-Den	continuous	Casts a low-cost permanent from the graveyard once per turn	GoldfishPlayer.Counsel.cs	graveyard casting permission	missing	open	2	-
 Luxior, Giada's Gift	activation	Equip an available planeswalker and animate it using loyalty	GoldfishPlayer.RalModels.cs	equipment animation	missing	open	2	-
 Malakir Rebirth // Malakir Mire	response	Protects a creature against death for the current turn	GoldfishPlayer.Counsel.cs	delayed death return	missing	open	2	-
@@ -71,7 +69,6 @@ Ral, Monsoon Mage // Ral, Leyline Prodigy	continuous	Discounts spells after tran
 Revival // Revenge	policy	Chooses the six mana Revenge half	GoldfishPlayer.Counsel.cs	split spell mode	missing	open	3	-
 Revival // Revenge	resolution	Uses the six-mana Revenge half and a single life-loss target	GoldfishPlayer.Counsel.cs	split card life changes	CounselCardModelTests.cs	open	-	-
 Revival // Revenge	policy	Allow casting a nonpermanent combo piece	GoldfishPolicy.cs	Combo piece retention preference	missing	open	1	-
-Rhystic Study	profile	Gate stack support on exact text for optional draw with fixed tax	GoldfishStackPilot.Payments.cs	Validate compiled trigger and actions	GoldfishStackPaymentTests.cs	open	0	you may draw a card unless that player pays {1}.
 Sensei's Divining Top	activation	Exchanges itself for a draw	GoldfishPlayer.Doctor.cs	library exchange	missing	open	1	-
 Sensei's Divining Top	activation	Orders the best of the top three first	GoldfishPlayer.Doctor.cs	library ordering	missing	open	-	-
 Seven of Nine, Unassimilated	trigger	Draws and conditionally discards based on differently named lands	GoldfishPlayer.Doctor.cs	land name check	missing	open	1	-
@@ -121,5 +118,4 @@ Zefram Cochrane, Warp Pioneer	continuous	Casts an affordable artifact from the l
 [shared flash]	profile	Allow a standalone Flash line next to compiled entry triggers	GoldfishStackPilot.Events.cs	Compiled timing permissions	GoldfishStackEventTests.cs	open	0	line == "Flash"
 [shared infect]	profile	Admit a single continuous infect effect on the restricted creature path	GoldfishStackPilot.cs	Combat capability check	GoldfishStackCombatTests.cs	open	0	new Effect(EffectKind.Infect, Trigger.Continuous, 1)
 [shared instant and sorcery discount]	continuous	Recognize a fixed discount of one for instants and sorceries	GoldfishOracle.cs	Filtered cost reduction	TableSpellCastPayoffTests.cs	open	0	Instant and sorcery spells you cast cost {1} less to cast
-[shared player hexproof]	profile	Recognize permanent and turn-limited protection spells before resolution	GoldfishStackPilot.cs	Pending player protection	TableWalkingBallistaTests.cs	open	0	spell.IsPermanent ? "You have hexproof." : "You gain hexproof until end of turn."
 [shared station flying]	profile	Allow station thresholds and flying beside compiled event rules	GoldfishStackPilot.Events.cs	Active station abilities	GoldfishStackStationTests.cs	open	0	line.EndsWith("+ | Flying"

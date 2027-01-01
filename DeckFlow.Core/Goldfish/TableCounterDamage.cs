@@ -140,8 +140,7 @@ internal sealed partial class TableGame
     }
 
     internal bool CanShootPlayer(Seat target) =>
-        target.Loss is null && !target.ProtectedUntilUntap && StackPilot?.HasPlayerHexproof(target.Position) != true
-        && !target.Player.Board.Exists(piece => !piece.Removed && HasOracleLine(piece.Card, "You have hexproof."));
+        target.Loss is null && !target.ProtectedUntilUntap && !target.Player.HasPlayerHexproof;
 
     internal bool CanRespondWithCounters(Seat caster, Seat target) =>
         CanShootPlayer(target) && CanEvaluateCounterDamage(caster);

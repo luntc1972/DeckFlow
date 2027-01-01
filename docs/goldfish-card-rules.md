@@ -670,6 +670,12 @@ For `spellResolution`, use `exchangeHand` with `scope: "eachPlayer"`, `choice: "
 
 [Will of the Jeskai](../DeckFlow.Core/Goldfish/CardRules/will-of-the-jeskai.json) selects the five-card exchange. Its flashback mode remains unsupported.
 
+## Opponent cast triggers and player hexproof
+
+The restricted stack uses [stack-abilities.json](../DeckFlow.Core/Goldfish/CardRules/stack-abilities.json) to check complete instructions against the bound action and its parameters. The bundled templates define supported wording. Authors can add a card using `opponentCastsSpell` with `drawUnlessPaid` or `drainCaster`. Match the printed scope, amount and optionality. Only the caster gets the payment offer. A tax based on the source’s power uses its current nonnegative power.
+
+The separate lines `You have hexproof.` on a permanent and `You gain hexproof until end of turn.` on a spell grant player hexproof. A spell or copy grants protection on resolution. While the grant is pending, opponents can still target the player. The permanent grant ends when the source leaves. Neither grant prevents untargeted effects.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

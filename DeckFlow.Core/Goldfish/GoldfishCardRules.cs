@@ -9,6 +9,8 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>An immutable selection of printed card rules, pinned when the command starts.</summary>
 public sealed class GoldfishCardRules
 {
+    private readonly Definition _stackAbilities;
+    internal GoldfishCardStackAbilities StackAbilities => _stackAbilities.StackAbilities!;
     private readonly Definition _comboPolicy;
     private readonly Dictionary<string, Definition> _cards;
     private readonly Dictionary<string, Definition> _fetchTemplates;
@@ -20,8 +22,9 @@ public sealed class GoldfishCardRules
     private readonly GoldfishScalingTokenTemplates _scalingTemplates;
 
     private GoldfishCardRules(Dictionary<string, Definition> cards, Dictionary<string, Definition> fetchTemplates,
-        GoldfishScalingTokenTemplates scalingTemplates, Definition comboPolicy)
+        GoldfishScalingTokenTemplates scalingTemplates, Definition comboPolicy, Definition stackAbilities)
     {
+        _stackAbilities = stackAbilities;
         _comboPolicy = comboPolicy;
         _scalingTemplates = scalingTemplates;
         _cards = cards;
@@ -45,7 +48,7 @@ public sealed class GoldfishCardRules
         var ordered = cards.Values.OrderBy(d => d.Card, StringComparer.Ordinal).ToArray();
         LocalCardNames = Array.AsReadOnly(ordered.Where(d => d.Local).Select(d => d.Card).ToArray());
         // Unnamed documents sort before named ones. Use the matching text to order multiple templates.
-        string digests = GoldfishRuleOwnership.PrefixDigest + comboPolicy.Digest
+        string digests = GoldfishRuleOwnership.PrefixDigest + comboPolicy.Digest + stackAbilities.Digest
             + string.Concat(fetchTemplates.Values.OrderBy(d => d.LandText, StringComparer.Ordinal).Select(d => d.Digest))
             + string.Concat(ordered.Select(d => d.Digest));
         Hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(digests)));
@@ -83,6 +86,7 @@ public sealed class GoldfishCardRules
 
     private static GoldfishCardRules Read(string? folder)
     {
+        Definition? stackAbilities = folder is null ? null : Default._stackAbilities;
         Definition? comboPolicy = folder is null ? null : Default._comboPolicy;
         var cards = new Dictionary<string, Definition>(StringComparer.OrdinalIgnoreCase);
         var templates = folder is null ? new Dictionary<string, Definition>(StringComparer.OrdinalIgnoreCase) : Default._fetchTemplates;
@@ -323,11 +327,21 @@ public sealed class GoldfishCardRules
         }
 
         return new GoldfishCardRules(cards, templates, scalingTemplates,
-            comboPolicy ?? throw new InvalidDataException("Missing bundled combo resolution policy."));
+            comboPolicy ?? throw new InvalidDataException("Missing bundled combo resolution policy."),
+            stackAbilities ?? throw new InvalidDataException("Missing bundled stack instructions."));
 
         void Add(string path, Stream stream)
         {
             var definition = new GoldfishCardRuleReader(path, errors).Read(stream, folder is not null);
+            if (definition?.StackAbilities is not null)
+            {
+                if (stackAbilities is not null)
+                {
+                    errors.Add($"{path} stackAbilities — duplicate templates in {stackAbilities.Path}.");
+                }
+                stackAbilities = definition;
+                return;
+            }
             if (definition?.ComboPolicy is not null)
             {
                 if (comboPolicy is not null)
@@ -446,6 +460,10 @@ public sealed class GoldfishCardRules
     // Printed cards and local definitions always require the exact ability line.
     internal GoldfishCard BindSparseRules(GoldfishCard card)
     {
+        if (card.Lines.Count == 0 && card.OracleText.Length != 0 && _cards.GetValueOrDefault(card.Name)?.Enabled != false)
+        {
+            return StackAbilities.BindHexproof(card, card.OracleText, 0);
+        }
         if (card.OracleText.Length != 0 || card.Lines.Count != 0 || card.Rules.Count != 0
             || !_cards.TryGetValue(card.Name, out var definition) || definition.Card != card.Name
             || definition.Loyalty is not null)
@@ -889,6 +907,10 @@ public sealed class GoldfishCardRules
         {
             definition = null;
         }
+        if (definition?.Enabled != false)
+        {
+            card = StackAbilities.BindHexproof(card, frontOracle, frontCount);
+        }
         card = BindArtifactMana(card, definition, frontCount, frontOracle);
         if (definition is null || definition.Counterspell is not null)
         {
@@ -1324,7 +1346,7 @@ public sealed class GoldfishCardRules
                 throw Invalid("expected a creature or Spacecraft");
             }
             // The ordinary parser strips granted text inside quotation marks. Keep its coverage
-            // checks, but require the complete printed line before assigning a token rule.
+            // checks, but require the complete printed line for tokens and opponent payments.
             if (rule.Actions[0].Action == GoldfishOperation.ProtectPermanents
                 && (!card.Types.HasFlag(GoldfishCard.CardType.Instant) || frontOracle.Trim() != rule.Line))
             {
@@ -1336,7 +1358,10 @@ public sealed class GoldfishCardRules
             }
             bool token = rule.Actions[0].Token.HasValue;
             string key = token ? GoldfishCardProfiler.RuleLine(rule.Line) : rule.Line;
-            bool printed = !token || frontOracle.Split('\n').Any(raw => GoldfishReadingReader.NormalizeLine(raw) == rule.Line);
+            bool payment = rule.When == GoldfishRuleEvent.OpponentCastsSpell
+                && rule.Actions[0].Action is GoldfishOperation.DrawUnlessPaid or GoldfishOperation.DrainCaster;
+            bool printed = !token && !payment
+                || frontOracle.Split('\n').Any(raw => GoldfishReadingReader.NormalizeLine(raw) == rule.Line);
             int[] matches = printed ? Enumerable.Range(0, frontCount)
                 .Where(index => (token ? GoldfishCardProfiler.RuleLine(lines[index].Text)
                     : GoldfishReadingReader.NormalizeLine(lines[index].Text)) == key).ToArray() : [];

@@ -143,7 +143,15 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             return false;
         }
-        if (SupportsPayment(card) || SupportsEventRules(card) || SupportsTargeted(card) || SupportsDrawLoss(card))
+        if (card.PlayerHexproof != PlayerHexproofDuration.None)
+        {
+            // The restricted pilot accepts permanent roots only.
+            return card.IsPermanent && card.PlayerHexproof == PlayerHexproofDuration.WhileControlled
+                && card.Effects.Count == 0 && card.Rules.Count == 0
+                && card.OracleText == GoldfishCardRules.Default.StackAbilities.StaticWard;
+        }
+        if (GoldfishCardRules.Default.StackAbilities.SupportsOpponentTrigger(card)
+            || SupportsEventRules(card) || SupportsTargeted(card) || SupportsDrawLoss(card))
         {
             return true;
         }
@@ -151,11 +159,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             if (card.Rules.Count != 0)
             {
-                return card.Effects.Count == 0 && card.Rules is [var rule]
-                    && rule.When == GoldfishRuleEvent.OpponentCastsSpell && rule.Scope == "noncreature"
-                    && rule.MinimumCharge == 0 && rule.Actions is [var action]
-                    && action == new GoldfishRuleAction(GoldfishOperation.DrainCaster, Count: 2)
-                    && card.OracleText == "Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life.";
+                return false;
             }
             return card.Types == CardType.Creature && card.OracleText switch
             {
@@ -200,7 +204,6 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     internal void BeginTurn(int position)
     {
         ResetPaymentPlans();
-        _playerHexproof = 0;
         _active = position;
         _lastStep = TurnStep.Upkeep;
         _stack.BeginTurn(position);
@@ -339,13 +342,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         return false;
     }
 
-    private int _playerHexproof;
-
-    internal bool HasPlayerHexproof(int position) => (_playerHexproof & (1 << position)) != 0;
-
-    private static bool GrantsPlayerHexproof(GoldfishCard spell) =>
-        spell.OracleText.Split('\n', StringSplitOptions.TrimEntries).Contains(
-            spell.IsPermanent ? "You have hexproof." : "You gain hexproof until end of turn.", StringComparer.Ordinal);
+    internal bool HasPlayerHexproof(int position) => _game.Seats[position].Player.HasPlayerHexproof;
 
     // Respond one activation at a time. The protection spell stays underneath each shot
     // and all players get priority again before the next object resolves.
@@ -377,7 +374,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
                 return outlet is not null;
             });
         }
-        else if (GrantsPlayerHexproof(model.Spell) && _game.CanRespondWithCounters(seat, target))
+        else if (model.Spell.PlayerHexproof != PlayerHexproofDuration.None && _game.CanRespondWithCounters(seat, target))
         {
             outlet = FindShooter(Math.Ceiling(target.Life), null);
         }
@@ -816,10 +813,6 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             if ((item.CopyOf ?? item.Model?.Spell) is { SpellMode: not null } mode && !player.LegalSpellTarget(mode, item.Subject))
             {
                 return StackOutcome.AllTargetsIllegal;
-            }
-            if (item.Model is { Spell: { IsPermanent: false } spell } && GrantsPlayerHexproof(spell))
-            {
-                _playerHexproof |= 1 << frame.Controller;
             }
             if (item.Model is { Target.IsLegal: false })
             {

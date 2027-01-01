@@ -147,12 +147,14 @@ internal sealed partial class GoldfishPlayer
 
     internal void ResolveModeledCopy(int id, GoldfishCard card, Permanent? modeTarget, int sweepX, GraveyardTarget? reanimation)
     {
-        if (card.Reanimation is { } rule)
+        if (!LegalReanimationTarget(card, reanimation) || !LegalSpellTarget(card, modeTarget))
         {
-            if (reanimation is not null && LegalReanimationTarget(card, reanimation))
-            {
-                ResolveReanimation(rule, null, reanimation, 1);
-            }
+            return;
+        }
+        ResolvePlayerHexproof(card);
+        if (card.Reanimation is { } rule && reanimation is not null)
+        {
+            ResolveReanimation(rule, null, reanimation, 1);
             return;
         }
         if (card.VariableSweep is not null)

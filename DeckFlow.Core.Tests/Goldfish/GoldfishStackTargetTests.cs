@@ -137,7 +137,8 @@ public sealed class GoldfishStackTargetTests
     public void CastTargeted_PlayerHexproof_ChecksOnAnnouncementAndResolution(bool pending)
     {
         TableGame.Seat? defender = null;
-        var shield = new GoldfishPlayer.Permanent(Blank with { OracleText = "You have hexproof." }, -1, 0, false, false, 0);
+        var ward = TableAnswerTestDecks.Interaction("You have hexproof.", "Enchantment");
+        var shield = new GoldfishPlayer.Permanent(ward, -1, 0, false, false, 0);
         var pilot = new GoldfishStackPilot
         {
             BeforePriority = _ =>
@@ -174,7 +175,7 @@ public sealed class GoldfishStackTargetTests
         {
             var first = Deploy(seats[1]);
             var second = Deploy(seats[2]);
-            var shield = Blank with { OracleText = "You have hexproof." };
+            var shield = TableAnswerTestDecks.Interaction("You have hexproof.", "Enchantment");
             seats[1].Player.Board.Add(new GoldfishPlayer.Permanent(shield, -1, 0, false, false, 0));
             var caster = seats[0];
             var target = TableRemoval.Find(caster.Game, caster, River);

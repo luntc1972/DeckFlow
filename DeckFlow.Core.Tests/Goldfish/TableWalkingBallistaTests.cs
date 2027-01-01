@@ -8,6 +8,9 @@ namespace DeckFlow.Core.Tests.Goldfish;
 /// <summary>Finite Walking Ballista casting and table finishes.</summary>
 public sealed class TableWalkingBallistaTests
 {
+    private static GoldfishCard HexproofLand =>
+        GoldfishCardRules.Default.BindSparseRules(Land with { OracleText = "You have hexproof." });
+
     private static readonly GoldfishCard Ballista = new()
     {
         Name = "Walking Ballista",
@@ -191,7 +194,7 @@ public sealed class TableWalkingBallistaTests
 
             if (landText is not null)
             {
-                var land = new GoldfishPlayer.Permanent(Land with { OracleText = landText }, 2, game.Turn, true, false, 0);
+                var land = new GoldfishPlayer.Permanent(GoldfishCardRules.Default.BindSparseRules(Land with { OracleText = landText }), 2, game.Turn, true, false, 0);
                 game.Seats[1].Player.Board.Add(land);
             }
 
@@ -309,7 +312,7 @@ public sealed class TableWalkingBallistaTests
             active.Life = 2;
             if (alreadyProtected)
             {
-                active.Player.Board.Add(new GoldfishPlayer.Permanent(Land with { OracleText = "You have hexproof." }, 2, 0, true, false, 0));
+                active.Player.Board.Add(new GoldfishPlayer.Permanent(HexproofLand, 2, 0, true, false, 0));
             }
             var shooter = game.Seats[1].Player;
             shooter.Hand.Remove(1);
@@ -323,7 +326,7 @@ public sealed class TableWalkingBallistaTests
             {
                 shooter.Board.Single(p => p.Id == 1).TemporaryToughness = -1;
             }
-            pilot.CastModel(active, 1, protection, free: true);
+            pilot.CastModel(active, 1, active.Player.Card(1), free: true);
 
             Assert.Equal(lethal, active.Loss is not null);
             Assert.Equal(lethal ? 0 : 2, active.Life);
@@ -359,7 +362,7 @@ public sealed class TableWalkingBallistaTests
         var decks = TableTestDecks.Create();
         decks[0] = Deck([Blank], [Ballista, lonis, rosie, bill, Land]);
         TableGame game = null!;
-        var protection = new GoldfishPlayer.Permanent(Land with { OracleText = "You have hexproof." }, 1, 0, true, false, 0);
+        var protection = new GoldfishPlayer.Permanent(HexproofLand, 1, 0, true, false, 0);
         var pilot = new GoldfishStackPilot
         {
             UseCardModels = true,
@@ -445,7 +448,7 @@ public sealed class TableWalkingBallistaTests
                 opponent.Life = 4;
             }
             game.Seats[1].Player.Board.Add(new GoldfishPlayer.Permanent(
-                Land with { OracleText = "You have hexproof." }, 1, 0, true, false, 0));
+                HexproofLand, 1, 0, true, false, 0));
 
             player.PlayOwnTurn();
 

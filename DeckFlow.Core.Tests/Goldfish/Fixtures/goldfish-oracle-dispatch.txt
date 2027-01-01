@@ -164,9 +164,7 @@ GoldfishPlayer.LandChannel.cs	return (opposing || !ability.Destroy) && controlle
 GoldfishScalingTokenTemplates.cs	return end > 5 && line.StartsWith("When ", StringComparison.Ordinal)
 GoldfishStackPilot.Events.cs	if (line == "Flash" || card.Station is not null && (line.StartsWith("Station (", StringComparison.Ordinal)
 GoldfishStackPilot.Events.cs	|| line.EndsWith("+ | Flying", StringComparison.Ordinal)))
-GoldfishStackPilot.Payments.cs	&& card.OracleText == "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."
-GoldfishStackPilot.Payments.cs	&& card.OracleText == "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power."
-GoldfishStackPilot.cs	&& card.OracleText == "Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life.";
+GoldfishStackPilot.cs	&& card.OracleText == GoldfishCardRules.Default.StackAbilities.StaticWard;
 GoldfishStackPilot.cs	return card.Types == CardType.Creature && card.OracleText switch
 GoldfishStackPilot.cs	{
 GoldfishStackPilot.cs	"First strike" => card.Effects.Count == 0,
@@ -177,8 +175,6 @@ GoldfishStackPilot.cs	_ => false,
 GoldfishStackPilot.cs	};
 GoldfishStackPilot.cs	&& card.OracleText.StartsWith("Counter target ", StringComparison.OrdinalIgnoreCase)
 GoldfishStackPilot.cs	&& !card.OracleText.Contains(" unless ", StringComparison.OrdinalIgnoreCase)
-GoldfishStackPilot.cs	spell.OracleText.Split('\n', StringSplitOptions.TrimEntries).Contains(
-GoldfishStackPilot.cs	spell.IsPermanent ? "You have hexproof." : "You gain hexproof until end of turn.", StringComparer.Ordinal);
 GoldfishStation.cs	internal static int Multiplier(string text) => Boost.Match(text).Groups["factor"].Value.ToLowerInvariant() switch
 GoldfishStation.cs	{
 GoldfishStation.cs	"doubled" => 2,
@@ -188,7 +184,6 @@ GoldfishStation.cs	};
 Swaps/InteractionReader.cs	private const string Count = @"(?:(?:up to )?(?:one|two|three|four|five|X) |any number of )?";
 Swaps/InteractionReader.cs	overload |= clause.StartsWith("Overload ", StringComparison.OrdinalIgnoreCase);
 Swaps/InteractionReader.cs	&& !clause.Contains("only as a sorcery", StringComparison.OrdinalIgnoreCase);
-TableCounterDamage.cs	&& !target.Player.Board.Exists(piece => !piece.Removed && HasOracleLine(piece.Card, "You have hexproof."));
 TableCounterspell.cs	if (text == Line)
 TableCounterspell.cs	return text.StartsWith(Line + "\n• ", StringComparison.Ordinal)
 TableCounterspell.cs	return ProliferateAtMost is not null && text == Line

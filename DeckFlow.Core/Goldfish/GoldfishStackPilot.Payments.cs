@@ -38,33 +38,11 @@ internal sealed partial class GoldfishStackPilot
         }
     }
 
-    private static bool SupportsPayment(GoldfishCard card)
-    {
-        if (!card.IsPermanent || card.Effects.Count != 0 || card.Rules is not [var rule]
-            || rule.When != GoldfishRuleEvent.OpponentCastsSpell || rule.MinimumCharge != 0
-            || rule.Line != card.OracleText || rule.Controller is not null || rule.Spell is not null
-            || rule.Actions is not [var action] || action.Action != GoldfishOperation.DrawUnlessPaid)
-        {
-            return false;
-        }
-
-        return rule.Scope switch
-        {
-            "any" => card.Types == CardType.Enchantment
-                && card.OracleText == "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."
-                && action.Choice is "accept" or "decline"
-                && action == new GoldfishRuleAction(GoldfishOperation.DrawUnlessPaid, Count: 1) { Choice = action.Choice },
-            "firstNoncreatureEachTurn" => card.IsCreature
-                && card.OracleText == "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power."
-                && action == new GoldfishRuleAction(GoldfishOperation.DrawUnlessPaid) { Choice = "required", SourcePower = true },
-            _ => false,
-        };
-    }
-
     // Leaving and returning creates a new object even when the card ID stays the same.
     internal void BeforePaymentSourceLeaves(GoldfishPlayer owner, GoldfishPlayer.Permanent source)
     {
-        if (source.Card.Rules is [{ Actions: [{ Action: GoldfishOperation.DrawUnlessPaid, SourcePower: true }] }])
+        if (source.Card.Rules.Any(rule => rule.When == GoldfishRuleEvent.OpponentCastsSpell
+            && rule.Actions is [{ Action: GoldfishOperation.DrawUnlessPaid, SourcePower: true }]))
         {
             (_departedPower ??= new())[source] = GoldfishEffects.Power(owner, source);
         }

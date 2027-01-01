@@ -1,0 +1,14 @@
+{
+  "note": "Shared printed instructions for player hexproof and single opponent cast triggers supported by the restricted stack.",
+  "stackAbilities": {
+    "any": "Whenever an opponent casts a spell",
+    "noncreature": "Whenever an opponent casts a noncreature spell",
+    "firstNoncreatureEachTurn": "Whenever an opponent casts their first noncreature spell each turn",
+    "drawUnlessPaid": "draw a card unless that player pays {cost}.",
+    "mayDrawUnlessPaid": "you may draw a card unless that player pays {cost}.",
+    "sourcePower": "{X}, where X is this creature's power",
+    "drainCaster": "that player loses {count} life and you gain {count} life.",
+    "whileControlled": "You have hexproof.",
+    "untilEndOfTurn": "You gain hexproof until end of turn."
+  }
+}

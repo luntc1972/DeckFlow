@@ -23,7 +23,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         GoldfishCounterDamage? CounterDamage = null,
         GoldfishCardSpellMode? SpellMode = null, TableCounterspell.Rule? Counterspell = null,
         GoldfishLoyaltyMode[]? Loyalty = null, GoldfishUntapLoop? UntapLoop = null,
-        GoldfishReanimation? Reanimation = null);
+        GoldfishReanimation? Reanimation = null, GoldfishCardStackAbilities? StackAbilities = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -47,6 +47,32 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             }
 
             // Only bundled templates may apply across names. A local override always selects one card.
+            if (!local && Has(root, "stackAbilities"))
+            {
+                const string At = "stackAbilities";
+                Fields(root, "", At, "note");
+                var abilities = Get(root, At);
+                Fields(abilities, At, "any", "noncreature", "firstNoncreatureEachTurn", "drawUnlessPaid", "mayDrawUnlessPaid",
+                    "sourcePower", "drainCaster", "whileControlled", "untilEndOfTurn");
+                string Wording(string key)
+                {
+                    string text = Text(abilities, key, At);
+                    if (text.Any(char.IsControl))
+                    {
+                        Error($"{At}.{key}", "expected one printed instruction");
+                    }
+                    return text;
+                }
+                var templates = new GoldfishCardStackAbilities(Wording("any"), Wording("noncreature"),
+                    Wording("firstNoncreatureEachTurn"), Wording("drawUnlessPaid"), Wording("mayDrawUnlessPaid"),
+                    Wording("sourcePower"), Wording("drainCaster"), Wording("whileControlled"), Wording("untilEndOfTurn"));
+                if (templates.StaticWard == templates.TemporaryWard || !templates.RequiredDraw.Contains("{cost}", StringComparison.Ordinal)
+                    || !templates.OptionalDraw.Contains("{cost}", StringComparison.Ordinal) || !templates.Drain.Contains("{count}", StringComparison.Ordinal))
+                {
+                    Error(At, "expected distinct player grants and parameterized payment instructions");
+                }
+                return new(path, "", Text(root, "note", ""), true, [], Digest(root), false, StackAbilities: templates);
+            }
             if (!local && Has(root, "resolveIndividually"))
             {
                 Fields(root, "", "resolveIndividually", "boundedLoops", "investigation", "settledLandAbilities", "note");
