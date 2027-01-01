@@ -8,7 +8,7 @@ internal sealed partial class TableGame
 {
     /// <summary>Requires every active restriction to allow the proposed cast from its source zone.</summary>
     private bool MayCastUnderTableRules(Seat caster, GoldfishCard spell, bool fromHand,
-        (int Spells, int Noncreature, int Nonartifact) earlier)
+        (int Spells, int Noncreature, int Nonartifact) earlier, ReadOnlySpan<GoldfishPlayer.Permanent> sacrificed)
     {
         foreach (Seat controller in Seats)
         {
@@ -20,6 +20,7 @@ internal sealed partial class TableGame
             foreach (GoldfishPlayer.Permanent piece in controller.Player.Board)
             {
                 if (!piece.Removed && piece.Card.CastingRestriction != Rule.None
+                    && !GoldfishPlayer.WasSacrificed(piece, sacrificed)
                     && !SatisfiesCastingRule(piece.Card.CastingRestriction, controller, caster, spell, fromHand, earlier))
                 {
                     return false;

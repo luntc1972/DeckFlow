@@ -264,7 +264,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 pending[handPieces++] = id;
             }
 
-            if (!ready || (boardOnly && handPieces > 0) || !player.MayCastSequence(pending[..handPieces]))
+            if (!ready || (boardOnly && handPieces > 0))
             {
                 continue;
             }
@@ -277,13 +277,15 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
             };
             bool table = player.Driver is TableGame.Seat;
             int effectLife = ForecastPieceLoss(player, pending[..handPieces]);
-            if (!player.Mana.Pay(cost, spend: !table, unavailable: tapPieces[..tapCount], effectLife: effectLife))
+            bool directAllowed = player.MayCastSequence(pending[..handPieces]);
+            if (!player.Mana.Pay(cost, spend: !table && directAllowed, unavailable: tapPieces[..tapCount], effectLife: effectLife))
             {
                 var rituals = player.Mana.PlanRituals(cost, unavailable: tapPieces[..tapCount],
                     pending: pending[..handPieces], effectLife: effectLife);
                 if (rituals is null)
                 {
-                    if (player.Mana.TryActivateDiscardManaFor(cost, unavailable: tapPieces[..tapCount], pending: pending[..handPieces]))
+                    if (directAllowed && player.Mana.TryActivateDiscardManaFor(cost, unavailable: tapPieces[..tapCount],
+                        pending: pending[..handPieces]))
                     {
                         return true;
                     }
@@ -293,6 +295,11 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
 
                 player.Mana.CastRituals(rituals, cost, unavailable: tapPieces[..tapCount], payoffLifeLoss: effectLife);
                 return true;
+            }
+
+            if (!directAllowed)
+            {
+                continue;
             }
 
             if (player.Driver is TableGame.Seat reportSeat)

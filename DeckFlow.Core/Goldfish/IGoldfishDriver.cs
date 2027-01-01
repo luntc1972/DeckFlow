@@ -50,7 +50,8 @@ internal interface IGoldfishDriver
     bool ChecksCastingRestrictions => false;
     /// <summary>Checks the spell's origin and counts earlier planned casts toward turn limits.</summary>
     bool MayCastSpell(GoldfishCard spell, bool fromHand,
-        (int Spells, int Noncreature, int Nonartifact) earlier = default) => true;
+        (int Spells, int Noncreature, int Nonartifact) earlier = default,
+        ReadOnlySpan<GoldfishPlayer.Permanent> sacrificed = default) => true;
     /// <summary>Reports a completed casting action to the game before the spell resolves.</summary>
     void SpellCast() { }
     /// <summary>Reports completed draws to any opposing abilities that care about them.</summary>

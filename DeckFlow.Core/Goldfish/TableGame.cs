@@ -60,8 +60,8 @@ internal sealed partial class TableGame
 
         /// <summary>Checks the spell's origin and counts earlier planned casts toward turn limits.</summary>
         bool IGoldfishDriver.MayCastSpell(GoldfishCard spell, bool fromHand,
-            (int Spells, int Noncreature, int Nonartifact) earlier) =>
-            _game.MayCastUnderTableRules(this, spell, fromHand, earlier);
+            (int Spells, int Noncreature, int Nonartifact) earlier, ReadOnlySpan<GoldfishPlayer.Permanent> sacrificed) =>
+            _game.MayCastUnderTableRules(this, spell, fromHand, earlier, sacrificed);
 
         /// <summary>Queues opposing reactions to this seat casting a spell.</summary>
         void IGoldfishDriver.SpellCast()

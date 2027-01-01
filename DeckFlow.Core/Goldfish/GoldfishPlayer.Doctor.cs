@@ -331,7 +331,8 @@ internal sealed partial class GoldfishPlayer
                 case DoctorTop:
                     UseDoctorTop(source);
                     break;
-                case DoctorUrza when TopCard >= 0 && Mana.Pay(new Cost { Generic = 5 }):
+                case DoctorUrza when TopCard >= 0 && (!Driver.ChecksCastingRestrictions || CanCastFromLibrary())
+                    && Mana.Pay(new Cost { Generic = 5 }):
                     Shuffle(searchedLibrary: false);
                     int id = TopCard;
                     if (id >= 0 && !Card(id).IsLand && Policy.WantsFreeCast(id, Card(id)))
@@ -345,6 +346,20 @@ internal sealed partial class GoldfishPlayer
                     break;
             }
         }
+    }
+
+    /// <summary>Checks whether a possible Urza result is castable before the shuffle picks a card.</summary>
+    private bool CanCastFromLibrary()
+    {
+        foreach (int id in Library)
+        {
+            if (!Card(id).IsLand && MayCast(id, fromTop: true))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Put a priority spell first. Use the tap ability to draw a combo piece when available.</summary>

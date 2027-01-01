@@ -11,6 +11,8 @@ public sealed class TableCastingRestrictionsTests
 {
     private static readonly GoldfishCard FirstInstant = Spell("First instant", 1) with { Types = CardType.Instant };
     private static readonly GoldfishCard SecondInstant = Spell("Second instant", 1) with { Types = CardType.Instant };
+    private static readonly GoldfishCard Culling = Read("Culling the Weak", "Instant",
+        "As an additional cost to cast this spell, sacrifice a creature.\nAdd {B}{B}{B}{B}.", "{B}", 1);
 
     /// <summary>Verifies that each seat gets its own single cast and that a new turn clears the count.</summary>
     [Fact]
@@ -286,6 +288,281 @@ public sealed class TableCastingRestrictionsTests
             }
         });
     }
+
+    /// <summary>Culling removes its controller's casting restriction before the payoff is cast.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CastNext_CullingSacrificesOwnCastingRestriction_CastsBothSpells(bool canonist)
+    {
+        RunTable([RitualPayoff(), Swamp, Culling, canonist ? Canonist() : Eidolon()], 1, (_, caster) =>
+        {
+            GoldfishPlayer player = caster.Player;
+            player.Resolve(4);
+            PrepareHand(player, 1, 3);
+
+            player.Policy.CastNext();
+
+            Assert.Equal(2, player.SpellsCastThisTurn);
+            Assert.Empty(player.Hand);
+            Assert.DoesNotContain(player.Board, permanent => permanent.Id == 4 && !permanent.Removed);
+            Assert.Contains(player.Board, permanent => permanent.Id == 1 && !permanent.Removed);
+        });
+    }
+
+    /// <summary>Sacrificing a creature cannot remove a casting restriction controlled by a rival.</summary>
+    [Fact]
+    public void CastNext_CullingUnderRivalEidolon_KeepsVictimAndMana()
+    {
+        var victim = TableTestDecks.Creature("Victim", 1);
+        RunTable([RitualPayoff(), Swamp, Culling, victim], 1, (game, caster) =>
+        {
+            game.Seats[0].Player.Resolve(1);
+            GoldfishPlayer player = caster.Player;
+            player.Resolve(4);
+            PrepareHand(player, 1, 3);
+
+            player.Policy.CastNext();
+
+            Assert.Equal(0, player.SpellsCastThisTurn);
+            Assert.Equal(new[] { 1, 3 }, player.Hand.ToArray());
+            Assert.Contains(player.Board, permanent => permanent.Id == 4 && !permanent.Removed);
+            Assert.False(Assert.Single(player.Board, permanent => permanent.Id == 2).Tapped);
+        }, Eidolon());
+    }
+
+    /// <summary>Urza spends mana and removes a library card only when the free creature cast is allowed.</summary>
+    [Theory]
+    [InlineData("Drannith Magistrate", false, false)]
+    [InlineData("Eidolon of Rhetoric", true, false)]
+    [InlineData(null, false, true)]
+    [InlineData("Deafening Silence", true, true)]
+    public void ActivateDoctor_UrzaFacingCastingRestrictions_PaysOnlyForAllowedCast(
+        string? restrictionName, bool alreadyCast, bool activates)
+    {
+        GoldfishCard? restriction = restrictionName switch
+        {
+            "Drannith Magistrate" => Read("Drannith Magistrate", "Creature — Human Wizard",
+                "Your opponents can't cast spells from anywhere other than their hands.", "{1}{W}", 2),
+            "Eidolon of Rhetoric" => Eidolon(),
+            "Deafening Silence" => DeafeningSilence(),
+            _ => null,
+        };
+        var urza = Read("Urza, Lord High Artificer", "Legendary Creature — Human Artificer",
+            "{5}: Shuffle your library, then exile the top card. Until end of turn, you may play that card without paying its mana cost.",
+            "{2}{U}{U}", 4);
+        RunTable([FirstInstant, Swamp, Swamp, Swamp, Swamp, Swamp, urza,
+            .. Enumerable.Repeat(RitualPayoff(), 53)], 5, (game, caster) =>
+        {
+            if (restriction is not null)
+            {
+                game.Seats[0].Player.Resolve(1);
+            }
+
+            GoldfishPlayer player = caster.Player;
+            player.Resolve(7);
+            if (alreadyCast)
+            {
+                Assert.True(player.Cast(1, free: true));
+                Assert.Equal(1, player.NoncreatureSpellsCastThisTurn);
+            }
+
+            Assert.Equal(5, player.Mana.Available);
+            int librarySize = player.Library.Length;
+            int spellsCast = player.SpellsCastThisTurn;
+            player.ActivateDoctor();
+
+            Assert.Equal(activates ? 0 : 5, player.Mana.Available);
+            Assert.Equal(librarySize - (activates ? 1 : 0), player.Library.Length);
+            Assert.Equal(spellsCast + (activates ? 1 : 0), player.SpellsCastThisTurn);
+            Assert.All(player.Board.Where(permanent => permanent.Land),
+                permanent => Assert.Equal(activates, permanent.Tapped));
+            if (activates)
+            {
+                Assert.Contains(player.Board, permanent => permanent.Id >= 8 && permanent.Creature && !permanent.Removed);
+            }
+        }, restriction);
+    }
+
+    /// <summary>Culling can fund Diabolic Intent only when each spell has a creature to sacrifice.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CastNext_CullingFundsDiabolicIntent_RequiresTwoVictims(bool hasSecondVictim)
+    {
+        var intent = Read("Diabolic Intent", "Sorcery", "As an additional cost to cast this spell, sacrifice a creature.\n"
+            + "Search your library for a card, put that card into your hand, then shuffle.", "{1}{B}", 2);
+        var victim = TableTestDecks.Creature("Victim", 1);
+        RunTable([intent, Swamp, Culling, victim, victim, .. Enumerable.Repeat(RitualPayoff(), 4)], 1, (_, caster) =>
+        {
+            GoldfishPlayer player = caster.Player;
+            player.Resolve(4);
+            if (hasSecondVictim)
+            {
+                player.Resolve(5);
+            }
+            PrepareHand(player, 1, 3);
+
+            player.Policy.CastNext();
+
+            Assert.Equal(hasSecondVictim ? 2 : 0, player.SpellsCastThisTurn);
+            Assert.Equal(hasSecondVictim, Assert.Single(player.Board, permanent => permanent.Id == 2).Tapped);
+            if (hasSecondVictim)
+            {
+                Assert.DoesNotContain(1, player.Hand);
+                Assert.DoesNotContain(3, player.Hand);
+                Assert.DoesNotContain(player.Board, permanent => permanent.Creature && !permanent.Removed);
+            }
+            else
+            {
+                Assert.Equal(new[] { 1, 3 }, player.Hand.ToArray());
+                Assert.Contains(player.Board, permanent => permanent.Id == 4 && !permanent.Removed);
+            }
+        });
+    }
+
+    /// <summary>Canonist permits an artifact payoff after a ritual and blocks a nonartifact payoff.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CastNext_RitualUnderCanonist_CastsOnlyWithArtifactPayoff(bool artifactPayoff)
+    {
+        GoldfishCard payoff = RitualPayoff() with { CastingCost = new Cost { Generic = 3 }, ManaValue = 3 };
+        if (artifactPayoff)
+        {
+            payoff = payoff with { Types = CardType.Artifact | CardType.Creature };
+        }
+
+        RunTable([payoff, Swamp, Ritual], 1, (game, caster) =>
+        {
+            game.Seats[0].Player.Resolve(1);
+            GoldfishPlayer player = caster.Player;
+            PrepareHand(player, 1, 3);
+
+            player.Policy.CastNext();
+
+            Assert.Equal(artifactPayoff ? 2 : 0, player.SpellsCastThisTurn);
+            Assert.Equal(artifactPayoff, Assert.Single(player.Board, permanent => permanent.Id == 2).Tapped);
+            if (artifactPayoff)
+            {
+                Assert.Empty(player.Hand);
+                Assert.Contains(player.Board, permanent => permanent.Id == 1 && !permanent.Removed);
+            }
+            else
+            {
+                Assert.Equal(new[] { 1, 3 }, player.Hand.ToArray());
+            }
+        }, Canonist());
+    }
+
+    /// <summary>A combo with one piece in play needs permission to cast both the ritual and the other piece.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CheckCombo_BoardPieceWithRitualFundedHandPiece_RequiresTwoAllowedCasts(bool restricted)
+    {
+        var first = Spell("First piece", 1) with { IsPermanent = true, Types = CardType.Artifact };
+        var second = Spell("Second piece", 3) with { IsPermanent = true, Types = CardType.Artifact };
+        var decks = TableTestDecks.Create();
+        if (restricted)
+        {
+            decks[0] = Deck([Blank], [Eidolon()]);
+        }
+        decks[2] = Deck([Blank], [second, Swamp, Ritual, first], new GoldfishCombo([first.Name, second.Name]));
+        var game = new TableGame(decks, 7, 0, [2, 0, 3, 1],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true });
+
+        game.Run(default, caster =>
+        {
+            if (caster != game.Seats[2] || game.Turn != 1)
+            {
+                return;
+            }
+
+            if (restricted)
+            {
+                game.Seats[0].Player.Resolve(1);
+            }
+            GoldfishPlayer player = caster.Player;
+            PrepareMana(player, 1);
+            player.Resolve(4);
+            player.Hand.Add(3);
+
+            player.Policy.CheckCombo();
+
+            if (restricted)
+            {
+                Assert.False(game.Finished);
+                Assert.Equal(0, player.SpellsCastThisTurn);
+                Assert.Equal(new[] { 1, 3 }, player.Hand.ToArray());
+                Assert.False(Assert.Single(player.Board, permanent => permanent.Id == 2).Tapped);
+            }
+            else
+            {
+                player.Policy.CheckCombo();
+
+                Assert.Same(caster, game.Winner);
+                Assert.Equal(TableLossCause.Combo, game.WinCause);
+                Assert.Equal(2, player.SpellsCastThisTurn);
+            }
+        });
+    }
+
+    /// <summary>Spends a spare card on combo mana only when both pieces may be cast.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CheckCombo_SkirgeMana_OnlyDiscardsWhenBothCastsAreAllowed(bool restricted)
+    {
+        var first = Spell("First piece", 1) with { IsPermanent = true, Types = CardType.Artifact };
+        var second = Spell("Second piece", 1) with { IsPermanent = true, Types = CardType.Artifact };
+        var skirge = Read("Skirge Familiar", "Creature", "Flying\nDiscard a card: Add {B}.", "{4}{B}", 5);
+        var decks = TableTestDecks.Create();
+        if (restricted)
+        {
+            decks[0] = Deck([Blank], [Eidolon()]);
+        }
+        decks[2] = Deck([Blank], [first, Swamp, second, skirge, Blank], new GoldfishCombo([first.Name, second.Name]));
+        var game = new TableGame(decks, 7, 0, [2, 0, 3, 1],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true });
+
+        game.Run(default, caster =>
+        {
+            if (caster != game.Seats[2] || game.Turn != 1)
+            {
+                return;
+            }
+
+            if (restricted)
+            {
+                game.Seats[0].Player.Resolve(1);
+            }
+
+            GoldfishPlayer player = caster.Player;
+            PrepareMana(player, 1);
+            player.Resolve(4);
+            player.Hand.AddRange([3, 5]);
+            Assert.Equal(1, player.Mana.Available);
+
+            player.Policy.CheckCombo();
+
+            Assert.Equal(restricted ? new[] { 1, 3, 5 } : new[] { 1, 3 }, player.Hand.ToArray());
+            Assert.Equal(restricted ? 1 : 2, player.Mana.Available);
+            Assert.False(Assert.Single(player.Board, permanent => permanent.Id == 2).Tapped);
+            Assert.Equal(0, player.SpellsCastThisTurn);
+        });
+    }
+
+    /// <summary>Creates a four-mana creature that requires a ritual in the one-land fixture.</summary>
+    private static GoldfishCard RitualPayoff() => TableTestDecks.Creature("Creature payoff", 4) with
+    {
+        CastingCost = new Cost { Generic = 4 },
+        ManaValue = 4,
+    };
+
+    /// <summary>Creates a profiled one-nonartifact-spell restriction.</summary>
+    private static GoldfishCard Canonist() => Read("Ethersworn Canonist", "Artifact Creature — Human Cleric",
+        "Each player who has cast a nonartifact spell this turn can't cast additional nonartifact spells.", "{1}{W}", 2);
 
     /// <summary>Creates a profiled one-spell restriction.</summary>
     private static GoldfishCard Eidolon() => Read("Eidolon of Rhetoric", "Enchantment Creature — Spirit",

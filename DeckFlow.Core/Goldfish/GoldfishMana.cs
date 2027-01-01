@@ -402,15 +402,11 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         id != excluded && !pending.Contains(id) && !player.Policy.IsPiece(id) && !GoldfishPolicy.IsHeldAnswer(player.Card(id));
 
     /// <summary>Checks the ritual casts and the spells they fund before any mana is spent.</summary>
-    private bool MayCastRitualPlan(List<int> plan, int excluded, ReadOnlySpan<int> pending)
+    private (bool RitualsAllowed, bool PayoffAllowed) MayCastRitualPlan(List<int> plan, int excluded,
+        ReadOnlySpan<int> pending, RitualProgress progress)
     {
-        if (!player.Driver.ChecksCastingRestrictions)
-        {
-            return true;
-        }
-
         ReadOnlySpan<int> followup = excluded >= 0 ? stackalloc int[] { excluded } : pending;
-        return player.MayCastSequence(CollectionsMarshal.AsSpan(plan), followup);
+        return player.MayCastSequence(CollectionsMarshal.AsSpan(plan), followup, RitualVictims(progress.Sacrifices));
     }
 
     /// <summary>Finds a sequence of rituals that can fund the target cost without committing the casts.</summary>
@@ -489,7 +485,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             plan.Add(id);
             if (CanPayAfterRituals(target, pending, progress))
             {
-                return MayCastRitualPlan(plan, target.Excluded, pending);
+                return MayCastRitualPlan(plan, target.Excluded, pending, progress).PayoffAllowed;
             }
         }
 
@@ -752,11 +748,13 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
                 progress, out RitualProgress next))
             {
                 plan.Add(candidate.Id);
-                // Adding more rituals cannot make a restricted cast in this branch legal.
-                if (MayCastRitualPlan(plan, target.Excluded, pending)
-                    && (CanPayAfterRituals(target, pending, next)
-                        || (remaining > 1 && stepsLeft > 0 && SearchRituals(target, pending, unavailable, next, plan,
-                            SaveRitualBranch(next.Count), remaining - 1, ref stepsLeft))))
+                var (ritualsAllowed, payoffAllowed) = MayCastRitualPlan(plan, target.Excluded, pending, next);
+                // Another Culling can lift a payoff restriction, but cannot legalize an earlier ritual.
+                if (ritualsAllowed
+                    && ((payoffAllowed && CanPayAfterRituals(target, pending, next))
+                        || ((payoffAllowed || (_trackRitualVictims && player.Driver.ChecksCastingRestrictions))
+                            && remaining > 1 && stepsLeft > 0 && SearchRituals(target, pending, unavailable, next, plan,
+                                SaveRitualBranch(next.Count), remaining - 1, ref stepsLeft))))
                 {
                     return true;
                 }

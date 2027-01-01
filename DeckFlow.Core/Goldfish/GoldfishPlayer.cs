@@ -295,22 +295,43 @@ internal sealed partial class GoldfishPlayer
         && (!Driver.ChecksCastingRestrictions || Driver.MayCastSpell(Card(id), !fromTop && Hand.Contains(id)));
 
     /// <summary>Checks table restrictions for a line of casts before its first payment.</summary>
-    internal bool MayCastSequence(ReadOnlySpan<int> spells, ReadOnlySpan<int> followup = default)
+    internal bool MayCastSequence(ReadOnlySpan<int> spells) =>
+        MayCastSequence(spells, default, default).SpellsAllowed;
+
+    /// <summary>Checks the ritual prefix and its payoff against the battlefield at each cast.</summary>
+    internal (bool SpellsAllowed, bool FollowupAllowed) MayCastSequence(ReadOnlySpan<int> spells,
+        ReadOnlySpan<int> followup, ReadOnlySpan<Permanent> victims)
     {
-        if (!Driver.ChecksCastingRestrictions)
+        bool restricted = Driver.ChecksCastingRestrictions;
+        if (!restricted && victims.IsEmpty)
         {
-            return true;
+            return (true, true);
         }
 
-        // Project the same categories as TakeFromOrigin without recording a cast.
+        // Without table rules, only the payoff's sacrifice requirements can have changed.
+        int sacrifices = restricted ? 0 : victims.Length;
         var earlier = (Spells: 0, Noncreature: 0, Nonartifact: 0);
-        for (int index = 0; index < spells.Length + followup.Length; index++)
+        for (int index = restricted ? 0 : spells.Length; index < spells.Length + followup.Length; index++)
         {
-            int id = index < spells.Length ? spells[index] : followup[index - spells.Length];
+            bool isFollowup = index >= spells.Length;
+            int id = isFollowup ? followup[index - spells.Length] : spells[index];
             GoldfishCard card = Card(id);
-            if (!Driver.MayCastSpell(card, Hand.Contains(id), earlier))
+            ReadOnlySpan<Permanent> sacrificed = victims[..sacrifices];
+            if (restricted && !Driver.MayCastSpell(card, Hand.Contains(id), earlier, sacrificed))
             {
-                return false;
+                return (isFollowup, false);
+            }
+
+            if (isFollowup && !sacrificed.IsEmpty && (!CanPayCounselSacrifice(card, sacrificed)
+                || (restricted && !CanCastManaModel(id, sacrificed))))
+            {
+                return (true, false);
+            }
+
+            // A victim still imposes its rule on the ritual that sacrifices it.
+            if (!isFollowup && sacrifices < victims.Length && card.Name == "Culling the Weak")
+            {
+                sacrifices++;
             }
 
             earlier.Spells++;
@@ -318,7 +339,7 @@ internal sealed partial class GoldfishPlayer
             earlier.Nonartifact += card.Types.HasFlag(CardType.Artifact) ? 0 : 1;
         }
 
-        return true;
+        return (true, true);
     }
 
     /// <summary>Resolves alternative costs, Ballista's chosen X, commander tax, and eligible reductions.</summary>

@@ -59,7 +59,8 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Requires a creature before paying for Culling the Weak.</summary>
-    internal bool CanCastManaModel(int id) => Card(id).Name != "Culling the Weak" || CullingVictim() is not null;
+    internal bool CanCastManaModel(int id, ReadOnlySpan<Permanent> sacrificed = default) =>
+        Card(id).Name != "Culling the Weak" || CullingVictim(sacrificed) is not null;
 
     /// <summary>Pays the nonmana portion of the cost before countermagic.</summary>
     internal void PayManaModelCost(int id)

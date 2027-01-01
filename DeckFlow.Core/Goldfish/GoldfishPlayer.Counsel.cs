@@ -77,12 +77,36 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        return !_models.HasCounselModels || Card(id).Name switch
+        if (!_models.HasCounselModels)
         {
-            "Diabolic Intent" => Board.Exists(p => p.Creature),
+            return true;
+        }
+
+        GoldfishCard card = Card(id);
+        return card.Name switch
+        {
             "Animate Dead" or "Reanimate" => Graveyard.Any(i => Card(i).IsCreature),
-            _ => true,
+            _ => CanPayCounselSacrifice(card),
         };
+    }
+
+    /// <summary>Checks that Diabolic Intent still has a creature to sacrifice after any planned rituals.</summary>
+    private bool CanPayCounselSacrifice(GoldfishCard card, ReadOnlySpan<Permanent> sacrificed = default)
+    {
+        if (!_models.HasCounselModels || card.Name != "Diabolic Intent")
+        {
+            return true;
+        }
+
+        foreach (Permanent creature in Board)
+        {
+            if (creature.Creature && !WasSacrificed(creature, sacrificed))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Whether an active K'rrik can substitute life for black mana.</summary>
