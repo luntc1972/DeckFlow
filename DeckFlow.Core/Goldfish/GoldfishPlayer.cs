@@ -1045,6 +1045,17 @@ internal sealed partial class GoldfishPlayer
         {
             return false;
         }
+        // Flashback is an alternative cost, never a free cast. Recheck the live cost
+        // only after verifying the identity of the spell in the graveyard.
+        if (graveyardCost is { Flashback: true } permission)
+        {
+            Cost alternative = CostToPay(id, out int extra, out _, alternativeCost: spell.FlashbackCost);
+            if (!Mana.PayForSpell(spell, modeTarget, alternative, extra, reserve: permission.Reserve,
+                effectLife: GoldfishPolicy.LifeLoss(this, id), convoke: spell.HasConvoke))
+            {
+                return false;
+            }
+        }
         // The standard cast policy already paid for a spell selected via a temporary play permission.
         if (graveyardCost is { Source: not null } cost
             && !Mana.Pay(CostToPay(id, out int tax, out _, counterX), tax, effectLife: GoldfishPolicy.LifeLoss(this, id), sacrifice: cost.Land))
@@ -1113,6 +1124,10 @@ internal sealed partial class GoldfishPlayer
             if (!IsCurrentGraveyardTarget(cost.Target) || !TakeFromGraveyard(id))
             {
                 throw new InvalidOperationException("Announced spell has already left the graveyard.");
+            }
+            if (cost.Flashback)
+            {
+                (_flashbackSpells ??= []).Add(id);
             }
             if (cost.Source is not null)
             {

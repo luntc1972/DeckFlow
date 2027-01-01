@@ -300,7 +300,8 @@ internal sealed partial class GoldfishPolicy
         }
 
         GoldfishPlayer.Permanent? historicPermission = _player.HistoricTopSource(best);
-        var graveyard = _player.MilledPermission(best);
+        var graveyard = _player.MilledPermission(best) ?? _player.FlashbackPermission(best);
+        Cost? flashback = graveyard is { Flashback: true } ? _player.Card(best).FlashbackCost : null;
         if (rituals is not null)
         {
             if (!_player.Mana.CastRituals(rituals, reserve: Driver.KeepsReserveUntapped ? SpellReserve(best, reserve) : null)
@@ -309,9 +310,10 @@ internal sealed partial class GoldfishPolicy
                 return ProgressAfterPayment(available);
             }
 
-            if (!_player.Mana.Pay(_player.CostToPay(best, out int ritualTax),
-                ritualTax, spend: false, reserve: SpellReserve(best, reserve),
-                effectLife: LifeLoss(_player, best)))
+            if (CanExchangeHand(best, _player.Card(best)) == false
+                || !_player.Mana.Pay(_player.CostToPay(best, out int ritualTax, out _, alternativeCost: flashback),
+                    ritualTax, spend: false, reserve: SpellReserve(best, reserve),
+                    effectLife: LifeLoss(_player, best)))
             {
                 return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
             }
@@ -329,7 +331,7 @@ internal sealed partial class GoldfishPolicy
         int counterX = Driver is TableGame.Seat && TableGame.IsCounterDamageSource(spell)
             ? _player.PlaysFreeFromExile(best) ? 0 : LargestCounterDamageX(best, castReserve)
             : 1;
-        Cost cost = _player.CostToPay(best, out int tax, out _, counterX: counterX);
+        Cost cost = _player.CostToPay(best, out int tax, out _, counterX: counterX, alternativeCost: flashback);
         if (PlanOverload(best, spell, castReserve) is { } alternate)
         {
             (target, cost, tax) = alternate;
@@ -363,8 +365,13 @@ internal sealed partial class GoldfishPolicy
             effectLife = choice.Life;
         }
 
+        if (graveyard is { Flashback: true })
+        {
+            graveyard = graveyard with { Reserve = castReserve };
+        }
+
         if (!_player.TrySelectSpellTarget(spell, out var modeTarget)
-            || !_player.Mana.PayForSpell(spell, modeTarget, cost, tax, effectLife: effectLife,
+            || !_player.Mana.PayForSpell(spell, modeTarget, cost, tax, spend: flashback is null, effectLife: effectLife,
                 reserve: castReserve, convoke: spell.HasConvoke))
         {
             return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
@@ -510,6 +517,16 @@ internal sealed partial class GoldfishPolicy
 
         if (!exileOnly)
         {
+            if (_player.CanOfferFlashback)
+            {
+                foreach (int id in _player.Graveyard)
+                {
+                    if (_player.FlashbackPermission(id) is not null)
+                    {
+                        Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
+                    }
+                }
+            }
             var milled = _player.MilledCards;
             for (int i = 0; i < milled.Count; i++)
             {
@@ -550,7 +567,10 @@ internal sealed partial class GoldfishPolicy
         GoldfishCard card = _player.Card(id);
         reserve = ReserveForCast(id, card, reserve);
         var overload = !useRituals ? PlanOverload(id, card, reserve) : null;
-        Cost cost = _player.CostToPay(id, out int tax, out bool discounted);
+        Cost? alternateCost = card.FlashbackCost is not null && _player.FlashbackPermission(id) is not null
+            ? card.FlashbackCost : null;
+        Cost cost = _player.CostToPay(id, out int tax, out bool discounted, alternativeCost: alternateCost);
+        discounted |= alternateCost is not null;
         if (overload is { } alternate)
         {
             cost = alternate.Cost;

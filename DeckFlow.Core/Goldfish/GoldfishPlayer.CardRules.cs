@@ -134,7 +134,7 @@ internal sealed partial class GoldfishPlayer
                         ScheduleNextSpellCopy();
                         break;
                     case GoldfishOperation.ExchangeHand:
-                        ExchangeHands(action.Count);
+                        ExchangeHands(action.Count, action.DamageToAcceptingOpponents);
                         break;
                     case GoldfishOperation.BottomAndDraw:
                         int replaced = 0;
@@ -161,13 +161,14 @@ internal sealed partial class GoldfishPlayer
 
     internal bool WantsHandExchange(int handSize, int draw) => handSize < draw && _remaining >= draw;
 
-    private void ExchangeHands(int count)
+    private void ExchangeHands(int count, int damage)
     {
         using var scope = _triggers?.DeferUntilRuleCompletes();
         if (Driver is TableGame.Seat seat)
         {
-            seat.Game.ExchangeHands(seat, count);
+            seat.Game.ExchangeHands(seat, count, damage);
         }
+        // Abstract rivals have no modeled hands to exchange and therefore decline.
         else if (WantsHandExchange(Hand.Count, count))
         {
             DiscardCards(Hand.Count);

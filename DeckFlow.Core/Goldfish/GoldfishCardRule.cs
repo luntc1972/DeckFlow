@@ -25,6 +25,7 @@ internal sealed record GoldfishCardRule(string Line, GoldfishRuleEvent When, Gol
     // Classify the whole trigger once. Earlier actions such as drawing still resolve in order.
     internal bool GrowsSource { get; } = Actions.Any(action => action.Counter == GoldfishSourceCounter.Power);
 
+    internal string? Flashback { get; init; }
     internal string? Controller { get; init; }
     internal string? Scope { get; init; }
     internal bool AttackEntry => When is GoldfishRuleEvent.NonSubtypeAttacks or GoldfishRuleEvent.SelfAttacks;

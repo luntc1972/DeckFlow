@@ -676,6 +676,10 @@ Use `reanimation` with the complete printed `lines`. Each example targets a `cre
 
 For `spellResolution`, use `exchangeHand` with `scope: "eachPlayer"`, `choice: "netGain"` and the printed draw `count` from 1 to 100. A player accepts only with fewer cards in hand than the draw count and enough cards in their library. The casting decision and leftover mana check exclude the spell itself from hand size. Each player chooses before any discards. All accepting players discard before anyone draws. The stack pilot groups triggers from the entire exchange by controller. The legacy queue processes discard listeners before queued draw listeners, so mixed trigger order can differ.
 
+[Snort](../DeckFlow.Core/Goldfish/CardRules/snort.json) adds `damageToAcceptingOpponents` to the exchange. Apply damage after draws to opposing players who accepted. This does not target. The pilot declines when the damage alone would be lethal. Abstract opponents have no hands and decline.
+
+For an exchange spell with printed flashback, add the fixed mana cost as `flashback` on the rule. The pilot can use it from the graveyard in its own main phase. Pay the alternative cost once, then exile the spell when it leaves the stack, including when countered. [Raphael’s Technique](../DeckFlow.Core/Goldfish/CardRules/raphaels-technique.json) offers a seven-card exchange at normal cost. Sneak remains unsupported.
+
 [Will of the Jeskai](../DeckFlow.Core/Goldfish/CardRules/will-of-the-jeskai.json) selects the five-card exchange. Its flashback mode remains unsupported.
 
 ## Opponent cast triggers and player hexproof

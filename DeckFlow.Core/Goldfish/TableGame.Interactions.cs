@@ -30,6 +30,10 @@ internal sealed partial class TableGame
             seat.Game._returnSpellCaster = null;
             returnToHand = true;
         }
+        if (player.ExileOnStackExit(id))
+        {
+            return;
+        }
         if (returnToHand)
         {
             if (id >= player.CommanderCount)

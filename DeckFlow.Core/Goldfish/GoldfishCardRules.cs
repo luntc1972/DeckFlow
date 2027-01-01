@@ -139,6 +139,11 @@ public sealed class GoldfishCardRules
 
                     if (replacement.Enabled)
                     {
+                        if (bundled.Rules.Any(rule => rule.Flashback is not null && !replacement.Rules.Any(candidate =>
+                            candidate.Line == rule.Line && candidate.Flashback == rule.Flashback && candidate.Actions.SequenceEqual(rule.Actions))))
+                        {
+                            errors.Add($"{replacement.Path} flashback — keep the complete printed rule or disable the card.");
+                        }
                         if (bundled.UntapLoop is { } oldLoop && (replacement.UntapLoop is not { } nextLoop
                             || oldLoop.Requires != nextLoop.Requires || oldLoop.SkipsUntap != nextLoop.SkipsUntap
                             || !oldLoop.Abilities.SequenceEqual(nextLoop.Abilities)))
@@ -522,8 +527,9 @@ public sealed class GoldfishCardRules
             return BindManaModes(card, definition);
         }
 
-        // A protection response must be an exact profiled instant, even for fixtures.
-        if (definition.Rules.Any(rule => rule.Actions.Any(action => action.Action == GoldfishOperation.ProtectPermanents)))
+        // Responses and exchanges require exact profiled spells, even for fixtures.
+        if (definition.Rules.Any(rule => rule.Actions.Any(action =>
+            action.Action is GoldfishOperation.ProtectPermanents or GoldfishOperation.ExchangeHand)))
         {
             return card;
         }
@@ -1402,6 +1408,26 @@ public sealed class GoldfishCardRules
                 }
                 throw Invalid("permanent protection requires the exact printed instant");
             }
+            int flashbackIndex = -1;
+            if (rule.Flashback is { } flashback)
+            {
+                string keywordLine = $"Flashback {flashback}";
+                bool hasKeyword = frontOracle.Split('\n', StringSplitOptions.TrimEntries).Any(raw =>
+                    raw == keywordLine || (raw.StartsWith(keywordLine + " (", StringComparison.Ordinal) && raw.EndsWith(')')));
+                int[] printedCosts = Enumerable.Range(0, frontCount)
+                    .Where(i => GoldfishCardProfiler.RuleLine(lines[i].Text) == keywordLine).ToArray();
+                if (!hasKeyword || printedCosts.Length != 1 || lines[printedCosts[0]].Status != GoldfishLineStatus.Unread
+                    || (baseline is not null && baseline[printedCosts[0]].Status != GoldfishLineStatus.Unread)
+                    || !card.IsInstantOrSorcerySpell || card.IsLand || card.CastingCost.HasX || definition.Rules.Length != 1)
+                {
+                    if (!definition.Local)
+                    {
+                        continue;
+                    }
+                    throw Invalid("expected one matching unclaimed flashback cost on an instant or sorcery");
+                }
+                flashbackIndex = printedCosts[0];
+            }
             bool token = rule.Actions[0].Token.HasValue;
             string key = token ? GoldfishCardProfiler.RuleLine(rule.Line) : rule.Line;
             bool payment = rule.When == GoldfishRuleEvent.OpponentCastsSpell
@@ -1506,6 +1532,15 @@ public sealed class GoldfishCardRules
                 rules.Add(rule with { MinimumCharge = line.MinimumCharge });
             }
 
+            if (flashbackIndex >= 0)
+            {
+                card = card with { FlashbackCost = GoldfishCostParser.Parse(rule.Flashback!) };
+                lines[flashbackIndex] = lines[flashbackIndex] with { Status = GoldfishLineStatus.Read };
+                if (baseline is not null)
+                {
+                    baseline[flashbackIndex] = baseline[flashbackIndex] with { Status = GoldfishLineStatus.Read };
+                }
+            }
             string text = token ? rule.Line : line.Text;
             lines[index] = line with { Text = text, Status = GoldfishLineStatus.Read };
             if (baseline is not null)

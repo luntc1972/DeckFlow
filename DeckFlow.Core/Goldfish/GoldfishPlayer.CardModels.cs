@@ -291,7 +291,7 @@ internal sealed partial class GoldfishPlayer
         {
             ResolveCounsel(id, source);
         }
-        if (source is null && Card(id).IsInstantOrSorcerySpell && !Card(id).ExileOnResolution)
+        if (source is null && Card(id).IsInstantOrSorcerySpell && !ExileOnStackExit(id) && !Card(id).ExileOnResolution)
         {
             RecordGraveyardCard(id);
         }

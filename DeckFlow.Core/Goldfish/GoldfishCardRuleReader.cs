@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
@@ -579,6 +580,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         {
             GoldfishRuleEvent.CastSpell => ["line", "when", "controller", "spell", "do"],
             GoldfishRuleEvent.OtherCreatureEnters => ["line", "when", "controller", "do"],
+            GoldfishRuleEvent.SpellResolution => ["line", "when", "do", "flashback"],
             GoldfishRuleEvent.OpponentCastsSpell => ["line", "when", "scope", "do"],
             _ => ["line", "when", "do"],
         });
@@ -586,7 +588,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         bool attack = when is GoldfishRuleEvent.NonSubtypeAttacks or GoldfishRuleEvent.SelfAttacks;
         var actions = Items(element, "do", at, (action, where) => attack
             ? AttackEntry(action, where, when, rawLine, card)
-            : Action(action, where, when, rawLine));
+            : Action(action, where, when, rawLine, card));
         bool protects = actions.Any(action => action.Action == GoldfishOperation.ProtectPermanents);
         bool createsToken = actions.Any(action => action.Token.HasValue);
         string line = createsToken ? GoldfishReadingReader.NormalizeLine(rawLine) : GoldfishCardProfiler.RuleLine(rawLine);
@@ -613,8 +615,20 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             Error($"{at}.do", "draw must be the last action in an opponent search or second-draw rule");
         }
 
+        string? flashback = null;
+        if (Has(element, "flashback"))
+        {
+            flashback = Text(element, "flashback", at);
+            if (actions is not [{ Action: GoldfishOperation.ExchangeHand }] || flashback.Length == 0
+                || !Regex.IsMatch(flashback, @"\A(?:\{(?:0|[1-9][0-9]?)\})?(?:\{[WUBRGC]\}){0,10}\z"))
+            {
+                Error(at + ".flashback", "expected a fixed mana cost on an exchange spell");
+            }
+        }
+
         return new(line, when, spell, Array.AsReadOnly(actions))
         {
+            Flashback = flashback,
             Controller = when switch
             {
                 GoldfishRuleEvent.CastSpell when !Has(element, "controller") => "you",
@@ -626,7 +640,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         };
     }
 
-    private GoldfishRuleAction Action(JsonElement item, string at, GoldfishRuleEvent when, string line)
+    private GoldfishRuleAction Action(JsonElement item, string at, GoldfishRuleEvent when, string line, string card)
     {
         var name = TypedChoice<GoldfishOperation>(item, "action", at, when switch
         {
@@ -717,15 +731,16 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 }
                 return new(name);
             case GoldfishOperation.ExchangeHand:
-                Fields(item, at, "action", "count", "scope", "choice");
+                Fields(item, at, "action", "count", "scope", "choice", "damageToAcceptingOpponents");
                 Text(item, "scope", at, "eachPlayer");
                 Text(item, "choice", at, "netGain");
                 int exchange = Count(item, "count", at, 100);
-                if (GoldfishOracle.HandExchangeCount(line) != exchange)
+                int damage = Has(item, "damageToAcceptingOpponents") ? Count(item, "damageToAcceptingOpponents", at, 100) : 0;
+                if (GoldfishOracle.HandExchangeCount(line, card, damage) != exchange)
                 {
                     Error(at, "expected a matching optional hand exchange for each player");
                 }
-                return new(name, Count: exchange);
+                return new(name, Count: exchange) { DamageToAcceptingOpponents = damage };
             case GoldfishOperation.CopyNextSpell:
             case GoldfishOperation.BottomAndDraw:
             case GoldfishOperation.Proliferate:

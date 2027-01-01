@@ -79,12 +79,15 @@ internal static class GoldfishOracle
     private static readonly Regex LandsFromTop = Pattern(@"^you may play lands from the top of your library$");
     private static readonly Regex SorceryRider = Pattern(@"\. Activate only as a sorcery$");
     private static readonly Regex HandExchange = Pattern(
-        $@"^Each player may discard their hand and draw (?<count>{Number}) cards?\.$");
+        $@"^Each player may discard their hand and draw (?<count>{Number}) cards?\.");
 
-    internal static int HandExchangeCount(string line)
+    internal static int HandExchangeCount(string line, string card, int damage)
     {
-        var match = HandExchange.Match(line.TrimStart('•', ' '));
-        return match.Success && !match.Groups["count"].Value.Equals("X", StringComparison.OrdinalIgnoreCase)
+        string text = line.TrimStart('•', ' ');
+        var match = HandExchange.Match(text);
+        string tail = damage == 0 ? "" : $" Then {card} deals {damage} damage to each opponent who discarded their hand this way.";
+        return match.Success && text[match.Length..] == tail
+            && !match.Groups["count"].Value.Equals("X", StringComparison.OrdinalIgnoreCase)
             ? Count(match.Groups["count"].Value) : 0;
     }
 
@@ -220,7 +223,8 @@ internal static class GoldfishOracle
         foreach (var (timing, text, charge, lineIndex, sourceEnters) in abilities)
         {
             // Never extract an unconditional draw from a conditional discard and draw choice.
-            if (HandExchangeCount(text) > 0)
+            // The exchange can have a conditional rider. Only a complete rule may implement the line.
+            if (HandExchange.IsMatch(text.TrimStart('•', ' ')))
             {
                 continue;
             }

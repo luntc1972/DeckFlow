@@ -230,7 +230,7 @@ After combat, the table pilot saves surplus Food once it has recovered its start
 
 [Reanimation and Aura attachments](docs/goldfish-card-rules.md#reanimation-and-aura-attachments) track the chosen creature for Reanimate and Animate Dead through responses and zone changes.
 
-[Hand exchanges](docs/goldfish-card-rules.md#optional-hand-exchange) let each player choose independently whether to discard and draw. The pilot considers the size of each hand and library.
+[Hand exchanges](docs/goldfish-card-rules.md#optional-hand-exchange) let each player choose independently whether to discard and draw. The pilot considers the size of each hand and library. Snort can be cast with flashback and damages accepting opponents after the draws. Raphael’s Technique offers seven cards for its regular cost.
 
 [Opponent cast triggers and player hexproof](docs/goldfish-card-rules.md#opponent-cast-triggers-and-player-hexproof) use shared wording rules. A pending hexproof spell still gives opposing players a chance to respond.
 

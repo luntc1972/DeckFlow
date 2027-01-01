@@ -42,6 +42,7 @@ internal sealed class GoldfishDeckFacts
         HasDoctorModels = Cards.Any(c => GoldfishPlayer.DoctorModel(c.Name) is not null);
         HasRalModels = Cards.Any(c => c.Storm is not null || c.LoyaltyModes.Count > 0 || GoldfishPlayer.RalModel(c.Name) is not null
             || c.Rules.Any(rule => rule.Actions.Any(action => action.Action == GoldfishOperation.CopyNextSpell)));
+        HasFlashback = Cards.Any(card => card.FlashbackCost is not null);
         HasHandExchange = Cards.Any(card => card.Rules.Any(rule => rule.Actions is [{ Action: GoldfishOperation.ExchangeHand }]));
         HasVariableSweeps = Cards.Any(card => card.VariableSweep is not null);
         HasCounselModels = Cards.Any(c => GoldfishPlayer.CounselModel(c.Name) is not null);
@@ -187,6 +188,7 @@ internal sealed class GoldfishDeckFacts
     internal IReadOnlyList<string> TransmuteSources { get; }
     internal bool HasDoctorModels { get; }
     internal bool HasRalModels { get; }
+    internal bool HasFlashback { get; }
     internal bool HasHandExchange { get; }
     internal bool HasVariableSweeps { get; }
     internal bool HasCounselModels { get; }

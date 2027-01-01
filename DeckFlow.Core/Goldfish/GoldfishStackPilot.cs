@@ -896,7 +896,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         else if (frame.Payload.TargetId != 0 || frame.Payload.Targeted is not null
             || outcome == StackOutcome.AllTargetsIllegal && frame.Payload.Model is not null)
         {
-            seat.Player.RecordGraveyardCard(frame.Payload.CardId);
+            if (!seat.Player.ExileOnStackExit(frame.Payload.CardId))
+            {
+                seat.Player.RecordGraveyardCard(frame.Payload.CardId);
+            }
         }
     }
 

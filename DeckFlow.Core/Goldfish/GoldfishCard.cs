@@ -80,6 +80,7 @@ public sealed record GoldfishCard
     internal int? ClauseLine { get; init; }
 
     internal IReadOnlyList<GoldfishLoyaltyMode> LoyaltyModes { get; init; } = [];
+    internal Cost? FlashbackCost { get; init; }
     internal GoldfishCardSpellMode? SpellMode { get; init; }
     internal GoldfishReanimation? Reanimation { get; init; }
     internal bool IsInstantOrSorcerySpell => !IsPermanent && (Types & (CardType.Instant | CardType.Sorcery)) != 0;

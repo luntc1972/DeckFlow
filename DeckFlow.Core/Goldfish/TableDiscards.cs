@@ -17,14 +17,15 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Choose before any hands change, discard together, then draw in turn order.</summary>
-    internal void ExchangeHands(Seat caster, int count)
+    internal void ExchangeHands(Seat caster, int count, int damage)
     {
         Span<bool> accepted = stackalloc bool[TableSimulator.SeatCount];
         int active = Array.IndexOf(Order, _active?.Position ?? caster.Position);
         for (int offset = 0; offset < accepted.Length; offset++)
         {
             var seat = SeatAtOffset(active, offset);
-            accepted[offset] = seat.Loss is null && seat.Player.WantsHandExchange(seat.Player.Hand.Count, count);
+            accepted[offset] = seat.Loss is null && seat.Player.WantsHandExchange(seat.Player.Hand.Count, count)
+                && (damage == 0 || seat == caster || seat.ProtectedUntilUntap || seat.Life > damage);
         }
         Span<int> discarded = stackalloc int[TableSimulator.SeatCount];
         for (int offset = 0; offset < accepted.Length; offset++)
@@ -59,6 +60,24 @@ internal sealed partial class TableGame
             if (drawn[offset] > 0 && player.CaptureDrawModels(drawn[offset]) is { } pending)
             {
                 (reactions ??= new GoldfishPlayer.OpponentReactions?[accepted.Length])[offset] = pending;
+            }
+        }
+        if (damage > 0)
+        {
+            // The offer is not targeted. An accepted empty hand also counts as discarding the hand.
+            Span<LifeChange> losses = stackalloc LifeChange[TableSimulator.SeatCount - 1];
+            int n = 0;
+            for (int offset = 0; offset < accepted.Length; offset++)
+            {
+                var opponent = SeatAtOffset(active, offset);
+                if (accepted[offset] && opponent != caster)
+                {
+                    losses[n++] = new LifeChange(opponent.Position, -damage, caster.Position, TableLossCause.Drain);
+                }
+            }
+            if (n > 0)
+            {
+                ChangeLife(losses[..n]);
             }
         }
         for (int offset = 0; offset < accepted.Length; offset++)

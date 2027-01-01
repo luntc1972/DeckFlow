@@ -1,0 +1,18 @@
+{
+  "card": "Raphael's Technique",
+  "note": "Offer each player a seven-card exchange. Cast for the printed mana cost. Sneak is not modeled. Abstract rivals decline.",
+  "rules": [
+    {
+      "line": "Each player may discard their hand and draw seven cards.",
+      "when": "spellResolution",
+      "do": [
+        {
+          "action": "exchangeHand",
+          "count": 7,
+          "scope": "eachPlayer",
+          "choice": "netGain"
+        }
+      ]
+    }
+  ]
+}

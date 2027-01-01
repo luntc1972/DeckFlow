@@ -1,0 +1,20 @@
+{
+  "card": "Snort",
+  "note": "Each player can exchange a smaller hand. Deal 5 to accepting opponents. Flashback is available during the main phase. Abstract rivals decline.",
+  "rules": [
+    {
+      "line": "Each player may discard their hand and draw five cards. Then Snort deals 5 damage to each opponent who discarded their hand this way.",
+      "when": "spellResolution",
+      "flashback": "{5}{R}",
+      "do": [
+        {
+          "action": "exchangeHand",
+          "count": 5,
+          "scope": "eachPlayer",
+          "choice": "netGain",
+          "damageToAcceptingOpponents": 5
+        }
+      ]
+    }
+  ]
+}

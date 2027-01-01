@@ -50,5 +50,6 @@ internal sealed record GoldfishRuleAction(GoldfishOperation Action, GoldfishCard
     internal GoldfishCard? AttackingToken { get; init; }
     internal bool BottomInOrder { get; init; }
     internal bool ExileToPlay { get; init; }
+    internal int DamageToAcceptingOpponents { get; init; }
     internal bool SourcePower { get; init; }
 }

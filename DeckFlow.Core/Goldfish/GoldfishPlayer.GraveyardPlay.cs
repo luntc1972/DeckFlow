@@ -9,7 +9,27 @@ internal sealed partial class GoldfishPlayer
 
     // A temporary permission survives removal of its source. A continuous permission
     // instead names the granting permanent and may impose an additional sacrifice.
-    internal sealed record GraveyardCastCost(GraveyardTarget Target, Permanent? Source = null, Permanent? Land = null);
+    internal sealed record GraveyardCastCost(GraveyardTarget Target, Permanent? Source = null, Permanent? Land = null,
+        bool Flashback = false, Cost? Reserve = null);
+
+    private HashSet<int>? _flashbackSpells;
+
+    internal bool ExileOnStackExit(int id) => _flashbackSpells?.Remove(id) == true;
+
+    // The policy offers flashback as a main-phase play. A milled card may already be playable
+    // for its regular cost without the exile replacement. Prefer that permission.
+    internal bool CanOfferFlashback => _models.HasFlashback && (Driver is not TableGame.Seat seat
+        || (_inOwnTurn && seat.MainPhase && seat.Loss is null && (seat.Game.StackPilot?.CanActivateAtDecision(seat) ?? true)));
+
+    internal GraveyardCastCost? FlashbackPermission(int id)
+    {
+        if (id < CommanderCount || !CanOfferFlashback || Card(id).FlashbackCost is null
+            || !Graveyard.Contains(id) || MilledPermission(id) is not null)
+        {
+            return null;
+        }
+        return new(CurrentGraveyardTarget(id), Flashback: true);
+    }
 
     private void MillForPlay()
     {
@@ -86,6 +106,11 @@ internal sealed partial class GoldfishPlayer
 
     internal bool MayUseGraveyardPermission(int id, GraveyardCastCost permission, int counterX = 1)
     {
+        if (permission.Flashback)
+        {
+            return permission.Source is null && permission.Land is null && counterX == 1
+                && FlashbackPermission(id)?.Target == permission.Target;
+        }
         if (!_inOwnTurn || permission.Target.CardId != id || !IsCurrentGraveyardTarget(permission.Target))
         {
             return false;
