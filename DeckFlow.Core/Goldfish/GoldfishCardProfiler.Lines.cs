@@ -34,7 +34,7 @@ public static partial class GoldfishCardProfiler
         (bool Counterspell, bool Removal) newAnswers = default)
     {
         if (!backFace && ((card.PowerFromLandNames && GoldfishOracle.LandNamePower.IsMatch(line))
-            || (card.TypedTarget is { Removal: not null } target && target.MatchesText(GoldfishTargetProfile.Normalize(line)))))
+            || (card.TypedTarget is { Removal: not null } target && target.CoversLine(line))))
         {
             return new GoldfishOracleLine(line, GoldfishLineStatus.Read);
         }

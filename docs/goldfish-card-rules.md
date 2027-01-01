@@ -682,6 +682,13 @@ Use `storm` with `line: "Storm"` and the complete `effectLine`. [Radstorm](../De
 
 The table counts earlier casts this turn by all players. Copies are never casts. The stack pilot puts the storm trigger above the original and makes each copy a separate spell. Countering the original leaves the trigger and copies intact. Each targeted copy checks its own target at resolution. An illegal target prevents both life changes. Solo games count only the casts they simulate. The legacy queue resolves copies synchronously.
 
+## Modal and overloaded removal
+
+Use a complete `targetedSpell` template for these instants. A renamed printing can share the template. Keep every printed mode in `text` even if the pilot selects only one. A disabled rule or changed wording cannot use the bundled removal behavior.
+
+- [Untimely Malfunction](../DeckFlow.Core/Goldfish/CardRules/untimely-malfunction.json) sets `action: "destroy"`, `target: "artifact"` and `mode` to the entire destruction instruction. Changing a target and preventing blocks remain unread.
+- [Cyclonic Rift](../DeckFlow.Core/Goldfish/CardRules/cyclonic-rift.json) uses `action: "bounce"`, `target: "nonlandPermanent"`, `opponentsOnly: true` and the printed `overload` cost. Normal casts require a legal opposing target. Overload returns opposing nonlands without targeting. Casting for free does not grant overload.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

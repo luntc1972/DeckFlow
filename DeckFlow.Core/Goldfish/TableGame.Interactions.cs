@@ -8,13 +8,6 @@ internal sealed partial class TableGame
 {
     private GoldfishPlayer? _returnSpellCaster;
 
-    /// <summary>Reports only the modes used by the interaction policy.</summary>
-    internal static string? InteractionModel(string name) => name switch
-    {
-        "Untimely Malfunction" => "Uses the destroy-artifact mode.",
-        _ => null,
-    };
-
     /// <summary>Resolve the rest of the instructions even when the legal target cannot be countered.</summary>
     internal static void ApplyCounterRider(Seat caster, GoldfishPlayer player, GoldfishCard answer, GoldfishCard spell)
     {

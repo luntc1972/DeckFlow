@@ -19,7 +19,7 @@ internal sealed partial class GoldfishCardRuleReader
         var target = TypedChoice(item, "target", At, Enum.GetValues<Subject>());
         int count = Count(item, "count", At, 2);
         if (action is Operation.Destroy or Operation.Exile or Operation.Shuffle
-            || target is Subject.Permanent or Subject.NonlandPermanent)
+            || target is Subject.Permanent or Subject.NonlandPermanent or Subject.Artifact)
         {
             return ReadRemoval(item, text, type, action, target, count);
         }
@@ -48,6 +48,8 @@ internal sealed partial class GoldfishCardRuleReader
     {
         const string At = "targetedSpell";
         string[] common = ["text", "share", "type", "action", "target", "count"];
+        string? mode = null;
+        string? overload = null;
         bool gainPower = false;
         bool revealTopPermanent = false;
         int? proliferate = null;
@@ -59,6 +61,24 @@ internal sealed partial class GoldfishCardRuleReader
             case (Operation.Exile, Subject.Creature):
                 Fields(item, At, [.. common, "controllerGains"]);
                 gainPower = Text(item, "controllerGains", At, "power") == "power";
+                break;
+            case (Operation.Bounce, Subject.NonlandPermanent) when Has(item, "overload"):
+                Fields(item, At, [.. common, "overload", "opponentsOnly"]);
+                overload = Text(item, "overload", At);
+                if (Flag(item, "opponentsOnly", At) != true || overload.Length == 0
+                    || !System.Text.RegularExpressions.Regex.IsMatch(overload, @"\A(?:\{[1-9][0-9]?\})?(?:\{[WUBRGC]\}){0,10}\z")
+                    || !text.EndsWith($"\nOverload {overload}", StringComparison.Ordinal))
+                {
+                    Error(At, "expected only opposing nonlands and the printed overload cost");
+                }
+                break;
+            case (Operation.Destroy, Subject.Artifact):
+                Fields(item, At, [.. common, "mode"]);
+                mode = Text(item, "mode", At, $"• {action} target {target.ToString().ToLowerInvariant()}.");
+                if (!text.Split('\n').Contains(mode, StringComparer.Ordinal))
+                {
+                    Error(At, "expected the complete printed mode");
+                }
                 break;
             case (Operation.Bounce, Subject.NonlandPermanent):
                 Fields(item, At, [.. common, "proliferateAtMost"]);
@@ -85,6 +105,10 @@ internal sealed partial class GoldfishCardRuleReader
             Error(At, "expected an instant with one target");
         }
         return new(text, type, action, target, count, false, 0, ManaColor.None,
-            new RemovalRiders(gainPower, proliferate, token, revealTopPermanent));
+            new RemovalRiders(gainPower, proliferate, token, revealTopPermanent))
+        {
+            Mode = mode,
+            Overload = overload,
+        };
     }
 }

@@ -1,0 +1,14 @@
+{
+  "card": "Cyclonic Rift",
+  "note": "Return an opposing nonland or overload to return all opposing nonlands.",
+  "targetedSpell": {
+    "share": true,
+    "text": "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U}",
+    "type": "instant",
+    "count": 1,
+    "action": "bounce",
+    "target": "nonlandPermanent",
+    "opponentsOnly": true,
+    "overload": "{6}{U}"
+  }
+}

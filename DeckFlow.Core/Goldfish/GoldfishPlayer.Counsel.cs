@@ -33,7 +33,6 @@ internal sealed partial class GoldfishPlayer
         "Starscape Cleric" => "Can pay offspring to add a second drain source.",
         "The Mind Stone" => "Pays to harness and blinks a nonland permanent at end step.",
         "The Soul Stone" => "Pays and exiles a creature to harness, then reanimates at upkeep.",
-        "Cyclonic Rift" => "Table interaction supports single-target and overloaded bounce.",
         _ => null,
     };
 

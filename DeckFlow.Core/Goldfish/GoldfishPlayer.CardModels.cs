@@ -18,7 +18,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Describes specialized behavior separately from text recognized by the line parser.</summary>
     internal static string? ModelFor(string name) => SpockModel(name) ?? DoctorModel(name) ?? RalModel(name)
-        ?? CounselModel(name) ?? TableGame.InteractionModel(name);
+        ?? CounselModel(name);
 
     /// <summary>Visits opponents still in the game, using seat order for deterministic choices.</summary>
     private IEnumerable<TableGame.Seat> LiveRivals()

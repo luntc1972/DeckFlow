@@ -9,9 +9,6 @@ namespace DeckFlow.Core.Goldfish;
 internal static class TableRemoval
 {
 
-    private const string RiftOracle = "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U}";
-    private static readonly Cost RiftOverload = new() { Generic = 6, Symbols = [new Symbol(ManaColor.Blue)] };
-
     private static readonly Regex Targeting = Pattern(
         @"^(destroy|exile) (?:up to one )?target (.+?)(?: you don't control| an opponent controls)?$");
     private static readonly Regex Sweep = Pattern(@"^(destroy|exile) all (.+)$");
@@ -47,6 +44,10 @@ internal static class TableRemoval
         /// <summary>Checks the permanent's types and protections against the removal's requirements.</summary>
         internal bool Matches(Seat owner, Permanent permanent, Seat? caster = null, GoldfishEffects.BoardStats? stats = null)
         {
+            if (TargetRule?.Overload is not null && owner == caster)
+            {
+                return false;
+            }
             if (Kind == TableRemoval.Kind.Targeted && ProtectedFromTargeting(owner, permanent, caster))
             {
                 return false;
@@ -188,26 +189,15 @@ internal static class TableRemoval
         {
             var victims = target.Target switch
             {
+                GoldfishTargetProfile.Subject.Artifact => Victims.Artifact,
                 GoldfishTargetProfile.Subject.Creature => Victims.Creature,
                 GoldfishTargetProfile.Subject.NonlandPermanent => Victims.Nonland,
                 GoldfishTargetProfile.Subject.Permanent => Victims.Any,
                 _ => Victims.None,
             };
             return new(Kind.Targeted, victims, Exile: target.Action == GoldfishTargetProfile.Operation.Exile,
-                TargetRule: target, Bounces: target.Action == GoldfishTargetProfile.Operation.Bounce);
-        }
-        if (spell && text.Trim().Replace('’', '\'').ReplaceLineEndings("\n").Equals(RiftOracle, StringComparison.OrdinalIgnoreCase))
-        {
-            return new(Kind.Targeted, Victims.Nonland, Bounces: true, OverloadCost: RiftOverload);
-        }
-
-        if (spell)
-        {
-            switch (cardName)
-            {
-                case "Untimely Malfunction" when text.Contains("Destroy target artifact", StringComparison.OrdinalIgnoreCase):
-                    return new(Kind.Targeted, Victims.Artifact);
-            }
+                TargetRule: target, Bounces: target.Action == GoldfishTargetProfile.Operation.Bounce,
+                OverloadCost: target.Overload is { } overload ? GoldfishCostParser.Parse(overload) : null);
         }
 
         if (spell && target is { Action: GoldfishTargetProfile.Operation.PhaseOut })

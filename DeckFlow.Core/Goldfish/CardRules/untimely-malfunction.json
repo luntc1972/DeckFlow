@@ -1,0 +1,13 @@
+{
+  "card": "Untimely Malfunction",
+  "note": "Choose to destroy an artifact. Other modes are unsupported.",
+  "targetedSpell": {
+    "share": true,
+    "text": "Choose one —\n• Destroy target artifact.\n• Change the target of target spell or ability with a single target.\n• One or two target creatures can't block this turn.",
+    "type": "instant",
+    "count": 1,
+    "action": "destroy",
+    "target": "artifact",
+    "mode": "• Destroy target artifact."
+  }
+}

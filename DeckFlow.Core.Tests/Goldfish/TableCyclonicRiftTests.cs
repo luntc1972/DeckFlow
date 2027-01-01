@@ -20,14 +20,20 @@ public sealed class TableCyclonicRiftTests
     [InlineData(6, true, true, false)]
     [InlineData(7, true, true, true)]
     [InlineData(7, false, false, false)]
-    public void CastNext_PaysForExactNormalOrOverloadedBounce(int mana, bool blueMana, bool cast, bool overload)
+    [InlineData(2, true, true, false, true)]
+    [InlineData(6, true, true, false, true)]
+    [InlineData(7, true, true, true, true)]
+    public void CastNext_PaysForExactNormalOrOverloadedBounce(int mana, bool blueMana, bool cast, bool overload, bool stack = false)
     {
         GoldfishCard rift = Rift();
         var decks = TableTestDecks.Create();
         decks[2] = Deck([Blank], [rift, Body("Own creature", 1, 1), .. Enumerable.Repeat(blueMana ? Island : Land, mana)]);
         decks[0] = Deck([Body("Opposing commander", 6, 2)], [Body("Opposing creature", 3, 2), Island]);
         decks[3] = Deck([Blank], [Body("Other opponent creature", 1, 1)]);
-        TableGame game = Game(decks);
+        TableGame game = stack
+            ? new(decks, 7, 0, [2, 0, 3, 1], new GoldfishScript { KeepOpeningHand = true },
+                stackPilot: new GoldfishStackPilot { UseCardModels = true })
+            : Game(decks);
         game.Run(default, caster =>
         {
             if (game.Turn != 1)
@@ -42,6 +48,7 @@ public sealed class TableCyclonicRiftTests
             Permanent otherCreature = Place(other, 1);
             Permanent token = TableTestDecks.AddCreature(other, Body("Token", 1, 0));
             Permanent own = Place(caster, 2);
+            Assert.False(rift.TableInteraction.Matches(caster, own, caster));
             opponent.Player.EnterLand(2, forceTapped: false);
             Permanent enemyLand = opponent.Player.Board[^1];
             opponent.Player.Hand.Clear();
@@ -183,6 +190,87 @@ public sealed class TableCyclonicRiftTests
         var game = new GoldfishGame(Deck([Blank], [rift, Island]), null, 7, 0, null,
             new GoldfishScript { KeepOpeningHand = true });
         Assert.False(game.Player.Driver.CanPlay(rift));
+    }
+
+    [Fact]
+    public void Profile_OverloadReminder_AcceptsTypographyButRejectsQuotedRiders()
+    {
+        var printed = Read("Alternate", RiftOracle.Replace('\'', '’'));
+        Assert.NotNull(printed.TableInteraction.OverloadCost);
+        Assert.All(printed.Lines, line => Assert.False(line.NeedsReading));
+        Assert.Null(Read("Alternate", RiftOracle + " \"Draw a card.\"").TableInteraction.OverloadCost);
+        Assert.Null(Read("Alternate", RiftOracle.Split(" (")[0] + " (Unsupported.)").TableInteraction.OverloadCost);
+    }
+
+    private const string Modes = "Choose one —\n• Destroy target artifact.\n"
+        + "• Change the target of target spell or ability with a single target.\n"
+        + "• One or two target creatures can't block this turn.";
+
+    [Theory]
+    [InlineData("Untimely Malfunction", Modes, false)]
+    [InlineData("Alternate modes", Modes, false)]
+    [InlineData("Cyclonic Rift", RiftOracle, true)]
+    [InlineData("Alternate overload", RiftOracle, true)]
+    public void Profile_MultipleInstructions_RequiresCompleteEnabledTemplate(string name, string text, bool bounce)
+    {
+        var disabled = GoldfishMerchantTests.LocalRules($$"""{"card":"{{name}}","enabled":false}""");
+        var spell = Read(name, text);
+        Assert.NotNull(spell.TypedTarget);
+        Assert.Equal(bounce, spell.TableInteraction.OverloadCost is not null);
+        Assert.Equal(bounce ? TableRemoval.Victims.Nonland : TableRemoval.Victims.Artifact, spell.TableInteraction.Types);
+        Assert.False(Read(name, text, disabled).TableInteraction.IsSupported);
+        Assert.False(Read(name, text + "\nDraw a card.").TableInteraction.IsSupported);
+        if (bounce)
+        {
+            Assert.All(spell.Lines, line => Assert.False(line.NeedsReading));
+            Assert.NotNull(Read(name, text.Split(" (")[0]).TableInteraction.OverloadCost);
+        }
+        else
+        {
+            Assert.Contains(spell.Lines, line => line.Text.Contains("Destroy target artifact") && !line.NeedsReading);
+            Assert.Contains(spell.Lines, line => line.Text.Contains("can't block") && line.NeedsReading);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cast_ArtifactMode_RemovesOnlyTheChosenArtifact(bool stack)
+    {
+        var spell = Read("Alternate modes", Modes);
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [spell]);
+        decks[1] = Deck([Blank], [Blank with { IsPermanent = true, Types = GoldfishCard.CardType.Artifact },
+            TableTestDecks.Creature("Visitor", 2)]);
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true },
+            stackPilot: stack ? new GoldfishStackPilot { UseCardModels = true } : null);
+        bool ran = false;
+        game.Run(default, active =>
+        {
+            if (game.Turn == 1)
+            {
+                ran = true;
+                var opponent = game.Seats[1];
+                var artifact = Place(opponent, 1);
+                var creature = Place(opponent, 2);
+                Assert.False(spell.TableInteraction.Matches(opponent, creature, active));
+                var target = new TableRemoval.Target(opponent, artifact, spell.TableInteraction, active);
+                Assert.True(active.Player.Cast(1, free: true, target: target));
+                Assert.True(artifact.Removed);
+                Assert.False(creature.Removed);
+            }
+        });
+        Assert.True(ran);
+    }
+
+    private static GoldfishCard Read(string name, string line, GoldfishCardRules? rules = null)
+    {
+        var source = Card(name, "Instant", line, "{1}{R}", 2);
+        var (_, cards) = GoldfishCardProfiler.ProfileCards([
+            new DeckFlow.Core.Manabase.DeckCardEntry { Card = source, Quantity = 1 },
+        ], rules ?? GoldfishCardRules.Default);
+        return Assert.Single(cards);
     }
 
     /// <summary>Builds a card profile from Cyclonic Rift's printed target and overload wording.</summary>
