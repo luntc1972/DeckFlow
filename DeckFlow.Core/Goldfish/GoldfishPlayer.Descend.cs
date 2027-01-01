@@ -89,7 +89,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Prioritizes reaching eight, then keeps one card to start the drain if the life payment is safe.</summary>
+    /// <summary>Prioritizes reaching eight and keeps a card only if the forecasted losses are survivable.</summary>
     internal void SurveilForRevenant()
     {
         int seen = Math.Min(2, _remaining);
@@ -99,7 +99,8 @@ internal sealed partial class GoldfishPlayer
         }
 
         int bury = seen;
-        if (seen > 0 && Driver.Life > 3)
+        if (seen > 0 && Driver.Life > GoldfishCastForecast.RevenantSurveilLoss(this,
+            ForecastCreatureEntries(1, token: false, additionalCasts: 0, countDraws: true)))
         {
             if (HasDescendEight)
             {

@@ -141,6 +141,10 @@ internal static class GoldfishCastForecast
     internal static int SacrificeLoss(GoldfishPlayer player, GoldfishPlayer.Permanent victim) =>
         IncludeDrawLoss(player, player.ForecastSacrifice(victim, HasDrawDrains(player)), 0).Loss;
 
+    /// <summary>Budgets Revenant's payment and draw alongside reactions to its entry, without crediting life gain.</summary>
+    internal static int RevenantSurveilLoss(GoldfishPlayer player, Events entryReactions) =>
+        IncludeDrawLoss(player, new Events(3, 1) + entryReactions, 0, creditPairedGains: false).Loss;
+
     /// <summary>Checks deck facts before forecasting life loss from draws.</summary>
     private static bool HasDrawDrains(GoldfishPlayer player)
     {
@@ -218,7 +222,8 @@ internal static class GoldfishCastForecast
 
     /// <summary>Counts one round of draw reactions, limited to the cards available to draw.</summary>
     private static Events IncludeDrawLoss(GoldfishPlayer player, Events events, int earlierDraws,
-        TableRemoval.Interaction swept = default, int additionalCasts = 0, int libraryAdjustment = 0, int earlierTokens = 0)
+        TableRemoval.Interaction swept = default, int additionalCasts = 0, int libraryAdjustment = 0, int earlierTokens = 0,
+        bool creditPairedGains = true)
     {
         var (belladonnaDraws, pairedGains) = events.TokenEntries > 0
             ? player.ForecastBelladonna(events.TokenEntries, earlierTokens, swept) : default;
@@ -230,7 +235,7 @@ internal static class GoldfishCastForecast
         }
 
         int loss = DrawLoss(player, draws, earlierDraws, swept, additionalCasts);
-        if (pairedGains > 0)
+        if (creditPairedGains && pairedGains > 0)
         {
             // Her gain precedes her draw. It cannot reduce the loss budget for independent effects.
             int otherDraws = Math.Min(events.Draws + belladonnaDraws - pairedGains, available);
