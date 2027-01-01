@@ -1,0 +1,18 @@
+{
+  "card": "Will of the Jeskai",
+  "note": "Select the hand exchange. Each player accepts only for a larger hand with enough cards to draw.",
+  "rules": [
+    {
+      "line": "• Each player may discard their hand and draw five cards.",
+      "when": "spellResolution",
+      "do": [
+        {
+          "action": "exchangeHand",
+          "scope": "eachPlayer",
+          "choice": "netGain",
+          "count": 5
+        }
+      ]
+    }
+  ]
+}

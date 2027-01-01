@@ -860,6 +860,23 @@ internal sealed partial class GoldfishPlayer
             return;
         }
 
+        int drawn = DrawBatch(count, opening);
+        if (drawn > 0)
+        {
+            DrawCardModels(drawn, CaptureDrawModels(drawn));
+        }
+
+        if (lifeLoss > 0)
+        {
+            Driver.ChangeLife(-(double)lifeLoss, checkForLoss: true);
+        }
+
+        ResolveTriggers();
+    }
+
+    /// <summary>Move cards and queue draw events before resolving any direct draw reactions.</summary>
+    internal int DrawBatch(int count, bool opening)
+    {
         int drawn = 0;
         for (int i = 0; i < count; i++)
         {
@@ -889,15 +906,8 @@ internal sealed partial class GoldfishPlayer
         if (drawn > 0)
         {
             Driver.CardsDrawn(drawn);
-            DrawCardModels(drawn);
         }
-
-        if (lifeLoss > 0)
-        {
-            Driver.ChangeLife(-(double)lifeLoss, checkForLoss: true);
-        }
-
-        ResolveTriggers();
+        return drawn;
     }
 
     /// <summary>Reveals the top card and applies the available land or free-cast route.</summary>

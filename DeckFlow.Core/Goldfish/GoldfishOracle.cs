@@ -78,6 +78,16 @@ internal static class GoldfishOracle
         $@"^(?:you may )?put (?:up to )?(?<count>{Number}) land cards? from your hand onto the battlefield(?<tapped> tapped)?$");
     private static readonly Regex LandsFromTop = Pattern(@"^you may play lands from the top of your library$");
     private static readonly Regex SorceryRider = Pattern(@"\. Activate only as a sorcery$");
+    private static readonly Regex HandExchange = Pattern(
+        $@"^Each player may discard their hand and draw (?<count>{Number}) cards?\.$");
+
+    internal static int HandExchangeCount(string line)
+    {
+        var match = HandExchange.Match(line.TrimStart('•', ' '));
+        return match.Success && !match.Groups["count"].Value.Equals("X", StringComparison.OrdinalIgnoreCase)
+            ? Count(match.Groups["count"].Value) : 0;
+    }
+
     private static readonly Regex Draw = Pattern($@"^(?:you may |you )?draw (?<count>{Number}) cards?\b");
     private static readonly Regex DrawLifeGained = Pattern(@"^ if you've gained (?<count>[0-9]{1,3}) or more life this turn$");
     private static readonly Regex Treasure = Pattern($@"^(?:you may )?create (?<count>{Number}) Treasure tokens?\b");
@@ -209,10 +219,9 @@ internal static class GoldfishOracle
         reads = new();
         foreach (var (timing, text, charge, lineIndex, sourceEnters) in abilities)
         {
-            if (cardName == "Will of the Jeskai"
-                && text.TrimStart('•', ' ').Equals("Each player may discard their hand and draw five cards.", StringComparison.OrdinalIgnoreCase))
+            // Never extract an unconditional draw from a conditional discard and draw choice.
+            if (HandExchangeCount(text) > 0)
             {
-                // Ral's model discards the hand and draws as a single choice.
                 continue;
             }
 

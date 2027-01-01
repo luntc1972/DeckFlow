@@ -27,6 +27,7 @@ internal enum GoldfishOperation
     DamageOpponent,
     CopyNextSpell,
     BottomAndDraw,
+    ExchangeHand,
 }
 
 internal enum GoldfishSourceCounter

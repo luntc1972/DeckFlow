@@ -76,7 +76,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Tracks actual non-opening draws, including crossing the second draw in a batch.</summary>
-    private void DrawCardModels(int count)
+    internal OpponentReactions? CaptureDrawModels(int count)
     {
         if (_lastModelDrawTurn != Driver.Turn)
         {
@@ -86,7 +86,11 @@ internal sealed partial class GoldfishPlayer
         bool second = _modelDraws < 2 && _modelDraws + count >= 2;
         _modelDraws += count;
         // Reserve the entire table's reactions before a listener can cause more draws.
-        var reactions = second ? CaptureRivalReactions(GoldfishRuleEvent.OpponentDrawsSecondCard) : null;
+        return second ? CaptureRivalReactions(GoldfishRuleEvent.OpponentDrawsSecondCard) : null;
+    }
+
+    internal void DrawCardModels(int count, OpponentReactions? reactions)
+    {
         if (_dispatchingDraw)
         {
             (_nestedDraws ??= new()).Enqueue((count, reactions));

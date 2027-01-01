@@ -71,7 +71,7 @@ internal static class GoldfishLeftovers
                 || value < bestValue || (value == bestValue && player.Policy.Compare(id, best) >= 0)
                 || !GoldfishPolicy.IsCastable(player, card)
                 || (player.Policy.IsPiece(id) && !card.IsPermanent) || player.Policy.Score(id, card) != 0
-                || player.Policy.CanExchangeWithJeskaiWill(id, card) is false)
+                || player.Policy.CanExchangeHand(id, card) is false)
             {
                 return;
             }

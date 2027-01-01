@@ -664,6 +664,12 @@ Use `reanimation` with the complete printed `lines`. Each example targets a `cre
 - [Reanimate](../DeckFlow.Core/Goldfish/CardRules/reanimate.json) uses `type: "sorcery"`, `when: "resolve"` and `loseLife: "manaValue"`.
 - [Animate Dead](../DeckFlow.Core/Goldfish/CardRules/animate-dead.json) uses `type: "aura"` and `when: "selfEnters"`. Its entry trigger returns the creature if the Aura remains in play. `attach`, `reducePower` and `onLeave: "sacrifice"` link the Aura to that creature. The pilot tracks one reanimation Aura per creature.
 
+## Optional hand exchange
+
+For `spellResolution`, use `exchangeHand` with `scope: "eachPlayer"`, `choice: "netGain"` and the printed draw `count` from 1 to 100. A player accepts only with fewer cards in hand than the draw count and enough cards in their library. The casting decision and leftover mana check exclude the spell itself from hand size. Each player chooses before any discards. All accepting players discard before anyone draws. The stack pilot groups triggers from the entire exchange by controller. The legacy queue processes discard listeners before queued draw listeners, so mixed trigger order can differ.
+
+[Will of the Jeskai](../DeckFlow.Core/Goldfish/CardRules/will-of-the-jeskai.json) selects the five-card exchange. Its flashback mode remains unsupported.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.
@@ -730,6 +736,7 @@ Each rule contains a printed `line`, a `when` event and an ordered `do` array. T
 | `enters` | `lookAtTop` | `count` from 1 to 100, `find`, `pick: "first"`, `take: 1`, `rest: "bottomRandom"`. |
 | `spellResolution` | `lookAtTop` | As for `enters`. You can also use `find: "any"` or keep the remaining cards in order with `rest: "bottom"`. To exile a card to play this turn, set `exileToPlay: 1` with both of those settings and `count` of at least 3. The pilot takes a card for hand and reserves one for the bottom before exiling. |
 | `spellResolution` | `protectPermanents` | Use the exact instant wording in [Heroic Intervention](../DeckFlow.Core/Goldfish/CardRules/heroic-intervention.json). This action must stand alone with `grants: ["hexproof", "indestructible"]` and `duration: "untilEndOfTurn"`. Both abilities apply to permanents controlled at resolution. Later arrivals gain neither. |
+| `spellResolution` | `exchangeHand` | Use one [optional hand exchange](#optional-hand-exchange) with the printed count. |
 | `spellResolution` | `copyNextSpell` | Use the [delayed copy](#copies-and-hand-replacement) instruction as the only action. |
 | `spellResolution` | `bottomAndDraw` | Use the [hand replacement](#copies-and-hand-replacement) instruction as the only action. |
 | `spellResolution` | `proliferate` | Proliferate once at this point in the sequence. To replace an existing generic proliferate effect on a partially read selection spell, use exactly `lookAtTop` then `proliferate` on the matching printed line. See [Experimental Augury](../DeckFlow.Core/Goldfish/CardRules/experimental-augury.json). |

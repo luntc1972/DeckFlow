@@ -546,7 +546,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         }
 
         var spell = when == GoldfishRuleEvent.CastSpell ? Filter(Get(element, "spell"), $"{at}.spell", false, spell: true) : null;
-        bool fixedSpell = actions.Any(a => a.Action is GoldfishOperation.CopyNextSpell or GoldfishOperation.BottomAndDraw);
+        bool fixedSpell = actions.Any(a => a.Action is GoldfishOperation.CopyNextSpell or GoldfishOperation.BottomAndDraw or GoldfishOperation.ExchangeHand);
         if (actions.Length > 1 && (attack || createsToken || protects || fixedSpell || when is GoldfishRuleEvent.ManaAbility or GoldfishRuleEvent.OtherCreatureEnters
             or GoldfishRuleEvent.CreatureDealsCombatDamageToYou or GoldfishRuleEvent.SecondCardDrawn
             or GoldfishRuleEvent.OpponentDrawStep or GoldfishRuleEvent.ArtifactEnters
@@ -580,7 +580,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         var name = TypedChoice<GoldfishOperation>(item, "action", at, when switch
         {
             GoldfishRuleEvent.SpellResolution => [GoldfishOperation.LookAtTop, GoldfishOperation.Proliferate,
-                GoldfishOperation.ProtectPermanents, GoldfishOperation.CopyNextSpell, GoldfishOperation.BottomAndDraw],
+                GoldfishOperation.ProtectPermanents, GoldfishOperation.CopyNextSpell, GoldfishOperation.BottomAndDraw, GoldfishOperation.ExchangeHand],
             GoldfishRuleEvent.Enters => [GoldfishOperation.SearchLibrary, GoldfishOperation.LookAtTop,
                 GoldfishOperation.CreateToken, GoldfishOperation.GainLife, GoldfishOperation.Draw],
             GoldfishRuleEvent.CastSpell => [GoldfishOperation.AddPowerCounters, GoldfishOperation.AddSourceCounters, GoldfishOperation.Draw],
@@ -665,6 +665,16 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     Error(at, "expected the matching permanent protection instruction");
                 }
                 return new(name);
+            case GoldfishOperation.ExchangeHand:
+                Fields(item, at, "action", "count", "scope", "choice");
+                Text(item, "scope", at, "eachPlayer");
+                Text(item, "choice", at, "netGain");
+                int exchange = Count(item, "count", at, 100);
+                if (GoldfishOracle.HandExchangeCount(line) != exchange)
+                {
+                    Error(at, "expected a matching optional hand exchange for each player");
+                }
+                return new(name, Count: exchange);
             case GoldfishOperation.CopyNextSpell:
             case GoldfishOperation.BottomAndDraw:
             case GoldfishOperation.Proliferate:

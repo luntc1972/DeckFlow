@@ -130,6 +130,9 @@ internal sealed partial class GoldfishPlayer
                     case GoldfishOperation.CopyNextSpell:
                         ScheduleNextSpellCopy();
                         break;
+                    case GoldfishOperation.ExchangeHand:
+                        ExchangeHands(action.Count);
+                        break;
                     case GoldfishOperation.BottomAndDraw:
                         int replaced = 0;
                         foreach (int land in Hand.Where(i => Card(i).IsLand).Skip(1).ToArray())
@@ -150,6 +153,22 @@ internal sealed partial class GoldfishPlayer
                         throw new InvalidOperationException($"Unsupported spell action '{action.Action}'.");
                 }
             }
+        }
+    }
+
+    internal bool WantsHandExchange(int handSize, int draw) => handSize < draw && _remaining >= draw;
+
+    private void ExchangeHands(int count)
+    {
+        using var scope = _triggers?.DeferUntilRuleCompletes();
+        if (Driver is TableGame.Seat seat)
+        {
+            seat.Game.ExchangeHands(seat, count);
+        }
+        else if (WantsHandExchange(Hand.Count, count))
+        {
+            DiscardCards(Hand.Count);
+            Draw(count);
         }
     }
 

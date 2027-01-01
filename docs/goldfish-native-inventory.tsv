@@ -111,11 +111,6 @@ Untimely Malfunction	policy	Use only the destroy artifact mode	TableRemoval.cs	M
 Veyran, Voice of Duality	replacement	Adds a modeled magecraft trigger	GoldfishPlayer.RalModels.cs	trigger multiplier	GoldfishMagecraftRuleTests.cs	open	1	-
 Veyran, Voice of Duality	trigger	Grows temporarily on instant or sorcery casts and copies	GoldfishPlayer.RalModels.cs	magecraft growth	missing	open	-	-
 Vivi Ornitier	mana	Produce blue or red mana once per own turn	GoldfishPlayer.RalModels.cs	power based mana	missing	open	2	-
-Will of the Jeskai	policy	Consult the exchange condition when reporting unused cards	GoldfishLeftovers.cs	Shared playability conditions	missing	open	0	|| player.Policy.CanExchangeWithJeskaiWill(id, card) is false)
-Will of the Jeskai	ownership	Skip the hand exchange line handled by the named model	GoldfishOracle.cs	Exclusive modal line ownership	JeskaiWillRegressionTests.cs	open	1	Each player may discard their hand and draw five cards.
-Will of the Jeskai	policy	Optional hand exchange for five cards	GoldfishPlayer.RalModels.cs	hand exchange	JeskaiWillRegressionTests.cs	open	2	-
-Will of the Jeskai	policy	Check hand size before allowing the exchange	GoldfishPolicy.cs	Hand exchange eligibility	JeskaiWillPolicyTests.cs	open	1	-
-Will of the Jeskai	policy	Score the exchange by current eligibility	GoldfishPolicy.cs	Conditional cast priority	JeskaiWillPolicyTests.cs	open	-	-
 Wizard Class	activation	Pays to level up and draw	GoldfishPlayer.RalModels.cs	class level	missing	open	4	-
 Wizard Class	continuous	Removes the cleanup hand limit	GoldfishPlayer.RalModels.cs	hand size	missing	open	-	-
 Wizard Class	trigger	Places power counters for draws after leveling up	GoldfishPlayer.RalModels.cs	draw counters	missing	open	-	-

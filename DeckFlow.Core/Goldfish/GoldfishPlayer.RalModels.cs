@@ -32,7 +32,6 @@ internal sealed partial class GoldfishPlayer
         "The Ozolith" => "Store departing power counters and redistribute at combat.",
         Veyran => "Temporary growth and additional modeled magecraft triggers.",
         "Vivi Ornitier" => "Produce blue or red mana once per own turn.",
-        "Will of the Jeskai" => "Optional hand exchange for five cards.",
         "Wizard Class" => "No cleanup limit, paid class levels, draw and power counters.",
         _ => null,
     };
@@ -233,15 +232,8 @@ internal sealed partial class GoldfishPlayer
             case "Tablet of Discovery" when source is not null:
                 ExilePlayableTop();
                 break;
-            case "Will of the Jeskai" when CanExchangeJeskaiHand(Hand.Count):
-                DiscardCards(Hand.Count);
-                Draw(5);
-                break;
         }
     }
-
-    /// <summary>Checks whether Will of the Jeskai can exchange the hand for more cards.</summary>
-    internal bool CanExchangeJeskaiHand(int cardsToDiscard) => cardsToDiscard < 5 && _remaining >= 5;
 
     /// <summary>Moves a card under the library without counting a draw.</summary>
     private void BottomRalCard(int id)
