@@ -23,5 +23,13 @@ internal static class GoldfishCastingRestrictions
     internal sealed record Rule(string Line, Kind When, Spell Filter = Spell.Any, int Limit = 0,
         CardType ActivationTypes = CardType.None);
 
+    /// <summary>Additional casts and departed permanents in a speculative payment line.</summary>
+    internal readonly record struct Projection(int Total, int Noncreature, int Nonartifact,
+        HashSet<GoldfishPlayer.Permanent>? Sacrificed)
+    {
+        internal Projection After(GoldfishCard spell) => new(Total + 1, Noncreature + (spell.IsCreature ? 0 : 1),
+            Nonartifact + ((spell.Types & CardType.Artifact) == 0 ? 1 : 0), Sacrificed);
+    }
+
     internal static string Normalize(string line) => GoldfishReadingReader.NormalizeLine(line).Replace('’', '\'');
 }

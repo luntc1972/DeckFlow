@@ -57,8 +57,9 @@ internal sealed partial class TableGame
         bool IGoldfishDriver.ChecksCastingRestrictions => _game._hasCastingRestrictions;
 
         /// <summary>Checks whether the seat may cast this spell from the indicated zone.</summary>
-        bool IGoldfishDriver.MayCastSpell(GoldfishCard spell, bool fromHand) =>
-            _game.MayCastUnderTableRules(this, spell, fromHand);
+        bool IGoldfishDriver.MayCastSpell(GoldfishCard spell, bool fromHand,
+            GoldfishCastingRestrictions.Projection earlier, ReadOnlySpan<int> resolved) =>
+            _game.MayCastUnderTableRules(this, spell, fromHand, earlier, resolved);
 
         /// <summary>Queues opposing reactions to this seat casting a spell.</summary>
         void IGoldfishDriver.SpellCast()

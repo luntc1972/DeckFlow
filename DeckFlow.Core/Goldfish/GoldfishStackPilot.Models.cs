@@ -253,7 +253,7 @@ internal sealed partial class GoldfishStackPilot
         TableRemoval.Target target = default, int counters = 0, bool fromTop = false,
         Permanent? historicPermission = null, Cost? remaining = null, int[]? unavailable = null, bool wins = false,
         GoldfishPlayer.GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null,
-        GoldfishPlayer.GraveyardTarget? reanimation = null, int? selectedX = null)
+        GoldfishPlayer.GraveyardTarget? reanimation = null, int? selectedX = null, Permanent? ritualVictim = null)
     {
         if (!seat.Player.PrepareReanimation(spell, ref reanimation))
         {
@@ -293,7 +293,7 @@ internal sealed partial class GoldfishStackPilot
             {
                 seat.Player.TakeTopForPlay(historicPermission);
             }
-            seat.Player.TakeFromOrigin(cardId, remaining, unavailable, graveyardCost, modeTarget, sweepX, reanimation, playerTarget);
+            seat.Player.TakeFromOrigin(cardId, remaining, unavailable, graveyardCost, modeTarget, sweepX, reanimation, playerTarget, ritualVictim);
             if (historicPermission is not null)
             {
                 seat.Player.MakeTokens(GoldfishTokenType.Food, 1);

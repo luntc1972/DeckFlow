@@ -9,6 +9,18 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
     internal sealed record Attempt(GoldfishCombo Combo, IReadOnlyList<string> CardNames, string? Payoff, int MinimumCharge,
         GoldfishComboPolicy.Loop? Replay = null, bool ResolveIndividually = false);
 
+    /// <summary>Preserves required permanents and checks the remaining combo after proposed ritual payments.</summary>
+    internal readonly record struct PendingLine(GoldfishCombos Owner, Attempt Combo, IReadOnlyList<GoldfishPlayer.Permanent>? Required)
+    {
+        internal bool CanFollow(ReadOnlySpan<int> pending, GoldfishCastingRestrictions.Projection earlier)
+        {
+            // Ritual planning does not commit an order. A successful ritual starts a fresh combo decision.
+            Span<int> candidate = stackalloc int[pending.Length];
+            pending.CopyTo(candidate);
+            return Owner.OrderForCast(Combo, candidate, earlier);
+        }
+    }
+
     private readonly IReadOnlyList<Attempt> _attempts = attempts;
     private int _lastAttempt;
     private readonly List<Symbol> _symbols = new(12);
@@ -263,10 +275,12 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 Life = life,
             };
             bool table = player.Driver is TableGame.Seat;
-            if (!player.Mana.Pay(cost, spend: !table, unavailable: tapPieces[..tapCount]))
+            // A ritual may remove a current restriction as an additional cost.
+            if (!OrderForCast(combo, pending[..handPieces])
+                || !player.Mana.Pay(cost, spend: !table, unavailable: tapPieces[..tapCount]))
             {
                 var rituals = player.Mana.PlanRituals(cost, unavailable: tapPieces[..tapCount],
-                    pending: pending[..handPieces]);
+                    pending: pending[..handPieces], line: new(this, combo, boardPieces));
                 if (rituals is null)
                 {
                     if (player.Mana.TryActivateDiscardManaFor(cost, unavailable: tapPieces[..tapCount], pending: pending[..handPieces]))
@@ -277,7 +291,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                     continue;
                 }
 
-                player.Mana.CastRituals(rituals, tapPieces[..tapCount]);
+                player.Mana.CastRituals(rituals, tapPieces[..tapCount], protectedPieces: boardPieces);
                 return true;
             }
 
@@ -305,6 +319,48 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
             return true;
         }
 
+        return false;
+    }
+
+    private bool OrderForCast(Attempt combo, Span<int> pending, GoldfishCastingRestrictions.Projection earlier = default)
+    {
+        if (player.MayCastSequence(pending, earlier: earlier))
+        {
+            return true;
+        }
+
+        // Only a new restriction can make the order matter. There are at most four pieces and one payoff.
+        foreach (int id in pending)
+        {
+            if (player.Card(id).CastingRestrictions.Count != 0)
+            {
+                return TryOrder(combo, pending, 0, earlier);
+            }
+        }
+        return false;
+    }
+
+    private bool TryOrder(Attempt combo, Span<int> pending, int next, GoldfishCastingRestrictions.Projection earlier)
+    {
+        if (next == pending.Length)
+        {
+            return true;
+        }
+        for (int i = next; i < pending.Length; i++)
+        {
+            var card = player.Card(pending[i]);
+            if (combo.MinimumCharge > 0 && Matches(card.Name, combo.Payoff)
+                && EntryCharge(card, pending[..next]) < combo.MinimumCharge)
+            {
+                continue;
+            }
+            (pending[i], pending[next]) = (pending[next], pending[i]);
+            if (player.MayCastSequence(pending[..(next + 1)], earlier: earlier) && TryOrder(combo, pending, next + 1, earlier))
+            {
+                return true;
+            }
+            (pending[i], pending[next]) = (pending[next], pending[i]);
+        }
         return false;
     }
 

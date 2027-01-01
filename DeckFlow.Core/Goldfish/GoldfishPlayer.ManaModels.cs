@@ -9,8 +9,8 @@ internal sealed partial class GoldfishPlayer
     private ManaColor _landSacrificeColors;
 
     /// <summary>Chooses a sacrifice without consuming an in-progress combo piece when possible.</summary>
-    internal Permanent? RitualSacrifice(HashSet<Permanent>? sacrificed = null) =>
-        Board.Where(p => p.Creature && !p.Removed && sacrificed?.Contains(p) != true)
+    internal Permanent? RitualSacrifice(HashSet<Permanent>? sacrificed = null, IReadOnlyList<Permanent>? protectedPieces = null) =>
+        Board.Where(p => p.Creature && !p.Removed && sacrificed?.Contains(p) != true && protectedPieces?.Contains(p) != true)
             .OrderBy(p => IsCommander(p.Id)).ThenBy(p => Policy.IsPiece(p.Id))
             .ThenBy(p => p.Card.SacrificeMana.Amount > 0 || p.ResourceToken == GoldfishTokenType.Treasure || p.Land)
             .ThenBy(p => p.Power).FirstOrDefault();
@@ -19,9 +19,9 @@ internal sealed partial class GoldfishPlayer
     internal bool CanCastManaModel(int id) => Card(id).Ritual?.SacrificeCreature != true || RitualSacrifice() is not null;
 
     /// <summary>Pays the nonmana portion of the cost before countermagic.</summary>
-    internal void PayManaModelCost(int id)
+    internal void PayManaModelCost(int id, Permanent? ritualVictim)
     {
-        if (Card(id).Ritual?.SacrificeCreature == true && RitualSacrifice() is { } creature)
+        if (Card(id).Ritual?.SacrificeCreature == true && (ritualVictim ?? RitualSacrifice()) is { } creature)
         {
             Remove(creature);
         }

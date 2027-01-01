@@ -49,7 +49,8 @@ internal interface IGoldfishDriver
     /// <summary>Indicates whether this game needs to check continuous casting restrictions.</summary>
     bool ChecksCastingRestrictions => false;
     /// <summary>Checks whether the seat may cast this spell from the indicated zone.</summary>
-    bool MayCastSpell(GoldfishCard spell, bool fromHand) => true;
+    bool MayCastSpell(GoldfishCard spell, bool fromHand, GoldfishCastingRestrictions.Projection earlier = default,
+        ReadOnlySpan<int> resolved = default) => true;
     /// <summary>Reports a completed casting action to the game before the spell resolves.</summary>
     void SpellCast() { }
     /// <summary>Reports completed draws to any opposing abilities that care about them.</summary>

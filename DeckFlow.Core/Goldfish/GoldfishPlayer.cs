@@ -369,6 +369,32 @@ internal sealed partial class GoldfishPlayer
         && (Card(id).Reanimation is null || Graveyard.Any(i => Card(i).IsCreature))
         && (!Driver.ChecksCastingRestrictions || Driver.MayCastSpell(Card(id), !fromTop && Hand.Contains(id)));
 
+    /// <summary>Checks the mana payoff or ordered combo pieces before spending any resources.</summary>
+    internal bool MayCastSequence(ReadOnlySpan<int> pending, int excluded = -1,
+        GoldfishCastingRestrictions.Projection earlier = default)
+    {
+        if (!Driver.ChecksCastingRestrictions)
+        {
+            return true;
+        }
+
+        if (excluded >= 0)
+        {
+            return Driver.MayCastSpell(Card(excluded), Hand.Contains(excluded), earlier);
+        }
+        for (int i = 0; i < pending.Length; i++)
+        {
+            int id = pending[i];
+            var spell = Card(id);
+            if (!Driver.MayCastSpell(spell, Hand.Contains(id), earlier, pending[..i]))
+            {
+                return false;
+            }
+            earlier = earlier.After(spell);
+        }
+        return true;
+    }
+
     /// <summary>Resolves alternative costs, the chosen X, commander tax, and eligible reductions.</summary>
     internal Cost CostToPay(int id, out int tax, out bool discounted, int counterX = 1, Cost? alternativeCost = null)
     {
@@ -982,7 +1008,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Commits a cast from its permitted origin and resolves it if the table does not stop it.</summary>
     internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false,
         bool fromTop = false, Permanent? historicPermission = null, int counterX = 1,
-        GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null, int? selectedX = null)
+        GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null, int? selectedX = null, Permanent? ritualVictim = null)
     {
         free |= PlaysFreeFromExile(id);
         if (Driver.Finished || !MayCast(id, fromTop || historicPermission is not null) || Driver.Life <= GoldfishPolicy.LifeLoss(this, id)
@@ -1031,7 +1057,7 @@ internal sealed partial class GoldfishPlayer
             int powerCounters = !free && TableGame.IsCounterDamageSource(spell) ? counterX : 0;
             return models.CastModel(caster, id, stackSpell, free, target, powerCounters,
                 fromTop || historicPermission is not null, historicPermission, graveyardCost: graveyardCost, modeTarget: modeTarget,
-                reanimation: reanimation, selectedX: selectedX);
+                reanimation: reanimation, selectedX: selectedX, ritualVictim: ritualVictim);
         }
 
         int charge = SunburstCharge(spell, free);
@@ -1042,7 +1068,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         int sweepX = TakeFromOrigin(id, graveyardCost: graveyardCost, modeTarget: modeTarget,
-            reanimation: reanimation, playerTarget: playerTarget, selectedX: selectedX);
+            reanimation: reanimation, playerTarget: playerTarget, selectedX: selectedX, ritualVictim: ritualVictim);
         if (historicPermission is not null)
         {
             MakeTokens(GoldfishTokenType.Food, 1);
@@ -1077,7 +1103,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Removes the spell from its origin and records its cast before any response resolves.</summary>
     internal int TakeFromOrigin(int id, Cost? pending = null, ReadOnlySpan<int> unavailable = default,
         GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null, int? selectedX = null,
-        GraveyardTarget? reanimation = null, int? playerTarget = null)
+        GraveyardTarget? reanimation = null, int? playerTarget = null, Permanent? ritualVictim = null)
     {
         int sweepX = selectedX ?? ChooseSweepX(id);
         // Snapshot before cast triggers or responses can announce another spell. Departed seats still count.
@@ -1123,7 +1149,7 @@ internal sealed partial class GoldfishPlayer
 
         if (HasManaModels)
         {
-            PayManaModelCost(id);
+            PayManaModelCost(id, ritualVictim);
         }
         PaySweepCost(card, sweepX);
         Driver.SpellCast();

@@ -108,6 +108,7 @@ internal sealed partial class GoldfishMana
         ReadOnlySpan<int> pending, int effectLife, int reserveCards)
     {
         if (!player.HasDiscardMana || player.Driver.Finished || !cost.IsPayable || player.Hand.Count == 0
+            || !player.MayCastSequence(pending, excluded)
             || Pay(cost, tax, spend: false, reserve: reserve, unavailable: unavailable, effectLife: effectLife))
         {
             return null;

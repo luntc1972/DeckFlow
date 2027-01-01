@@ -390,13 +390,52 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 
     /// <summary>Finds a sequence of rituals that can fund the target cost without committing the casts.</summary>
     internal List<int>? PlanRituals(Cost cost, int tax = 0, Cost? reserve = null,
-        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int excluded = -1, int effectLife = 0, Span<int> manaLeft = default)
+        ReadOnlySpan<int> unavailable = default, ReadOnlySpan<int> pending = default, int excluded = -1, int effectLife = 0,
+        Span<int> manaLeft = default, GoldfishCombos.PendingLine? line = null)
     {
         if (!cost.IsPayable || !player.Hand.Any(id => player.RitualForecast(player.Card(id)).Amount > 0))
         {
             return null;
         }
 
+        bool retry = false;
+        var plan = PlanRitualOrder(cost, tax, reserve, unavailable, pending, excluded, effectLife, manaLeft,
+            player.Hand, line, ref retry);
+        if (plan is not null || !retry)
+        {
+            return plan;
+        }
+
+        // Try another opening ritual if the first used up a restricted cast or left a limit in play.
+        // Retain hand order for the other cards and bound the extra work on large hands.
+        int attemptsLeft = 8;
+        var order = new List<int>(player.Hand);
+        for (int index = 1; index < order.Count && attemptsLeft > 0; index++)
+        {
+            int id = order[index];
+            if (id == excluded || pending.Contains(id) || player.RitualForecast(player.Card(id)).Amount <= 0)
+            {
+                continue;
+            }
+            attemptsLeft--;
+            order.RemoveAt(index);
+            order.Insert(0, id);
+            plan = PlanRitualOrder(cost, tax, reserve, unavailable, pending, excluded, effectLife, manaLeft,
+                order, line, ref retry);
+            if (plan is not null)
+            {
+                return plan;
+            }
+            order.RemoveAt(0);
+            order.Insert(index, id);
+        }
+        return null;
+    }
+
+    private List<int>? PlanRitualOrder(Cost cost, int tax, Cost? reserve, ReadOnlySpan<int> unavailable,
+        ReadOnlySpan<int> pending, int excluded, int effectLife, Span<int> manaLeft, List<int> order,
+        GoldfishCombos.PendingLine? line, ref bool retry)
+    {
         bool table = player.Driver.KeepsReserveUntapped;
         int life = (int)Math.Ceiling(player.Driver.Life) - 1;
         int floatingCount = _floating.Count;
@@ -409,16 +448,18 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         {
             Refresh(unavailable);
         }
-        if (life < effectLife || CanPayRitualPlanCost(cost, tax, reserve, life - effectLife, table, floatingCount,
-            unavailable, forecast, out _))
+        if (life < effectLife || (player.MayCastSequence(pending, excluded)
+            && CanPayRitualPlanCost(cost, tax, reserve, life - effectLife, table, floatingCount,
+                unavailable, forecast, out _)))
         {
             return null;
         }
 
-        // Spend only scratch mana until a hand-order sequence pays for the follow-up.
+        // Spend only scratch mana until a legal sequence pays for the follow-up.
         List<int> plan = [];
+        GoldfishCastingRestrictions.Projection earlier = default;
         bool landGrantPlanned = false;
-        foreach (int id in player.Hand)
+        foreach (int id in order)
         {
             GoldfishCard card = player.Card(id);
             Mana output = player.RitualForecast(card, forecast?.Sacrificed);
@@ -428,10 +469,17 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 continue;
             }
 
+            // A victim still imposes its restriction on the spell that sacrifices it.
+            if (player.Driver.ChecksCastingRestrictions && !player.Driver.MayCastSpell(card, true, earlier))
+            {
+                retry = true;
+                continue;
+            }
+
             GoldfishPlayer.Permanent? victim = null;
             if (card.Ritual?.SacrificeCreature == true)
             {
-                victim = player.RitualSacrifice(forecast!.Sacrificed);
+                victim = player.RitualSacrifice(forecast!.Sacrificed, line?.Required);
                 if (victim is null)
                 {
                     continue;
@@ -478,6 +526,15 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 floatingCount = forecast.Floating.Count;
             }
             life -= ritualCost.Life + lifeLoss + pain;
+            if (player.Driver.ChecksCastingRestrictions)
+            {
+                earlier = earlier.After(card) with { Sacrificed = forecast?.Sacrificed };
+                if (!(line?.CanFollow(pending, earlier) ?? player.MayCastSequence(pending, excluded, earlier)))
+                {
+                    retry = true;
+                    continue;
+                }
+            }
             if (life >= effectLife && CanPayRitualPlanCost(cost, tax, reserve, life - effectLife, table,
                 floatingCount, unavailable, forecast, out _))
             {
@@ -543,16 +600,17 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     }
 
     /// <summary>Pays for and casts the selected rituals in their planned order.</summary>
-    internal bool CastRituals(List<int> rituals, ReadOnlySpan<int> unavailable = default, Cost? reserve = null)
+    internal bool CastRituals(List<int> rituals, ReadOnlySpan<int> unavailable = default, Cost? reserve = null,
+        IReadOnlyList<GoldfishPlayer.Permanent>? protectedPieces = null)
     {
         foreach (int id in rituals)
         {
             bool needsCreature = player.Card(id).Ritual?.SacrificeCreature == true;
-            var victim = needsCreature ? player.RitualSacrifice() : null;
+            var victim = needsCreature ? player.RitualSacrifice(protectedPieces: protectedPieces) : null;
             if (player.Driver.Finished || (needsCreature && victim is null)
                 || !Pay(player.CostToPay(id, out int tax), tax, reserve: reserve,
                     unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player, id), sacrifice: victim)
-                || !player.Cast(id))
+                || !player.Cast(id, ritualVictim: victim))
             {
                 return false;
             }

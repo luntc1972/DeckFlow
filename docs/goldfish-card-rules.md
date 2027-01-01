@@ -732,6 +732,8 @@ Use `targetedSpell` for a matching printed instant or sorcery in the scripted st
 
 ## Casting restrictions
 
+Before committing mana, discards or a combo attempt, the table checks the planned casts in order. Count earlier spells in the plan by category and account for restrictions entering or leaving during the sequence. When a restriction blocks the first ritual plan, the pilot tries up to eight other opening rituals and retains hand order for the rest. If a combo piece would restrict later spells, the pilot tries other legal orders for the pending pieces and checks entry charge again. Rituals cannot sacrifice a required onboard piece to enable that sequence. Each actual cast still checks current restrictions.
+
 The table checks each live permanent’s `castingRestriction` when a player tries to cast a spell, including a free cast. A bundled definition sets `share: true` to apply the same rule to matching printed lines on other cards. A local definition omits `share` and must match an existing template’s line and behavior. Disabling a card locally leaves the shared template available to other cards.
 
 | Rule | Printed examples | Fields |
