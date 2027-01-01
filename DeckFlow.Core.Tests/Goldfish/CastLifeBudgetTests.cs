@@ -19,9 +19,9 @@ public sealed class CastLifeBudgetTests
     private static readonly GoldfishCard Creature = Read("Creature with a draw", "Creature",
         "When this creature enters, draw a card.", "{1}{B}", 2, 1, 1);
     private static readonly GoldfishCard Artifact = Profile(Card("Sol Ring", "Artifact", "{T}: Add {C}{C}.", "{1}", 1) with
-        {
-            ProducedMana = ["C"],
-        }).Library[0];
+    {
+        ProducedMana = ["C"],
+    }).Library[0];
     private static readonly GoldfishCard DrawSpell = Read("Two-card draw", "Sorcery",
         "Draw two cards.", "{B}{B}", 2);
     private static readonly GoldfishCard FundedSpell = Read("Ritual-funded draw", "Sorcery",
