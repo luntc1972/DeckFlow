@@ -185,8 +185,10 @@ public sealed class GoldfishStackCatalogTests
     [InlineData(true, false, null, null, "Guard", true)]
     [InlineData(false, true, "", 7, "Walking Ballista")]
     [InlineData(true, true, "", 7, "Walking Ballista")]
+    [InlineData(true, true, "", null, "Guard", true, 0)]
+    [InlineData(true, true, "", null, "Guard", true, 1)]
     public void Run_RosieAndLonis_RepeatsThenTargetsAnotherCreatureOrDraws(
-        bool stack, bool exit, string? ability = null, int? goal = null, string guardName = "Guard", bool gainLife = false)
+        bool stack, bool exit, string? ability = null, int? goal = null, string guardName = "Guard", bool gainLife = false, int minimumCharge = 0)
     {
         var lonis = Body("Lonis, Genetics Expert", 1, 0) with
         {
@@ -222,7 +224,7 @@ public sealed class GoldfishStackCatalogTests
 
             if (gainLife)
             {
-                var reward = Blank with { Effects = [new Effect(EffectKind.LifeGain, Trigger.AnyTokenMade, 1)] };
+                var reward = Blank with { Effects = [new Effect(EffectKind.LifeGain, Trigger.AnyTokenMade, 1) { MinimumCharge = minimumCharge }] };
                 player.Board.Add(new GoldfishPlayer.Permanent(reward, 4, 1, false, false, 0));
             }
 
@@ -232,8 +234,9 @@ public sealed class GoldfishStackCatalogTests
             Assert.Equal(!exit, game.Finished);
             if (exit)
             {
-                Assert.Equal(goal ?? 256, player.Board.Single(p => p.Id == 1).PowerCounters);
-                Assert.Equal(goal ?? 256, player.Clues);
+                int expected = goal ?? (gainLife && minimumCharge == 0 ? 40 : 256);
+                Assert.Equal(expected, player.Board.Single(p => p.Id == 1).PowerCounters);
+                Assert.Equal(expected, player.Clues);
                 Assert.Equal(1, player.Board.Single(p => p.Id == 3).PowerCounters);
             }
         });
@@ -313,6 +316,48 @@ public sealed class GoldfishStackCatalogTests
                 Assert.Null(pilot.StopReason);
             }
         });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Run_CounterPreference_OnlyFavorsActiveInvestigationTriggers(bool active)
+    {
+        var investigator = Body("Scout", 1, 0) with
+        {
+            Effects = [new Effect(EffectKind.InvestigateFromCounters, Trigger.SelfCountersAdded, 0) { MinimumCharge = 2 }],
+        };
+        var source = Body("Guide", 1, 0) with
+        {
+            Effects = [new Effect(EffectKind.TargetCreatureCounter, Trigger.Landfall, 1)],
+        };
+        var decks = Create();
+        decks[0] = Deck([Blank], [investigator, source, Body("Guard", 5, 0), Land]);
+        var pilot = new GoldfishStackPilot { UseCardModels = true };
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        bool ran = false;
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            ran = true;
+            var player = seat.Player;
+            for (int id = 1; id <= 3; id++)
+            {
+                Assert.True(player.Hand.Remove(id));
+                player.Resolve(id);
+            }
+            player.Board.Single(p => p.Id == 1).Charge = active ? 2 : 1;
+            Assert.True(player.Hand.Remove(4));
+            player.EnterLand(4);
+            pilot.PassMainPhase(false);
+            Assert.Equal(1, player.Board.Single(p => p.Id == (active ? 1 : 3)).PowerCounters);
+            Assert.Equal(active ? 1 : 0, player.Clues);
+        });
+        Assert.True(ran);
     }
 
     [Fact]

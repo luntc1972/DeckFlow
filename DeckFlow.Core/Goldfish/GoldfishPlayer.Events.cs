@@ -480,7 +480,7 @@ internal sealed partial class GoldfishPlayer
                 recurring ??= candidate;
                 continue;
             }
-            if (!another && candidate.Card.Effects.Any(effect => effect.Kind == EffectKind.InvestigateFromCounters))
+            if (!another && InvestigatesFromCounters(candidate))
             {
                 return candidate;
             }
@@ -602,17 +602,15 @@ internal sealed partial class GoldfishPlayer
 
     private bool HasExtraTokenTriggers() =>
         Board.Exists(piece => !piece.Removed && piece.Card.Effects.Any(effect =>
-            effect.Trigger is Trigger.OtherPermanentEnters or Trigger.TokenBatchEntered or Trigger.TokenMade
-            || (effect.Trigger == Trigger.AnyTokenMade && !IsTokenCounter(effect))));
+            piece.IsActive(effect) && (effect.Trigger is Trigger.OtherPermanentEnters or Trigger.TokenBatchEntered or Trigger.TokenMade
+                || (effect.Trigger == Trigger.AnyTokenMade && !IsTokenCounter(effect)))));
 
     private bool ShouldRepeatInvestigation(Permanent investigator)
     {
         // Resolve each iteration for priority and token listeners. Prefer an immediate exit
         // when the next counter can fan out into several investigations or token events.
-        // With extra triggers, aim for lethal power against a starting opponent and leave
-        // room for the other abilities that still have to resolve this turn.
-        int goal = _script?.InvestigationCounterGoal ?? (HasExtraTokenTriggers() ? PodRules.StartingLife : 256);
-        return investigator.PowerCounters < goal && _triggers is { RemainingTriggers: > 32 }
+        return _triggers is not null && _models.CardRules.ComboPolicy.RepeatInvestigation(
+            investigator.PowerCounters, HasExtraTokenTriggers(), _triggers.RemainingTriggers, _script?.InvestigationCounterGoal)
             && CounterAmount(investigator.Card, 1) == 1 && !ReplacesInvestigation();
     }
 

@@ -13,8 +13,6 @@ Blind Obedience	profile	Enable the entry replacement path when present	GoldfishD
 Blind Obedience	replacement	Tap opposing artifacts and creatures on entry	GoldfishPlayer.CardModels.cs	Opponent entry filter	missing	open	1	-
 Blind Obedience	replacement	Taps opposing creatures and artifacts on entry	GoldfishPlayer.Counsel.cs	opposing entry tapped	missing	open	2	-
 Blind Obedience	trigger	Offers a hybrid mana payment to drain opponents on cast	GoldfishPlayer.Counsel.cs	extort	missing	open	-	-
-Bristly Bill, Spine Sower	policy	Avoid unnecessary counter doubling or a forced loop	GoldfishPolicy.cs	State-based activation preference	TableBillLonisTests.cs	open	0	2x DoubleCreatureCounters
-Bristly Bill, Spine Sower	activation	Commit a paid counter doubling activation	GoldfishStackPilot.Models.cs	Stackable paid activation	GoldfishStackCatalogTests.cs	open	0	_stack.Commit(seat.Position, new Item(source.Id, Source: source, Effect: effect))
 Casal, Lurkwood Pathfinder	profile	Require exact front and back rules before enabling transformation	GoldfishCasal.cs	Two-face ability binding	TableCasalTrampleTests.cs	open	1	-
 Casal, Lurkwood Pathfinder	trigger	Pay mana when attacking to transform the same permanent	GoldfishCasal.cs	Optional paid transformation	TableCasalTrampleTests.cs	open	-	-
 Casal, Lurkwood Pathfinder	ownership	Reserves the entire card when its custom back face is available	GoldfishRuleOwnership.cs	face-specific ownership	missing	open	0	card.CasalBackFace is not null
@@ -42,7 +40,6 @@ Dreamtide Whale	trigger	Proliferates on a second spell	GoldfishPlayer.RalModels.
 Dreamtide Whale	trigger	Tracks time counters through upkeep	GoldfishPlayer.RalModels.cs	vanishing	missing	open	-	-
 Dreamtide Whale	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Esper Sentinel	profile	Gate stack support on exact text for first noncreature spell tax based on power	GoldfishStackPilot.Payments.cs	Validate compiled trigger and actions	GoldfishStackPaymentTests.cs	open	0	first noncreature spell each turn
-Extruder	targeting	Prefer a counter-based investigator when sacrificing for a counter	GoldfishPolicy.cs	Synergy target selection	TableVendingExtruderTests.cs	open	0	SacrificeArtifactForCounter
 Federation Resupply	activation	Can pay the graveyard cost and return a creature to reuse the tutor	GoldfishPlayer.Spock.cs	graveyard recast cost	missing	open	1	-
 Finale of Devastation	resolution	Pays X from spare mana to recruit a creature, with the team bonus at ten	GoldfishPlayer.Doctor.cs	X creature search and team bonus	missing	open	2	-
 Galvanic Iteration	resolution	Copy the next instant or sorcery this turn	GoldfishPlayer.RalModels.cs	delayed spell copy	RalCardModelTests.cs	open	2	-
@@ -54,10 +51,6 @@ Jaheira, Friend of the Forest	mana	Enable tapping tokens for green while respect
 Jefferies Tube	activation	Can spend three mana and tap to make an attacker unblockable	GoldfishPlayer.Spock.cs	temporary evasion	missing	open	3	-
 K'rrik, Son of Yawgmoth	mana	Can pay life for black mana symbols on spells	GoldfishPlayer.Counsel.cs	alternate life payment	missing	open	2	-
 Kambal, Consul of Allocation	profile	Gate stack support on exact text for two-life opponent drain	GoldfishStackPilot.cs	Validate compiled trigger and actions	GoldfishStackTableTests.cs	open	0	that player loses 2 life and you gain 2 life.
-Lonis, Genetics Expert	combo	Detect mandatory investigation loops without a second eligible recipient	GoldfishPlayer.Events.cs	Forced loop adjudication	GoldfishStackCatalogTests.cs	open	0	2x InvestigateFromCounters
-Lonis, Genetics Expert	targeting	Prefer the investigator while the repeat is useful	GoldfishPlayer.Events.cs	Bounded counter target preference	GoldfishStackCatalogTests.cs	open	-	-
-Lonis, Genetics Expert	combo	Reuse a replacement snapshot for repeated investigations	GoldfishPlayer.TookVending.cs	Batch equivalent token events	GoldfishCounterEngineTests.cs	open	0	3x InvestigationSnapshot
-Lonis, Genetics Expert	combo	Permit alternating investigation and token counter triggers	GoldfishTriggerQueue.cs	Explicit progressing cycle	GoldfishStackCatalogTests.cs	open	0	2x IsCounterInvestigation
 Lurrus of the Dream-Den	continuous	Casts a low-cost permanent from the graveyard once per turn	GoldfishPlayer.Counsel.cs	graveyard casting permission	missing	open	2	-
 Luxior, Giada's Gift	activation	Equip an available planeswalker and animate it using loyalty	GoldfishPlayer.RalModels.cs	equipment animation	missing	open	2	-
 Malakir Rebirth // Malakir Mire	response	Protects a creature against death for the current turn	GoldfishPlayer.Counsel.cs	delayed death return	missing	open	2	-
@@ -85,7 +78,6 @@ Revival // Revenge	policy	Chooses the six mana Revenge half	GoldfishPlayer.Couns
 Revival // Revenge	resolution	Uses the six-mana Revenge half and a single life-loss target	GoldfishPlayer.Counsel.cs	split card life changes	CounselCardModelTests.cs	open	-	-
 Revival // Revenge	policy	Allow casting a nonpermanent combo piece	GoldfishPolicy.cs	Combo piece retention preference	missing	open	1	-
 Rhystic Study	profile	Gate stack support on exact text for optional draw with fixed tax	GoldfishStackPilot.Payments.cs	Validate compiled trigger and actions	GoldfishStackPaymentTests.cs	open	0	you may draw a card unless that player pays {1}.
-Rosie Cotton of South Lane	policy	Choose a different recipient to stop repeating when possible	GoldfishPlayer.Events.cs	Finite loop exit policy	GoldfishStackCatalogTests.cs	open	0	foreach (Permanent candidate in _investigationSnapshot?.CounterTargets ?? Board)
 Sensei's Divining Top	activation	Exchanges itself for a draw	GoldfishPlayer.Doctor.cs	library exchange	missing	open	1	-
 Sensei's Divining Top	activation	Orders the best of the top three first	GoldfishPlayer.Doctor.cs	library ordering	missing	open	-	-
 Seven of Nine, Unassimilated	trigger	Draws and conditionally discards based on differently named lands	GoldfishPlayer.Doctor.cs	land name check	missing	open	1	-

@@ -72,6 +72,45 @@ public sealed class GoldfishComboPolicyTests
     }
 
     [Fact]
+    public void Read_InvestigationPolicy_UsesConfiguredGoalsWithoutChangingSafetyLimits()
+    {
+        const string policy = """
+            {"note":"Alternate stopping policy.","resolveIndividually":[{"pieces":["Foo","Bar"]}],
+             "investigation":{"counterGoal":12,"extraTriggerGoal":5,"reserveTriggers":16}}
+            """;
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(policy));
+        var errors = new List<string>();
+        var definition = new GoldfishCardRuleReader("policy.json", errors).Read(stream, local: false);
+        Assert.Empty(errors);
+        Assert.NotNull(definition?.ComboPolicy);
+        Assert.Equal(new GoldfishComboPolicy.InvestigationPlan(12, 5, 16), definition.ComboPolicy.Investigation);
+        var plan = definition.ComboPolicy;
+        Assert.True(plan.RepeatInvestigation(11, false, 17, null));
+        Assert.False(plan.RepeatInvestigation(12, false, 17, null));
+        Assert.False(plan.RepeatInvestigation(5, true, 17, null));
+        Assert.True(plan.RepeatInvestigation(4, true, 17, null));
+        Assert.False(plan.RepeatInvestigation(4, true, 16, 10));
+        Assert.False(new GoldfishComboPolicy([]).RepeatInvestigation(0, false, 100, 10));
+        Assert.Throws<InvalidDataException>(() => LocalRules(policy));
+    }
+
+    [Theory]
+    [InlineData(0, 1, 1)]
+    [InlineData(1, 2, 1)]
+    [InlineData(2, 1, 0)]
+    public void Read_InvalidInvestigationGoals_Rejects(int goal, int extra, int reserve)
+    {
+        string policy = $$"""
+            {"note":"Invalid policy.","resolveIndividually":[{"pieces":["Foo","Bar"]}],
+             "investigation":{"counterGoal":{{goal}},"extraTriggerGoal":{{extra}},"reserveTriggers":{{reserve}}} }
+            """;
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(policy));
+        var errors = new List<string>();
+        new GoldfishCardRuleReader("policy.json", errors).Read(stream, local: false);
+        Assert.Contains(errors, error => error.Contains("investigation", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Read_AlternatePieces_AcceptsOnlyBundledPolicy()
     {
         const string policy = """

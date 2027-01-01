@@ -7,6 +7,11 @@
     { "when": "fromHand", "line": "Cycling {2} ({2}, Discard this card: Draw a card.)" },
     { "when": "millWithoutManaOrCreatures", "line": "{4}{U}: This land becomes a copy of target creature you control until end of turn, except it isn't legendary and it's a Robot artifact in addition to its other types." }
   ],
+  "investigation": {
+    "counterGoal": 256,
+    "extraTriggerGoal": 40,
+    "reserveTriggers": 32
+  },
   "boundedLoops": [
     {"activate": "doubleCreatureCounters", "fuel": "treasure", "pieces": ["Bristly Bill, Spine Sower", "Lonis, Genetics Expert", "Academy Manufactor"]},
     {"activate": "doubleCreatureCounters", "fuel": "tokenMana", "pieces": ["Bristly Bill, Spine Sower", "Lonis, Genetics Expert", "Jaheira, Friend of the Forest"]},

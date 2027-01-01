@@ -47,7 +47,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             // Only bundled templates may apply across names. A local override always selects one card.
             if (!local && Has(root, "resolveIndividually"))
             {
-                Fields(root, "", "resolveIndividually", "boundedLoops", "settledLandAbilities", "note");
+                Fields(root, "", "resolveIndividually", "boundedLoops", "investigation", "settledLandAbilities", "note");
                 var settled = !Has(root, "settledLandAbilities") ? [] : Items(root, "settledLandAbilities", "", SettledLandAbility);
                 if (settled.Select(entry => entry.Line).Distinct(StringComparer.Ordinal).Count() != settled.Length)
                 {
@@ -93,7 +93,18 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     }
                     return new GoldfishComboPolicy.Loop(names, action, treasure, foodCost);
                 });
-                return new(path, "", Text(root, "note", ""), true, [], Digest(root), false, ComboPolicy: new(combos, loops, settled));
+                GoldfishComboPolicy.InvestigationPlan? plan = null;
+                if (Has(root, "investigation"))
+                {
+                    const string At = "investigation";
+                    var choices = Get(root, At);
+                    Fields(choices, At, "counterGoal", "extraTriggerGoal", "reserveTriggers");
+                    int goal = Count(choices, "counterGoal", At, GoldfishTriggerQueue.Limit);
+                    int extra = Count(choices, "extraTriggerGoal", At, goal);
+                    int reserve = Count(choices, "reserveTriggers", At, GoldfishTriggerQueue.Limit - 1);
+                    plan = new(goal, extra, reserve);
+                }
+                return new(path, "", Text(root, "note", ""), true, [], Digest(root), false, ComboPolicy: new(combos, loops, settled) { Investigation = plan });
             }
             if (!local && Has(root, "landText"))
             {

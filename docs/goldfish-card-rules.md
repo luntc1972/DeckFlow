@@ -269,6 +269,16 @@ Use `castSpell` for spells that were cast, including spells later countered. Ord
 
 For timing, source eligibility and the ordering of simultaneous triggers, see [the design decision](decisions/0014-goldfish-source-counters.md).
 
+## Investigation loops
+
+When creating a token puts a +1/+1 counter on another creature and receiving a counter triggers investigation, a Clue can start the sequence again. The [combo policy](../DeckFlow.Core/Goldfish/CardRules/combo-resolution.json) sets the stopping preference in `investigation`.
+
+- `counterGoal` sets the preferred number of counters when another creature can receive the last counter.
+- `extraTriggerGoal` sets a lower goal when other triggered abilities need time to resolve.
+- `reserveTriggers` leaves space in the simulator’s turn limit for pending effects.
+
+These choices only apply when there is a legal way out. On the table, a mandatory loop with no eligible alternate recipient and no other modeled way to end the sequence is a draw. A protected creature that the ability cannot target does not provide an exit. The normal activation cost, trigger queue, targeting checks and response windows also apply to cards with different names.
+
 ## Bounded combo loops
 
 Use the bundled [combo policy](../DeckFlow.Core/Goldfish/CardRules/combo-resolution.json) to register combinations that the table simulator can repeat a finite number of times. A catalog label cannot win the game for these combinations. Each role must have an enabled ability and the simulator must find a way to finish, enough resources and legal targets. A mill finish empties libraries. Losing for an empty library still requires an attempted draw.

@@ -212,6 +212,8 @@ After combat, the table pilot saves surplus Food once it has recovered its start
 
 [Token replacement rules](docs/goldfish-card-rules.md#token-replacements-and-choices) choose how to replace a batch of tokens or each matching token. The Third Doctor now uses the same noncreature token bonus for combat and for individual power and toughness checks.
 
+[Investigation loops](docs/goldfish-card-rules.md#investigation-loops) use configurable stopping goals. When legal, the pilot ends the repeat by putting a counter on another creature. A forced loop with no exit draws the game.
+
 [Bounded combo loops](docs/goldfish-card-rules.md#bounded-combo-loops) register five combinations by role. The table checks live abilities, payments and a payoff before repeating a loop. Lonis and Extruder alone can no longer win on the catalog label.
 
 [Loyalty abilities](docs/goldfish-card-rules.md#loyalty-abilities) for Ral, Crackling Wit and two Chandra cards now come from ordered JSON choices. The pilot pays loyalty before opponents respond.

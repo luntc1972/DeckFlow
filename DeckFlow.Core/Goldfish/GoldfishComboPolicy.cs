@@ -17,6 +17,15 @@ internal sealed class GoldfishComboPolicy(string[][] combinations, GoldfishCombo
     internal bool IsDormantDuringMill(ReadOnlySpan<char> line) =>
         _dormant.GetAlternateLookup<ReadOnlySpan<char>>().Contains(line);
 
+    /// <summary>Controls a finite repeat when the counter trigger has another legal recipient.</summary>
+    internal sealed record InvestigationPlan(int CounterGoal, int ExtraTriggerGoal, int ReserveTriggers);
+
+    internal InvestigationPlan? Investigation { get; init; }
+
+    internal bool RepeatInvestigation(int counters, bool extraTriggers, int remaining, int? scriptedGoal) =>
+        Investigation is { } plan && remaining > plan.ReserveTriggers
+        && counters < (scriptedGoal ?? (extraTriggers ? plan.ExtraTriggerGoal : plan.CounterGoal));
+
     internal sealed record Loop(string[] Pieces, GoldfishCard.EffectKind Activate, bool UseTreasures, int FoodCost)
     {
         internal bool Accepts(int index, GoldfishCard card) =>

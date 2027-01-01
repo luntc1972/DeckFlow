@@ -916,7 +916,7 @@ internal sealed class GoldfishPolicy
     {
         GoldfishPlayer.Permanent? target = _player.Board
             .Where(candidate => candidate.Creature && !candidate.Removed && GoldfishCounterEngineCards.CanTargetForCounter(source, candidate))
-            .OrderByDescending(candidate => candidate.Card.Effects.Any(ability => ability.Kind == EffectKind.InvestigateFromCounters))
+            .OrderByDescending(GoldfishPlayer.InvestigatesFromCounters)
             .ThenByDescending(candidate => candidate.Power)
             .FirstOrDefault();
         if (target is null)
