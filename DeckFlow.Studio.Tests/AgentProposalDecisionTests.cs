@@ -493,6 +493,39 @@ public sealed class AgentProposalDecisionTests : BunitContext
         Assert.Empty(page.FindAll(Banner + " [role='alert']"));
     }
 
+    /// <summary>Shows a refusal only once and without an alert after returning to Proposal review.</summary>
+    [Fact]
+    public async Task Refusal_AlreadyAnnounced_RerenderDoesNotRepeatAlert()
+    {
+        using var run = CreateRun();
+        var preview = Store(run, Second);
+        using var page = OpenWithCli(run);
+        run.Evaluate(preview, 40, 70);
+        await ClickDecisionAsync(page, run);
+
+        var message = BannerMessage(page);
+        Assert.NotEmpty(message);
+        var alert = Assert.Single(page.FindAll(Banner + " > p[role='alert']"));
+        Assert.Equal(message, alert.TextContent.Trim());
+
+        await ClickAsync(page, ".stage-dock button:nth-child(2)");
+        await ClickAsync(page, ".stage-dock button:first-child");
+
+        Assert.Single(page.FindAll("p, [role='status']"),
+            element => element.TextContent.Trim() == message);
+        Assert.Equal(message, BannerMessage(page));
+        Assert.DoesNotContain(page.FindAll("[role='alert']"),
+            element => element.TextContent.Contains(message, StringComparison.Ordinal));
+
+        await ClickAsync(page, ".stage-dock button:first-child");
+
+        Assert.Single(page.FindAll("p, [role='status']"),
+            element => element.TextContent.Trim() == message);
+        Assert.Equal(message, BannerMessage(page));
+        Assert.DoesNotContain(page.FindAll("[role='alert']"),
+            element => element.TextContent.Contains(message, StringComparison.Ordinal));
+    }
+
     /// <summary>Announces a late refusal once and clears its status after the owner visits Proposal review.</summary>
     [Fact]
     public async Task Refusal_ArrivesAfterSameRunReopened_TellsOwnerOnce()
@@ -552,6 +585,61 @@ public sealed class AgentProposalDecisionTests : BunitContext
         Assert.Empty(OperationStatus(page));
     }
 
+    /// <summary>Shows stored proposal evidence when the owner reopens the run after a refusal.</summary>
+    [Fact]
+    public async Task Refusal_LandedThenRunReopenedFromLibrary_ShowsStoredProposal()
+    {
+        using var run = CreateRun();
+        var refused = Store(run, Second);
+        var competing = Store(run, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, refused.Id);
+
+        var current = await CompleteLateRefusalAsync(page, run, competing, async () =>
+        {
+            await OpenRunLibraryAsync(page);
+            run.Evaluate(refused, 40, 70, observedAt: _clock.GetUtcNow());
+            QueueStatus(run);
+            await LoadRunAsync(page, run.RunId);
+            await ClickAsync(page, ".stage-dock button:first-child");
+        });
+
+        const string after = ".proposal-card tbody td:nth-child(3)";
+        Assert.Equal(MovedMessage(run, current), BannerMessage(page));
+        Assert.Equal("60", Assert.Single(page.FindAll(after)).TextContent.Trim());
+
+        await OpenRunLibraryAsync(page);
+        QueueStatus(run);
+        await LoadRunAsync(page, run.RunId);
+
+        Assert.Equal(MovedMessage(run, current), BannerMessage(page));
+        Assert.Equal("70", Assert.Single(page.FindAll(after)).TextContent.Trim());
+    }
+
+    /// <summary>Shows stored proposal evidence when the refusal arrives while the run library is open.</summary>
+    [Fact]
+    public async Task Refusal_LandsWhileLibraryIsOpen_ReopenedRunShowsStoredProposal()
+    {
+        using var run = CreateRun();
+        var refused = Store(run, Second);
+        var competing = Store(run, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, refused.Id);
+
+        await CompleteLateRefusalAsync(page, run, competing, async () =>
+        {
+            await OpenRunLibraryAsync(page);
+            run.Evaluate(refused, 40, 70, observedAt: _clock.GetUtcNow());
+        });
+
+        Assert.NotNull(page.Find(".run-library"));
+
+        QueueStatus(run);
+        await LoadRunAsync(page, run.RunId);
+
+        Assert.Equal("70", Assert.Single(page.FindAll(".proposal-card tbody td:nth-child(3)")).TextContent.Trim());
+    }
+
     /// <summary>Announces a refusal in Chat when it arrives during a same-run reload.</summary>
     [Fact]
     public async Task Refusal_ArrivesWhileSameRunIsReloading_TellsOwnerOnce()
@@ -598,6 +686,26 @@ public sealed class AgentProposalDecisionTests : BunitContext
         var alert = Assert.Single(page.FindAll(Banner + " [role='alert']"));
         Assert.Equal(BannerMessage(page), alert.TextContent.Trim());
         Assert.Empty(OperationStatus(page));
+    }
+
+    /// <summary>Announces a waiting refusal in Chat when the newer of two loads finishes.</summary>
+    [Fact]
+    public async Task Refusal_WaitingWhileLoadIsSuperseded_TellsOwnerOnce()
+    {
+        using var run = CreateRun();
+        var refused = Store(run, Second);
+        var competing = Store(run, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, refused.Id);
+
+        var current = await RefuseDuringSameRunReloadAsync(page, run, refused, competing,
+            showChat: true, supersedeReload: true);
+
+        var message = MovedMessage(run, current);
+        Assert.Equal("true", page.Find(".stage-dock button:nth-child(2)").GetAttribute("aria-pressed"));
+        Assert.Equal(message, OperationStatus(page));
+        Assert.Single(page.FindAll("p, [role='status']"),
+            element => element.TextContent.Trim() == message);
     }
 
     /// <summary>Preserves another operation's status when the banner announces a late refusal.</summary>
@@ -2011,7 +2119,8 @@ public sealed class AgentProposalDecisionTests : BunitContext
     }
 
     private async Task<Guid> RefuseDuringSameRunReloadAsync(IRenderedComponent<AgentWorkbench> page,
-        AgentRunReaderFixture run, AgentRevisionPreview refused, AgentRevisionPreview competing, bool showChat)
+        AgentRunReaderFixture run, AgentRevisionPreview refused, AgentRevisionPreview competing, bool showChat,
+        bool supersedeReload = false)
     {
         // Complete the CLI reply on the renderer so its continuation reaches the held status read before reopening.
         var reply = new TaskCompletionSource<AgentCliRunResult>();
@@ -2037,6 +2146,14 @@ public sealed class AgentProposalDecisionTests : BunitContext
         var status = StatusResult(run);
         _runner.Enqueue(decisionStatus.Task);
         _runner.Enqueue(reloadStatus.Task);
+        var newerStatus = supersedeReload
+            ? new TaskCompletionSource<AgentCliRunResult>(TaskCreationOptions.RunContinuationsAsynchronously)
+            : null;
+        if (newerStatus is not null)
+        {
+            _runner.Enqueue(newerStatus.Task);
+        }
+
         var refusal = CliResult(AgentCliCompletion.Exited, 4, JsonSerializer.Serialize(new
         {
             schemaVersion = 1,
@@ -2047,6 +2164,7 @@ public sealed class AgentProposalDecisionTests : BunitContext
         }));
 
         Task reload = Task.CompletedTask;
+        Task newerReload = Task.CompletedTask;
         try
         {
             await page.InvokeAsync(() =>
@@ -2054,6 +2172,12 @@ public sealed class AgentProposalDecisionTests : BunitContext
                 reply.SetResult(refusal);
                 Assert.Equal(new[] { "apply", "status" }, _runner.Invocations.Skip(before).Select(call => call.ExpectedCommand));
                 reload = SetRunParameterAsync(page, run.RunId);
+                if (newerStatus is not null)
+                {
+                    // The first reload holds the run's read gate once the decision status read finishes.
+                    newerReload = LoadRunAsync(page, run.RunId);
+                }
+
                 Assert.Equal(before + 2, _runner.Invocations.Count);
             }).WaitAsync(Timeout);
             Assert.False(reload.IsCompleted);
@@ -2063,14 +2187,21 @@ public sealed class AgentProposalDecisionTests : BunitContext
 
             Assert.False(reload.IsCompleted);
             Assert.Contains("Loading workbench…", page.Markup);
+            if (newerStatus is not null)
+            {
+                reloadStatus.SetResult(status);
+                await reload.WaitAsync(Timeout);
+                Assert.False(newerReload.IsCompleted);
+            }
         }
         finally
         {
             decisionStatus.TrySetResult(status);
-            reloadStatus.SetResult(status);
+            reloadStatus.TrySetResult(status);
+            newerStatus?.SetResult(status);
         }
 
-        await reload.WaitAsync(Timeout);
+        await Task.WhenAll(reload, newerReload).WaitAsync(Timeout);
         return current;
     }
 
