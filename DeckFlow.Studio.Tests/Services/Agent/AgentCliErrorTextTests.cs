@@ -35,12 +35,20 @@ public sealed class AgentCliErrorTextTests
             AgentCliErrorText.Sentence(AgentWorkbenchOutcome.Rejected, AgentErrorCode.RulingsUnavailable));
     }
 
+    /// <summary>Explains that only the owner can change a ruling they saved.</summary>
+    [Fact]
+    public void Sentence_OwnerRulingProtected_ReturnsOwnerRulingText()
+    {
+        Assert.Equal("The agent cannot change a ruling you saved. Change it yourself if you want a different ruling.",
+            AgentCliErrorText.Sentence(AgentWorkbenchOutcome.Rejected, AgentErrorCode.OwnerRulingProtected));
+    }
+
     /// <summary>Verifies text for every known code and outcome.</summary>
     [Fact]
     public void Sentence_AllCodesAndOutcomes_ReturnsStudioText()
     {
         var codes = Enum.GetValues<AgentErrorCode>();
-        Assert.Equal(55, codes.Length);
+        Assert.Equal(56, codes.Length);
         Assert.Equal("This proposal already has a decision.",
             AgentCliErrorText.Sentence(AgentWorkbenchOutcome.Rejected, AgentErrorCode.ProposalAlreadyDecided));
         var outcomes = Enum.GetValues<AgentWorkbenchOutcome>();

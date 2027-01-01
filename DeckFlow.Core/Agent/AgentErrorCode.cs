@@ -167,5 +167,8 @@ public enum AgentErrorCode
     /// <summary>The proposal already has a recorded decision.</summary>
     ProposalAlreadyDecided = 53,
     /// <summary>Card rulings are unavailable for this run.</summary>
-    RulingsUnavailable = 54
+    RulingsUnavailable = 54,
+
+    /// <summary>An agent save would replace a ruling the owner saved.</summary>
+    OwnerRulingProtected = 55
 }

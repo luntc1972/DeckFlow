@@ -124,7 +124,7 @@ internal sealed class AgentRulingSession(
         var reply = AgentCommandException.Require(result);
         if (refusal is not null)
         {
-            throw new AgentCommandException(refusal);
+            throw new AgentCommandException(refusal, AgentErrorCode.OwnerRulingProtected);
         }
 
         return reply ?? throw Unavailable(WriteFailure);

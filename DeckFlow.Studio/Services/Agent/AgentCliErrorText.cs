@@ -52,6 +52,7 @@ internal static class AgentCliErrorText
         AgentErrorCode.RevisionEvidenceMissing => "The run store refused this proposal: evidence it needs is missing or could not be verified.",
         AgentErrorCode.RevisionExplorationOnly => "The run store refused this proposal: it was evaluated for exploration only.",
         AgentErrorCode.RulingsUnavailable => "Card rulings are not available for this run. Check the rulings folder setting.",
+        AgentErrorCode.OwnerRulingProtected => "The agent cannot change a ruling you saved. Change it yourself if you want a different ruling.",
         _ => outcome switch
         {
             AgentWorkbenchOutcome.Succeeded => "The agent request completed.",

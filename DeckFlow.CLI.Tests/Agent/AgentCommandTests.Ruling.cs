@@ -216,7 +216,7 @@ public sealed partial class AgentCommandTests
 
         var result = await run.InvokeAsync(RulingFixture.SaveInput());
 
-        AssertError(result, "ruling", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+        AssertError(result, "ruling", nameof(AgentErrorCode.OwnerRulingProtected), AgentCommandExitCodes.Rejected);
         Assert.Equal("The owner saved a ruling for this card in this deck, and only the owner can change it.",
             Text(result.Json.GetProperty("error"), "message"));
         Assert.Equal(original, File.ReadAllBytes(run.SnapshotPath));
@@ -241,7 +241,7 @@ public sealed partial class AgentCommandTests
 
         var result = await run.InvokeAsync(RulingFixture.SaveInput(scope: "all"));
 
-        AssertError(result, "ruling", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+        AssertError(result, "ruling", nameof(AgentErrorCode.OwnerRulingProtected), AgentCommandExitCodes.Rejected);
         Assert.Equal("The owner saved a ruling for this card on the every-deck waiting list, and only the owner can change it.",
             Text(result.Json.GetProperty("error"), "message"));
         Assert.Equal(original, File.ReadAllBytes(run.SnapshotPath));
