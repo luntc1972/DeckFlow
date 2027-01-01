@@ -710,6 +710,12 @@ Use `abilities` for printed Spacecraft instructions. A charge threshold only act
 - U.S.S. Enterprise-E, Sovereign uses `selfEnters` with `destroy` to affect tapped creatures, including the pilot’s creatures.
 - U.S.S. Prometheus, Prototype uses `combatDamageToOpponent` to apply matching damage to other opponents.
 
+## Shared combat and timing keywords
+
+[stack-abilities.json](../DeckFlow.Core/Goldfish/CardRules/stack-abilities.json) supplies the printed words for first strike, double strike, infect, flash, station and flying. The restricted scheduler checks the matching ability, timing flag or charge tier. In full table games the stack pilot reads active strike effects even when a line lists multiple keywords. Legacy combat still estimates damage in one step.
+
+The `instantSorceryDiscount` template accepts a positive generic mana amount such as `{2}` in place of `{amount}`. A permanent reduces the generic cost of its controller’s instant and sorcery spells only while the ability is active. Matching text needs no new card file.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

@@ -60,8 +60,13 @@ GoldfishCardRuleReader.UntapLoop.cs	_ => line.StartsWith("{T}: Add ", StringComp
 GoldfishCardRuleReader.UntapLoop.cs	};
 GoldfishCardRuleReader.cs	if (!line.StartsWith("At the beginning of your upkeep, if ", StringComparison.Ordinal)
 GoldfishCardRuleReader.cs	|| line.Contains('\n') || line.Contains('\r') || line != line.Trim())
+GoldfishCardRules.cs	if (card.IsCreature && card.OracleText == StackAbilities.FirstStrike && card.Effects.Count == 0)
 GoldfishCardRules.cs	&& raw.All(line => !line.Contains("{T}: Add ", StringComparison.Ordinal)
 GoldfishCardRules.cs	return abilities?.Any(a => a.WordingPrefix is { } prefix && line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) == true;
+GoldfishCardStackAbilities.cs	|| !line.StartsWith(_discount[0], StringComparison.OrdinalIgnoreCase)
+GoldfishCardStackAbilities.cs	|| !line.EndsWith(_discount[1], StringComparison.OrdinalIgnoreCase))
+GoldfishCardStackAbilities.cs	if (line == Flash)
+GoldfishCardStackAbilities.cs	&& profile.Tiers.Contains(charge) && text == Flying));
 GoldfishCounterEngineCards.cs	&& !(ability.AllowQuotedReminder && line.StartsWith(text + " (", StringComparison.Ordinal) && line.EndsWith(')'))))
 GoldfishCounterEngineCards.cs	if (index < 0 || Array.LastIndexOf(lines, text) != index || matched.AsSpan(0, i).Contains(index)
 GoldfishCounterEngineCards.cs	private static bool HasQuotes(string text) => text.Contains('"') || text.Contains('“') || text.Contains('”');
@@ -75,7 +80,6 @@ GoldfishOracle.cs	if (timing == Trigger.TokenBatchEntered && text.Equals("you ma
 GoldfishOracle.cs	bool grantFlying = text.Equals("Other artifact creatures you control have flying.", StringComparison.OrdinalIgnoreCase);
 GoldfishOracle.cs	bool animateArtifacts = text.Equals(
 GoldfishOracle.cs	"Each noncreature artifact you control becomes a 4/4 artifact creature until end of turn.", StringComparison.OrdinalIgnoreCase);
-GoldfishOracle.cs	text.TrimEnd('.').Equals("Instant and sorcery spells you cast cost {1} less to cast", StringComparison.OrdinalIgnoreCase);
 GoldfishOracle.cs	if (text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
 GoldfishOracle.cs	|| text.Equals("proliferate", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	EffectKind kind = text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
@@ -163,17 +167,7 @@ GoldfishPlayer.LandActivations.cs	_ => false,
 GoldfishPlayer.LandActivations.cs	};
 GoldfishPlayer.LandChannel.cs	return (opposing || !ability.Destroy) && controller.Loss is null && !target.Removed && controller.Player.Board.Contains(target)
 GoldfishScalingTokenTemplates.cs	return end > 5 && line.StartsWith("When ", StringComparison.Ordinal)
-GoldfishStackPilot.Events.cs	if (line == "Flash" || card.Station is not null && (line.StartsWith("Station (", StringComparison.Ordinal)
-GoldfishStackPilot.Events.cs	|| line.EndsWith("+ | Flying", StringComparison.Ordinal)))
 GoldfishStackPilot.cs	&& card.OracleText == GoldfishCardRules.Default.StackAbilities.StaticWard;
-GoldfishStackPilot.cs	return card.Types == CardType.Creature && card.OracleText switch
-GoldfishStackPilot.cs	{
-GoldfishStackPilot.cs	"First strike" => card.Effects.Count == 0,
-GoldfishStackPilot.cs	"Double strike" => card.Effects is [var strike] && strike == new Effect(EffectKind.DoubleStrike, Trigger.Continuous, 1),
-GoldfishStackPilot.cs	"" => card.Effects.All(SupportedTrigger) || card.Effects is [var ability]
-GoldfishStackPilot.cs	&& ability == new Effect(EffectKind.Infect, Trigger.Continuous, 1),
-GoldfishStackPilot.cs	_ => false,
-GoldfishStackPilot.cs	};
 GoldfishStackPilot.cs	&& card.OracleText.StartsWith("Counter target ", StringComparison.OrdinalIgnoreCase)
 GoldfishStackPilot.cs	&& !card.OracleText.Contains(" unless ", StringComparison.OrdinalIgnoreCase)
 GoldfishStation.cs	internal static int Multiplier(string text) => Boost.Match(text).Groups["factor"].Value.ToLowerInvariant() switch

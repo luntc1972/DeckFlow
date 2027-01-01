@@ -71,6 +71,39 @@ public sealed class TableSpellCastPayoffTests
         Assert.Equal(0, player.CardsTakenFromOrigin);
     }
 
+    [Theory]
+    [InlineData(2, 3)]
+    [InlineData(9, 0)]
+    public void CostToPay_PrintedDiscount_ReducesOnlyGenericManaOnMatchingSpells(int discount, int remaining)
+    {
+        var source = Read("Another teacher", "Creature", Discount.Replace("{1}", $"{{{discount}}}"), "{R}", 1);
+        var game = new GoldfishGame(Deck([source], [Spell, Archmage]), null, 1, 0, null,
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true });
+        var player = game.Player!;
+        player.Open();
+        player.Resolve(0);
+        var cost = player.CostToPay(1, out _);
+        Assert.Equal(remaining, cost.Generic);
+        Assert.Single(cost.Symbols);
+        Assert.Equal(3, player.CostToPay(2, out _).Generic);
+    }
+
+    [Fact]
+    public void CostToPay_DiscountTier_RequiresCurrentCharge()
+    {
+        var source = Read("Study vessel", "Artifact — Spacecraft", "3+ | " + Discount, "{U}", 1);
+        var game = new GoldfishGame(Deck([source], [Spell]), null, 1, 0, null,
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true });
+        var player = game.Player!;
+        player.Open();
+        player.Resolve(0);
+        var ship = Assert.Single(player.Board);
+        ship.Charge = 2;
+        Assert.Equal(5, player.CostToPay(1, out _).Generic);
+        ship.Charge = 3;
+        Assert.Equal(4, player.CostToPay(1, out _).Generic);
+    }
+
     /// <summary>Native exact discount wording does not imply a copy reader.</summary>
     [Fact]
     public void Profile_ExactWording_LeavesUnsupportedCopyListenerPartial()

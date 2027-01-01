@@ -54,7 +54,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 Fields(root, "", At, "note");
                 var abilities = Get(root, At);
                 Fields(abilities, At, "any", "noncreature", "firstNoncreatureEachTurn", "drawUnlessPaid", "mayDrawUnlessPaid",
-                    "sourcePower", "drainCaster", "whileControlled", "untilEndOfTurn");
+                    "sourcePower", "drainCaster", "whileControlled", "untilEndOfTurn", "firstStrike", "doubleStrike", "infect",
+                    "flash", "station", "flying", "instantSorceryDiscount");
                 string Wording(string key)
                 {
                     string text = Text(abilities, key, At);
@@ -66,7 +67,13 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 }
                 var templates = new GoldfishCardStackAbilities(Wording("any"), Wording("noncreature"),
                     Wording("firstNoncreatureEachTurn"), Wording("drawUnlessPaid"), Wording("mayDrawUnlessPaid"),
-                    Wording("sourcePower"), Wording("drainCaster"), Wording("whileControlled"), Wording("untilEndOfTurn"));
+                    Wording("sourcePower"), Wording("drainCaster"), Wording("whileControlled"), Wording("untilEndOfTurn"),
+                    Wording("firstStrike"), Wording("doubleStrike"), Wording("infect"), Wording("flash"),
+                    Wording("station"), Wording("flying"), Wording("instantSorceryDiscount"));
+                if (!templates.TryDiscount(templates.InstantSorceryDiscount.Replace("{amount}", "{1}", StringComparison.Ordinal), out _))
+                {
+                    Error($"{At}.instantSorceryDiscount", "expected a single {amount} placeholder");
+                }
                 if (templates.StaticWard == templates.TemporaryWard || !templates.RequiredDraw.Contains("{cost}", StringComparison.Ordinal)
                     || !templates.OptionalDraw.Contains("{cost}", StringComparison.Ordinal) || !templates.Drain.Contains("{count}", StringComparison.Ordinal))
                 {

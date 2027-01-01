@@ -225,7 +225,7 @@ public static partial class GoldfishCardProfiler
         bool newTargeted = spellIsInstant && !targeted && !sweeper && effects.Count == 0
             && search is null && toBattlefield + toHand == 0 && !searchesXLands && ritualMana.Amount == 0
             && frontLines.Any(line => SentenceBoundary.Split(line).Any(GoldfishAnswerWording.IsRemoval));
-        bool instantSpeed = spellIsInstant || HasWord(keywordLines, "Flash");
+        bool instantSpeed = spellIsInstant || HasWord(keywordLines, cardRules.StackAbilities.Flash);
         Answer answers = instantSpeed && (counterspell || newCounterspell) ? Answer.Counterspell : Answer.None;
         var response = cardRules.Counterspell(fact.Name, types, fact.FrontOracleText, out bool managedCounter, out string? counterNote);
         if (managedCounter)
@@ -250,7 +250,7 @@ public static partial class GoldfishCardProfiler
             targeted = targetProfile?.Removal is not null;
             newTargeted = false;
         }
-        bool flying = (creature || spacecraft) && HasWord(keywordLines, "Flying");
+        bool flying = (creature || spacecraft) && HasWord(keywordLines, cardRules.StackAbilities.Flying);
         bool otherEvasion = (creature || spacecraft) && (OtherEvasion.IsMatch(keywordLines) || Unblockable.IsMatch(text));
         int? trampleCharge = creature || spacecraft ? TrampleCharge(text, spacecraft) : null;
         ColorMask permanentColors = HasWord(keywordLines, "Devoid") ? ColorMask.None

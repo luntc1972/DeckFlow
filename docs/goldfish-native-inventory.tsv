@@ -93,9 +93,3 @@ Wizard Class	continuous	Removes the cleanup hand limit	GoldfishPlayer.RalModels.
 Wizard Class	trigger	Places power counters for draws after leveling up	GoldfishPlayer.RalModels.cs	draw counters	missing	open	-	-
 Wizard Class	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Zefram Cochrane, Warp Pioneer	continuous	Casts an affordable artifact from the library once per turn	GoldfishPlayer.Spock.cs	library casting permission	missing	open	3	-
-[shared double strike]	profile	Admit standalone double strike under the restricted pilot	GoldfishStackPilot.cs	Combat keyword capability check	GoldfishStackCombatTests.cs	open	0	Double strike" => card.Effects is [var strike]
-[shared first strike]	profile	Admit standalone first strike under the restricted pilot	GoldfishStackPilot.cs	Combat keyword capability check	GoldfishStackCombatTests.cs	open	0	First strike" => card.Effects.Count == 0
-[shared flash]	profile	Allow a standalone Flash line next to compiled entry triggers	GoldfishStackPilot.Events.cs	Compiled timing permissions	GoldfishStackEventTests.cs	open	0	line == "Flash"
-[shared infect]	profile	Admit a single continuous infect effect on the restricted creature path	GoldfishStackPilot.cs	Combat capability check	GoldfishStackCombatTests.cs	open	0	new Effect(EffectKind.Infect, Trigger.Continuous, 1)
-[shared instant and sorcery discount]	continuous	Recognize a fixed discount of one for instants and sorceries	GoldfishOracle.cs	Filtered cost reduction	TableSpellCastPayoffTests.cs	open	0	Instant and sorcery spells you cast cost {1} less to cast
-[shared station flying]	profile	Allow station thresholds and flying beside compiled event rules	GoldfishStackPilot.Events.cs	Active station abilities	GoldfishStackStationTests.cs	open	0	line.EndsWith("+ | Flying"

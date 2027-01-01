@@ -97,6 +97,22 @@ public sealed class GoldfishStackEventTests
     }
 
     [Fact]
+    public void Cast_SearchWatcherWithUnboundKeyword_RejectsBeforePlay()
+    {
+        var slow = Archivist with { IsInstantSpeed = false };
+        Assert.Throws<NotSupportedException>(() => Run([Reader], [slow], (_, _, _) => { }));
+        var fakeTier = Archivist with
+        {
+            Station = new([4], 4),
+            HasFlying = true,
+            OracleText = Archivist.OracleText + "\nFor each creature you control 4+ | Flying",
+        };
+        Assert.Throws<NotSupportedException>(() => Run([Reader], [fakeTier], (_, _, _) => { }));
+        var valid = fakeTier with { OracleText = Archivist.OracleText + "\n4+ | Flying" };
+        Run([Reader], [valid], (_, _, _) => { });
+    }
+
+    [Fact]
     public void Cast_SearchWatcherWithUnsupportedLine_RejectsBeforePlay()
     {
         var card = Archivist with { OracleText = Archivist.OracleText + "\nWhenever another creature dies, draw a card." };

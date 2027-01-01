@@ -231,9 +231,10 @@ internal static class GoldfishOracle
                 continue;
             }
 
-            if (timing == Trigger.Continuous && IsInstantOrSorceryDiscount(text))
+            if (timing == Trigger.Continuous && rules.StackAbilities.TryDiscount(text, out int discount))
             {
-                effects.Add(new Effect(EffectKind.SpellsCostLess, timing, 1) { SpellFilter = GoldfishSpellFilter.InstantOrSorcery });
+                effects.Add(new Effect(EffectKind.SpellsCostLess, timing, discount)
+                { SpellFilter = GoldfishSpellFilter.InstantOrSorcery, MinimumCharge = charge });
                 indexes.Add(lineIndex);
                 reads.Add(lineIndex, [(0, text.Length)]);
                 continue;
@@ -381,7 +382,7 @@ internal static class GoldfishOracle
                 continue;
             }
 
-            if (timing == Trigger.Resolution && AddCombatKeywords(effects, indexes, text, charge, lineIndex))
+            if (timing == Trigger.Resolution && AddCombatKeywords(effects, indexes, text, charge, lineIndex, rules.StackAbilities))
             {
                 continue;
             }
@@ -518,7 +519,7 @@ internal static class GoldfishOracle
                 continue;
             }
 
-            if (permanent && (HistoricFromTop.IsMatch(ability) || IsInstantOrSorceryDiscount(ability)))
+            if (permanent && (HistoricFromTop.IsMatch(ability) || rules.StackAbilities.TryDiscount(ability, out _)))
             {
                 yield return (Trigger.Continuous, ability, charge, lineIndex, false);
                 continue;
@@ -560,14 +561,21 @@ internal static class GoldfishOracle
     }
 
     private static readonly Regex CombatKeyword = Pattern(
-        @"^(?<name>double strike|lifelink|infect|toxic|prowess|exalted|battle cry|myriad|mobilize|afterlife|fabricate|deathtouch|indestructible)(?: (?<number>[0-9]{1,3}))?$");
+        @"^(?<name>lifelink|toxic|prowess|exalted|battle cry|myriad|mobilize|afterlife|fabricate|deathtouch|indestructible)(?: (?<number>[0-9]{1,3}))?$");
 
     /// <summary>Adds the native effects represented by the combat keywords on the line.</summary>
-    private static bool AddCombatKeywords(List<Effect> effects, List<int> indexes, string text, int charge, int lineIndex)
+    private static bool AddCombatKeywords(List<Effect> effects, List<int> indexes, string text, int charge, int lineIndex,
+        GoldfishCardStackAbilities abilities)
     {
         int first = effects.Count;
         foreach (string keyword in text.TrimEnd('.').Split(','))
         {
+            if (abilities.CombatAbility(keyword.Trim()) is { } combat)
+            {
+                effects.Add(new Effect(combat, Trigger.Continuous, 1) { MinimumCharge = charge });
+                indexes.Add(lineIndex);
+                continue;
+            }
             Match match = CombatKeyword.Match(keyword.Trim());
             if (!match.Success)
             {
@@ -576,9 +584,7 @@ internal static class GoldfishOracle
 
             EffectKind kind = match.Groups["name"].Value.ToLowerInvariant() switch
             {
-                "double strike" => EffectKind.DoubleStrike,
                 "lifelink" => EffectKind.Lifelink,
-                "infect" => EffectKind.Infect,
                 "deathtouch" => EffectKind.Deathtouch,
                 "indestructible" => EffectKind.CombatIndestructible,
                 "toxic" => EffectKind.Toxic,
@@ -620,10 +626,6 @@ internal static class GoldfishOracle
             { LandsEnterTapped = match.Groups["tapped"].Success }
             : null;
     }
-
-    /// <summary>Recognizes the fixed discount that applies to instant and sorcery spells.</summary>
-    private static bool IsInstantOrSorceryDiscount(string text) =>
-        text.TrimEnd('.').Equals("Instant and sorcery spells you cast cost {1} less to cast", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Recognizes a supported instruction and appends its native effect.</summary>
     private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost, bool sourceEnters = false)

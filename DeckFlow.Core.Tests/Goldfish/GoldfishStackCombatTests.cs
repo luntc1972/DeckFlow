@@ -134,7 +134,9 @@ public sealed class GoldfishStackCombatTests
     [InlineData("First strike", false, 38)]
     [InlineData("Double strike", false, 36)]
     [InlineData("Double strike", true, 38)]
-    public void Run_StrikeDamage_PassesPriorityBetweenDamageSteps(string keyword, bool bounce, int life)
+    [InlineData("Double strike, vigilance", false, 36, true)]
+    [InlineData("First strike, vigilance", false, 38, true)]
+    public void Run_StrikeDamage_PassesPriorityBetweenDamageSteps(string keyword, bool bounce, int life, bool profiled = false)
     {
         TableGame game = null!;
         GoldfishStackPilot pilot = null!;
@@ -142,6 +144,7 @@ public sealed class GoldfishStackCombatTests
         bool responded = false;
         pilot = new GoldfishStackPilot
         {
+            UseCardModels = profiled,
             BeforePriority = seat =>
             {
                 if (game.Turn != 5 || seat != 0)
@@ -169,6 +172,15 @@ public sealed class GoldfishStackCombatTests
             OracleText = keyword,
             Effects = keyword == "Double strike" ? [new Effect(EffectKind.DoubleStrike, Trigger.Continuous, 1)] : [],
         };
+        if (profiled)
+        {
+            var data = GoldfishCardProfilerTests.Card("Duelist", "Creature", keyword, "{U}", 1) with
+            {
+                Power = "2",
+                Toughness = "2",
+            };
+            creature = GoldfishCardProfilerTests.Profile(data).Library.First(card => card.Name == data.Name);
+        }
         game = Table(pilot, Pack(Island, creature), Pack(Island, Unsummon));
         game.Run(default);
 
@@ -291,6 +303,24 @@ public sealed class GoldfishStackCombatTests
         game.Run(default);
 
         Assert.Equal((double?)expectedLife, life);
+    }
+
+    [Fact]
+    public void Run_PrintedInfect_RequiresMatchingCompiledAbility()
+    {
+        var infect = Body("Another infector", 10, 1) with
+        {
+            OracleText = "Infect",
+            Effects = [new Effect(EffectKind.Infect, Trigger.Continuous, 1)],
+        };
+        var game = Table(new GoldfishStackPilot(), Pack(Island, infect));
+        game.Run(default);
+        Assert.Same(game.Seats[0], game.Winner);
+        Assert.All(game.Seats.Skip(1), seat => Assert.Equal(10, seat.Poison));
+        Assert.Throws<NotSupportedException>(() =>
+            Table(new GoldfishStackPilot(), Pack(Island, infect with { Effects = [] })).Run(default));
+        Assert.Throws<NotSupportedException>(() =>
+            Table(new GoldfishStackPilot(), Pack(Island, infect with { OracleText = "Infect, vigilance" })).Run(default));
     }
 
     private static GoldfishDeck Pack(params GoldfishCard[] cards) => Deck([Blank], cards);

@@ -54,8 +54,7 @@ internal sealed partial class GoldfishStackPilot
 
         foreach (string line in card.OracleText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (line == "Flash" || card.Station is not null && (line.StartsWith("Station (", StringComparison.Ordinal)
-                || line.EndsWith("+ | Flying", StringComparison.Ordinal)))
+            if (GoldfishCardRules.Default.StackAbilities.SupportsEventKeyword(card, line))
             {
                 continue;
             }

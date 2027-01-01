@@ -709,6 +709,9 @@ public sealed record GoldfishCard
 
         /// <summary>Deal the combat damage amount to the other opponents.</summary>
         DamageOtherOpponents,
+
+        /// <summary>Deal combat damage only in the first damage step when combat is split.</summary>
+        FirstStrike,
     }
 
     /// <summary>When an effect applies.</summary>

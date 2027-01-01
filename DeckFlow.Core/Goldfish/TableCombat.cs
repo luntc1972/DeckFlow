@@ -301,6 +301,8 @@ internal static class TableCombat
     /// <summary>Reads a permanent's effective stats and combat abilities for the current damage calculation.</summary>
     private static Fighter ReadFighter(GoldfishPlayer player, GoldfishEffects.BoardStats stats, Permanent creature)
     {
+        bool firstStrike = false;
+        bool doubleStrike = false;
         bool infect = false;
         bool lifelink = false;
         bool deathtouch = false;
@@ -310,6 +312,8 @@ internal static class TableCombat
         {
             if (creature.IsActive(effect))
             {
+                firstStrike |= effect.Kind == EffectKind.FirstStrike;
+                doubleStrike |= effect.Kind == EffectKind.DoubleStrike;
                 infect |= effect.Kind == EffectKind.Infect;
                 lifelink |= effect.Kind == EffectKind.Lifelink;
                 deathtouch |= effect.Kind == EffectKind.Deathtouch;
@@ -322,7 +326,6 @@ internal static class TableCombat
         }
 
         bool splitDamage = player.Driver is Seat { Game.StackPilot: not null };
-        var strike = splitDamage ? creature.Card.OracleText : null;
         // Legacy combat has a single damage step. Keep its estimate local to combat.
         int power = Math.Max(0, stats.Power(creature));
         if (!splitDamage && creature.TemporaryDoubleStrike)
@@ -331,7 +334,7 @@ internal static class TableCombat
         }
         return new Fighter(player, creature, power,
             stats.Toughness(creature), infect, toxic, lifelink, stats.HasFlying(creature), deathtouch, indestructible,
-            strike == "First strike", strike == "Double strike" || splitDamage && creature.TemporaryDoubleStrike);
+            splitDamage && firstStrike, splitDamage && (doubleStrike || creature.TemporaryDoubleStrike));
     }
 
     /// <summary>Checks whether an opposing blocker can engage the attacker without an unfavorable exchange.</summary>

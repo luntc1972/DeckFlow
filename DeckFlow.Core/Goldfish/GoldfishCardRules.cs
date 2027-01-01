@@ -467,6 +467,10 @@ public sealed class GoldfishCardRules
     {
         if (card.Lines.Count == 0 && card.OracleText.Length != 0 && _cards.GetValueOrDefault(card.Name)?.Enabled != false)
         {
+            if (card.IsCreature && card.OracleText == StackAbilities.FirstStrike && card.Effects.Count == 0)
+            {
+                return card with { Effects = [new GoldfishCard.Effect(GoldfishCard.EffectKind.FirstStrike, GoldfishCard.Trigger.Continuous, 1)] };
+            }
             return StackAbilities.BindHexproof(card, card.OracleText, 0);
         }
         if (card.OracleText.Length != 0 || card.Lines.Count != 0 || card.Rules.Count != 0

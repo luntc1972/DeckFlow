@@ -162,14 +162,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             {
                 return false;
             }
-            return card.Types == CardType.Creature && card.OracleText switch
-            {
-                "First strike" => card.Effects.Count == 0,
-                "Double strike" => card.Effects is [var strike] && strike == new Effect(EffectKind.DoubleStrike, Trigger.Continuous, 1),
-                "" => card.Effects.All(SupportedTrigger) || card.Effects is [var ability]
-                    && ability == new Effect(EffectKind.Infect, Trigger.Continuous, 1),
-                _ => false,
-            };
+            return card.Types == CardType.Creature && (GoldfishCardRules.Default.StackAbilities.SupportsCombatAbility(card)
+                || (card.OracleText.Length == 0 && card.Effects.All(SupportedTrigger)));
         }
         if (card.Effects.Count != 0 || card.Rules.Count != 0)
         {
