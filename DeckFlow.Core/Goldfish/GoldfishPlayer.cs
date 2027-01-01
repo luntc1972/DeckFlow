@@ -1501,16 +1501,17 @@ internal sealed partial class GoldfishPlayer
             MillComboSource = comboSource;
         }
 
-        int remaining = Math.Max(0, _remaining - count);
+        int previous = _remaining;
+        int remaining = Math.Max(0, previous - count);
+        // Release the milled slots before the last graveyard event can return the batch.
+        _remaining = remaining;
         if (TracksGraveyard)
         {
-            for (int i = _remaining - 1; i >= remaining; i--)
+            for (int i = previous - 1; i >= remaining; i--)
             {
                 RecordGraveyardCard(_library[i], endOfBatch: i == remaining);
             }
         }
-
-        _remaining = remaining;
     }
 
     /// <summary>Records when a paired simulation first accessed the given deck slot.</summary>

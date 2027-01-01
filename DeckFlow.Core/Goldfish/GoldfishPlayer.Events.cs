@@ -94,8 +94,9 @@ internal sealed partial class GoldfishPlayer
             if ((source.Land && effect.MinimumArtifacts == 0)
                 || (effect.MinimumArtifacts > 0 && ArtifactCount < effect.MinimumArtifacts)
                 || (effect.RequiresDescendEight && !HasDescendEight)
-                // A subtype-specific listener can see a nontoken Food. Token-only listeners cannot.
-                || (trigger == Trigger.TokenSacrificed && subject is { Id: >= 0 } && effect.TokenType is null)
+                // Subtype listeners can see nontoken Foods and Clues. Token-only listeners cannot.
+                || (trigger is Trigger.TokenSacrificed or Trigger.ClueSacrificed && subject is { Id: >= 0 }
+                    && effect.Trigger == Trigger.TokenSacrificed && effect.TokenType is null)
                 || (effect.Kind == EffectKind.Afterlife && source != subject)
                 || (effect.Trigger == Trigger.OtherNontokenCreatureEnters && source == subject))
             {
@@ -251,7 +252,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Fires the declared attacker's supported effects and commander attack events.</summary>
-    internal void FireAttackTriggers(Permanent creature)
+    internal void FireAttackTriggers(Permanent creature, int? defendingSeat = null)
     {
         if (_models.HasSpockModels)
         {
@@ -261,18 +262,21 @@ internal sealed partial class GoldfishPlayer
         {
             AttackRal(creature);
         }
-        if (creature.Card.Name == "Ulamog, the Infinite Gyre" && Driver is TableGame.Seat attacker
-            && attacker.Game.OpponentWithHighestThreat(attacker) is { } opponent)
-        {
-            var sacrifices = opponent.Player.Board.OrderBy(p => p.Card.ManaValue).Take(4).ToArray();
-            opponent.Player.QueueCreatureDeaths(sacrifices.Where(p => p.Creature).ToArray());
-            opponent.Player.PutInGraveyard(sacrifices);
-            opponent.Player.ResolveTriggers();
-        }
         GoldfishCasal.AttackWithCasal(this, creature);
-        GoldfishEffects.Apply(this, creature.Card, Trigger.SelfAttack, creature);
+        GoldfishEffects.Apply(this, creature.Card, Trigger.SelfAttack, creature, defendingSeat: defendingSeat);
         Policy.Search.Resolve(creature.Card, Trigger.SelfAttack, creature.Charge);
         CommanderEnteredOrAttacked(creature);
+    }
+
+    internal void ResolveAnnihilator(int count, int? defendingSeat)
+    {
+        if (Driver is not TableGame.Seat attacker || defendingSeat is not int position || position == attacker.Position
+            || attacker.Game.Seats[position] is not { Loss: null } defender)
+        {
+            return;
+        }
+
+        defender.Player.SacrificeCheapestPermanents(count);
     }
 
     /// <summary>Queues effects listening for a controlled commander's entry or attack.</summary>

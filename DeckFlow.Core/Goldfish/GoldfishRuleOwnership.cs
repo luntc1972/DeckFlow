@@ -50,6 +50,6 @@ internal static class GoldfishRuleOwnership
             "Proft's Eidetic Memory" or
             "The Eternity Elevator" or "The Lord Master of Hell" or
             "The Mind Stone" or "The Ozolith" or "The Soul Stone" or "U.S.S. Defiant, Tough Little Ship" or
-            "U.S.S. Prometheus, Prototype" or "U.S.S. Stargazer, Here and There" or "Ulamog, the Infinite Gyre" or
+            "U.S.S. Prometheus, Prototype" or "U.S.S. Stargazer, Here and There" or
             "Walking Ballista" or "Wizard Class";
 }

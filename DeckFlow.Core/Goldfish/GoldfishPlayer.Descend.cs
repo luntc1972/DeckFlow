@@ -77,16 +77,16 @@ internal sealed partial class GoldfishPlayer
 
     internal IReadOnlyList<int> Graveyard => _graveyard is null ? Array.Empty<int>() : _graveyard;
     private int _graveyardPermanents;
-    private bool _shufflePending;
+    private int _pendingGraveyardShuffles;
 
     internal bool HasDescendEight => _graveyardPermanents >= 8;
     internal int DescendShortfall => _tracksDescend ? Math.Max(0, 8 - _graveyardPermanents) : 0;
 
-    private bool TracksGraveyard => _models.HasGraveyardRecovery || HasManaModels || _models.HasLandModels || _tracksDescend
+    private bool TracksGraveyard => _models.HasGraveyardShuffle || _models.HasGraveyardRecovery || HasManaModels || _models.HasLandModels || _tracksDescend
         || _models.TransmuteSources.Count > 0 || _models.HasDoctorModels || _models.HasSpockModels
         || _models.HasRalModels || _models.HasCounselModels || Driver is TableGame.Seat { Game.StackPilot: not null };
 
-    /// <summary>Counts original card faces, excluding tokens and commanders sent to the command zone.</summary>
+    /// <summary>Commanders can trigger the move before the command-zone choice, but never stay in this graveyard.</summary>
     internal void RecordGraveyardCard(int id, bool endOfBatch = true)
     {
         if (!TracksGraveyard)
@@ -94,33 +94,66 @@ internal sealed partial class GoldfishPlayer
             return;
         }
 
-        if (id >= CommanderCount)
+        if (id >= 0 && _graveyard?.Contains(id) != true)
         {
-            if (_graveyard?.Contains(id) == true)
-            {
-                return;
-            }
-
-            (_graveyard ??= new()).Add(id);
-            if (_graveyardVersions is not null)
-            {
-                _graveyardVersions[id]++;
-            }
             var card = Card(id);
-            _shufflePending |= card.Name == "Ulamog, the Infinite Gyre";
-            if (card.IsPermanent || card.IsLand)
+            if (id >= CommanderCount)
             {
-                _graveyardPermanents++;
+                (_graveyard ??= new()).Add(id);
+                if (_graveyardVersions is not null)
+                {
+                    _graveyardVersions[id]++;
+                }
+                if (card.IsPermanent || card.IsLand)
+                {
+                    _graveyardPermanents++;
+                }
+            }
+            if (_models.HasGraveyardShuffle && card.ShufflesGraveyard)
+            {
+                if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot })
+                {
+                    pilot.CaptureGraveyardShuffle(this, id, card.Effects.First(e => e.Kind == EffectKind.ShuffleGraveyard));
+                }
+                else
+                {
+                    _pendingGraveyardShuffles++;
+                }
             }
         }
 
-        // Ulamog clears the entire simultaneous batch, including cards processed after it.
-        if (endOfBatch && _shufflePending)
+        if (endOfBatch)
         {
-            _graveyard?.Clear();
-            _graveyardPermanents = 0;
-            _shufflePending = false;
+            FinishGraveyardBatch();
         }
+    }
+
+    private void FinishGraveyardBatch()
+    {
+        // The legacy policy returns eligible creatures before shuffling the remaining cards.
+        // The pilot captured each occurrence separately and allows responses.
+        while (_pendingGraveyardShuffles > 0)
+        {
+            _pendingGraveyardShuffles--;
+            ShuffleGraveyard();
+        }
+    }
+
+    internal void ShuffleGraveyard()
+    {
+        if (_graveyard is { } cards)
+        {
+            foreach (int id in cards)
+            {
+                if (!Library.Contains(id) && !Hand.Contains(id) && !Board.Exists(piece => piece.Id == id))
+                {
+                    PutOnTop(id);
+                }
+            }
+            cards.Clear();
+        }
+        _graveyardPermanents = 0;
+        Shuffle();
     }
 
     /// <summary>Removes the original card before returning it to another zone.</summary>
@@ -143,8 +176,9 @@ internal sealed partial class GoldfishPlayer
     internal void PutInGraveyard(Permanent permanent)
     {
         RemoveFromBoard(permanent);
-        RecordGraveyardCard(permanent.Id);
+        RecordGraveyardCard(permanent.Id, endOfBatch: false);
         LeaveCardModels(permanent);
+        FinishGraveyardBatch();
     }
 
     /// <summary>Records a single simultaneous group of deaths before resolving graveyard triggers.</summary>
@@ -153,12 +187,13 @@ internal sealed partial class GoldfishPlayer
         for (int i = 0; i < dying.Count; i++)
         {
             RemoveFromBoard(dying[i]);
-            RecordGraveyardCard(dying[i].Id, endOfBatch: i == dying.Count - 1);
+            RecordGraveyardCard(dying[i].Id, endOfBatch: false);
         }
         foreach (var permanent in dying)
         {
             LeaveCardModels(permanent);
         }
+        FinishGraveyardBatch();
     }
 
     /// <summary>Prioritizes reaching eight, then keeps one card to start the drain if the life payment is safe.</summary>
@@ -182,7 +217,7 @@ internal sealed partial class GoldfishPlayer
                 for (int i = _remaining - 1; i >= _remaining - 2; i--)
                 {
                     var card = Card(_library[i]);
-                    if ((card.IsPermanent || card.IsLand) && card.Name != "Ulamog, the Infinite Gyre")
+                    if (card.CanRemainForDescend)
                     {
                         SwapLibraryCards(i, _remaining - 1);
                         bury = 1;

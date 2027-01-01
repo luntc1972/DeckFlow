@@ -46,7 +46,6 @@ internal sealed partial class GoldfishPlayer
         "The Mind Stone" => "Pays to harness and blinks a nonland permanent at end step.",
         "The Soul Stone" => "Pays and exiles a creature to harness, then reanimates at upkeep.",
         "Toxic Deluge" => "Pays life for a creature toughness reduction.",
-        "Ulamog, the Infinite Gyre" => "Annihilator four and graveyard shuffle.",
         "Zuran Orb" => "Trades a land for life when low or driving a draw engine.",
         "Cyclonic Rift" => "Table interaction supports single-target and overloaded bounce.",
         _ => null,

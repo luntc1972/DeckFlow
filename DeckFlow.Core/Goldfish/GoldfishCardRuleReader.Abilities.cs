@@ -44,6 +44,26 @@ internal sealed partial class GoldfishCardRuleReader
         {
             Error(at + ".requires", "expected an artifact or creature for this ability");
         }
+        if (when == "selfAttack" && kind == "annihilator")
+        {
+            Fields(item, at, "line", "requires", "when", "kind", "count");
+            int count = Count(item, "count", at, 100);
+            if ((required & CardType.Creature) == 0 || line != $"Annihilator {count}")
+            {
+                Error(at + ".line", "expected the printed annihilator keyword and count on a creature");
+            }
+            return new(line, required, new Effect(EffectKind.Annihilator, Trigger.SelfAttack, count));
+        }
+        if (when == "graveyardFromAnywhere" && kind == "shuffleGraveyard")
+        {
+            Fields(item, at, "line", "requires", "when", "kind");
+            const string Tail = " is put into a graveyard from anywhere, its owner shuffles their graveyard into their library.";
+            if (line != $"When {GoldfishOracle.ShortName(card)}{Tail}" && line != $"When {card}{Tail}" && line != "When this card" + Tail)
+            {
+                Error(at + ".line", "expected the complete graveyard trigger referring to this card");
+            }
+            return new(line, required, new Effect(EffectKind.ShuffleGraveyard, Trigger.GraveyardFromAnywhere, 1));
+        }
         if (when == "activation" && kind == "discardMana")
         {
             return DiscardMana(item, at, line, required);

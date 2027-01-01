@@ -310,14 +310,6 @@ U.S.S. Stargazer, Here and There	trigger	Add the attacking token to the same sol
 U.S.S. Stargazer, Here and There	trigger	Creates a flying 4/3 attacking token for this combat	GoldfishPlayer.Spock.cs	temporary attacking token	missing	open	1	-
 U.S.S. Stargazer, Here and There	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 U.S.S. Stargazer, Here and There	trigger	Add created attacking tokens after attack triggers	TableCombat.cs	Attacking token membership	missing	open	0	attacker.Player.AddStargazerAttackers(stillAttacking);
-Ulamog, the Infinite Gyre	policy	Exclude graveyard reshufflers when choosing discards for descend	GoldfishMana.Discard.cs	Graveyard replacement awareness	missing	open	1	-
-Ulamog, the Infinite Gyre	trigger	Forces four sacrifices on attack	GoldfishPlayer.Counsel.cs	annihilator	missing	open	1	-
-Ulamog, the Infinite Gyre	trigger	Shuffles the graveyard back into the library	GoldfishPlayer.Counsel.cs	graveyard shuffle	missing	open	-	-
-Ulamog, the Infinite Gyre	policy	Do not count a reshuffler toward a surveil threshold	GoldfishPlayer.Descend.cs	Graveyard viability filter	missing	open	2	-
-Ulamog, the Infinite Gyre	replacement	Flag a graveyard batch for reshuffling	GoldfishPlayer.Descend.cs	Graveyard entry trigger	StarvingRevenantTests.cs	open	-	-
-Ulamog, the Infinite Gyre	targeting	Choose the highest-threat rival and its four cheapest permanents	GoldfishPlayer.Events.cs	Attack sacrifice selection	missing	open	1	-
-Ulamog, the Infinite Gyre	trigger	Sacrifice four permanents on attack	GoldfishPlayer.Events.cs	Annihilator event	missing	open	-	-
-Ulamog, the Infinite Gyre	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Undo	targeting	Require exactly two creature targets	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	BounceTwo => targets.Length == 2
 Unsummon	targeting	Return a single creature to hand	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	BounceOne => SimpleInstant(card, ManaColor.Blue)
 Unsummon	policy	Count affordable single-target bounce spells for combat	GoldfishStackPilot.Targets.cs	Joint response affordability	GoldfishStackTargetTests.cs	open	-	player.Card(id).OracleText != BounceOne

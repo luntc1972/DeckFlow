@@ -100,6 +100,8 @@ Each `line` must match one front-face line, including any quoted grant. Omit rem
 
 | `when` | `kind` | Other fields and behavior |
 |---|---|---|
+| `selfAttack` | `annihilator` | Use a creature and set `count` to match the keyword, from 1 to 100. The defending player sacrifices that many permanents or all they control if fewer. |
+| `graveyardFromAnywhere` | `shuffleGraveyard` | Give the complete printed trigger, including the name or “this card”. The pilot shuffles the owner’s graveyard on resolution even if the card that triggered it has since moved. See [Ulamog](../DeckFlow.Core/Goldfish/CardRules/ulamog-the-infinite-gyre.json). |
 | `opponentDrawsCard` | `treasureUnlessPaid` | Use the entire two-sentence line and the matching generic `cost` from `"{1}"` to `"{99}"`. The drawing opponent chooses whether to pay on resolution. See [Smothering Tithe](../DeckFlow.Core/Goldfish/CardRules/smothering-tithe.json). |
 | `activation` | `discardMana` | Each activation discards one card. Set `color` to a single mana color or `colorless`, `count` from 1 to 10, and `tap` to `true` or `false`. A tap ability may also specify a one-symbol `cost` such as `"{B}"`. The printed line must match the costs and output exactly. See [Skirge Familiar](../DeckFlow.Core/Goldfish/CardRules/skirge-familiar.json) and [Bog Witch](../DeckFlow.Core/Goldfish/CardRules/bog-witch.json). |
 | `activation` | `graveyardToHand` | Set `target` to `historic`, `artifact` or `creature`. Set `sacrificeFood` to the printed cost (1 to 100). Choose a card in your graveyard before paying. The pilot spends Food tokens first and can also sacrifice Food artifacts. A card that leaves and returns to the graveyard is a new object and the ability loses its target. |

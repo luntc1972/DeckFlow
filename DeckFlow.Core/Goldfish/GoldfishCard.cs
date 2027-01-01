@@ -68,6 +68,9 @@ public sealed record GoldfishCard
     /// <summary>Whether the spell resolves as a permanent.</summary>
     public bool IsPermanent { get; init; }
 
+    internal bool ShufflesGraveyard => Effects.Any(effect => effect.Kind == EffectKind.ShuffleGraveyard);
+    internal bool CanRemainForDescend => (IsLand || IsPermanent) && !ShufflesGraveyard;
+
     /// <summary>Front-face types used to match tutors.</summary>
     public CardType Types { get; init; }
 
@@ -596,6 +599,12 @@ public sealed record GoldfishCard
 
         /// <summary>Return a targeted card from the controller's graveyard to hand.</summary>
         GraveyardToHand,
+
+        /// <summary>Have the defending player sacrifice permanents when this creature attacks.</summary>
+        Annihilator,
+
+        /// <summary>Shuffle the owner's current graveyard into their library.</summary>
+        ShuffleGraveyard,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -724,6 +733,9 @@ public sealed record GoldfishCard
 
         /// <summary>Fires when another nontoken creature enters under the controller's control.</summary>
         OtherNontokenCreatureEnters,
+
+        /// <summary>When this card goes to its owner's graveyard from any zone.</summary>
+        GraveyardFromAnywhere,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>

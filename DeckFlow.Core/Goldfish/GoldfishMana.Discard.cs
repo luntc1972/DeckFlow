@@ -25,7 +25,7 @@ internal sealed partial class GoldfishMana
         foreach (int id in player.Hand)
         {
             var card = player.Card(id);
-            if ((card.IsPermanent || card.IsLand) && card.Name != "Ulamog, the Infinite Gyre"
+            if (card.CanRemainForDescend
                 && CanDiscardForMana(id, -1, []))
             {
                 discards[count++] = id;

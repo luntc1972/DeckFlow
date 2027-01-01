@@ -78,18 +78,26 @@ internal static class GoldfishEffects
     }
 
     /// <summary>Applies the active effects on the requested card that match the event.</summary>
-    internal static void Apply(GoldfishPlayer player, GoldfishCard card, Trigger trigger, GoldfishPlayer.Permanent? source, int damage = 0, bool free = false)
+    internal static void Apply(GoldfishPlayer player, GoldfishCard card, Trigger trigger, GoldfishPlayer.Permanent? source,
+        int damage = 0, bool free = false, int? defendingSeat = null)
     {
         bool poisonedOpponents = false;
-        foreach (Effect effect in card.Effects)
+        for (int index = 0; index < card.Effects.Count; index++)
         {
+            var effect = card.Effects[index];
             if (!Matches(effect.Trigger, trigger) || player.Driver.Finished
                 || (source?.Charge ?? 0) < effect.MinimumCharge || (free && effect.AmountFromX))
             {
                 continue;
             }
 
-            ApplyEffect(player, effect, source, damage, deferPoisonOutcome: true);
+            int? defender = effect.Kind == EffectKind.Annihilator ? defendingSeat : null;
+            if (defender is not null && source is not null && player.Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot })
+            {
+                pilot.CaptureEffect(player, source, index, null, 0, defender);
+                continue;
+            }
+            ApplyEffect(player, effect, source, damage, casterPosition: defender, deferPoisonOutcome: true);
             poisonedOpponents |= effect.Kind == EffectKind.PoisonEachOpponent;
         }
 
@@ -135,6 +143,12 @@ internal static class GoldfishEffects
         int amount = effect.AmountFromLifeEvent || effect.AmountFromDamage ? eventAmount : fixedAmount;
         switch (effect.Kind)
         {
+            case EffectKind.ShuffleGraveyard:
+                player.ShuffleGraveyard();
+                break;
+            case EffectKind.Annihilator:
+                player.ResolveAnnihilator(amount, casterPosition);
+                break;
             case EffectKind.AnimateArtifacts:
                 foreach (var artifact in player.Board)
                 {

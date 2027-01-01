@@ -97,6 +97,65 @@ internal sealed partial class GoldfishPlayer
         return true;
     }
 
+    // Annihilator sacrifices a simultaneous batch. Pooled resources are zero-value
+    // permanents and need no battlefield objects, even for a very large pool.
+    private void SacrificeCheapestPermanents(int count)
+    {
+        Span<int> pooled = stackalloc int[_tokens.Length];
+        pooled.Clear();
+        if (!_trackArtifactTokens)
+        {
+            for (int i = 0; i < _tokens.Length && count > 0; i++)
+            {
+                pooled[i] = Math.Min(_tokens[i], count);
+                count -= pooled[i];
+                if (pooled[i] > 0)
+                {
+                    QueueResourceSacrifices((GoldfishTokenType)i, pooled[i]);
+                }
+            }
+        }
+
+        var chosen = Board.Where(piece => !piece.Removed)
+            .OrderBy(piece => piece.Card.ManaValue)
+            .ThenBy(piece => piece.Id >= 0)
+            .Take(count).ToArray();
+        foreach (var piece in chosen)
+        {
+            if (piece.ResourceToken is { } resource)
+            {
+                QueueResourceSacrifices(resource, 1);
+            }
+            else if (piece.Id < 0)
+            {
+                QueueTrigger(Trigger.TokenSacrificed, piece);
+            }
+            else if (piece.Artifact)
+            {
+                for (int i = 0; i < _tokens.Length; i++)
+                {
+                    var type = (GoldfishTokenType)i;
+                    if (piece.Card.Subtypes.Contains(type.ToString(), StringComparer.OrdinalIgnoreCase))
+                    {
+                        var trigger = type == GoldfishTokenType.Clue ? Trigger.ClueSacrificed : Trigger.TokenSacrificed;
+                        QueueTrigger(trigger, piece, tokenType: type);
+                    }
+                }
+            }
+        }
+        if (chosen.Any(piece => piece.Creature))
+        {
+            QueueCreatureDeaths(chosen.Where(piece => piece.Creature).ToArray());
+        }
+
+        for (int i = 0; i < pooled.Length; i++)
+        {
+            _tokens[i] -= pooled[i];
+        }
+        PutInGraveyard(chosen);
+        ResolveTriggers();
+    }
+
     /// <summary>Use available Food tokens before sacrificing other Food artifacts, including tapped Foods.</summary>
     internal bool TrySacrificeFoods(int count, bool spend)
     {

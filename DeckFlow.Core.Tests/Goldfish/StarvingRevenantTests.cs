@@ -21,6 +21,9 @@ public sealed class StarvingRevenantTests
     private static readonly GoldfishCard Skirge = Profile(Card("Skirge Familiar", "Creature — Phyrexian Imp",
         "Discard a card: Add {B}.", "{4}{B}", 3)).Library.Single(c => c.Name == "Skirge Familiar");
 
+    private static readonly GoldfishCard Ulamog = Profile(Card("Ulamog, the Infinite Gyre", "Legendary Creature — Eldrazi",
+        GoldfishGraveyardShuffleTests.Printed, "{11}", 11)).Library.Single(card => card.Name == "Ulamog, the Infinite Gyre");
+
     /// <summary>Reproduces the catalog credit without a qualifying graveyard or draw event.</summary>
     [Fact]
     public void CheckCombo_RevenantWithoutDescend_DoesNotWin()
@@ -133,7 +136,6 @@ public sealed class StarvingRevenantTests
     [Fact]
     public void DiscardCard_Ulamog_ClearsDescend()
     {
-        var ulamog = Land with { Name = "Ulamog, the Infinite Gyre", IsLand = false, IsPermanent = true };
         Play((game, seat) =>
         {
             var player = seat.Player;
@@ -145,7 +147,7 @@ public sealed class StarvingRevenantTests
             Assert.True(player.HasDescendEight);
             player.DiscardCard(9);
             Assert.False(player.HasDescendEight);
-        }, ulamog, Land, Blank);
+        }, Ulamog, Land, Blank);
     }
 
     /// <summary>A shuffle clears all cards moved at once, regardless of library order.</summary>
@@ -154,12 +156,11 @@ public sealed class StarvingRevenantTests
     [InlineData(false)]
     public void MillFromTop_UlamogAndEightLandsTogether_ClearsWholeBatch(bool first)
     {
-        var ulamog = Blank with { Name = "Ulamog, the Infinite Gyre", IsPermanent = true };
         Play((game, seat) =>
         {
             seat.Player.MillFromTop(9);
             Assert.False(seat.Player.HasDescendEight);
-        }, Land, Blank, Blank, first ? ulamog : Land, Land, Land, Land, Land, Land, Land, Land, first ? Land : ulamog);
+        }, Land, Blank, Blank, first ? Ulamog : Land, Land, Land, Land, Land, Land, Land, Land, first ? Land : Ulamog);
     }
 
     /// <summary>Opens on Revenant and six lands, draws two more cards and resolves the pair.</summary>

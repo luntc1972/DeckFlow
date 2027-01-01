@@ -1,0 +1,19 @@
+{
+  "card": "Ulamog, the Infinite Gyre",
+  "note": "On attack the defending player sacrifices four permanents. On entering the graveyard, shuffle it into its owner's library.",
+  "abilities": [
+    {
+      "line": "Annihilator 4",
+      "requires": "creature",
+      "when": "selfAttack",
+      "kind": "annihilator",
+      "count": 4
+    },
+    {
+      "line": "When Ulamog is put into a graveyard from anywhere, its owner shuffles their graveyard into their library.",
+      "requires": "creature",
+      "when": "graveyardFromAnywhere",
+      "kind": "shuffleGraveyard"
+    }
+  ]
+}

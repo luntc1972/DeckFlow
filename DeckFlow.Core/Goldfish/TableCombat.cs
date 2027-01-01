@@ -110,7 +110,7 @@ internal static class TableCombat
         int winotaLooks = winotaSources == 0 ? 0 : winotaSources * declared.Count(creature => !GoldfishWinota.IsHuman(creature.Card));
         foreach (Permanent creature in declared)
         {
-            attacker.Player.FireAttackTriggers(creature);
+            attacker.Player.FireAttackTriggers(creature, defender.Position);
             if (attacker.Loss is not null || defender.Loss is not null)
             {
                 break;

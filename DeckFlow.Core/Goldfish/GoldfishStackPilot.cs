@@ -17,8 +17,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         GoldfishPlayer.GraveyardTarget? GraveyardTarget = null, GoldfishPlayer.ChannelChoice? Channel = null,
         GoldfishSagaChapter? Chapter = null, GoldfishSearch.EntryTrigger? EntrySearch = null)
     {
-        // Channel has no battlefield source. It is never a spell or a second card to move on completion.
-        internal bool IsAbility => Source is not null || Station is not null || Ability != ModelAbility.None || Channel is not null;
+        // Channel and graveyard triggers lack a battlefield source. Neither moves a second card on completion.
+        internal bool IsAbility => Source is not null || Effect is not null || Station is not null || Ability != ModelAbility.None || Channel is not null;
     }
 
     internal sealed record ModelSpell(GoldfishCard Spell, TableRemoval.Target Target, int Counters, bool Wins, int Charge);
@@ -459,6 +459,9 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         Capture(owner, new Item(source.Id, Source: source, Effect: source.Card.Effects[index], Caster: caster, Amount: amount, Subject: subject));
     }
+
+    internal void CaptureGraveyardShuffle(GoldfishPlayer owner, int cardId, Effect effect) =>
+        Capture(owner, new Item(cardId, Effect: effect));
 
     internal void CaptureRule(GoldfishPlayer owner, GoldfishPlayer.Permanent source, GoldfishRuleAction action, GoldfishPlayer caster) =>
         Capture(owner, new Item(source.Id, Source: source, Action: action, Caster: ((TableGame.Seat)caster.Driver).Position));
