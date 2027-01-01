@@ -519,15 +519,50 @@ internal static class GoldfishEffects
             && source.Card.Effects.Any(effect => effect.Kind == EffectKind.GrantArtifactFlying && source.IsActive(effect))));
 
     /// <summary>Reuses battlefield-wide modifiers when reading statistics for several permanents.</summary>
-    internal sealed class BoardStats(GoldfishPlayer player)
+    internal sealed class BoardStats
     {
-        private readonly GoldfishPlayer _player = player;
-        private readonly GoldfishPlayer.Permanent[] _teamPumps = player.Board
-            .Where(source => !source.Land && source.Card.Effects.Any(effect => effect.Trigger == Trigger.Continuous
-                && effect.Kind == EffectKind.TeamPump && source.IsActive(effect))).ToArray();
-        private readonly GoldfishPlayer.Permanent[] _artifactFlight = player.Board
-            .Where(source => source.Card.Effects.Any(effect => effect.Kind == EffectKind.GrantArtifactFlying && source.IsActive(effect))).ToArray();
-        private readonly int _noncreatureTokens = player.NoncreatureTokenCount();
+        private readonly GoldfishPlayer _player;
+        private readonly List<GoldfishPlayer.Permanent> _teamPumps = [];
+        private readonly List<GoldfishPlayer.Permanent> _artifactFlight = [];
+        private readonly int _noncreatureTokens;
+
+        /// <summary>Collects active battlefield modifiers in board order.</summary>
+        internal BoardStats(GoldfishPlayer player)
+        {
+            _player = player;
+            bool hasNoncreatureTokenPump = false;
+            foreach (var source in player.Board)
+            {
+                bool pumpsStats = false;
+                bool grantsArtifactFlying = false;
+                foreach (Effect effect in source.Card.Effects)
+                {
+                    if (!source.Land && effect.Trigger == Trigger.Continuous
+                        && effect.Kind is EffectKind.TeamPump or EffectKind.NoncreatureTokenPump
+                        && source.IsActive(effect))
+                    {
+                        pumpsStats = true;
+                        hasNoncreatureTokenPump |= effect.Kind == EffectKind.NoncreatureTokenPump;
+                    }
+                    else if (effect.Kind == EffectKind.GrantArtifactFlying && source.IsActive(effect))
+                    {
+                        grantsArtifactFlying = true;
+                    }
+                }
+
+                if (pumpsStats)
+                {
+                    _teamPumps.Add(source);
+                }
+
+                if (grantsArtifactFlying)
+                {
+                    _artifactFlight.Add(source);
+                }
+            }
+
+            _noncreatureTokens = hasNoncreatureTokenPump ? player.NoncreatureTokenCount() : 0;
+        }
 
         /// <summary>Computes a creature's current power from base statistics, counters, and applicable modifiers.</summary>
         internal int Power(GoldfishPlayer.Permanent creature) => Stat(_player, creature, false, _teamPumps, _noncreatureTokens);

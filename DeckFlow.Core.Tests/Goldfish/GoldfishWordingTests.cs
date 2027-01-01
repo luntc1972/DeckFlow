@@ -748,6 +748,10 @@ public sealed class GoldfishWordingTests
 
         Assert.Equal(animated ? 4 : 5, GoldfishEffects.Power(player, permanent));
         Assert.Equal(animated ? 4 : 5, GoldfishEffects.Toughness(player, permanent));
+
+        var boardStats = new GoldfishEffects.BoardStats(player);
+        Assert.Equal(animated ? 4 : 5, boardStats.Power(permanent));
+        Assert.Equal(animated ? 4 : 5, boardStats.Toughness(permanent));
     }
 
     /// <summary>Uses the Third Doctor's Food mode at low life or Clue mode with an empty hand.</summary>

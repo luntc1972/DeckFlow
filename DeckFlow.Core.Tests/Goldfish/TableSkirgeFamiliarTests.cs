@@ -81,6 +81,21 @@ public sealed class TableSkirgeFamiliarTests
         });
     }
 
+    /// <summary>Skirge can fund the spell only when the pilot can afford the Talisman's damage.</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(40, true)]
+    public void TryActivateDiscardManaFor_SkirgeWithTalisman_RequiresSpendableLife(int life, bool canActivate) =>
+        AssertDiscardManaWithTalisman(Skirge, life, canActivate);
+
+    /// <summary>Bog Witch can fund the spell only when the pilot can afford the Talisman's damage.</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(40, true)]
+    public void TryActivateDiscardManaFor_BogWitchWithTalisman_RequiresSpendableLife(int life, bool canActivate) =>
+        AssertDiscardManaWithTalisman(Read("Bog Witch", "Creature", "{B}, {T}, Discard a card: Add {B}{B}{B}.", "{2}{B}", 3),
+            life, canActivate);
+
     /// <summary>Actual mana can pay for a known line once all protected pieces remain available.</summary>
     [Fact]
     public void CastNext_SkirgeMana_PaysForAvailableWinningCombo()
@@ -112,6 +127,45 @@ public sealed class TableSkirgeFamiliarTests
         GoldfishCard piece = win ? Piece : Read(Piece.Name, "Creature", "", "{W}", 1);
         decks[0] = Deck([Blank], [Skirge, Feast, Spell, piece, Link, Blank, Blank], new GoldfishCombo([Piece.Name, Link.Name]));
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
+    }
+
+    /// <summary>Checks planning and activation when the spell needs both discard mana and a colored Talisman payment.</summary>
+    private static void AssertDiscardManaWithTalisman(GoldfishCard engine, int life, bool canActivate)
+    {
+        var talisman = Blank with
+        {
+            Name = "Talisman of Creativity",
+            IsPermanent = true,
+            Types = CardType.Artifact,
+            PermanentMana = new Mana(ManaColor.Blue | ManaColor.Red | ManaColor.Colorless, 1),
+        };
+        var swamp = Land with { Name = "Swamp", LandMana = new Mana(ManaColor.Black, 1), LandTypes = ManaColor.Black };
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [engine, talisman, Blank, swamp]);
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
+        game.Run(default, caster =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            caster.Life = life;
+            var player = caster.Player;
+            Add(player, engine, 1, 0);
+            player.Resolve(2);
+            player.EnterLand(4, false);
+            player.Hand.Clear();
+            player.Hand.Add(3);
+            var cost = new Cost { Symbols = [new Symbol(ManaColor.Black), new Symbol(ManaColor.Black), new Symbol(ManaColor.Blue)] };
+
+            Assert.Equal(canActivate, player.Mana.CanPayAfterDiscardMana(cost));
+            Assert.Equal(canActivate, player.Mana.TryActivateDiscardManaFor(cost));
+            if (!canActivate)
+            {
+                Assert.Equal(new[] { 3 }, player.Hand);
+            }
+        });
     }
 
     /// <summary>Places a fixture permanent on the battlefield for Skirge Familiar tests.</summary>

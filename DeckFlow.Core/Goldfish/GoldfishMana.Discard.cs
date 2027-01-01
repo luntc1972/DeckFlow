@@ -125,7 +125,7 @@ internal sealed partial class GoldfishMana
 
             seedExcluded[^1] = witch.Id;
             Refresh(seedExcluded);
-            if (!CanPay(BogWitchSeed, tax: 0, reserve: null, life))
+            if (!CanPayForecastCost(BogWitchSeed, tax: 0, reserve: null, life, table: false, _floating.Count, out int seedPain))
             {
                 continue;
             }
@@ -140,7 +140,7 @@ internal sealed partial class GoldfishMana
             if (SpendForecastWitchSeed(used, ref floating))
             {
                 AddForecastFloating(new Mana(ManaColor.Black, 3), floating++);
-                if (CanPay(cost, tax, reserve, life, persistentReserve: player.Driver.KeepsReserveUntapped, floatingCount: floating))
+                if (CanPayForecastCost(cost, tax, reserve, life - seedPain, player.Driver.KeepsReserveUntapped, floating, out _))
                 {
                     return witch;
                 }
@@ -186,7 +186,12 @@ internal sealed partial class GoldfishMana
     private void AddForecastFloating(Mana mana, int index)
     {
         Add(mana);
-        Array.Copy(_sources, index, _sources, index + 1, _sourceCount - index - 1);
+        int moved = _sourceCount - index - 1;
+        Array.Copy(_sources, index, _sources, index + 1, moved);
+        Array.Copy(_owners, index, _owners, index + 1, moved);
+        Array.Copy(_talismanSources, index, _talismanSources, index + 1, moved);
         _sources[index] = mana;
+        _owners[index] = null;
+        _talismanSources[index] = false;
     }
 }

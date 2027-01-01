@@ -361,14 +361,14 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         Refresh(unavailable);
         int life = (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife;
         bool persistent = player.Driver.KeepsReserveUntapped;
-        if (life < 0 || CanPay(cost, tax, reserve, life, persistentReserve: persistent))
+        if (life < 0 || CanPayForecastCost(cost, tax, reserve, life, persistent, _floating.Count, out _))
         {
             return false;
         }
 
         int index = _floating.Count;
         AddForecastFloating(new Mana(ManaColor.Black, usable), index);
-        return CanPay(cost, tax, reserve, life, persistentReserve: persistent, floatingCount: index + 1);
+        return CanPayForecastCost(cost, tax, reserve, life, persistent, index + 1, out _);
     }
 
     /// <summary>Chooses the least useful card that may be discarded for mana.</summary>
@@ -417,7 +417,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         int lifeBudget = (int)Math.Ceiling(startingLife) - 1;
         int floatingCount = _floating.Count;
         if (lifeBudget < effectLife
-            || CanPayRitualPlanCost(cost, tax, reserve, lifeBudget - effectLife, table, floatingCount, out _))
+            || CanPayForecastCost(cost, tax, reserve, lifeBudget - effectLife, table, floatingCount, out _))
         {
             return null;
         }
@@ -518,7 +518,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         Cost cost = player.CostToPay(id, out int tax, out _,
             forecastLife: target.Krrik ? target.PricingLife(progress) : null);
         int floatingCount = progress.FloatingCount;
-        if (!CanPayRitualPlanCost(cost, tax, target.Table ? target.Reserve : null, progress.Life - ritual.Loss,
+        if (!CanPayForecastCost(cost, tax, target.Table ? target.Reserve : null, progress.Life - ritual.Loss,
             target.Table, floatingCount, out int pain))
         {
             return false;
@@ -667,7 +667,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             ? GoldfishCastForecast.LifeLoss(player, target.Excluded, target.FollowupTarget, progress.Count, progress.Draws)
             : pending.IsEmpty ? target.EffectLife : GoldfishCombos.ForecastPieceLoss(player, pending, progress.Count, progress.Draws);
         return life >= loss
-            && CanPayRitualPlanCost(cost, target.Tax, target.Reserve, life - loss, target.Table, progress.FloatingCount, out int pain)
+            && CanPayForecastCost(cost, target.Tax, target.Reserve, life - loss, target.Table, progress.FloatingCount, out int pain)
             && (!target.ChosenSweep || TableChosenSweep.ChooseAfterPayment(player, target.Excluded,
                 lifeAfterRituals - pain - cost.Life, progress.Count, progress.Draws).Removal.Kind == TableRemoval.Kind.Sweep);
     }
@@ -886,8 +886,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         }
     }
 
-    /// <summary>Checks a forecast payment against the life left after earlier rituals.</summary>
-    private bool CanPayRitualPlanCost(Cost cost, int tax, Cost? reserve, int life, bool table, int floatingCount, out int pain)
+    /// <summary>Checks whether a forecast payment, including Talisman damage, fits the remaining life budget.</summary>
+    private bool CanPayForecastCost(Cost cost, int tax, Cost? reserve, int life, bool table, int floatingCount, out int pain)
     {
         pain = 0;
         if (!CanPay(cost, tax, reserve, life, persistentReserve: table, floatingCount: floatingCount))
