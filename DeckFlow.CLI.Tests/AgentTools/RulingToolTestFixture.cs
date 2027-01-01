@@ -15,7 +15,7 @@ internal sealed class RulingToolTestFixture : IDisposable
     internal string FolderPath => _folder.Path;
     internal RulingsStore Store => new(FolderPath, new FixedTimeProvider(SavedAt));
 
-    internal void Save(string card, string deck, bool waiting = false)
+    internal void Save(string card, string deck, bool waiting = false, RulingSavedBy savedBy = RulingSavedBy.Owner)
     {
         Store.Save(new RulingException
         {
@@ -23,7 +23,7 @@ internal sealed class RulingToolTestFixture : IDisposable
             Add = ["ramp"],
             Remove = ["wincons"],
             Reason = "Counts as ramp."
-        }, waiting, deck, nameChecked: true);
+        }, waiting, deck, nameChecked: true, savedBy: savedBy);
     }
 
     internal Task<(int ExitCode, JsonElement Envelope)> InvokeAsync(string command, bool includeFolder = true,

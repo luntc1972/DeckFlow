@@ -19,6 +19,7 @@ public sealed partial class AgentCommandTests
         await run.InitAsync();
         run.SeedRuling(RulingFixture.DeckName, RulingFixture.Reason, waiting: true);
         var before = File.ReadAllBytes(run.SnapshotPath);
+        Assert.DoesNotContain("\"savedBy\"", File.ReadAllText(run.SnapshotPath));
 
         var reply = AssertOk(await run.InvokeAsync(ListRulingsInput), "ruling");
         var data = reply.GetProperty("data");
@@ -30,8 +31,24 @@ public sealed partial class AgentCommandTests
         Assert.Equal(Assert.Single(run.Rulings.Read().Decks[RulingFixture.DeckName]).SavedAtUtc,
             entry.GetProperty("savedAtUtc").GetDateTimeOffset());
         Assert.True(entry.GetProperty("fromEveryDeckRuling").GetBoolean());
+        Assert.Equal("owner", Text(entry, "savedBy"));
         AssertUntrustedRulingReason(reply, entry);
         Assert.Equal(before, File.ReadAllBytes(run.SnapshotPath));
+    }
+
+    /// <summary>Lists a ruling saved through the supervised command with agent provenance.</summary>
+    [Fact]
+    public async Task Ruling_ListAfterAgentSave_ReturnsAgentProvenance()
+    {
+        using var run = new RulingFixture { IsSupervised = true };
+        await run.InitAsync();
+        AssertOk(await run.InvokeAsync(RulingFixture.SaveInput()), "ruling");
+
+        var data = AssertOk(await run.InvokeAsync(ListRulingsInput), "ruling").GetProperty("data");
+
+        var entry = Assert.Single(data.GetProperty("rulings").EnumerateArray());
+        Assert.Equal(RulingFixture.CardName, Text(entry, "cardName"));
+        Assert.Equal("agent", Text(entry, "savedBy"));
     }
 
     /// <summary>Lists a named deck with no rulings and no rulings file.</summary>

@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using DeckFlow.CLI.AgentTools.Rulings;
+
 namespace DeckFlow.CLI.Agent;
 
 internal sealed record AgentRulingListReply(
@@ -10,6 +13,8 @@ internal sealed record AgentRulingListReply(
         IReadOnlyList<string> Add,
         IReadOnlyList<string> Remove,
         DateTimeOffset SavedAtUtc,
+        [property: JsonConverter(typeof(RulingSavedByJsonConverter))]
+        RulingSavedBy SavedBy,
         bool FromEveryDeckRuling,
         AgentRulingUntrusted Untrusted);
 }

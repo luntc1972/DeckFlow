@@ -430,7 +430,7 @@ public sealed partial class AgentCommandTests
             Add = [CutLabRoleKeys.Ramp],
             Remove = remove ?? [],
             Reason = reason,
-        }, saveToWaitingList: false, deckName, nameChecked: true);
+        }, saveToWaitingList: false, deckName, nameChecked: true, savedBy: RulingSavedBy.Owner);
 
     private static async Task<JsonElement> ObserveCutLabRulingsAsync(Fixture run) =>
         AssertOk(await run.InvokeAsync("", await DeckToolArgsAsync(run, "cutlab")), "observe").GetProperty("data");

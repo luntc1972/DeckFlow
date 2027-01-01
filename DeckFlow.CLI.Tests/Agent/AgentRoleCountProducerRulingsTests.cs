@@ -465,7 +465,7 @@ public sealed class AgentRoleCountProducerRulingsTests
             Add = add ?? [],
             Remove = remove ?? [],
             Reason = reason
-        }, saveToWaitingList: false, deckName: DeckName, nameChecked: true);
+        }, saveToWaitingList: false, deckName: DeckName, nameChecked: true, savedBy: RulingSavedBy.Owner);
 
     private static async Task<IReadOnlyDictionary<int, AgentGoalMeasurement>[]> MeasureAsync(
         AgentWorkflowFixture run, AgentRoleCountProducerFixture fixture, AgentRunDeckRulings? reader = null,

@@ -112,10 +112,10 @@ public sealed class AgentRunDeckRulingsTests
     {
         using var temp = new RulingsTestFolder();
         var store = new RulingsStore(temp.Path, Clock);
-        store.Save(CreateRuling("Zulu"), saveToWaitingList: false, DeckName, nameChecked: true);
-        store.Save(CreateRuling("Other card"), saveToWaitingList: false, "other-deck", nameChecked: true);
-        store.Save(CreateRuling("Waiting card"), saveToWaitingList: true, deckName: null, nameChecked: true);
-        store.Save(CreateRuling("Alpha"), saveToWaitingList: false, DeckName, nameChecked: true);
+        store.Save(CreateRuling("Zulu"), saveToWaitingList: false, DeckName, nameChecked: true, savedBy: RulingSavedBy.Owner);
+        store.Save(CreateRuling("Other card"), saveToWaitingList: false, "other-deck", nameChecked: true, savedBy: RulingSavedBy.Owner);
+        store.Save(CreateRuling("Waiting card"), saveToWaitingList: true, deckName: null, nameChecked: true, savedBy: RulingSavedBy.Owner);
+        store.Save(CreateRuling("Alpha"), saveToWaitingList: false, DeckName, nameChecked: true, savedBy: RulingSavedBy.Owner);
 
         var result = CreateReader(temp.Path).Read();
 

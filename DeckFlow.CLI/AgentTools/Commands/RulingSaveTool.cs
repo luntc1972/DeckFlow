@@ -85,7 +85,7 @@ internal static class RulingSaveTool
         });
         cancellationToken.ThrowIfCancellationRequested();
         var store = new RulingsStore(rulingsFolder, TimeProvider.System);
-        var saved = store.Save(ruling, saveToWaitingList, deckName, nameChecked);
+        var saved = store.Save(ruling, saveToWaitingList, deckName, nameChecked, RulingSavedBy.Owner);
 
         if (saved.DecksWithEarlierCopy.Count > 0)
         {

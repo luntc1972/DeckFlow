@@ -52,7 +52,7 @@ internal sealed class AgentRulingSession(
         // Why: The waiting list and other decks are shared with runs outside this session.
         IReadOnlyList<DeckRuling> rulings = deckName is null ? [] : snapshot.Decks.GetValueOrDefault(deckName) ?? [];
         return new AgentRulingListReply(deckName, rulings.Select(ruling => new AgentRulingListReply.Entry(
-            ruling.Name, ruling.Add, ruling.Remove, ruling.SavedAtUtc, ruling.FromEveryDeckRuling,
+            ruling.Name, ruling.Add, ruling.Remove, ruling.SavedAtUtc, ruling.SavedBy, ruling.FromEveryDeckRuling,
             new AgentRulingUntrusted(ruling.Reason))).ToArray(), deckName is null ? NoDeckName : null);
     }
 
@@ -99,7 +99,7 @@ internal sealed class AgentRulingSession(
                     Add = record.RolesAdded,
                     Remove = record.RolesRemoved,
                     Reason = record.Reason
-                }, saveToWaitingList, deckName, nameChecked: true);
+                }, saveToWaitingList, deckName, nameChecked: true, savedBy: RulingSavedBy.Agent);
             }
             catch (Exception exception) when (AgentRunDeckRulingsRules.IsRulingsStoreFailure(exception))
             {

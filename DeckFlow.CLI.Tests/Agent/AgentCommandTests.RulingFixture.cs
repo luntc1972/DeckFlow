@@ -86,7 +86,7 @@ public sealed partial class AgentCommandTests
                 Add = [CutLabRoleKeys.Ramp],
                 Remove = [],
                 Reason = reason
-            }, saveToWaitingList: waiting, deckName, nameChecked: true);
+            }, saveToWaitingList: waiting, deckName, nameChecked: true, savedBy: RulingSavedBy.Owner);
 
         private string? GetEnvironment(string name) => name switch
         {

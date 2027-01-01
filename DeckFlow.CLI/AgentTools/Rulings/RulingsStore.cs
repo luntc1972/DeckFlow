@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using DeckFlow.Core.CutLab;
 
 namespace DeckFlow.CLI.AgentTools.Rulings;
@@ -16,6 +17,15 @@ internal sealed class RulingsStore(
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver().WithAddedModifier(static typeInfo =>
+        {
+            if (typeInfo.Type == typeof(DeckRuling) || typeInfo.Type == typeof(WaitingRuling))
+            {
+                // Why: Older CLIs reject unknown members. Keep their owner-only files readable.
+                typeInfo.Properties.Single(property => property.Name == "savedBy").ShouldSerialize =
+                    static (_, value) => !Equals(value, RulingSavedBy.Owner);
+            }
+        }),
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         AllowDuplicateProperties = false,
         WriteIndented = true,
@@ -30,7 +40,8 @@ internal sealed class RulingsStore(
     public RulingsSnapshot Read() => ReadSnapshot(retryUnderLock: true);
 
     /// <summary>Saves a ruling to the waiting list, the named deck, or both as one change.</summary>
-    public RulingSaveResult Save(RulingException ruling, bool saveToWaitingList, string? deckName, bool nameChecked)
+    public RulingSaveResult Save(RulingException ruling, bool saveToWaitingList, string? deckName, bool nameChecked,
+        RulingSavedBy savedBy)
     {
         RulingRules.RequireValidRuling(ruling.Name, ruling.Add, ruling.Remove, ruling.Reason);
         deckName = RulingRules.DeckNameForSave(deckName, saveToWaitingList);
@@ -52,6 +63,7 @@ internal sealed class RulingsStore(
                 {
                     Exception = ruling,
                     SavedAtUtc = savedAt,
+                    SavedBy = savedBy,
                     DeckName = deckName,
                     NameChecked = nameChecked
                 });
@@ -68,6 +80,7 @@ internal sealed class RulingsStore(
                     Remove = ruling.Remove,
                     Reason = ruling.Reason,
                     SavedAtUtc = savedAt,
+                    SavedBy = savedBy,
                     NameChecked = nameChecked,
                     FromEveryDeckRuling = saveToWaitingList
                 });

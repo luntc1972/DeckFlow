@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Rulings;
 using DeckFlow.Core.CutLab;
@@ -18,19 +19,47 @@ public sealed class RulingsStoreTests : IDisposable
     private string FilePath => Path.Combine(_folder.Path, "cutlab-rulings.json");
     private string LockPath => Path.Combine(_folder.Path, "cutlab-rulings.lock");
 
+    private const string LegacySnapshot = """
+        {
+            "schemaVersion": 1,
+            "suggestions": [
+                {
+                    "exception": { "name": "Sol Ring", "add": ["ramp"], "remove": [], "reason": "Counts as ramp." },
+                    "savedAtUtc": "2026-01-02T03:04:05+00:00",
+                    "deckName": "deck",
+                    "nameChecked": true
+                }
+            ],
+            "decks": {
+                "deck": [
+                    {
+                        "name": "Sol Ring",
+                        "add": ["ramp"],
+                        "remove": [],
+                        "reason": "Counts as ramp.",
+                        "savedAtUtc": "2026-01-02T03:04:05+00:00",
+                        "nameChecked": true,
+                        "fromEveryDeckRuling": true
+                    }
+                ]
+            }
+        }
+        """;
+
     /// <summary>Checks the waiting and deck shapes, save time, and file encoding.</summary>
     [Fact]
     public void Save_WaitingEntryAndDeckCopy_RoundTripAllFields()
     {
         var store = Store;
         var ruling = Example("  Sol Ring  ") with { Add = ["ramp", "ramp"], Reason = "  Counts as ramp.  " };
-        store.Save(ruling, saveToWaitingList: true, deckName: "first-deck", nameChecked: true);
+        store.Save(ruling, saveToWaitingList: true, deckName: "first-deck", nameChecked: true, savedBy: RulingSavedBy.Owner);
 
         byte[] bytes = File.ReadAllBytes(FilePath);
         Assert.Equal((byte)'{', bytes[0]);
         Assert.Equal((byte)'\n', bytes[^1]);
         Assert.DoesNotContain((byte)'\r', bytes);
         Assert.Contains("\n  \"schemaVersion\": 1,", File.ReadAllText(FilePath));
+        Assert.DoesNotContain("\"savedBy\"", File.ReadAllText(FilePath));
 
         var snapshot = store.Read();
         Assert.Equal(1, snapshot.SchemaVersion);
@@ -40,6 +69,7 @@ public sealed class RulingsStoreTests : IDisposable
         Assert.Equal(new[] { "wincons" }, waiting.Exception.Remove);
         Assert.Equal("Counts as ramp.", waiting.Exception.Reason);
         Assert.Equal(SavedAt, waiting.SavedAtUtc);
+        Assert.Equal(RulingSavedBy.Owner, waiting.SavedBy);
         Assert.Equal("first-deck", waiting.DeckName);
         Assert.True(waiting.NameChecked);
 
@@ -51,6 +81,104 @@ public sealed class RulingsStoreTests : IDisposable
         Assert.Equal(SavedAt, deck.SavedAtUtc);
         Assert.True(deck.NameChecked);
         Assert.True(deck.FromEveryDeckRuling);
+        Assert.Equal(RulingSavedBy.Owner, deck.SavedBy);
+    }
+
+    /// <summary>Checks that agent provenance is written to both saved entries.</summary>
+    [Fact]
+    public void Save_AgentWaitingEntryAndDeckCopy_PersistsAgentProvenance()
+    {
+        var store = Store;
+        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Agent);
+
+        var snapshot = store.Read();
+        Assert.Equal(RulingSavedBy.Agent, Assert.Single(snapshot.Suggestions).SavedBy);
+        Assert.Equal(RulingSavedBy.Agent, Assert.Single(snapshot.Decks["deck"]).SavedBy);
+        Assert.Contains("\"savedBy\": \"agent\"", File.ReadAllText(FilePath));
+    }
+
+    /// <summary>Checks that entries from before the saved-by field was added load as owner rulings.</summary>
+    [Fact]
+    public void Read_LegacySnapshot_DefaultsAllEntriesToOwner()
+    {
+        File.WriteAllText(FilePath, LegacySnapshot);
+
+        var snapshot = Store.Read();
+
+        Assert.Equal(RulingSavedBy.Owner, Assert.Single(snapshot.Suggestions).SavedBy);
+        Assert.Equal(RulingSavedBy.Owner, Assert.Single(snapshot.Decks["deck"]).SavedBy);
+        Assert.Equal(LegacySnapshot, File.ReadAllText(FilePath));
+    }
+
+    /// <summary>Checks that invalid saved-by values are reported as invalid ruling data.</summary>
+    [Theory]
+    [InlineData("\"robot\"")]
+    [InlineData("3")]
+    [InlineData("null")]
+    [InlineData("\"Agent\"")]
+    public void Read_InvalidSavedBy_ReportsInvalidRulingData(string json)
+    {
+        var root = JsonNode.Parse(LegacySnapshot)!;
+        root["decks"]!["deck"]![0]!["savedBy"] = JsonNode.Parse(json);
+        File.WriteAllText(FilePath, root.ToJsonString());
+
+        var error = Assert.Throws<AgentToolInputException>(() => Store.Read());
+        Assert.Contains(FilePath, error.Message);
+        Assert.Contains("Invalid JSON or ruling data", error.Message);
+        Assert.Contains("savedBy", error.Message);
+    }
+
+    /// <summary>Checks that replacement uses the latest saver's provenance in both entries.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Save_ReplacingRulingWithDifferentSaver_PersistsLatestSaver(bool ownerReplacesAgent)
+    {
+        var store = Store;
+        var first = ownerReplacesAgent ? RulingSavedBy.Agent : RulingSavedBy.Owner;
+        var latest = ownerReplacesAgent ? RulingSavedBy.Owner : RulingSavedBy.Agent;
+        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: first);
+
+        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: latest);
+
+        var snapshot = store.Read();
+        Assert.Equal(latest, Assert.Single(snapshot.Suggestions).SavedBy);
+        Assert.Equal(latest, Assert.Single(snapshot.Decks["deck"]).SavedBy);
+        Assert.Equal(!ownerReplacesAgent, File.ReadAllText(FilePath).Contains("\"savedBy\"", StringComparison.Ordinal));
+    }
+
+    /// <summary>Checks that rewriting a mixed file preserves existing provenance.</summary>
+    [Fact]
+    public void Save_UnrelatedRuling_PreservesMixedProvenance()
+    {
+        File.WriteAllText(FilePath, LegacySnapshot);
+        var store = Store;
+        store.Save(Example("Arcane Signet"), saveToWaitingList: true, deckName: "deck", nameChecked: true,
+            savedBy: RulingSavedBy.Agent);
+        var before = store.Read();
+
+        store.Save(Example("Mind Stone"), saveToWaitingList: false, deckName: "deck", nameChecked: true,
+            savedBy: RulingSavedBy.Owner);
+
+        var after = store.Read();
+        Assert.Equal(RulingSavedBy.Owner, after.Decks["deck"].Single(entry => entry.Name == "Sol Ring").SavedBy);
+        Assert.Equal(RulingSavedBy.Agent, after.Decks["deck"].Single(entry => entry.Name == "Arcane Signet").SavedBy);
+        Assert.Equal(before.Suggestions.Select(entry => entry.SavedBy), after.Suggestions.Select(entry => entry.SavedBy));
+    }
+
+    /// <summary>Checks that changing who saved a ruling leaves the role-count identity intact.</summary>
+    [Fact]
+    public void ComputeRulingsIdentity_DifferentSaverOnly_ReturnsSameIdentity()
+    {
+        File.WriteAllText(FilePath, LegacySnapshot);
+        var ownerRuling = Assert.Single(Store.Read().Decks["deck"]);
+        var owner = AgentRunDeckRulingsResult.Read([ownerRuling]);
+        var agent = AgentRunDeckRulingsResult.Read([ownerRuling with { SavedBy = RulingSavedBy.Agent }]);
+
+        var identity = AgentRoleCountGoalProducer.ComputeRulingsIdentity(owner);
+
+        Assert.NotNull(identity);
+        Assert.Equal(identity, AgentRoleCountGoalProducer.ComputeRulingsIdentity(agent));
     }
 
     /// <summary>Checks that the saved exception can be passed unchanged to the live loader.</summary>
@@ -58,7 +186,7 @@ public sealed class RulingsStoreTests : IDisposable
     public void Save_WaitingException_IsAcceptedByLiveLoader()
     {
         var store = Store;
-        store.Save(Example(), saveToWaitingList: true, deckName: null, nameChecked: false);
+        store.Save(Example(), saveToWaitingList: true, deckName: null, nameChecked: false, savedBy: RulingSavedBy.Owner);
         using var document = JsonDocument.Parse(File.ReadAllBytes(FilePath));
         var suggestion = document.RootElement.GetProperty("suggestions")[0];
         string exception = suggestion.GetProperty("exception").GetRawText();
@@ -77,9 +205,9 @@ public sealed class RulingsStoreTests : IDisposable
     public void Save_SameCardWithDifferentCaseAndSpaces_ReturnsAndReplacesEarlierRulings()
     {
         var store = Store;
-        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: false);
+        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: false, savedBy: RulingSavedBy.Owner);
         var result = store.Save(Example("  sOL riNG  ") with { Reason = "Updated reason." },
-            saveToWaitingList: true, deckName: "deck", nameChecked: true);
+            saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Owner);
 
         Assert.Equal("Counts as ramp.", result.ReplacedWaitingEntry?.Exception.Reason);
         Assert.Equal("Counts as ramp.", result.ReplacedDeckRuling?.Reason);
@@ -117,7 +245,7 @@ public sealed class RulingsStoreTests : IDisposable
         };
 
         var error = Assert.Throws<AgentToolInputException>(() =>
-            store.Save(invalid, saveToWaitingList: true, deckName: null, nameChecked: true));
+            store.Save(invalid, saveToWaitingList: true, deckName: null, nameChecked: true, savedBy: RulingSavedBy.Owner));
         Assert.Contains(expectedProblem, error.Message);
         Assert.EndsWith("Nothing was saved.", error.Message);
         Assert.Empty(Directory.EnumerateFileSystemEntries(_folder.Path));
@@ -144,7 +272,7 @@ public sealed class RulingsStoreTests : IDisposable
         var store = Store;
 
         var error = Assert.Throws<AgentToolInputException>(() =>
-            store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true));
+            store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Owner));
         Assert.Contains("at most 200 rulings", error.Message);
         Assert.EndsWith("Nothing was saved.", error.Message);
         Assert.Equal(before, File.ReadAllBytes(FilePath));
@@ -155,7 +283,7 @@ public sealed class RulingsStoreTests : IDisposable
     public void Save_MixedCaseDeckName_StoresLowerCaseName()
     {
         var store = Store;
-        store.Save(Example(), saveToWaitingList: true, deckName: "Fourth-Doctor", nameChecked: true);
+        store.Save(Example(), saveToWaitingList: true, deckName: "Fourth-Doctor", nameChecked: true, savedBy: RulingSavedBy.Owner);
 
         var snapshot = store.Read();
         Assert.Equal("fourth-doctor", Assert.Single(snapshot.Decks).Key);
@@ -174,7 +302,7 @@ public sealed class RulingsStoreTests : IDisposable
         var store = Store;
 
         var error = Assert.Throws<AgentToolInputException>(() =>
-            store.Save(Example(), saveToWaitingList: false, deckName: deckName, nameChecked: true));
+            store.Save(Example(), saveToWaitingList: false, deckName: deckName, nameChecked: true, savedBy: RulingSavedBy.Owner));
         Assert.Contains("^[a-z0-9]+(-[a-z0-9]+)*$", error.Message);
         Assert.EndsWith("Nothing was saved.", error.Message);
         Assert.Empty(Directory.EnumerateFileSystemEntries(_folder.Path));
@@ -185,9 +313,9 @@ public sealed class RulingsStoreTests : IDisposable
     public void Remove_WaitingEntry_RemovesCopiesAndKeepsDeckOnlyRuling()
     {
         var store = Store;
-        store.Save(Example(), saveToWaitingList: true, deckName: "first", nameChecked: true);
-        store.Save(Example(), saveToWaitingList: true, deckName: "second", nameChecked: true);
-        store.Save(Example(), saveToWaitingList: false, deckName: "third", nameChecked: true);
+        store.Save(Example(), saveToWaitingList: true, deckName: "first", nameChecked: true, savedBy: RulingSavedBy.Owner);
+        store.Save(Example(), saveToWaitingList: true, deckName: "second", nameChecked: true, savedBy: RulingSavedBy.Owner);
+        store.Save(Example(), saveToWaitingList: false, deckName: "third", nameChecked: true, savedBy: RulingSavedBy.Owner);
 
         var result = store.Remove("  sol ring  ");
 
@@ -206,7 +334,7 @@ public sealed class RulingsStoreTests : IDisposable
     public void Remove_DeckCopy_PreservesWaitingEntry()
     {
         var store = Store;
-        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true);
+        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Owner);
 
         var result = store.Remove("sol ring", "DECK");
 
@@ -225,7 +353,7 @@ public sealed class RulingsStoreTests : IDisposable
     public void Remove_MissingCard_ReportsNotFoundWithoutChangingFile(string? deckName)
     {
         var store = Store;
-        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true);
+        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Owner);
         byte[] before = File.ReadAllBytes(FilePath);
 
         var error = Assert.Throws<AgentToolInputException>(() => store.Remove("Missing Card", deckName));
@@ -244,7 +372,7 @@ public sealed class RulingsStoreTests : IDisposable
     public void Save_BadRulingsFile_ReportsProblemAndPreservesBytes(string defect, string expectedProblem)
     {
         var store = Store;
-        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true);
+        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Owner);
         var root = JsonNode.Parse(File.ReadAllText(FilePath))!.AsObject();
         var deck = root["decks"]!["deck"]!.AsArray();
 
@@ -277,7 +405,7 @@ public sealed class RulingsStoreTests : IDisposable
         byte[] before = File.ReadAllBytes(FilePath);
 
         var error = Assert.Throws<AgentToolInputException>(() =>
-            store.Save(Example("Another Card"), saveToWaitingList: true, deckName: null, nameChecked: true));
+            store.Save(Example("Another Card"), saveToWaitingList: true, deckName: null, nameChecked: true, savedBy: RulingSavedBy.Owner));
         Assert.Contains(FilePath, error.Message);
         Assert.Contains(expectedProblem, error.Message);
         Assert.Equal(before, File.ReadAllBytes(FilePath));
@@ -288,14 +416,14 @@ public sealed class RulingsStoreTests : IDisposable
     public void ReadAndSave_FileInUse_ReportFileAndLeaveNoTemporaryFile()
     {
         var store = Store;
-        store.Save(Example(), saveToWaitingList: true, deckName: null, nameChecked: true);
+        store.Save(Example(), saveToWaitingList: true, deckName: null, nameChecked: true, savedBy: RulingSavedBy.Owner);
         byte[] before = File.ReadAllBytes(FilePath);
 
         using (File.Open(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             var readError = Assert.Throws<AgentToolInputException>(() => store.Read());
             var saveError = Assert.Throws<AgentToolInputException>(() =>
-                store.Save(Example("Another Card"), saveToWaitingList: true, deckName: null, nameChecked: true));
+                store.Save(Example("Another Card"), saveToWaitingList: true, deckName: null, nameChecked: true, savedBy: RulingSavedBy.Owner));
             Assert.Contains(FilePath, readError.Message);
             Assert.Contains(FilePath, saveError.Message);
         }
@@ -309,7 +437,7 @@ public sealed class RulingsStoreTests : IDisposable
     public void Save_FailureBeforeReplace_PreservesExistingBytesAndDeletesTemporaryFile()
     {
         var store = new RulingsStore(_folder.Path, Clock);
-        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true);
+        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Owner);
         byte[] before = File.ReadAllBytes(FilePath);
         var failingStore = new RulingsStore(_folder.Path, Clock, beforeReplace: () =>
         {
@@ -322,7 +450,7 @@ public sealed class RulingsStoreTests : IDisposable
         });
 
         var error = Assert.Throws<AgentToolInputException>(() =>
-            failingStore.Save(Example("Another Card"), saveToWaitingList: true, deckName: "deck", nameChecked: true));
+            failingStore.Save(Example("Another Card"), saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Owner));
 
         Assert.Contains("Injected failure before replace.", error.Message);
         Assert.Equal(before, File.ReadAllBytes(FilePath));
@@ -334,10 +462,10 @@ public sealed class RulingsStoreTests : IDisposable
     public void Save_ReaderHoldsFileOpen_ReplacesFileAndPreservesOldStream()
     {
         var store = Store;
-        store.Save(Example(), saveToWaitingList: true, deckName: null, nameChecked: true);
+        store.Save(Example(), saveToWaitingList: true, deckName: null, nameChecked: true, savedBy: RulingSavedBy.Owner);
         using var heldReader = File.Open(FilePath, FileMode.Open, FileAccess.Read, RulingsStore.ReaderSharing);
 
-        store.Save(Example("Another Card"), saveToWaitingList: true, deckName: null, nameChecked: true);
+        store.Save(Example("Another Card"), saveToWaitingList: true, deckName: null, nameChecked: true, savedBy: RulingSavedBy.Owner);
 
         using var original = JsonDocument.Parse(heldReader);
         var oldSuggestion = Assert.Single(original.RootElement.GetProperty("suggestions").EnumerateArray());
@@ -373,13 +501,13 @@ public sealed class RulingsStoreTests : IDisposable
         using (File.Open(LockPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
         {
             var error = Assert.Throws<AgentToolInputException>(() =>
-                store.Save(Example(), saveToWaitingList: true, deckName: null, nameChecked: true));
+                store.Save(Example(), saveToWaitingList: true, deckName: null, nameChecked: true, savedBy: RulingSavedBy.Owner));
             Assert.Equal("The rulings folder is in use by another save. Nothing was changed.", error.Message);
             Assert.Equal(LockPath, Assert.Single(Directory.EnumerateFileSystemEntries(_folder.Path)));
         }
 
         Assert.True(File.Exists(LockPath));
-        store.Save(Example(), saveToWaitingList: true, deckName: null, nameChecked: true);
+        store.Save(Example(), saveToWaitingList: true, deckName: null, nameChecked: true, savedBy: RulingSavedBy.Owner);
         Assert.Single(store.Read().Suggestions);
     }
 
@@ -391,7 +519,7 @@ public sealed class RulingsStoreTests : IDisposable
         var writer = new RulingsStore(_folder.Path, Clock);
         foreach (string card in seededCards)
         {
-            writer.Save(Example(card), saveToWaitingList: false, deckName: deck, nameChecked: false);
+            writer.Save(Example(card), saveToWaitingList: false, deckName: deck, nameChecked: false, savedBy: RulingSavedBy.Owner);
         }
 
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -422,7 +550,7 @@ public sealed class RulingsStoreTests : IDisposable
                 var ruling = Example("Wayfarer's Bauble");
                 for (int i = 0; i < 300; i++)
                 {
-                    writer.Save(ruling, saveToWaitingList: false, deckName: deck, nameChecked: false);
+                    writer.Save(ruling, saveToWaitingList: false, deckName: deck, nameChecked: false, savedBy: RulingSavedBy.Owner);
                 }
             }
             finally
@@ -469,10 +597,10 @@ public sealed class RulingsStoreTests : IDisposable
     {
         var store = Store;
         var earlier = Example();
-        store.Save(earlier, saveToWaitingList: true, deckName: "z", nameChecked: false);
-        store.Save(earlier, saveToWaitingList: true, deckName: "a", nameChecked: false);
-        store.Save(earlier, saveToWaitingList: false, deckName: "deck-only", nameChecked: false);
-        store.Save(Example("Mind Stone"), saveToWaitingList: true, deckName: "other-card", nameChecked: false);
+        store.Save(earlier, saveToWaitingList: true, deckName: "z", nameChecked: false, savedBy: RulingSavedBy.Owner);
+        store.Save(earlier, saveToWaitingList: true, deckName: "a", nameChecked: false, savedBy: RulingSavedBy.Owner);
+        store.Save(earlier, saveToWaitingList: false, deckName: "deck-only", nameChecked: false, savedBy: RulingSavedBy.Owner);
+        store.Save(Example("Mind Stone"), saveToWaitingList: true, deckName: "other-card", nameChecked: false, savedBy: RulingSavedBy.Owner);
 
         var updated = (reasonOnly, removedRole) switch
         {
@@ -480,7 +608,7 @@ public sealed class RulingsStoreTests : IDisposable
             (_, string role) => earlier with { Remove = [role] },
             _ => earlier with { Name = "sol ring", Add = ["draw"] }
         };
-        var result = store.Save(updated, saveToWaitingList: true, deckName: deckName, nameChecked: false);
+        var result = store.Save(updated, saveToWaitingList: true, deckName: deckName, nameChecked: false, savedBy: RulingSavedBy.Owner);
 
         string[] expectedDecks = deckName is null ? ["a", "z"] : ["a"];
         Assert.Equal(expectedDecks, result.DecksWithEarlierCopy);
@@ -507,8 +635,8 @@ public sealed class RulingsStoreTests : IDisposable
     {
         var store = Store;
         var earlier = Example() with { Add = ["ramp", "draw"], Remove = ["wincons", "payoffs"] };
-        store.Save(earlier, saveToWaitingList: true, deckName: "a", nameChecked: true);
-        store.Save(earlier, saveToWaitingList: true, deckName: "b", nameChecked: true);
+        store.Save(earlier, saveToWaitingList: true, deckName: "a", nameChecked: true, savedBy: RulingSavedBy.Owner);
+        store.Save(earlier, saveToWaitingList: true, deckName: "b", nameChecked: true, savedBy: RulingSavedBy.Owner);
 
         var ruling = reverseRoles ? earlier with { Add = ["draw", "ramp"], Remove = ["payoffs", "wincons"] } : earlier;
         if (!saveToWaitingList)
@@ -516,7 +644,7 @@ public sealed class RulingsStoreTests : IDisposable
             ruling = ruling with { Reason = "Deck-specific reason." };
         }
 
-        var result = store.Save(ruling, saveToWaitingList, deckName, nameChecked: true);
+        var result = store.Save(ruling, saveToWaitingList, deckName, nameChecked: true, savedBy: RulingSavedBy.Owner);
 
         Assert.Empty(result.DecksWithEarlierCopy);
     }
@@ -537,7 +665,7 @@ public sealed class RulingsStoreTests : IDisposable
 
             await start.Task;
             var store = new RulingsStore(_folder.Path, Clock);
-            return store.Save(Example(cardName), saveToWaitingList: deckName is null, deckName: deckName, nameChecked: true);
+            return store.Save(Example(cardName), saveToWaitingList: deckName is null, deckName: deckName, nameChecked: true, savedBy: RulingSavedBy.Owner);
         });
 
         var first = StartSave("Sol Ring");

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DeckFlow.CLI.AgentTools.Rulings;
 using DeckFlow.CLI.Tests.AgentTools.Rulings;
 using Xunit;
 
@@ -44,6 +45,28 @@ public sealed class RulingListToolTests
                 .OrderBy(ruling => ruling.GetProperty("name").GetString(), StringComparer.Ordinal),
             ruling => AssertDeckRuling(ruling, "Arcane Signet", fromEveryDeck: false),
             ruling => AssertDeckRuling(ruling, "Sol Ring", fromEveryDeck: true));
+    }
+
+    /// <summary>Checks both savers are shown on the correct waiting and deck entries.</summary>
+    [Fact]
+    public async Task List_MixedSavers_ShowsProvenanceForWaitingAndDeckRulings()
+    {
+        using var fixture = new RulingToolTestFixture();
+        fixture.Save("Sol Ring", "alpha", waiting: true);
+        fixture.Save("Arcane Signet", "alpha", waiting: true, savedBy: RulingSavedBy.Agent);
+
+        var data = RulingToolTestFixture.AssertSuccess(await fixture.InvokeAsync("ruling-list --deck-name alpha"));
+
+        var waiting = data.GetProperty("waitingList").EnumerateArray().ToDictionary(
+            entry => entry.GetProperty("exception").GetProperty("name").GetString()!,
+            entry => entry.GetProperty("savedBy").GetString());
+        var deck = data.GetProperty("deckRulings").EnumerateArray().ToDictionary(
+            entry => entry.GetProperty("name").GetString()!,
+            entry => entry.GetProperty("savedBy").GetString());
+        Assert.Equal("owner", waiting["Sol Ring"]);
+        Assert.Equal("agent", waiting["Arcane Signet"]);
+        Assert.Equal("owner", deck["Sol Ring"]);
+        Assert.Equal("agent", deck["Arcane Signet"]);
     }
 
     /// <summary>Checks the empty deck list and warning for an unknown deck.</summary>

@@ -141,7 +141,7 @@ public sealed class CutLabToolTests
             Add = ["draw"],
             Remove = ["interaction-targeted", "interaction-mass"],
             Reason = "Test ruling with distinct role changes.",
-        }, saveToWaitingList: false, deckName: "example", nameChecked: false);
+        }, saveToWaitingList: false, deckName: "example", nameChecked: false, savedBy: RulingSavedBy.Owner);
         using var baseline = new CutLabFixture();
         using var fixture = new CutLabFixture();
         const string options = "--deck - --primary-plan ramp --secondary-plan draw --bracket 3 --play-experience casual --commander Atraxa --include-sideboard --include-maybeboard";
