@@ -12,7 +12,9 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         Effect? Effect = null, GoldfishRuleAction? Action = null, int? Caster = null, int Amount = 0,
         GoldfishCardRule? Rule = null, StationActivation? Station = null, GoldfishCard? CopyOf = null,
         TargetedSpell? Targeted = null, bool Free = false, ModelSpell? Model = null,
-        GoldfishPlayer.Permanent? Subject = null, ModelAbility Ability = ModelAbility.None);
+        GoldfishPlayer.Permanent? Subject = null, ModelAbility Ability = ModelAbility.None,
+        GoldfishPlayer.LandActivationChoice? LandActivation = null,
+        GoldfishPlayer.GraveyardTarget? GraveyardTarget = null);
 
     internal sealed record ModelSpell(GoldfishCard Spell, TableRemoval.Target Target, int Counters, bool Wins, int Charge);
 
@@ -90,7 +92,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
                     continue;
                 }
                 previous = card;
-                if (!Supports(card) || deck.CardRules.LandFetch(card) is not null)
+                if (!Supports(card) || card.LandActivation is not null || deck.CardRules.LandFetch(card) is not null)
                 {
                     throw new NotSupportedException($"The stack pilot cannot schedule {card.Name}.");
                 }
@@ -466,6 +468,23 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
 
     int IGoldfishStackHost<Item>.PlacementOrder(StackFrame<Item> frame) => TriggerRank?.Invoke(frame) ?? frame.Id;
 
+    bool IGoldfishStackHost<Item>.PrepareTrigger(StackFrame<Item> frame, out Item payload)
+    {
+        payload = frame.Payload;
+        if (payload.Rule?.Actions is not [{ Action: GoldfishOperation.GraveyardToTop } action])
+        {
+            return true;
+        }
+
+        var target = _game.Seats[frame.Controller].Player.ChooseGraveyardTarget(action);
+        if (target is null)
+        {
+            return false;
+        }
+        payload = payload with { GraveyardTarget = target };
+        return true;
+    }
+
     StackOutcome IGoldfishStackHost<Item>.Resolve(StackFrame<Item> frame)
     {
         var player = _game.Seats[frame.Controller].Player;
@@ -479,6 +498,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             }
             _game.ResolveBallistaDamage(frame.Controller, target);
             return StackOutcome.Resolved;
+        }
+        if (item.LandActivation is { } landChoice)
+        {
+            return player.ResolveLandActivation(landChoice) ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
         }
         if (item.Ability == ModelAbility.LandFetch)
         {
@@ -504,6 +527,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         if (item.Rule is { } rule)
         {
+            if (item.GraveyardTarget is { } graveyardTarget)
+            {
+                return player.ResolveGraveyardToTop(rule.Actions[0], graveyardTarget)
+                    ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
+            }
             ResolveAbility(player, item.Source!, rule);
         }
         else if (item.Effect is { } effect)

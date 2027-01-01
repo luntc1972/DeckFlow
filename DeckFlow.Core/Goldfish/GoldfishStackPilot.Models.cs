@@ -14,10 +14,39 @@ internal sealed partial class GoldfishStackPilot
         LandFetch,
     }
 
+    internal bool ActivateLandAbility(TableGame.Seat seat, GoldfishPlayer.LandActivationChoice choice)
+    {
+        if (!CanActivateAtDecision(seat) || !seat.Player.PayLandActivation(choice, spend: false))
+        {
+            return false;
+        }
+        return AdvanceRoot(() =>
+        {
+            int id = _stack.Commit(seat.Position, new Item(choice.Source.Id, Source: choice.Source, LandActivation: choice));
+            if (id != 0 && !seat.Player.PayLandActivation(choice, spend: true))
+            {
+                throw new InvalidOperationException("A preflighted land activation payment became unavailable.");
+            }
+            return id;
+        });
+    }
+
+    internal bool CanActivateAtDecision(TableGame.Seat seat) => UseCardModels && !_advancing && _stack.Depth == 0
+        && !_stack.HasPending && !_stack.Stopped && seat.Position == _active && seat.MainPhase && seat.Loss is null;
+
+    // An earlier model may have queued triggers without advancing to the next priority window.
+    internal bool PrepareActivation(TableGame.Seat seat)
+    {
+        if (_stack.HasPending)
+        {
+            FinishModelAction();
+        }
+        return CanActivateAtDecision(seat) && !_game.Finished;
+    }
+
     internal bool ActivateLandFetch(TableGame.Seat seat, GoldfishPlayer.Permanent source)
     {
-        if (!UseCardModels || _advancing || _stack.Depth != 0 || _stack.Stopped
-            || seat.Position != _active || !seat.MainPhase || seat.Loss is not null)
+        if (!CanActivateAtDecision(seat))
         {
             return false;
         }
@@ -32,10 +61,11 @@ internal sealed partial class GoldfishStackPilot
         });
     }
 
-    internal bool ActivateCounterDoubling(TableGame.Seat seat, Permanent source, Effect effect, Cost cost, Cost? reserve)
+    internal bool ActivateCounterEffect(TableGame.Seat seat, Permanent source, Effect effect, Cost cost, Cost? reserve)
     {
-        int[] unavailable = effect.ActivationTaps ? [source.Id] : [];
-        if (!seat.Player.Mana.Pay(cost, spend: false, reserve: reserve, unavailable: unavailable))
+        GoldfishMana.ReservedPermanents reserved = effect.ActivationTaps ? new(source) : default;
+        if (!CanActivateAtDecision(seat)
+            || !seat.Player.Mana.Pay(cost, spend: false, reserve: reserve, reserved: reserved))
         {
             return false;
         }
@@ -47,7 +77,7 @@ internal sealed partial class GoldfishStackPilot
             {
                 return 0;
             }
-            if (!seat.Player.Mana.Pay(cost, reserve: reserve, unavailable: unavailable))
+            if (!seat.Player.Mana.Pay(cost, reserve: reserve, reserved: reserved))
             {
                 throw new InvalidOperationException("A preflighted activation payment became unavailable.");
             }

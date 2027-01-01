@@ -176,7 +176,7 @@ internal sealed partial class GoldfishMana
         }
 
         internal void Refresh(GoldfishMana mana, GoldfishPlayer player, ReadOnlySpan<int> unavailable, ManaColor needed,
-            HashSet<Permanent>? spent)
+            HashSet<Permanent>? spent, ReservedPermanents reserved)
         {
             _costs.Clear();
             _slots.Clear();
@@ -221,7 +221,7 @@ internal sealed partial class GoldfishMana
                 foreach (var piece in player.Board)
                 {
                     if (!piece.Artifact || piece.Removed || piece.Tapped || mana._additionalTaps?.ContainsValue(piece) == true || spent?.Contains(piece) == true
-                        || unavailable.Contains(piece.Id) || _assigned.ContainsKey(piece)
+                        || unavailable.Contains(piece.Id) || reserved.Contains(piece) || _assigned.ContainsKey(piece)
                         || (piece.ResourceToken != type && !piece.Card.Subtypes.Contains(subtype, StringComparer.OrdinalIgnoreCase)))
                     {
                         continue;

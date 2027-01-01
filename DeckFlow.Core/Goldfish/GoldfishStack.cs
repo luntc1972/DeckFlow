@@ -40,6 +40,13 @@ internal interface IGoldfishStackHost<T> where T : struct
     /// <summary>Orders waiting triggers for a single controller, bottom first.</summary>
     int PlacementOrder(StackFrame<T> frame);
 
+    /// <summary>Choose mandatory targets after state checks and ordering. False removes just this trigger.</summary>
+    bool PrepareTrigger(StackFrame<T> frame, out T payload)
+    {
+        payload = frame.Payload;
+        return true;
+    }
+
     StackOutcome Resolve(StackFrame<T> frame);
     void Completed(StackFrame<T> frame, StackOutcome outcome);
 }
@@ -377,7 +384,15 @@ internal sealed class GoldfishStack<T> where T : struct
             });
             foreach (var placement in _placements)
             {
-                _stack.Add(placement.Frame);
+                var frame = placement.Frame;
+                if (_host.PrepareTrigger(frame, out var payload))
+                {
+                    _stack.Add(frame with { Payload = payload });
+                }
+                else
+                {
+                    Complete(frame, StackOutcome.AllTargetsIllegal);
+                }
             }
             index = Next(index);
         } while (index != _activeIndex);

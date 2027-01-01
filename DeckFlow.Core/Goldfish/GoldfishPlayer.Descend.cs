@@ -5,6 +5,25 @@ internal sealed partial class GoldfishPlayer
 {
     private readonly bool _tracksDescend;
     private List<int>? _graveyard;
+    private int[]? _graveyardVersions;
+
+    // A card that returns to the graveyard before resolution is a new object, even in the same deck slot.
+    internal sealed record GraveyardTarget(int CardId, int Version);
+
+    private GraveyardTarget? ChooseGraveyardTarget(Func<GoldfishCard, bool> eligible)
+    {
+        int id = DoctorChoice(Graveyard, eligible);
+        if (id < 0)
+        {
+            return null;
+        }
+        _graveyardVersions ??= new int[_cards.Count];
+        return new(id, _graveyardVersions[id]);
+    }
+
+    private bool IsCurrentGraveyardTarget(GraveyardTarget target) =>
+        Graveyard.Contains(target.CardId) && _graveyardVersions?[target.CardId] == target.Version;
+
     internal IReadOnlyList<int> Graveyard => _graveyard is null ? Array.Empty<int>() : _graveyard;
     private int _graveyardPermanents;
     private bool _shufflePending;
@@ -32,6 +51,10 @@ internal sealed partial class GoldfishPlayer
             }
 
             (_graveyard ??= new()).Add(id);
+            if (_graveyardVersions is not null)
+            {
+                _graveyardVersions[id]++;
+            }
             var card = Card(id);
             _shufflePending |= card.Name == "Ulamog, the Infinite Gyre";
             if (card.IsPermanent || card.IsLand)

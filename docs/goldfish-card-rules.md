@@ -245,7 +245,7 @@ Use integers from 1 to 100 and distinct basic land types from `Plains`, `Island`
 
 ### Land entry triggers
 
-Use `landTrigger` alone or alongside `landEntry`. The simulator checks `when` after entry replacements. Choose `enters` for every entry or `entersUntapped` for an untapped entry. Choose `gainLife` with a count from 1 to 100, or `scry` or `surveil` with count 1. The pilot chooses a mode when the land enters. Players can respond before the trigger resolves, even if the land leaves play. The legacy scheduler resolves the effect immediately.
+Use `landTrigger` alone or alongside `landEntry`. The simulator checks `when` after entry replacements. Choose `enters` for every entry or `entersUntapped` for an untapped entry. Choose `gainLife` with a count from 1 to 100, or `scry` or `surveil` with count 1. To recover a card, use `graveyardToTop` with a `find` filter and `choice` of `accept` or `decline`. [Mystic Sanctuary](../DeckFlow.Core/Goldfish/CardRules/mystic-sanctuary.json) matches instants and sorceries. The pilot chooses the target when placing the trigger on the stack. The choice to return it happens on resolution. A missing target removes only that trigger. The pilot chooses a mode when the land enters. Players can respond before the trigger resolves, even if the land leaves play. The legacy scheduler resolves the effect immediately.
 
 ```json
 {
@@ -285,6 +285,32 @@ Use `landFetch` for an ability that taps and sacrifices the source to search for
 - `entersTapped: false` leaves the fetched land’s own entry conditions in force. With `entersTapped: true`, an optional `untapAtLands` checks the land count after entry. [Fabled Passage](../DeckFlow.Core/Goldfish/CardRules/fabled-passage.json) uses four. A later untap cannot trigger an ability that required untapped entry.
 - The stack pilot pays all costs before priority. It searches the current library on resolution and shuffles even if the eligible cards have left it.
 - For other names, the bundled [basic fetch template](../DeckFlow.Core/Goldfish/CardRules/basic-fetch.json) matches the entire land text. Named definitions take precedence. A local rule must use an exact card name. It cannot change the shared template.
+
+## Activated land abilities
+
+Use `landActivation` on a land with an unclaimed activated ability. It can accompany `landEntry`. Leave the line to the generic parser if it already handles the effect, as with proliferate on Karn’s Bastion. The pilot taps the source and pays costs before responses. An ability on the stack can resolve even if its land leaves the battlefield.
+
+```json
+{
+  "card": "Academy Ruins",
+  "note": "Recover a useful artifact.",
+  "landActivation": {
+    "line": "{1}{U}, {T}: Put target artifact card from your graveyard on top of your library.",
+    "cost": "{1}{U}",
+    "tap": true,
+    "action": "graveyardToTop",
+    "target": "artifact"
+  }
+}
+```
+
+- Copy the exact front-face line. Match its mana cost and set `tap: true`. Use `tapCreature: true` for a separate untapped creature you control. Summoning sickness does not prevent it from paying this additional cost. Neither tap cost can also pay the mana cost.
+- Set `condition: "legendaryCreature"` to require a legendary creature at activation. See [Rivendell](../DeckFlow.Core/Goldfish/CardRules/rivendell.json).
+- For `scry`, supply `count`. For `createToken`, supply `count` and a `token` of `clue`, `food`, `treasure` or `blood`. See [The Shire](../DeckFlow.Core/Goldfish/CardRules/the-shire.json).
+- For `graveyardToTop`, choose a `target` of `artifact`, `creature`, `instant` or `sorcery`. The pilot chooses a card in its own graveyard before opening priority. If the target leaves and comes back, it is a new object and the ability loses its target.
+
+- `cantBeBlocked` and `pump` take `target` of `creature` or `legendaryCreature` and `duration: "untilEndOfTurn"`. For `pump`, specify positive `power` and `toughness` bonuses. The pilot tries to keep the chosen attacker untapped. See [Okina](../DeckFlow.Core/Goldfish/CardRules/okina-temple-to-the-grandfathers.json).
+- `untap` also accepts `legendaryPermanent` as a target. The pilot prefers another tapped permanent. An already untapped permanent is still a legal target. See [Minamo](../DeckFlow.Core/Goldfish/CardRules/minamo-school-at-waters-edge.json).
 
 ## Mana with a damage cost
 

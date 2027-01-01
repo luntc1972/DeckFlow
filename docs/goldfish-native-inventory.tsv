@@ -5,7 +5,6 @@ Academy Manufactor	ownership	Reserves the entire card for its direct hook	Goldfi
 Academy Manufactor	combo	Require the Manufactor replacement for the Vending Machine and Extruder route	TableArtifactEngine.cs	Combo prerequisite predicates	TableVendingExtruderTests.cs	open	1	-
 Academy Manufactor	replacement	Account for additional token types funding repeats	TableBillLonis.cs	Resource replacement projection	TableBillLonisTests.cs	open	0	HasOracleLine(card, "If you would create a Clue, Food, or Treasure token, instead create one of each."
 Academy Manufactor	replacement	Require exact replacement creating three resource types	TableVendingExtruder.cs	Token replacement accounting	TableVendingExtruderTests.cs	open	0	card.Name == ManufactorName && card.Types.HasFlag(CardType.Artifact)
-Academy Ruins	land	Puts an artifact card from the graveyard on top of the library	GoldfishPlayer.LandModels.cs	activated land ability	missing	open	2	-
 Aetherize	ownership	Reserve named interaction model	TableGame.Interactions.cs	Bounce attacking creatures	missing	open	2	-
 Aetherize	response	Pay to bounce declared attackers	TableGame.Interactions.cs	Defensive response to attack	missing	open	-	-
 Aetherize	profile	Exclude combat bounce from ordinary removal	TableRemoval.cs	Combat-only spell selection	missing	open	1	-
@@ -147,10 +146,9 @@ K'Vort-Class Raider	continuous	Protects itself and creatures on its controller's
 K'Vort-Class Raider	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 K'rrik, Son of Yawgmoth	mana	Can pay life for black mana symbols on spells	GoldfishPlayer.Counsel.cs	alternate life payment	missing	open	2	-
 Kambal, Consul of Allocation	profile	Gate stack support on exact text for two-life opponent drain	GoldfishStackPilot.cs	Validate compiled trigger and actions	GoldfishStackTableTests.cs	open	0	that player loses 2 life and you gain 2 life.
-Karn's Bastion	land	Pays four and taps to proliferate	GoldfishPlayer.LandModels.cs	activated land ability	GoldfishActivationAndSearchTests.cs	open	2	-
 Lieutenant Commander Data	activation	Spends power counters to draw	GoldfishPlayer.Spock.cs	remove counters to draw	GoldfishSourceCounterTests.cs	open	1	-
 Light of Hope	policy	Uses the four-life mode	GoldfishPlayer.Counsel.cs	modal life gain	missing	open	2	-
-Lightning Greaves	activation	Equips a creature for haste and protection from opposing removal	GoldfishPlayer.Spock.cs	equipment	missing	open	1	-
+Lightning Greaves	activation	Equips for haste and shroud, including restrictions on abilities you control	GoldfishPlayer.Spock.cs	equipment	missing	open	1	-
 Lightning Greaves	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Lonis, Genetics Expert	combo	Detect mandatory investigation loops without a second eligible recipient	GoldfishPlayer.Events.cs	Forced loop adjudication	GoldfishStackCatalogTests.cs	open	0	2x InvestigateFromCounters
 Lonis, Genetics Expert	targeting	Prefer the investigator while the repeat is useful	GoldfishPlayer.Events.cs	Bounded counter target preference	GoldfishStackCatalogTests.cs	open	-	-
@@ -173,14 +171,12 @@ Martha Jones	targeting	Block targeting when modeled restrictions interfere	Goldf
 Martha Jones	targeting	Prefer an eligible combat target for Clue evasion	GoldfishPlayer.Events.cs	Timed attack target ranking	TableMarthaJonesTests.cs	open	-	-
 Martha Jones	policy	Spend a Clue before combat for evasion	GoldfishPlayer.Tokens.cs	Precombat resource priorities	TableMarthaJonesTests.cs	open	0	3x MarthaClueEvasion
 Martha Jones	policy	Treat modeled Clue evasion as safe during mill	TableArtifactEngine.cs	Effect relevance during loop	TableArtifactEngineTests.cs	open	0	2x MarthaClueEvasion
-Minamo, School at Water's Edge	land	Untaps a tapped legendary permanent	GoldfishPlayer.LandModels.cs	activated land ability	missing	open	2	-
 Mind Stone	activation	Can trade itself and one mana for a card	GoldfishPlayer.Spock.cs	sacrifice to draw	missing	open	3	-
 Mind Stone	policy	Uses the draw ability only with a small hand and cards remaining	GoldfishPlayer.Spock.cs	activation heuristic	missing	open	-	-
 Mister Fantastic, Reed Richards	trigger	Bind one event for a simultaneous token entry batch	GoldfishOracle.cs	Token batch trigger	DoctorDrawEngineTests.cs	open	1	Trigger.TokenBatchEntered && text.Equals("you may draw a card."
 Mox Amber	mana	Match colors among legendary creatures and planeswalkers	GoldfishCardProfiler.cs	Dynamic mana color set	ConditionalManaTests.cs	open	1	-
 Mox Opal	mana	Require metalcraft before enabling mana	GoldfishCardProfiler.cs	Board threshold	ConditionalManaTests.cs	open	1	-
 Mutavault	land	Pays one to animate the land for combat	GoldfishPlayer.LandModels.cs	activated land ability	missing	open	3	-
-Mystic Sanctuary	land	Recovers an instant or sorcery on untapped entry	GoldfishPlayer.LandModels.cs	land entry trigger	missing	open	2	-
 Nature's Rhythm	resolution	Pays X from spare mana to recruit a creature from the library	GoldfishPlayer.Doctor.cs	X creature search	missing	open	2	-
 Niv-Mizzet, Ghost Counsel	combo	Resolve pair with Starving Revenant or Sheoldred through native abilities	GoldfishCombos.cs	Data-selected native combo route	missing	open	1	-
 Niv-Mizzet, Ghost Counsel	policy	Pay life to draw only if life and library are sufficient	GoldfishEffects.cs	Conditional life payment	GhostCounselTests.cs	open	0	DrawWithGainedLife
@@ -192,7 +188,6 @@ Niv-Mizzet, Ghost Counsel	ownership	Reserves the entire card for its direct hook
 Nuka-Cola Vending Machine	combo	Choose Vending or Lonis route for artifact payoff	TableGame.cs	Combo execution selection	TableVendingExtruderTests.cs	open	0	? _game.TryVendingExtruderPayoff(this, payoff)
 Nuka-Cola Vending Machine	combo	Account for Treasure and Food entries from sacrificed Food	TableTookVending.cs	Triggered token and replacement accounting	TableTookVendingTests.cs	open	1	-
 Nuka-Cola Vending Machine	combo	Recognize Food sacrifice triggering Treasure creation	TableVendingExtruder.cs	Sacrifice-triggered resource loop	TableVendingExtruderTests.cs	open	1	-
-Okina, Temple to the Grandfathers	land	Pumps a legendary creature before combat	GoldfishPlayer.LandModels.cs	activated land ability	missing	open	2	-
 Oko, Thief of Crowns	activation	Uses +2 to create Food once per turn	GoldfishPlayer.Doctor.cs	loyalty Food creation	DoctorCardModelTests.cs	open	2	-
 Ominous Seas	resolution	Add foreshadow counters on draw	GoldfishEffects.cs	Named counter placement	GoldfishWordingTests.cs	open	0	source.ForeshadowCounters += player.CounterAmount(source.Card, amount);
 Ominous Seas	activation	Spend eight foreshadow counters for a Kraken	GoldfishOracle.cs	Counter payment and typed token	GoldfishWordingTests.cs	open	2	-
@@ -243,10 +238,8 @@ Revival // Revenge	policy	Chooses the six mana Revenge half	GoldfishPlayer.Couns
 Revival // Revenge	resolution	Uses the six-mana Revenge half and a single life-loss target	GoldfishPlayer.Counsel.cs	split card life changes	CounselCardModelTests.cs	open	-	-
 Revival // Revenge	policy	Allow casting a nonpermanent combo piece	GoldfishPolicy.cs	Combo piece retention preference	missing	open	1	-
 Rhystic Study	profile	Gate stack support on exact text for optional draw with fixed tax	GoldfishStackPilot.Payments.cs	Validate compiled trigger and actions	GoldfishStackPaymentTests.cs	open	0	you may draw a card unless that player pays {1}.
-Rivendell	land	Scries two with a legendary creature in play	GoldfishPlayer.LandModels.cs	activated land ability	missing	open	2	-
 River's Rebuke	targeting	Return nonland permanents of a legal player target	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	card.OracleText == BouncePlayer
 River's Rebuke	resolution	Return nonlands of targeted player	TableRemoval.cs	Player-targeted bounce	TableRemovalTests.cs	open	0	.Equals(PlayerBounce, StringComparison.OrdinalIgnoreCase)
-Rogue's Passage	land	Makes an available attacker unblockable	GoldfishPlayer.LandModels.cs	activated land ability	missing	open	3	-
 Rosie Cotton of South Lane	combo	Require Rosie for the Took and Ballista finish	GoldfishCombos.cs	Payoff-specific prerequisites	TableTookVendingTests.cs	open	1	-
 Rosie Cotton of South Lane	policy	Choose a different recipient to stop repeating when possible	GoldfishPlayer.Events.cs	Finite loop exit policy	GoldfishStackCatalogTests.cs	open	0	foreach (Permanent candidate in _investigationSnapshot?.CounterTargets ?? Board)
 Rosie Cotton of South Lane	targeting	Require counter placement on Ballista from token entries	TableTookVending.cs	Payoff-specific target legality	TableTookVendingTests.cs	open	1	-
@@ -335,7 +328,6 @@ The Mind Stone	ownership	Reserves the entire card for its direct hook	GoldfishRu
 The Ozolith	trigger	Redistributes stored counters before combat	GoldfishPlayer.RalModels.cs	combat distribution	missing	open	3	-
 The Ozolith	trigger	Stores power counters from departing creatures	GoldfishPlayer.RalModels.cs	counter storage	missing	open	-	-
 The Ozolith	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-The Shire	land	Uses an untapped creature and pays mana to create Food	GoldfishPlayer.LandModels.cs	activated land ability	LandCardModelTests.cs	open	2	-
 The Soul Stone	activation	Pays mana and exiles a creature to harness	GoldfishPlayer.Counsel.cs	harness cost	missing	open	2	-
 The Soul Stone	trigger	Returns a creature during upkeep while harnessed	GoldfishPlayer.Counsel.cs	upkeep reanimation	missing	open	-	-
 The Soul Stone	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-

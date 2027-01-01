@@ -11,7 +11,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
     internal sealed record Definition(string Path, string Card, string Note, bool Enabled,
         GoldfishCardRule[] Rules, string Digest, bool Local, GoldfishLandEntry? LandEntry = null, GoldfishLandTrigger? LandTrigger = null,
         ManaColor DamageManaColors = ManaColor.None, bool ChargeMana = false, GoldfishRitual? Ritual = null,
-        GoldfishPrintedAbility[]? PrintedAbilities = null, GoldfishLandFetch? LandFetch = null, string? LandText = null);
+        GoldfishPrintedAbility[]? PrintedAbilities = null, GoldfishLandFetch? LandFetch = null, string? LandText = null,
+        GoldfishLandActivation? LandActivation = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -42,13 +43,13 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     LandFetch: LandFetch(Get(root, "landFetch")), LandText: Text(root, "landText", ""));
             }
 
-            bool land = Has(root, "landEntry") || Has(root, "landTrigger") || Has(root, "landFetch");
+            bool land = Has(root, "landEntry") || Has(root, "landTrigger") || Has(root, "landFetch") || Has(root, "landActivation");
             bool mana = Has(root, "manaModes");
             bool charge = Has(root, "chargeMana");
             bool ritual = Has(root, "ritual");
             bool printed = Has(root, "abilities");
             Fields(root, "", printed ? ["card", "note", "enabled", "abilities"]
-                : land ? ["card", "note", "enabled", "landEntry", "landTrigger", "landFetch"]
+                : land ? ["card", "note", "enabled", "landEntry", "landTrigger", "landFetch", "landActivation"]
                 : ["card", "note", "enabled", mana ? "manaModes" : charge ? "chargeMana" : ritual ? "ritual" : "rules"]);
             string card = Text(root, "card", "");
             bool enabled = Flag(root, "enabled", "") ?? true;
@@ -86,7 +87,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 return new(path, card, note, enabled, [], Digest(root), local,
                     Has(root, "landEntry") ? LandEntry(Get(root, "landEntry")) : null,
                     Has(root, "landTrigger") ? LandTrigger(Get(root, "landTrigger")) : null,
-                    LandFetch: Has(root, "landFetch") ? LandFetch(Get(root, "landFetch")) : null);
+                    LandFetch: Has(root, "landFetch") ? LandFetch(Get(root, "landFetch")) : null,
+                    LandActivation: Has(root, "landActivation") ? LandActivation(Get(root, "landActivation")) : null);
             }
 
             GoldfishCardRule[] rules = enabled || Has(root, "rules") ? Items(root, "rules", "", Rule) : [];
@@ -161,8 +163,25 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
     private GoldfishLandTrigger LandTrigger(JsonElement entry)
     {
         const string At = "landTrigger";
-        Fields(entry, At, "when", "action", "count", "onDescendShortfall");
         string when = Text(entry, "when", At, "enters", "entersUntapped");
+        if (Get(entry, "action") is { ValueKind: JsonValueKind.String } action && action.ValueEquals("graveyardToTop"))
+        {
+            Fields(entry, At, "when", "action", "find", "choice");
+            var find = Filter(Get(entry, "find"), At + ".find", permanent: false);
+            static bool HasType(GoldfishCardFilter filter) => filter.Types != default
+                || (filter.Alternatives.Length > 0 && filter.Alternatives.All(HasType));
+
+            if (!HasType(find))
+            {
+                Error(At + ".find", "expected an explicit type filter");
+            }
+            var move = new GoldfishRuleAction(GoldfishOperation.GraveyardToTop, find, Count: 1)
+            {
+                Choice = Text(entry, "choice", At, "accept", "decline"),
+            };
+            return new(when == "entersUntapped", new(At, GoldfishRuleEvent.Enters, null, [move]), null, 0);
+        }
+        Fields(entry, At, "when", "action", "count", "onDescendShortfall");
         GoldfishCardRule? alternative = null;
         int floor = 0;
         if (Has(entry, "onDescendShortfall"))

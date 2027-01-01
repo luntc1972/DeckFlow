@@ -39,6 +39,7 @@ public sealed record GoldfishCard
     /// <summary>Mana available from the permanent’s own tap ability.</summary>
     public Mana PermanentMana { get; init; }
 
+    internal GoldfishLandActivation? LandActivation { get; init; }
     internal bool ChargeMana { get; init; }
     internal ManaColor DamageManaColors { get; init; }
     internal ManaCondition ConditionalMana { get; init; }

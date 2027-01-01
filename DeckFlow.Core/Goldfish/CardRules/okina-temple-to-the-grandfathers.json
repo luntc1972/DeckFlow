@@ -1,0 +1,14 @@
+{
+  "card": "Okina, Temple to the Grandfathers",
+  "note": "Gives a target legendary creature +1/+1 until end of turn.",
+  "landActivation": {
+    "line": "{G}, {T}: Target legendary creature gets +1/+1 until end of turn.",
+    "cost": "{G}",
+    "tap": true,
+    "action": "pump",
+    "target": "legendaryCreature",
+    "power": 1,
+    "toughness": 1,
+    "duration": "untilEndOfTurn"
+  }
+}

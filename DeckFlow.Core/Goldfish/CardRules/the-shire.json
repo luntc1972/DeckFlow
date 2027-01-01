@@ -1,7 +1,16 @@
 {
   "card": "The Shire",
-  "note": "Requires a legendary creature to enter untapped.",
+  "note": "Requires a legendary creature to enter untapped. Pays mana and taps this land and an untapped creature for Food.",
   "landEntry": {
     "condition": "legendaryCreature"
+  },
+  "landActivation": {
+    "line": "{1}{G}, {T}, Tap an untapped creature you control: Create a Food token.",
+    "cost": "{1}{G}",
+    "tap": true,
+    "tapCreature": true,
+    "action": "createToken",
+    "token": "food",
+    "count": 1
   }
 }

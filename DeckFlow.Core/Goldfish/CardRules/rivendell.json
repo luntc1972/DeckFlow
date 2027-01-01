@@ -1,7 +1,15 @@
 {
   "card": "Rivendell",
-  "note": "Requires a legendary creature to enter untapped.",
+  "note": "Requires a legendary creature to enter untapped or activate scry 2.",
   "landEntry": {
     "condition": "legendaryCreature"
+  },
+  "landActivation": {
+    "line": "{1}{U}, {T}: Scry 2. Activate only if you control a legendary creature.",
+    "cost": "{1}{U}",
+    "tap": true,
+    "condition": "legendaryCreature",
+    "action": "scry",
+    "count": 2
   }
 }

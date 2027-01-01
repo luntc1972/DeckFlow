@@ -23,6 +23,8 @@ GoldfishCardProfiler.cs	|| subject.Equals(cardName, StringComparison.OrdinalIgno
 GoldfishCardProfiler.cs	|| subject.Equals(GoldfishOracle.ShortName(cardName), StringComparison.OrdinalIgnoreCase))
 GoldfishCardRuleReader.Abilities.cs	if (line.Contains('\n') || line.Contains('\r') || line != line.Trim() || GoldfishCardProfiler.RuleLine(line).Length == 0)
 GoldfishCardRuleReader.Abilities.cs	|| (echo ? line != $"Echo {cost}" : !line.StartsWith(cost + (tap ? ", {T}: " : ": "), StringComparison.Ordinal)))
+GoldfishCardRuleReader.LandActivation.cs	|| !line.StartsWith(prefix, StringComparison.Ordinal) || line.Length <= prefix.Length
+GoldfishCardRuleReader.LandActivation.cs	|| line.Contains('\n') || line.Contains('\r') || line != line.Trim())
 GoldfishCardRules.cs	if (end <= 5 || !line.StartsWith("When ", StringComparison.Ordinal)
 GoldfishCardRules.cs	return line[(end + 2)..] switch
 GoldfishCardRules.cs	{
@@ -189,6 +191,13 @@ GoldfishPlayer.Events.cs	Board.Any(permanent => !permanent.Removed && (permanent
 GoldfishPlayer.Events.cs	|| permanent.Card.OracleText.Contains("protection from blue", StringComparison.OrdinalIgnoreCase)
 GoldfishPlayer.Events.cs	|| permanent.Card.OracleText.Contains("protection from everything", StringComparison.OrdinalIgnoreCase)
 GoldfishPlayer.Events.cs	|| permanent.Card.OracleText.Contains("can't be the target", StringComparison.OrdinalIgnoreCase)));
+GoldfishPlayer.LandActivations.cs	bool eligible = ability.Target switch
+GoldfishPlayer.LandActivations.cs	{
+GoldfishPlayer.LandActivations.cs	GoldfishLandTarget.Creature => piece.Creature,
+GoldfishPlayer.LandActivations.cs	GoldfishLandTarget.LegendaryCreature => piece.Creature && piece.Card.IsLegendary,
+GoldfishPlayer.LandActivations.cs	GoldfishLandTarget.LegendaryPermanent => piece.Card.IsLegendary,
+GoldfishPlayer.LandActivations.cs	_ => false,
+GoldfishPlayer.LandActivations.cs	};
 GoldfishStackPilot.Events.cs	&& card.OracleText == "Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life."
 GoldfishStackPilot.Events.cs	if (line == "Flash" || card.Station is not null && (line.StartsWith("Station (", StringComparison.Ordinal)
 GoldfishStackPilot.Events.cs	|| line.EndsWith("+ | Flying", StringComparison.Ordinal)))

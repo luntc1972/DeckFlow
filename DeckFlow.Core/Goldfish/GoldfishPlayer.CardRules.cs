@@ -35,12 +35,42 @@ internal sealed partial class GoldfishPlayer
                     return;
                 }
 
-                if (action.Choice != "decline")
+                if (action.Action == GoldfishOperation.GraveyardToTop)
+                {
+                    if (ChooseGraveyardTarget(action) is { } target)
+                    {
+                        ResolveGraveyardToTop(action, target);
+                    }
+                }
+                else if (action.Choice != "decline")
                 {
                     ResolveEntryAction(source, action);
                 }
             }
         }
+    }
+
+    internal GraveyardTarget? ChooseGraveyardTarget(GoldfishRuleAction action) =>
+        ChooseGraveyardTarget(action.Find!.Matches);
+
+    // A card returning to the graveyard after a response is a new object, even when its slot is unchanged.
+    internal bool ResolveGraveyardToTop(GoldfishRuleAction action, GraveyardTarget target)
+    {
+        int id = target.CardId;
+        if (!IsCurrentGraveyardTarget(target) || !action.Find!.Matches(Card(id)))
+        {
+            return false;
+        }
+        if (action.Choice == "decline" || Policy.PassOnOptionalActions)
+        {
+            return true;
+        }
+        if (!TakeFromGraveyard(id))
+        {
+            return false;
+        }
+        PutOnTop(id);
+        return true;
     }
 
     internal void ResolveEntryAction(Permanent source, GoldfishRuleAction action)

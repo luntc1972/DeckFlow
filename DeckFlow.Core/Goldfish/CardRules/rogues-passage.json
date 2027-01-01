@@ -1,0 +1,12 @@
+{
+  "card": "Rogue's Passage",
+  "note": "Makes a target creature unblockable for the turn.",
+  "landActivation": {
+    "line": "{4}, {T}: Target creature can't be blocked this turn.",
+    "cost": "{4}",
+    "tap": true,
+    "action": "cantBeBlocked",
+    "target": "creature",
+    "duration": "untilEndOfTurn"
+  }
+}

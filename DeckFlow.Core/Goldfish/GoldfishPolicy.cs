@@ -695,15 +695,17 @@ internal sealed class GoldfishPolicy
         {
             // A returned priority window resumes the same turn and the same battlefield objects.
             int used = _activationCounts?.GetValueOrDefault(permanent) ?? 0;
-            foreach (Effect effect in permanent.Card.Effects)
+            var abilities = permanent.Card.Effects;
+            foreach (Effect effect in abilities)
             {
-                if (effect.ActivationCost is not { } cost || permanent.Charge < effect.MinimumCharge)
+                if (effect.ActivationCost is not { } cost)
                 {
                     continue;
                 }
 
-                ReadOnlySpan<int> unavailable = effect.ActivationTaps ? [permanent.Id] : [];
+                GoldfishMana.ReservedPermanents reserved = effect.ActivationTaps ? new(permanent) : default;
                 while (used < ActivationLimit && !Driver.Finished && !PassOnOptionalActions && !permanent.Removed
+                    && ReferenceEquals(abilities, permanent.Card.Effects) && permanent.IsActive(effect)
                     && permanent.ForeshadowCounters >= effect.ActivationForeshadowCost
                     && (!effect.ActivationTaps || (!permanent.Tapped && _player.Ready(permanent)
                         && (_player.TapIsFree(permanent) || !WouldAttackForLethal(permanent)))))
@@ -772,11 +774,13 @@ internal sealed class GoldfishPolicy
                     }
 
                     reserve = Driver.KeepsReserveUntapped ? TableReserve() : reserve ?? Reserve(_player.Mana.Available);
-                    if (effect.Kind == EffectKind.DoubleCreatureCounters
+                    bool doubling = effect.Kind == EffectKind.DoubleCreatureCounters;
+                    if ((doubling || effect.Kind == EffectKind.Proliferate)
                         && Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } models } seat)
                     {
-                        if (!ShouldDoubleCounters(seat, out bool finish)
-                            || !models.ActivateCounterDoubling(seat, permanent, effect, cost, reserve))
+                        bool finish = false;
+                        if ((doubling && !ShouldDoubleCounters(seat, out finish))
+                            || !models.ActivateCounterEffect(seat, permanent, effect, cost, reserve))
                         {
                             break;
                         }
@@ -789,7 +793,7 @@ internal sealed class GoldfishPolicy
                         continue;
                     }
 
-                    if (!_player.Mana.Pay(cost, reserve: reserve, unavailable: unavailable, effectLife: LifeLoss(effect)))
+                    if (!_player.Mana.Pay(cost, reserve: reserve, reserved: reserved, effectLife: LifeLoss(effect)))
                     {
                         break;
                     }

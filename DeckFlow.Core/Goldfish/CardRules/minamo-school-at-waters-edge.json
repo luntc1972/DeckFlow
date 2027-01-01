@@ -1,0 +1,11 @@
+{
+  "card": "Minamo, School at Water's Edge",
+  "note": "Untaps a target legendary permanent.",
+  "landActivation": {
+    "line": "{U}, {T}: Untap target legendary permanent.",
+    "cost": "{U}",
+    "tap": true,
+    "action": "untap",
+    "target": "legendaryPermanent"
+  }
+}

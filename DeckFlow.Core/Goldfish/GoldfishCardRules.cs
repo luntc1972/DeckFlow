@@ -101,6 +101,10 @@ public sealed class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} manaModes — disable the whole card or retain its mana modes.");
                         }
+                        if (bundled.LandActivation is not null && replacement.LandActivation is null)
+                        {
+                            errors.Add($"{replacement.Path} landActivation — disable the whole card or retain its activated ability.");
+                        }
                         if (bundled.LandFetch is not null && replacement.LandFetch is null)
                         {
                             errors.Add($"{replacement.Path} landFetch — disable the whole card or retain its fetch ability.");
@@ -246,6 +250,10 @@ public sealed class GoldfishCardRules
         if (definition.Local || !definition.Enabled)
         {
             return card;
+        }
+        if (definition.LandActivation is { } activation && card.IsLand && !card.Effects.Any(effect => effect.ActivationCost is not null))
+        {
+            return card with { LandActivation = activation };
         }
         if (definition.ChargeMana || definition.DamageManaColors != ManaColor.None)
         {
@@ -405,6 +413,40 @@ public sealed class GoldfishCardRules
                 throw new InvalidDataException($"{definition.Path} abilities — {card.Name} requires unique, unclaimed front lines with matching source types.");
             }
             return card;
+        }
+
+        if (definition.LandActivation is { } activation)
+        {
+            int index = -1;
+            int matches = 0;
+            for (int i = 0; i < frontCount; i++)
+            {
+                if (card.Lines[i].Text == activation.Line)
+                {
+                    index = i;
+                    matches++;
+                }
+            }
+
+            if (!card.IsLand || matches != 1 || card.Lines[index].Status != GoldfishLineStatus.Unread
+                || card.EffectLineIndexes.Contains(index) || GoldfishRuleOwnership.HasExclusiveModel(card))
+            {
+                if (definition.Local)
+                {
+                    throw new InvalidDataException($"{definition.Path} landActivation.line — {card.Name} requires one unclaimed land ability.");
+                }
+                return card;
+            }
+
+            var covered = card.Lines.ToArray();
+            covered[index] = covered[index] with { Status = GoldfishLineStatus.Read };
+            return card with
+            {
+                IsModelled = true,
+                LandActivation = activation,
+                SimulationNote = definition.Note,
+                Lines = Array.AsReadOnly(covered),
+            };
         }
 
         if (definition.LandEntry is not null || definition.LandTrigger is not null || definition.LandFetch is not null)
@@ -606,6 +648,12 @@ public sealed class GoldfishCardRules
             if (d.LandEntry is { } entry)
             {
                 result.Add($"{owner} landEntry {GoldfishCardRuleReader.RuleName(entry.Condition)}");
+            }
+
+            if (d.LandActivation is { } landAction)
+            {
+                string status = card.LandActivation is null ? "unmatched" : "bound";
+                result.Add($"{owner} landActivation {status} {landAction.Line}");
             }
 
             if (d.LandFetch is { } fetch)

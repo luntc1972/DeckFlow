@@ -5,6 +5,16 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Tracks floating mana and evaluates payments from the pilot's current sources.</summary>
 internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifactGroups = false)
 {
+    // Tokens share a card ID. A tap cost or combat target reserves only the chosen permanent.
+    internal readonly record struct ReservedPermanents(GoldfishPlayer.Permanent? Source,
+        GoldfishPlayer.Permanent? Helper = null, GoldfishPlayer.Permanent? Target = null)
+    {
+        internal bool Contains(GoldfishPlayer.Permanent piece) => piece == Source || piece == Helper || piece == Target;
+
+        internal bool HasTreasure => Source?.ResourceToken == GoldfishTokenType.Treasure
+            || Helper?.ResourceToken == GoldfishTokenType.Treasure || Target?.ResourceToken == GoldfishTokenType.Treasure;
+    }
+
     private const ManaColor GenericConvoke = (ManaColor)64;
     private static readonly Mana UrzaMana = new(ManaColor.Blue, 1) { UrzaTap = true };
     internal const ManaColor AnyColor = ManaColor.White | ManaColor.Blue | ManaColor.Black | ManaColor.Red | ManaColor.Green;
@@ -104,7 +114,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     /// <summary>Tests or commits a mana payment, accounting for tax, life, convoke, and reserves.</summary>
     internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default,
         int effectLife = 0, bool convoke = false, bool persistentReserve = true, bool untappedOnly = false,
-        bool allowReadyConvoke = false, Span<int> manaLeft = default, GoldfishPlayer.Permanent? sacrifice = null)
+        bool allowReadyConvoke = false, Span<int> manaLeft = default, GoldfishPlayer.Permanent? sacrifice = null,
+        ReservedPermanents reserved = default)
     {
         if (spend)
         {
@@ -119,7 +130,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         int life = (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife;
         bool keepsReserveUntapped = persistentReserve && player.Driver.KeepsReserveUntapped;
         if (!TryPreparePayment(cost, tax, reserve, life, keepsReserveUntapped, unavailable, convoke, untappedOnly,
-            allowReadyConvoke, null, out int manaSources, out int pain, sacrifice))
+            allowReadyConvoke, null, out int manaSources, out int pain, sacrifice, reserved))
         {
             return false;
         }
@@ -160,13 +171,13 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             }
             else if (i == floatingCount)
             {
-                if (sacrifice?.ResourceToken == GoldfishTokenType.Treasure)
+                if (sacrifice?.ResourceToken == GoldfishTokenType.Treasure || reserved.HasTreasure)
                 {
                     int needed = used;
                     for (int j = player.Board.Count - 1; j >= 0 && needed > 0; j--)
                     {
                         var token = player.Board[j];
-                        if (token != sacrifice && AvailableTreasure(token, null))
+                        if (token != sacrifice && !reserved.Contains(token) && AvailableTreasure(token, null))
                         {
                             player.Remove(token);
                             needed--;
@@ -235,12 +246,13 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     /// <summary>Use the same source order for ritual forecasts and committed payments.</summary>
     private bool TryPreparePayment(Cost cost, int tax, Cost? reserve, int life, bool keepsReserveUntapped,
         ReadOnlySpan<int> unavailable, bool convoke, bool untappedOnly, bool allowReadyConvoke,
-        RitualSources? forecast, out int manaSources, out int pain, GoldfishPlayer.Permanent? sacrifice)
+        RitualSources? forecast, out int manaSources, out int pain, GoldfishPlayer.Permanent? sacrifice,
+        ReservedPermanents reserved = default)
     {
         pain = 0;
         int floatingCount = forecast?.Floating.Count ?? _floating.Count;
         bool tapTreasures = CanTapTokenMana && (forecast?.Treasure ?? Treasure) > 0;
-        manaSources = PreparePayment(cost, reserve, unavailable, convoke, untappedOnly, allowReadyConvoke, tapTreasures, forecast, sacrifice);
+        manaSources = PreparePayment(cost, reserve, unavailable, convoke, untappedOnly, allowReadyConvoke, tapTreasures, forecast, sacrifice, reserved);
         if (CanPayWithOptions(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount)
             && SurvivesPayment(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount, out pain))
         {
@@ -252,16 +264,17 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         }
 
         // Using a Treasure's printed ability may replace a lethal colored mode with a safe one.
-        manaSources = PreparePayment(cost, reserve, unavailable, convoke, untappedOnly, allowReadyConvoke, tapTreasures: false, forecast, sacrifice);
+        manaSources = PreparePayment(cost, reserve, unavailable, convoke, untappedOnly, allowReadyConvoke, tapTreasures: false, forecast, sacrifice, reserved);
         return CanPayWithOptions(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount)
             && SurvivesPayment(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount, out pain);
     }
 
     /// <summary>Collects sources eligible for the contemplated payment and adds supported alternatives.</summary>
     private int PreparePayment(Cost cost, Cost? reserve, ReadOnlySpan<int> unavailable, bool convoke,
-        bool untappedOnly, bool allowReadyConvoke, bool tapTreasures, RitualSources? forecast, GoldfishPlayer.Permanent? sacrifice)
+        bool untappedOnly, bool allowReadyConvoke, bool tapTreasures, RitualSources? forecast, GoldfishPlayer.Permanent? sacrifice,
+        ReservedPermanents reserved)
     {
-        Refresh(unavailable, tapTreasures, cost, reserve, forecast, sacrifice);
+        Refresh(unavailable, tapTreasures, cost, reserve, forecast, sacrifice, reserved);
         if (untappedOnly)
         {
             _sources.AsSpan(0, _floating.Count).Clear();
@@ -273,7 +286,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             foreach (var creature in player.Board)
             {
                 if (_additionalTaps?.ContainsValue(creature) != true && creature.Creature && !creature.Tapped && (allowReadyConvoke || player.AfterCombat || !player.Ready(creature))
-                    && !unavailable.Contains(creature.Id) && Array.IndexOf(_owners, creature, 0, manaSources) < 0)
+                    && !unavailable.Contains(creature.Id) && !reserved.Contains(creature) && Array.IndexOf(_owners, creature, 0, manaSources) < 0)
                 {
                     ManaColor colors = creature.Card.CreatureColors;
                     Add(new Mana(colors == ManaColor.None ? GenericConvoke : colors, 1), creature);
@@ -816,7 +829,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 
     /// <summary>Rebuilds the source list from floating mana, resources, and usable permanents.</summary>
     private void Refresh(ReadOnlySpan<int> unavailable = default, bool tapTreasures = false, Cost? cost = null,
-        Cost? reserve = null, RitualSources? forecast = null, GoldfishPlayer.Permanent? sacrifice = null)
+        Cost? reserve = null, RitualSources? forecast = null, GoldfishPlayer.Permanent? sacrifice = null,
+        ReservedPermanents reserved = default)
     {
         _sourceCount = 0;
         _additionalTaps?.Clear();
@@ -833,6 +847,16 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         {
             treasure--;
         }
+        if (treasure > 0 && reserved.HasTreasure)
+        {
+            foreach (var token in player.Board)
+            {
+                if (token != sacrifice && reserved.Contains(token) && AvailableTreasure(token, forecast))
+                {
+                    treasure--;
+                }
+            }
+        }
         Add(new Mana(AnyColor, treasure));
         bool canTapLegendary = CanTapLegendaryCreature;
         bool canTapArtifact = player.HasArtifactBlueMana && player.Board.Exists(source => source.Card.Effects.Any(effect =>
@@ -843,7 +867,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         ManaColor landSacrifice = player.LandSacrificeColors | (forecast?.LandSacrificeColors ?? ManaColor.None);
         foreach (var permanent in player.Board)
         {
-            if (unavailable.Contains(permanent.Id) || forecast?.Sacrificed?.Contains(permanent) == true)
+            if (unavailable.Contains(permanent.Id) || reserved.Contains(permanent) || forecast?.Sacrificed?.Contains(permanent) == true)
             {
                 continue;
             }
@@ -882,7 +906,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             };
             if (!permanent.Land && card.Rules.Count > 0 && NeedsCreatureTap(permanent) && player.Ready(permanent))
             {
-                mana = WithCreatureMana(permanent, unavailable, forecast, canTapTokens, canTapArtifact);
+                mana = WithCreatureMana(permanent, unavailable, forecast, canTapTokens, canTapArtifact, reserved);
             }
 
             if (player.HasSpockModels && player.SpockMana(permanent) is int bonus && bonus > 0)
@@ -925,7 +949,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 
         if (_groups is not null)
         {
-            _groups.Refresh(this, player, unavailable, NeededColors(cost) | NeededColors(reserve), forecast?.Spent);
+            _groups.Refresh(this, player, unavailable, NeededColors(cost) | NeededColors(reserve), forecast?.Spent, reserved);
         }
     }
 
@@ -959,13 +983,13 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 
     /// <summary>Pair a mana source with an otherwise idle creature, including one that just entered.</summary>
     private Mana WithCreatureMana(GoldfishPlayer.Permanent source, ReadOnlySpan<int> unavailable, RitualSources? forecast,
-        bool canTapTokens, bool canTapArtifact)
+        bool canTapTokens, bool canTapArtifact, ReservedPermanents reserved)
     {
         GoldfishPlayer.Permanent? helper = null;
         foreach (var creature in player.Board)
         {
             if (creature.Creature && creature != source && !creature.Tapped && !creature.Removed
-                && !unavailable.Contains(creature.Id) && forecast?.Spent.Contains(creature) != true
+                && !unavailable.Contains(creature.Id) && !reserved.Contains(creature) && forecast?.Spent.Contains(creature) != true
                 && _additionalTaps?.ContainsValue(creature) != true
                 && creature.Card.PermanentMana.Amount == 0 && creature.Card.SacrificeMana.Amount == 0
                 && !(creature.Artifact && canTapArtifact) && !(CanTapLegendaryCreature && creature.Card.IsLegendary)

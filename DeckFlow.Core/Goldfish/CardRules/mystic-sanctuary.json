@@ -1,11 +1,30 @@
 {
   "card": "Mystic Sanctuary",
-  "note": "Requires three other Islands to enter untapped.",
+  "note": "Requires three other Islands to enter untapped. On untapped entry you may put a target instant or sorcery from your graveyard on top of your library.",
   "landEntry": {
     "condition": "minimumTypedLands",
     "count": 3,
     "types": [
       "Island"
     ]
+  },
+  "landTrigger": {
+    "when": "entersUntapped",
+    "action": "graveyardToTop",
+    "find": {
+      "anyOf": [
+        {
+          "types": [
+            "instant"
+          ]
+        },
+        {
+          "types": [
+            "sorcery"
+          ]
+        }
+      ]
+    },
+    "choice": "accept"
   }
 }

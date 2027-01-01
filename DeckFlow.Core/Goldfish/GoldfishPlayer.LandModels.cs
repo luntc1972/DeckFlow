@@ -12,15 +12,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Describes supplemental behavior beyond native land mana and cycling.</summary>
     internal static string? LandModel(string name) => name switch
     {
-        "Academy Ruins" => "Puts an artifact card from the graveyard on top of the library.",
-        "Mystic Sanctuary" => "Recovers an instant or sorcery on untapped entry.",
         "Inventors' Fair" => "Gains life and can search for an artifact with three artifacts in play.",
-        "Karn's Bastion" => "Pays four and taps to proliferate.",
-        "The Shire" => "Uses an untapped creature and pays mana to create Food.",
-        "Rivendell" => "Scries two with a legendary creature in play.",
-        "Rogue's Passage" => "Makes an available attacker unblockable.",
-        "Okina, Temple to the Grandfathers" => "Pumps a legendary creature before combat.",
-        "Minamo, School at Water's Edge" => "Untaps a tapped legendary permanent.",
         "Treasure Vault" => "Converts available mana into Treasure by sacrificing the land.",
         "Mutavault" or "Inkmoth Nexus" => "Pays one to animate the land for combat.",
         "Urza's Saga" => "Supports Construct creation and the final artifact search.",
@@ -69,13 +61,6 @@ internal sealed partial class GoldfishPlayer
             var rule = trigger.OnDescendShortfall is { } mode && Driver.Life > trigger.LifeFloor && DescendShortfall > 0
                 ? mode : trigger.Default;
             TriggerEntryRule(land, rule, DoublesEntryTrigger(land) ? 2 : 1);
-        }
-
-        switch (land.Card.Name)
-        {
-            case "Mystic Sanctuary" when !land.Tapped:
-                ReturnLandTarget(c => c.IsInstantOrSorcerySpell);
-                break;
         }
     }
 
@@ -222,16 +207,6 @@ internal sealed partial class GoldfishPlayer
         search?.Resolve();
     }
 
-    /// <summary>Moves an eligible original card onto the library, preserving its identity.</summary>
-    private void ReturnLandTarget(Func<GoldfishCard, bool> match)
-    {
-        int target = DoctorChoice(Graveyard, match);
-        if (target >= 0 && TakeFromGraveyard(target))
-        {
-            PutOnTop(target);
-        }
-    }
-
     /// <summary>Checks board-dependent upkeep and Saga conditions once each turn.</summary>
     internal void UpkeepLandModels()
     {
@@ -269,57 +244,21 @@ internal sealed partial class GoldfishPlayer
             ActivateFetchLands();
         }
         ChannelLand();
-        foreach (var land in Board.Where(p => p.Land && LandModel(p.Card.Name) is not null).ToArray())
+        foreach (var land in Board.Where(p => p.Land && (p.Card.LandActivation is not null || LandModel(p.Card.Name) is not null)).ToArray())
         {
             if (Driver.Finished || land.Removed || land.Tapped)
             {
                 continue;
             }
 
+            if (land.Card.LandActivation is { } activation)
+            {
+                OfferLandActivation(land, activation);
+                continue;
+            }
+
             switch (land.Card.Name)
             {
-                case "Academy Ruins" when Graveyard.Any(id => Card(id).Types.HasFlag(CardType.Artifact))
-                    && PayLandAbility(land, 1, ManaColor.Blue):
-                    ReturnLandTarget(c => c.Types.HasFlag(CardType.Artifact));
-                    break;
-                case "Karn's Bastion" when WouldProliferateChangeAnything() && PayLandAbility(land, 4):
-                    Proliferate();
-                    break;
-                case "The Shire":
-                    var helper = Board.Find(p => !p.Tapped && p.Creature && p != land);
-                    if (helper is not null && PayLandAbility(land, 1, ManaColor.Green, helper.Id))
-                    {
-                        Tap(helper);
-                        MakeTokens(GoldfishTokenType.Food, 1);
-                    }
-                    break;
-                case "Rivendell" when Board.Exists(p => p.Creature && p.Card.IsLegendary) && PayLandAbility(land, 1, ManaColor.Blue):
-                    OrderLandCards(2);
-                    break;
-                case "Rogue's Passage" or "Okina, Temple to the Grandfathers" when !AfterCombat:
-                    bool pump = land.Card.Name != "Rogue's Passage";
-                    var attacker = Board.Where(p => p.Creature && !p.Tapped && Ready(p) && (!pump || p.Card.IsLegendary))
-                        .MaxBy(p => p.Power);
-                    if (attacker is not null && PayLandAbility(land, pump ? 0 : 4, pump ? ManaColor.Green : ManaColor.None, attacker.Id))
-                    {
-                        if (pump)
-                        {
-                            attacker.TemporaryPower++;
-                            attacker.TemporaryToughness++;
-                        }
-                        else
-                        {
-                            attacker.TemporaryUnblockable = true;
-                        }
-                    }
-                    break;
-                case "Minamo, School at Water's Edge":
-                    var legend = Board.Find(p => p != land && p.Tapped && p.Card.IsLegendary);
-                    if (legend is not null && PayLandAbility(land, 0, ManaColor.Blue))
-                    {
-                        legend.Tapped = false;
-                    }
-                    break;
                 case "Inventors' Fair" when ArtifactCount >= 3:
                     int target = DoctorChoice(Library.ToArray(), c => c.Types.HasFlag(CardType.Artifact));
                     if (target >= 0 && PayLandAbility(land, 4))
@@ -360,12 +299,10 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Reserves each tapped permanent while paying the activation cost.</summary>
-    private bool PayLandAbility(Permanent land, int generic, ManaColor color = ManaColor.None, int? other = null)
+    /// <summary>Reserves the source while paying a generic activation cost.</summary>
+    private bool PayLandAbility(Permanent land, int generic)
     {
-        var cost = new Cost { Generic = generic, Symbols = color == ManaColor.None ? [] : [new Symbol(color)] };
-        ReadOnlySpan<int> excluded = other is int id ? [land.Id, id] : [land.Id];
-        if (!Mana.Pay(cost, unavailable: excluded))
+        if (!Mana.Pay(new Cost { Generic = generic }, unavailable: [land.Id]))
         {
             return false;
         }
