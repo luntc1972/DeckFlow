@@ -19,6 +19,8 @@ internal sealed class GoldfishDeckFacts
             || cardRules.LandTrigger(c.Name) is not null || c.LandActivation is not null || c.LandChannel is not null);
         HasCombatDamageTakenRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CreatureDealsCombatDamageToYou));
         HasCreatureEntryRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OtherCreatureEnters));
+        HasAdditionalEntryTriggers = Cards.Any(card => card.AdditionalEntryTriggers > 0);
+        HasFlashGrants = Cards.Any(card => card.GrantsFlash || card.GrantsRestrictedFlash);
         HasEntryReplacements = Cards.Any(c => c.TapsOpposingCreatures || c.Name == "Blind Obedience");
         HasMagecraftRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery));
         HasCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastSpell && rule.Controller != "opponent"));
@@ -150,6 +152,8 @@ internal sealed class GoldfishDeckFacts
     internal bool HasFetchLands { get; }
     internal bool HasCombatDamageTakenRules { get; }
     internal bool HasCreatureEntryRules { get; }
+    internal bool HasAdditionalEntryTriggers { get; }
+    internal bool HasFlashGrants { get; }
     internal bool HasEntryReplacements { get; }
     internal bool HasMagecraftRules { get; }
     internal bool HasCastRules { get; }

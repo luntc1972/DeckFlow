@@ -43,7 +43,7 @@ internal static class GoldfishRuleOwnership
     private static bool HasDirectHook(GoldfishCard card) =>
         card.CasalBackFace is not null || card.RalBackFace is not null || card.Name is
             "Academy Manufactor" or "Antagonist Incorporator" or
-            "Chimil, the Inner Sun" or "Dawnsire, Sunstar Dreadnought" or "Dreamtide Whale" or
+            "Dawnsire, Sunstar Dreadnought" or "Dreamtide Whale" or
             "Tezzeret, Cruel Captain" or "Winota, Joiner of Forces" or
             "Doctor Doom, Unrivaled" or
             "Harmonic Prodigy" or "K'Vort-Class Raider" or

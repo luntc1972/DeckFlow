@@ -33,7 +33,7 @@ internal sealed partial class TableGame
         Permanent? permanent = target.Permanent;
         bool protectsCore = target.Removal.Kind == TableRemoval.Kind.Targeted
             && owner is not null && permanent is not null && IsCorePermanent(owner, permanent);
-        bool counterable = !TableCounterspell.CannotBeCountered(spell) && !caster.Player.SpockUncounterable();
+        bool counterable = !TableCounterspell.CannotBeCountered(spell) && !caster.Player.SpellsUncounterable();
         bool ordinaryCounter = counterable && (wins || IsCounterThreat(spell));
         bool overloadedBounce = target.Removal.Kind == TableRemoval.Kind.OpponentsBounce;
         if (!protectsCore && !ordinaryCounter && !overloadedBounce)

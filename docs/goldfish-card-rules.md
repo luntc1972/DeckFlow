@@ -109,7 +109,12 @@ Each `line` must match one front-face line, including any quoted grant. Omit rem
 | `activation` | `gainLife` | Use an artifact source and `sacrifice: "land"`. Gain `count` life. The pilot sacrifices at most one tapped land per turn when life is at or below `lifeAtMost` or to enable a draw. Both numbers take 1–100. |
 | `lifeGained` | `payGainedLifeToDraw` | Use the whole gain from one event. The pilot pays on resolution only if it can stay alive and draw that many cards. |
 | `enters` | `surveilThenDraw` | Surveil `count` (1–10), then draw and lose `lifeLoss` (1–100) for each kept card. The pilot keeps at most one. |
+| `cardDrawn` | `addSourceCounters` | On an enchantment, use `counter: "foreshadow"` and `count` (1–10) to add counters per card drawn. Pair with the following activation. |
+| `activation` | `createCreatureToken` | Pay `cost: {"counter":"foreshadow","count":8}` with 1–10 counters on the source before priority. Give the token a single `color`, `power`, `toughness` (1–100 each) and one `subtype`. See [Ominous Seas](../DeckFlow.Core/Goldfish/CardRules/ominous-seas.json). |
 | `cardDrawn` | `drainTargetOpponent` | Set `minimumGraveyardPermanents` (1–10), `count` for life lost and `gain` for life gained (1–100 each). Check the threshold at draw and resolution. The target stays fixed. |
+| `continuous` | `grantFlash` | Use a creature source with `scope: "all"` or `scope: "legendaryOrArtifact"`. The pilot can respond to an opposing spell with one affordable permanent per turn, subject to ordinary casting restrictions. |
+| `continuous` | `additionalEntryTrigger` | Use a creature with `scope: "legendaryOrArtifact"`. Each source adds one repetition of supported entry triggers. Leave triggers remain outside this model. |
+| `continuous` | `spellsUncounterable` | Use an artifact source. A counterspell cannot counter its controller’s spell while this effect applies. |
 | `selfAttack` | `annihilator` | Use a creature and set `count` to match the keyword, from 1 to 100. The defending player sacrifices that many permanents or all they control if fewer. |
 | `graveyardFromAnywhere` | `shuffleGraveyard` | Give the complete printed trigger, including the name or “this card”. The pilot shuffles the owner’s graveyard on resolution even if the card that triggered it has since moved. See [Ulamog](../DeckFlow.Core/Goldfish/CardRules/ulamog-the-infinite-gyre.json). |
 | `opponentDrawsCard` | `treasureUnlessPaid` | Use the entire two-sentence line and the matching generic `cost` from `"{1}"` to `"{99}"`. The drawing opponent chooses whether to pay on resolution. See [Smothering Tithe](../DeckFlow.Core/Goldfish/CardRules/smothering-tithe.json). |
@@ -563,7 +568,7 @@ For example, [Darksteel Forge](examples/goldfish/darksteel-forge.json) protects 
 { "action": "grantIndestructible", "to": { "types": ["artifact"] } }
 ```
 
-Entry actions run when the permanent enters, including attacking creature copies and permanents put onto the battlefield without casting. The simulator checks Station charge at entry and runs the actions in order before later spell resolution effects. Gandalf the White repeats each eligible entry trigger for a legendary nonland or artifact. For example, The Seriema searches twice when its controller has Gandalf.
+Entry actions run when the permanent enters, including attacking creature copies and permanents put onto the battlefield without casting. The simulator checks Station charge at entry and runs the actions in order before later spell resolution effects. Gandalf the White repeats each eligible entry trigger for a legendary nonland or artifact. For example, The Seriema searches twice when its controller has Gandalf. A triggered draw also repeats. Counters a permanent enters with apply once because they modify how it enters.
 
 The catalog supports the specific activations described in this guide. It does not support arbitrary activated abilities, back-face bindings or the separate agent simulator. A new type of action needs a shared engine change. The loader validates structure and ownership. Authors still need a positive and a negative case to check the meaning of a valid rule.
 

@@ -1,0 +1,13 @@
+{
+  "card": "High Fae Trickster",
+  "note": "May cast one payable permanent in response to an opposing spell each turn.",
+  "abilities": [
+    {
+      "line": "You may cast spells as though they had flash.",
+      "requires": "creature",
+      "when": "continuous",
+      "kind": "grantFlash",
+      "scope": "all"
+    }
+  ]
+}

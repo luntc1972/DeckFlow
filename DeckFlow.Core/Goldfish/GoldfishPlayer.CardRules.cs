@@ -4,10 +4,10 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed partial class GoldfishPlayer
 {
     // Each physical entry fires once. Snapshot the conditions before any action changes the board.
-    private void TriggerEntryRules(Permanent source)
+    private void TriggerEntryRules(Permanent source, int? snapshot = null)
     {
         int charge = source.Charge;
-        int triggers = DoublesEntryTrigger(source) ? 2 : 1;
+        int triggers = snapshot ?? EntryTriggerCount(source);
         foreach (var rule in source.Card.Rules)
         {
             if (rule.When != GoldfishRuleEvent.Enters || charge < rule.MinimumCharge)

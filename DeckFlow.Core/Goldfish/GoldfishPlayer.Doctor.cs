@@ -5,21 +5,17 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Resolves the historic, artifact and library abilities used by the Fourth Doctor pilot.</summary>
 internal sealed partial class GoldfishPlayer
 {
-    private const string GandalfWhite = "Gandalf the White";
     private const string DoctorSpot = "Spot, Felis catus";
     private const string DoctorTop = "Sensei's Divining Top";
     private const string DoctorSeven = "Seven of Nine, Unassimilated";
     private const string DoctorJadzia = "Jadzia Dax, Living Legacy";
     private int _doctorActivatedTurn = -1;
-    private int _doctorFlashTurn = -1;
 
     /// <summary>Reports the supported part of each profile separately from full Oracle text coverage.</summary>
     internal static string? DoctorModel(string name) => name switch
     {
         "City of Death" => "Copies an available non-Saga resource or scaled artifact token in chapters II–VI.",
         "Finale of Devastation" => "Pays X from spare mana to recruit a creature, with the team bonus at ten.",
-        GandalfWhite => "Additional entry triggers for legends and artifacts, plus reactive flash.",
-        "High Fae Trickster" => "May cast a permanent in response to an opponent's spell.",
         DoctorJadzia => "Adds a counter and produces green mana at the first main phase.",
         "Nature's Rhythm" => "Pays X from spare mana to recruit a creature from the library.",
         "Oko, Thief of Crowns" => "Uses +2 to create Food once per turn.",
@@ -35,24 +31,13 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Checks for a current source without treating a modal land back as its front.</summary>
     private bool ControlsDoctorCard(string name) => Board.Exists(p => !p.Land && p.Card.Name == name);
 
-    private bool DoublesEntryTrigger(Permanent entering) =>
-        ((!entering.Land && entering.Card.IsLegendary) || entering.Artifact)
-        && Board.Exists(static p => !p.Land && !p.Removed && p.Card.Name == GandalfWhite);
-
     /// <summary>Handles nontoken entries after the permanent has joined the board.</summary>
     internal void EnterDoctor(Permanent permanent)
     {
         bool legend = permanent.Card.IsLegendary && !permanent.Land;
-        bool doubled = DoublesEntryTrigger(permanent);
         if (legend && permanent.Id >= 0 && ControlsDoctorCard(DoctorSpot))
         {
-            MakeTokens(GoldfishTokenType.Food, doubled ? 2 : 1);
-        }
-
-        if (doubled && permanent.Creature && !permanent.Removed)
-        {
-            QueueNativeCreatureEntered(permanent, permanent.Id < 0);
-            ResolveTriggers();
+            MakeTokens(GoldfishTokenType.Food, EntryTriggerCount(permanent));
         }
     }
 
@@ -210,31 +195,6 @@ internal sealed partial class GoldfishPlayer
                 MakeTokens(type, 1);
                 return;
             }
-        }
-    }
-
-    /// <summary>Responds to opposing casts at most once a turn while preserving ordinary payment and answers.</summary>
-    internal void OpponentCastDoctor()
-    {
-        bool anyPermanent = ControlsDoctorCard("High Fae Trickster");
-        if (_doctorFlashTurn == Driver.Turn || (!anyPermanent && !ControlsDoctorCard(GandalfWhite)) || Driver.Finished)
-        {
-            return;
-        }
-
-        foreach (int id in Hand)
-        {
-            var response = Card(id);
-            if (!response.IsPermanent || response.IsLand || !response.CastingCost.IsPayable || response.CastingCost.HasX
-                || (!anyPermanent && !response.IsLegendary && !response.Types.HasFlag(CardType.Artifact))
-                || !MayCast(id) || !Mana.Pay(CostToPay(id, out int tax), tax))
-            {
-                continue;
-            }
-
-            _doctorFlashTurn = Driver.Turn;
-            Cast(id);
-            break;
         }
     }
 

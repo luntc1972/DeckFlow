@@ -114,13 +114,16 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             return false;
         }
-        // Sparse fixtures exercise only Gandalf's entry multiplier and a single Construct entry rule.
+        // The restricted scheduler supports a single compiled entry multiplier or Construct rule.
+        if (card is { IsCreature: true, IsPermanent: true, Types: CardType.Creature, OracleText: "", Rules.Count: 0 }
+            && card.Effects is [var entryGrant]
+            && entryGrant == new Effect(EffectKind.AdditionalLegendaryOrArtifactEntry, Trigger.Continuous, 1)
+            && !GoldfishRuleOwnership.HasExclusiveModel(card))
+        {
+            return true;
+        }
         if (card is { IsLegendary: true, IsCreature: true, IsPermanent: true, OracleText: "", Effects.Count: 0 })
         {
-            if (card.Name == "Gandalf the White" && card.Rules.Count == 0)
-            {
-                return true;
-            }
             if (card.Types == CardType.Creature && !GoldfishRuleOwnership.HasExclusiveModel(card)
                 && GoldfishPlayer.ModelFor(card.Name) is null
                 && card.Rules is [var entry] && entry.When == GoldfishRuleEvent.Enters
@@ -291,7 +294,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         if (_useTablePolicy && !_stack.Stopped)
         {
             var responder = _game.Seats[seat];
-            return TryCounterThreat(responder) || TryProtectCore(responder) || TryDefendCombat(responder);
+            return TryCounterThreat(responder) || TryProtectCore(responder) || TryDefendCombat(responder)
+                || TryFlashResponse(responder);
         }
         // A rejected proposal leaves this seat with priority. A budget stop leaves the script untouched.
         int index = 0;
@@ -396,6 +400,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         return true;
     }
 
+    private bool TryFlashResponse(TableGame.Seat seat) =>
+        UseCardModels && _stack.TryGet(_stack.TopId, out var pending) && pending.Controller != seat.Position
+        && !pending.Payload.IsAbility && pending.Payload.CopyOf is null && seat.Player.TryFlashPermanent();
+
     private bool TryCounterThreat(TableGame.Seat seat)
     {
         if (!_stack.TryGet(_stack.TopId, out var target) || target.Controller == seat.Position
@@ -409,7 +417,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             aim.Controller == seat && aim.Permanent is { } permanent && TableGame.IsCorePermanent(seat, permanent));
         protectsCore |= target.Payload.Model?.Target is { Controller: { } owner, Permanent: { } piece }
             && owner == seat && TableGame.IsCorePermanent(seat, piece);
-        if (TableCounterspell.CannotBeCountered(spell) || caster.Player.SpockUncounterable()
+        if (TableCounterspell.CannotBeCountered(spell) || caster.Player.SpellsUncounterable()
             || target.Payload.Model?.Wins != true && !protectsCore && (!TableGame.IsCounterThreat(spell) || _game.OpponentWithHighestThreat(seat) != caster))
         {
             return false;
@@ -666,7 +674,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             {
                 return StackOutcome.AllTargetsIllegal;
             }
-            if (!TableCounterspell.CannotBeCountered(Spell(target)))
+            if (!TableCounterspell.CannotBeCountered(Spell(target))
+                && !_game.Seats[target.Controller].Player.SpellsUncounterable())
             {
                 _stack.Counter(target.Id);
             }

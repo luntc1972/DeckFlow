@@ -136,13 +136,10 @@ GoldfishPlayer.Counsel.cs	if (Driver.Life > 4 && ControlsCounsel("Black Market C
 GoldfishPlayer.Counsel.cs	if (_lurrusTurn != Driver.Turn && ControlsCounsel("Lurrus of the Dream-Den"))
 GoldfishPlayer.Discard.cs	&& (!ability.ActivationTaps || (!source.Tapped && Ready(source) && !unavailable.Contains(source.Id)));
 GoldfishPlayer.Discard.cs	if (!Board.Contains(source) || !source.Card.Effects.Contains(ability) || !Hand.Contains(id)
-GoldfishPlayer.Doctor.cs	private const string GandalfWhite = "Gandalf the White";
 GoldfishPlayer.Doctor.cs	private const string DoctorSpot = "Spot, Felis catus";
 GoldfishPlayer.Doctor.cs	if (legend && permanent.Id >= 0 && ControlsDoctorCard(DoctorSpot))
 GoldfishPlayer.Doctor.cs	if (!Card(id).IsHistoric || !ControlsDoctorCard("Teshar, Ancestor's Apostle"))
 GoldfishPlayer.Doctor.cs	if (ControlsDoctorCard("Sylvan Library"))
-GoldfishPlayer.Doctor.cs	bool anyPermanent = ControlsDoctorCard("High Fae Trickster");
-GoldfishPlayer.Doctor.cs	if (_doctorFlashTurn == Driver.Turn || (!anyPermanent && !ControlsDoctorCard(GandalfWhite)) || Driver.Finished)
 GoldfishPlayer.LandActivations.cs	bool eligible = ability.Target switch
 GoldfishPlayer.LandActivations.cs	{
 GoldfishPlayer.LandActivations.cs	GoldfishLandTarget.Creature => piece.Creature,

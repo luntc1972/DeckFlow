@@ -30,7 +30,6 @@ internal sealed partial class GoldfishPlayer
     internal static string? SpockModel(string name) => name switch
     {
         "Antagonist Incorporator" => "Pays one for a Borg when an artifact creature deals combat damage.",
-        "Chimil, the Inner Sun" => "Protects spells from counterspells.",
         "Dawnsire, Sunstar Dreadnought" => "At ten charge, removes a vulnerable opposing creature or planeswalker on attack.",
         Broodship => "At eight charge, may sacrifice a land to recast a permanent once per turn.",
         Resupply => "Can pay the graveyard cost and return a creature to reuse the tutor.",
@@ -178,9 +177,6 @@ internal sealed partial class GoldfishPlayer
             _phasedShips.Clear();
         }
     }
-
-    /// <summary>Checks whether Chimil is protecting the caster.</summary>
-    internal bool SpockUncounterable() => Board.Exists(static p => p.Card.Name == "Chimil, the Inner Sun");
 
     /// <summary>Applies opposing targeted-removal restrictions during the relevant turns.</summary>
     internal bool SpockProtected(Permanent permanent) =>

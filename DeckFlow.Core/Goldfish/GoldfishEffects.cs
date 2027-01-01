@@ -79,7 +79,7 @@ internal static class GoldfishEffects
 
     /// <summary>Applies the active effects on the requested card that match the event.</summary>
     internal static void Apply(GoldfishPlayer player, GoldfishCard card, Trigger trigger, GoldfishPlayer.Permanent? source,
-        int damage = 0, bool free = false, int? defendingSeat = null)
+        int damage = 0, bool free = false, int? defendingSeat = null, int entryCount = 1)
     {
         bool poisonedOpponents = false;
         for (int index = 0; index < card.Effects.Count; index++)
@@ -92,13 +92,19 @@ internal static class GoldfishEffects
             }
 
             int? defender = effect.Kind == EffectKind.Annihilator ? defendingSeat : null;
-            if (defender is not null && source is not null && player.Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot })
+            bool entry = trigger == Trigger.Resolution && source is not null && card.IsEntryTrigger(index);
+            int count = entry ? entryCount : 1;
+            for (int i = 0; i < count && !player.Driver.Finished; i++)
             {
-                pilot.CaptureEffect(player, source, index, null, 0, defender);
-                continue;
+                if ((entry || defender is not null) && source is not null
+                    && player.Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot })
+                {
+                    pilot.CaptureEffect(player, source, index, null, 0, defender);
+                    continue;
+                }
+                ApplyEffect(player, effect, source, damage, casterPosition: defender, deferPoisonOutcome: true);
+                poisonedOpponents |= effect.Kind == EffectKind.PoisonEachOpponent;
             }
-            ApplyEffect(player, effect, source, damage, casterPosition: defender, deferPoisonOutcome: true);
-            poisonedOpponents |= effect.Kind == EffectKind.PoisonEachOpponent;
         }
 
         if (poisonedOpponents)

@@ -294,6 +294,10 @@ public static partial class GoldfishCardProfiler
             PrintedAbilitiesBound = printedAbilitiesBound,
             ClauseLine = clauseLine,
             EffectLineIndexes = effectLineIndexes,
+            EntryTriggerLines = permanent && effects.Count > 0
+                ? abilities.Where(a => a.SourceEnters).Select(a => a.LineIndex).ToArray() : [],
+            HasEntrySearchTrigger = permanent && searchLine >= 0
+                && abilities.Any(a => a.LineIndex == searchLine && (a.SourceEnters || a.Timing == Trigger.EntersOrAttacks)),
         };
         var frontProfiledLines = new List<GoldfishOracleLine>(frontLines.Length);
         var withoutNewRemoval = newTargeted ? profile with { IsTargetedRemoval = false } : null;

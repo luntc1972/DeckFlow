@@ -21,7 +21,7 @@ public sealed class GoldfishStackDamageTests
     public void Run_DamagedConstructShrinks_CleanupClearsDamageButNotCounters(bool firstStrike, bool nextTurn, bool infect)
     {
         var urza = Creature("Urza, Lord High Artificer", 1) with { IsLegendary = true };
-        var gandalf = Creature("Gandalf the White", 4) with { IsLegendary = true };
+        var gandalf = GoldfishStaticGrantTests.EntrySource;
         var guard = Body("Guard", 1, 1) with
         {
             OracleText = firstStrike ? "First strike" : "",
@@ -248,7 +248,7 @@ public sealed class GoldfishStackDamageTests
     public void Run_EqualPowerAttackers_BouncingConstructAlsoShrinksOtherConstruct(int guards)
     {
         var urza = Creature("Urza, Lord High Artificer", 1) with { IsLegendary = true };
-        var gandalf = Creature("Gandalf the White", 4) with { IsLegendary = true };
+        var gandalf = GoldfishStaticGrantTests.EntrySource;
         var pilot = new GoldfishStackPilot();
         var bear = Body("Bear", 2, 1);
         var guard = Body("Guard", 1, 1);
@@ -330,7 +330,7 @@ public sealed class GoldfishStackDamageTests
     public void Run_ConstructShrink_PlansBlocksWithAvailableBounces(int bounces, int expectedLife, bool bearFirst)
     {
         var urza = Creature("Urza, Lord High Artificer", 1) with { IsLegendary = true };
-        var gandalf = Creature("Gandalf the White", 4) with { IsLegendary = true };
+        var gandalf = GoldfishStaticGrantTests.EntrySource;
         var bear = Body("Bear", 2, 1);
         var guard = Body("Guard", 1, 1) with { Toughness = 2 };
         var pilot = new GoldfishStackPilot();
@@ -379,7 +379,7 @@ public sealed class GoldfishStackDamageTests
     [InlineData(1, false)]
     public void Run_LethalInfectAndScalingAttackers_OnlyTwoBouncesAndBlockingInfectSaveDefender(int islands, bool survives)
     {
-        var gandalf = Creature("Gandalf the White", 4) with { IsLegendary = true };
+        var gandalf = GoldfishStaticGrantTests.EntrySource;
         var urza = Creature("Urza, Lord High Artificer", 1) with { IsLegendary = true };
         var blink = Interaction("Exile target creature you control, then return that card to the battlefield under your control.",
             cost: "{W}");

@@ -37,6 +37,14 @@ internal static class GoldfishCounterEngineCards
             // The profiler strips quoted abilities. A common visible prefix cannot identify the quoted grant.
             bool quoted = HasQuotes(ability.Line);
             string text = quoted ? GoldfishCardProfiler.RuleLine(ability.Line) : ability.Line;
+            if (ability.AlternateLine is { } alternate && Array.IndexOf(lines, alternate) >= 0)
+            {
+                if (Array.IndexOf(lines, text) >= 0)
+                {
+                    return false;
+                }
+                text = alternate;
+            }
             if (quoted ? rawLines is null || !rawLines.Contains(ability.Line, StringComparer.Ordinal)
                 : rawLines is not null && rawLines.Any(line => HasQuotes(line) && GoldfishCardProfiler.RuleLine(line) == text
                     && !(ability.AllowQuotedReminder && line.StartsWith(text + " (", StringComparison.Ordinal) && line.EndsWith(')'))))

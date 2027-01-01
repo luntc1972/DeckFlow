@@ -192,6 +192,11 @@ public sealed class GoldfishShippedRulesTests
             {
                 player.Hand.Remove(id);
                 player.Resolve(id);
+                if (captain && stack && id == 1)
+                {
+                    Assert.Equal(0, player.ResourceTokenCount(GoldfishTokenType.Treasure));
+                }
+                game.StackPilot?.FinishModelAction();
             }
 
             Assert.Equal(captain ? 1 : 0, player.ResourceTokenCount(GoldfishTokenType.Treasure));

@@ -18,7 +18,7 @@ public sealed class GoldfishCreatureEntryRuleTests
     private static GoldfishCard Authority { get; } = Read("Authority of the Consuls", "Enchantment", AuthorityText);
     private static GoldfishCard Bear { get; } = Creature("Bear", 2);
     private static GoldfishCard Construct { get; } = Creature("Construct", 2) with { Types = CardType.Creature | CardType.Artifact };
-    private static GoldfishCard Gandalf { get; } = Creature("Gandalf the White", 4) with { IsLegendary = true };
+    private static GoldfishCard Gandalf { get; } = GoldfishStaticGrantTests.EntrySource;
 
     [Fact]
     public void Resolve_CompoundSelfEntry_PreservesHaliyaLifeGain()

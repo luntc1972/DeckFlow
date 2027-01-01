@@ -648,7 +648,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
     /// <summary>Determines whether an abstract rival can stop the spell currently being cast.</summary>
     bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander)
     {
-        if (!HasActiveOpponents || TableCounterspell.CannotBeCountered(spell))
+        if (!HasActiveOpponents || TableCounterspell.CannotBeCountered(spell) || _player?.SpellsUncounterable() == true)
         {
             return false;
         }
@@ -679,7 +679,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
     private RivalAnswer StopCombo(bool permanentPiece)
     {
         RivalAnswer stopped = RivalAnswer.Blank;
-        if (UseAnswer(RivalAnswer.Counterspell, 1)
+        if (_player?.SpellsUncounterable() != true && UseAnswer(RivalAnswer.Counterspell, 1)
             && _player?.Protect(PlayerAnswer.Counterspell) != true)
         {
             stopped = RivalAnswer.Counterspell;

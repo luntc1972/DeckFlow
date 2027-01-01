@@ -747,7 +747,24 @@ public sealed class GoldfishCardRules
             {
                 throw new InvalidDataException($"{definition.Path} abilities — {card.Name} requires unique, unclaimed front lines with matching source types.");
             }
+            if (card.PrintedAbilitiesBound && declared.Any(IsPartialGrant))
+            {
+                // Flash is limited to selected responses, and the entry multiplier does not cover leaves.
+                var coverage = card.Lines.ToArray();
+                for (int i = 0; i < frontCount; i++)
+                {
+                    if (declared.Any(ability => IsPartialGrant(ability) && ability.Line == coverage[i].Text))
+                    {
+                        coverage[i] = coverage[i] with { Status = GoldfishLineStatus.PartlyRead };
+                    }
+                }
+                return card with { Lines = Array.AsReadOnly(coverage) };
+            }
             return card;
+
+            static bool IsPartialGrant(GoldfishPrintedAbility ability) =>
+                ability.Effect.Kind is GoldfishCard.EffectKind.GrantFlash or GoldfishCard.EffectKind.GrantFlashLegendaryOrArtifact
+                    or GoldfishCard.EffectKind.AdditionalLegendaryOrArtifactEntry;
         }
 
         if (definition.Saga is not null)

@@ -450,14 +450,16 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
     [Theory]
     [InlineData("Lightning Greaves")]
     [InlineData("Swiftfoot Boots")]
-    public void Read_PartialEquipmentOverride_RequiresBothPrintedAbilities(string name)
+    [InlineData("Gandalf the White")]
+    [InlineData("High Fae Trickster")]
+    [InlineData("Chimil, the Inner Sun")]
+    public void Read_PartialOverride_RequiresEveryPrintedAbility(string name)
     {
         var error = Assert.Throws<InvalidDataException>(() => Read(FileText.Replace("Scout", name)));
         Assert.Contains("retain every printed ability", error.Message);
     }
 
     [Theory]
-    [InlineData("Gandalf the White")]
     [InlineData("Wizard Class")]
     public void Profile_NativeOrDirectHook_RejectsRule(string name)
     {

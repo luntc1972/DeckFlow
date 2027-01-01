@@ -1,0 +1,20 @@
+{
+  "card": "Gandalf the White",
+  "note": "May respond with a legendary or artifact permanent. Repeats supported entry triggers of legends and artifacts. Leave triggers are not repeated.",
+  "abilities": [
+    {
+      "line": "You may cast legendary spells and artifact spells as though they had flash.",
+      "requires": "creature",
+      "when": "continuous",
+      "kind": "grantFlash",
+      "scope": "legendaryOrArtifact"
+    },
+    {
+      "line": "If a legendary permanent or an artifact entering or leaving the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
+      "requires": "creature",
+      "when": "continuous",
+      "kind": "additionalEntryTrigger",
+      "scope": "legendaryOrArtifact"
+    }
+  ]
+}

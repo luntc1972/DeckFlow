@@ -155,7 +155,7 @@ public sealed class GoldfishStackEventTests
     public void Cast_UrzaWithGandalfAndAttendant_TwoConstructsAndSixLife()
     {
         var urza = Creature("Urza, Lord High Artificer", 1) with { IsLegendary = true };
-        var gandalf = Creature("Gandalf the White", 4) with { IsLegendary = true };
+        var gandalf = GoldfishStaticGrantTests.EntrySource;
         var attendant = Profile(Card("Soul's Attendant", "Creature — Human Cleric",
             "Whenever another creature enters, you may gain 1 life.", "{W}", 1)).Library[0];
         Run([urza, gandalf, attendant], [], (active, _, pilot) =>

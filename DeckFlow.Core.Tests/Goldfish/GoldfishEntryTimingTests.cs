@@ -63,7 +63,7 @@ public sealed class GoldfishEntryTimingTests
 
     private static GoldfishPlayer Open(GoldfishCard source, bool gandalf)
     {
-        var leader = Creature(gandalf ? "Gandalf the White" : "Other", 4) with { IsLegendary = true };
+        var leader = gandalf ? GoldfishStaticGrantTests.EntrySource : Creature("Other", 4) with { IsLegendary = true };
         var hit = Creature("Hit", 1) with { IsLegendary = true, Types = CardType.Artifact | CardType.Creature };
         var decks = Create();
         decks[2] = Deck([Blank], [leader, source, Blank, Blank, Blank, Blank, Blank, .. Enumerable.Repeat(hit, 24)]);

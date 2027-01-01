@@ -48,6 +48,13 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Queues Altar mill for another permanent entering under the pilot's control.</summary>
     private bool QueueAltarEntries(Permanent? entrant, int count = 1)
     {
+        // Creature batches already queue once per trigger in QueueCreatureEntered.
+        // Scale only individual noncreature entries and batches of pooled artifacts here.
+        if (_models.HasAdditionalEntryTriggers && entrant is not { Creature: true })
+        {
+            count = (int)Math.Min(int.MaxValue, (long)count * EntryTriggerCount(entrant));
+        }
+
         bool queued = false;
         if (_models.HasCreatureOrArtifactEntry && entrant is null or { Creature: true } or { Artifact: true })
         {

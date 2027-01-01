@@ -128,6 +128,12 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 {
                     Error("abilities", "expected a matching equipment grant and equip cost");
                 }
+                if (abilities.Any(a => a.Effect.Kind == EffectKind.ForeshadowCounter || a.Effect.ActivationForeshadowCost > 0)
+                    && (abilities.Count(a => a.Effect.Kind == EffectKind.ForeshadowCounter) != 1
+                        || abilities.Count(a => a.Effect.ActivationForeshadowCost > 0) != 1))
+                {
+                    Error("abilities", "expected a foreshadow draw trigger and matching token activation");
+                }
                 if (abilities.DistinctBy(ability => ability.Line, StringComparer.Ordinal).Count() != abilities.Length)
                 {
                     Error("abilities", "each printed line must be unique");

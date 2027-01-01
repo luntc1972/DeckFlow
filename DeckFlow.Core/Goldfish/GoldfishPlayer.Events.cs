@@ -163,15 +163,17 @@ internal sealed partial class GoldfishPlayer
     internal void ResolveTriggers() => _triggers?.Resolve();
 
     /// <summary>Queues and resolves an event that applies only to the specified source.</summary>
-    private void FireSourceEvent(Permanent source, Trigger trigger)
+    private void FireSourceEvent(Permanent source, Trigger trigger, int repetitions = 1)
     {
-        if (_triggers is null || Driver.Finished
-            || !source.Card.Effects.Any(effect => effect.Trigger == trigger) || !_triggers.BeginEvent())
+        if (_triggers is null || Driver.Finished || !source.Card.Effects.Any(effect => effect.Trigger == trigger))
         {
             return;
         }
 
-        QueueListener(source, trigger, source);
+        for (int i = 0; i < repetitions && _triggers.BeginEvent(); i++)
+        {
+            QueueListener(source, trigger, source);
+        }
         ResolveTriggers();
     }
 
@@ -289,11 +291,14 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Queues effects listening for a controlled commander's entry or attack.</summary>
-    internal void CommanderEnteredOrAttacked(Permanent commander)
+    internal void CommanderEnteredOrAttacked(Permanent commander, int repetitions = 1)
     {
         if (_hasCommanderEvents && IsCommander(commander.Id))
         {
-            QueueTrigger(Trigger.CommanderEntersOrAttacks, commander, commander.Id);
+            for (int i = 0; i < repetitions; i++)
+            {
+                QueueTrigger(Trigger.CommanderEntersOrAttacks, commander, commander.Id);
+            }
             ResolveTriggers();
         }
     }
@@ -682,20 +687,23 @@ internal sealed partial class GoldfishPlayer
             ApplyEntryReplacements(permanent);
         }
 
+        int triggers = EntryTriggerCount(permanent);
         // Ordinary entries previously settled their gains before native entry triggers.
         // Token listeners stay queued until the enclosing batch is ready to resolve.
         if (QueueCreatureEntryRules(permanent) && !isToken)
         {
             ResolveTriggers();
         }
-        QueueNativeCreatureEntered(permanent, isToken);
+        for (int i = 0; i < triggers; i++)
+        {
+            QueueNativeCreatureEntered(permanent, isToken);
+        }
         if (permanent.Card.Rules.Count > 0)
         {
-            TriggerEntryRules(permanent);
+            TriggerEntryRules(permanent, triggers);
         }
     }
 
-    // Gandalf repeats these local effects independently of the table's entry listeners.
     private void QueueNativeCreatureEntered(Permanent permanent, bool isToken)
     {
         QueueAltarEntries(permanent);

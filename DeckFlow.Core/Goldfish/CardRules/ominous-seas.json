@@ -1,0 +1,25 @@
+{
+  "card": "Ominous Seas",
+  "note": "Draws put foreshadow counters on this enchantment. Removing eight creates a blue 8/8 Kraken.",
+  "abilities": [
+    {
+      "line": "Whenever you draw a card, put a foreshadow counter on this enchantment.",
+      "requires": "enchantment",
+      "when": "cardDrawn",
+      "kind": "addSourceCounters",
+      "counter": "foreshadow",
+      "count": 1
+    },
+    {
+      "line": "Remove eight foreshadow counters from this enchantment: Create an 8/8 blue Kraken creature token.",
+      "requires": "enchantment",
+      "when": "activation",
+      "kind": "createCreatureToken",
+      "cost": { "counter": "foreshadow", "count": 8 },
+      "color": "blue",
+      "power": 8,
+      "toughness": 8,
+      "subtype": "Kraken"
+    }
+  ]
+}

@@ -33,7 +33,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         // The additional trigger belongs to the listener's controller, even for an opposing entry.
-        bool doubled = DoublesEntryTrigger(entering);
+        int triggers = EntryTriggerCount(entering);
         bool queued = false;
         foreach (var source in Board)
         {
@@ -57,9 +57,8 @@ internal sealed partial class GoldfishPlayer
                     continue;
                 }
 
-                _triggers.EnqueueRule(this, source, index);
                 queued = true;
-                if (doubled)
+                for (int i = 0; i < triggers; i++)
                 {
                     _triggers.EnqueueRule(this, source, index);
                 }

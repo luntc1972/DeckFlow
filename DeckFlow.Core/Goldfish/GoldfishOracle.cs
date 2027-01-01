@@ -73,10 +73,6 @@ internal static class GoldfishOracle
         @"^(?:would you like a\.\.\.\? — )?once each turn, you may play a historic land or cast a historic spell from the top of your library\. When you do, create a Food token\.?$");
     private static readonly Regex HistoricInvestigation = Pattern(
         @"^whenever you cast a historic spell, investigate\. This ability triggers only once each turn\.?$");
-    private static readonly Regex ForeshadowCounter = Pattern(
-        @"^put a foreshadow counter on (?:this enchantment|Ominous Seas)\.?$");
-    private static readonly Regex ForeshadowActivation = Pattern(
-        @"^remove eight foreshadow counters from (?:this enchantment|Ominous Seas): create an 8/8 blue Kraken creature token\.?$");
     private static readonly Regex SourceCounter = Pattern($@"^put (?<count>{Number}) \+1/\+1 counters? on (?<target>.+)$");
     private static readonly Regex LandsFromHand = Pattern(
         $@"^(?:you may )?put (?:up to )?(?<count>{Number}) land cards? from your hand onto the battlefield(?<tapped> tapped)?$");
@@ -285,21 +281,6 @@ internal static class GoldfishOracle
 
             if (timing == Trigger.Activation)
             {
-                if (IsForeshadowActivation(cardName, text))
-                {
-                    effects.Add(new Effect(EffectKind.Tokens, timing, 1, TokenPower: 8)
-                    {
-                        Toughness = 8,
-                        TokenSubtypes = "Kraken",
-                        TokenColors = ManaColor.Blue,
-                        ActivationCost = new Cost(),
-                        ActivationForeshadowCost = 8,
-                    });
-                    indexes.Add(lineIndex);
-                    reads.Add(lineIndex, [(0, text.Length)]);
-                    continue;
-                }
-
                 Match tapCreatures = TapCreatures.Match(text);
                 if (tapCreatures.Success)
                 {
@@ -522,8 +503,7 @@ internal static class GoldfishOracle
             string ability = ReadTier(lines[lineIndex], spacecraft, ref charge);
 
             if (permanent && (Activation.IsMatch(ability) || TapCreatures.IsMatch(ability) || ArtifactSearch.IsMatch(ability)
-                || LegendaryCreatureMana.IsMatch(ability)
-                || IsForeshadowActivation(cardName, ability)))
+                || LegendaryCreatureMana.IsMatch(ability)))
             {
                 yield return (Trigger.Activation, ability, charge, lineIndex, false);
                 continue;
@@ -636,20 +616,9 @@ internal static class GoldfishOracle
     private static bool IsInstantOrSorceryDiscount(string text) =>
         text.TrimEnd('.').Equals("Instant and sorcery spells you cast cost {1} less to cast", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Identifies the native activation that spends foreshadow counters.</summary>
-    private static bool IsForeshadowActivation(string cardName, string text) =>
-        cardName.Equals("Ominous Seas", StringComparison.OrdinalIgnoreCase) && ForeshadowActivation.IsMatch(text);
-
     /// <summary>Recognizes a supported instruction and appends its native effect.</summary>
     private static int AddEffect(List<Effect> effects, Trigger timing, string text, string cardName, bool hasXCost, bool sourceEnters = false)
     {
-        if (timing == Trigger.CardDrawn && cardName.Equals("Ominous Seas", StringComparison.OrdinalIgnoreCase)
-            && ForeshadowCounter.IsMatch(text))
-        {
-            effects.Add(new Effect(EffectKind.ForeshadowCounter, timing, 1));
-            return text.Length;
-        }
-
         if (timing == Trigger.Resolution
             && text.Equals("If you would create a Clue, Food, or Treasure token, instead create one of each", StringComparison.OrdinalIgnoreCase))
         {

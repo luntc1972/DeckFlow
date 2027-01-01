@@ -43,6 +43,14 @@ internal sealed partial class GoldfishCardRuleReader
         {
             Error(at + ".requires", "unsupported enchantment creature ability");
         }
+        if (kind is "addSourceCounters" or "createCreatureToken")
+        {
+            return Foreshadow(item, at, card, line, required, kind);
+        }
+        if (when == "continuous" && kind is "grantFlash" or "additionalEntryTrigger" or "spellsUncounterable")
+        {
+            return StaticGrant(item, at, line, required, kind);
+        }
         if (kind is "payGainedLifeToDraw" or "drainOpponents" or "surveilThenDraw" or "drainTargetOpponent")
         {
             return LifeDrawAbility(item, at, line, required, when, kind);
@@ -172,6 +180,40 @@ internal sealed partial class GoldfishCardRuleReader
             Text(item, "sacrifice", at, "artifact");
             return new(EffectKind.SacrificeArtifactForCounter, Trigger.Activation, Amount()) { ActivationCost = new Cost() };
         }
+    }
+
+    private GoldfishPrintedAbility StaticGrant(JsonElement item, string at, string line, CardType required, string kind)
+    {
+        string expected;
+        EffectKind effect;
+        switch (kind)
+        {
+            case "grantFlash":
+                Fields(item, at, "line", "requires", "when", "kind", "scope");
+                bool all = Text(item, "scope", at, "all", "legendaryOrArtifact") == "all";
+                string spells = all ? "spells" : "legendary spells and artifact spells";
+                expected = $"You may cast {spells} as though they had flash.";
+                effect = all ? EffectKind.GrantFlash : EffectKind.GrantFlashLegendaryOrArtifact;
+                break;
+            case "additionalEntryTrigger":
+                Fields(item, at, "line", "requires", "when", "kind", "scope");
+                Text(item, "scope", at, "legendaryOrArtifact");
+                expected = "If a legendary permanent or an artifact entering or leaving the battlefield causes a triggered "
+                    + "ability of a permanent you control to trigger, that ability triggers an additional time.";
+                effect = EffectKind.AdditionalLegendaryOrArtifactEntry;
+                break;
+            default:
+                Fields(item, at, "line", "requires", "when", "kind");
+                expected = "Spells you control can't be countered.";
+                effect = EffectKind.SpellsUncounterable;
+                break;
+        }
+
+        if (line != expected)
+        {
+            Error(at + ".line", "expected the matching static ability and scope");
+        }
+        return new(line, required, new Effect(effect, Trigger.Continuous, 1));
     }
 
     private GoldfishPrintedAbility DiscardMana(JsonElement item, string at, string line, CardType required)

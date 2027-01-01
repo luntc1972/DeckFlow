@@ -95,7 +95,7 @@ public sealed class GoldfishScalingTokenTests
     [Fact]
     public void Resolve_GandalfInPlay_MakesTwoTokensPerFactory()
     {
-        var gandalf = Creature("Gandalf the White", 4) with { IsLegendary = true };
+        var gandalf = GoldfishStaticGrantTests.EntrySource;
         var player = Open(gandalf, Read(Urza), Read(Smithy)).Player!;
         Deploy(player, 1);
         Deploy(player, 2);

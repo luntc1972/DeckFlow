@@ -55,8 +55,6 @@ Chandra, Torch of Defiance	mana	Adds loyalty for two red mana	GoldfishPlayer.Ral
 Chaos Warp	ownership	Reserve named interaction model	TableGame.Interactions.cs	Shuffle and reveal	GoldfishAnswerCardTests.cs	open	1	-
 Chaos Warp	resolution	Shuffle the target away and reveal a possible replacement	TableGame.Interactions.cs	Shuffle then reveal top permanent	missing	open	-	-
 Chaos Warp	resolution	Route resolved permanent to shuffle and reveal	TableRemoval.cs	Removal rider	GoldfishAnswerCardTests.cs	open	2	-
-Chimil, the Inner Sun	continuous	Protects spells from counterspells	GoldfishPlayer.Spock.cs	counter prevention	missing	open	2	-
-Chimil, the Inner Sun	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 City of Death	trigger	Copies an available non-Saga resource or scaled artifact token in chapters II–VI	GoldfishPlayer.Doctor.cs	saga token copy	missing	open	2	-
 Cloudshift	targeting	Exile and return a controlled creature as a new object	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	card.OracleText == Blink
 Cloudshift	targeting	Require the blink target to belong to the caster	GoldfishStackPilot.Targets.cs	Target controller restriction	GoldfishStackTargetTests.cs	open	-	card.OracleText != Blink || owner == caster
@@ -96,13 +94,9 @@ Flare of Denial	policy	Evaluate blue creature sacrifice in place of mana payment
 Flare of Denial	profile	Accept sacrificing nontoken blue creature to counter	TableCounterspell.cs	Alternative sacrifice cost	GoldfishCardRuleTests.cs	open	2	-
 Gaea's Cradle	combo	Use creature count for land production in the loop proof	TableRepeatableUntapFinish.cs	Board-scaled mana	TableRepeatableUntapFinishTests.cs	open	1	-
 Galvanic Iteration	resolution	Copy the next instant or sorcery this turn	GoldfishPlayer.RalModels.cs	delayed spell copy	RalCardModelTests.cs	open	2	-
-Gandalf the White	replacement	Repeats entry triggers for legends and artifacts	GoldfishPlayer.Doctor.cs	entry trigger multiplier	GoldfishEntryTimingTests.cs	open	1	-
-Gandalf the White	response	Allows reactive flash	GoldfishPlayer.Doctor.cs	flash permission	missing	open	-	-
-Gandalf the White	profile	Allow a named model on the restricted stack path	GoldfishStackPilot.cs	Scheduling capability check	GoldfishStackEventTests.cs	open	1	-
 Goblin Sharpshooter	combo	Require ready damage outlet for repeatable untaps	TableRepeatableUntapFinish.cs	Repeated damage outlet	TableRepeatableUntapFinishTests.cs	open	1	HasOracleLine(shooter.Card, "{T}: This creature deals 1 damage to any target."
 Harmonic Prodigy	replacement	Additional magecraft triggers from Shamans and other Wizards	GoldfishPlayer.RalModels.cs	trigger multiplier by subtype	GoldfishMagecraftRuleTests.cs	open	2	-
 Harmonic Prodigy	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-High Fae Trickster	response	May cast a permanent in response to an opponent's spell	GoldfishPlayer.Doctor.cs	flash permission	missing	open	2	-
 Ichormoon Gauntlet	trigger	Add loyalty or a power counter on noncreature casts	GoldfishPlayer.RalModels.cs	noncreature cast counters	GoldfishSourceCounterTests.cs	open	2	-
 Into the Void	targeting	Choose up to two creature targets	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	BounceOptional => targets.Length <= 2
 Jace, Arcane Strategist	activation	Adds loyalty and draws a card	GoldfishPlayer.RalModels.cs	loyalty draw	RalCardModelTests.cs	open	1	-
@@ -134,10 +128,6 @@ Nuka-Cola Vending Machine	combo	Choose Vending or Lonis route for artifact payof
 Nuka-Cola Vending Machine	combo	Account for Treasure and Food entries from sacrificed Food	TableTookVending.cs	Triggered token and replacement accounting	TableTookVendingTests.cs	open	1	-
 Nuka-Cola Vending Machine	combo	Recognize Food sacrifice triggering Treasure creation	TableVendingExtruder.cs	Sacrifice-triggered resource loop	TableVendingExtruderTests.cs	open	1	-
 Oko, Thief of Crowns	activation	Uses +2 to create Food once per turn	GoldfishPlayer.Doctor.cs	loyalty Food creation	DoctorCardModelTests.cs	open	2	-
-Ominous Seas	resolution	Add foreshadow counters on draw	GoldfishEffects.cs	Named counter placement	GoldfishWordingTests.cs	open	0	source.ForeshadowCounters += player.CounterAmount(source.Card, amount);
-Ominous Seas	activation	Spend eight foreshadow counters for a Kraken	GoldfishOracle.cs	Counter payment and typed token	GoldfishWordingTests.cs	open	2	-
-Ominous Seas	trigger	Add a foreshadow counter on draw	GoldfishOracle.cs	Named counter trigger	GoldfishWordingTests.cs	open	-	-
-Ominous Seas	activation	Check and spend foreshadow counters for an activation	GoldfishPlayer.ActivationCosts.cs	Named counter cost	GoldfishWordingTests.cs	open	0	source.ForeshadowCounters -= effect.ActivationForeshadowCost;
 Peregrin Took	combo	Route Took and Vending Machine attempts to supported payoff enumeration	GoldfishCombos.cs	Combo requirements and payoff routing	TableTookVendingTests.cs	open	0	foreach (string payoff in TableGame.TookVendingPayoffs(combo, cards))
 Peregrin Took	replacement	Include extra Food in creature token creation	GoldfishEffects.cs	Token batch expansion	GoldfishPeregrinTookTests.cs	open	0	SacrificeFoodForDraw
 Peregrin Took	combo	Apply the special Food replacement while proving a Vending loop	GoldfishPlayer.Tokens.cs	Conditional loop state	TableTookVendingTests.cs	open	0	int extraFood = applyTook ? TookFoodReplacementCount : 0;

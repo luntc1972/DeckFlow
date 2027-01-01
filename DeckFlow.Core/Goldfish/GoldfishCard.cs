@@ -191,15 +191,31 @@ public sealed record GoldfishCard
         {
             _effects = value;
             HasApproximateEffects = value.Any(effect => effect.Approximation is not null);
+            GrantsFlash = value.Any(effect => effect is { Trigger: Trigger.Continuous, Kind: EffectKind.GrantFlash });
+            GrantsRestrictedFlash = value.Any(effect => effect is { Trigger: Trigger.Continuous, Kind: EffectKind.GrantFlashLegendaryOrArtifact });
+            AdditionalEntryTriggers = value.Count(effect => effect is { Trigger: Trigger.Continuous, Kind: EffectKind.AdditionalLegendaryOrArtifactEntry });
+            ProtectsSpells = value.Any(effect => effect is { Trigger: Trigger.Continuous, Kind: EffectKind.SpellsUncounterable });
             HasCostReducer = value.Any(effect => effect.Kind == EffectKind.SpellsCostLess && effect.Trigger == Trigger.Continuous);
         }
     }
 
+    internal bool GrantsFlash { get; private set; }
+    internal bool GrantsRestrictedFlash { get; private set; }
+    internal int AdditionalEntryTriggers { get; private set; }
+    internal bool ProtectsSpells { get; private set; }
     internal bool HasApproximateEffects { get; private set; }
     internal bool HasCostReducer { get; private set; }
 
     /// <summary>Zero-based source line indexes, in the same order as <see cref="Effects"/>.</summary>
     public IReadOnlyList<int> EffectLineIndexes { get; init; } = Array.Empty<int>();
+
+    // Resolution includes replacement effects and spells as well as triggered abilities.
+    internal IReadOnlyList<int> EntryTriggerLines { get; init; } = [];
+    internal bool HasEntrySearchTrigger { get; init; }
+
+    internal bool IsEntryTrigger(int index) =>
+        Effects[index].Trigger == Trigger.EntersOrAttacks || Effects[index].Kind == EffectKind.Fabricate
+        || (index < EffectLineIndexes.Count && EntryTriggerLines.Contains(EffectLineIndexes[index]));
 
     /// <summary>Oracle lines and their reading status.</summary>
     public IReadOnlyList<GoldfishOracleLine> Lines { get; init; } = Array.Empty<GoldfishOracleLine>();
@@ -624,6 +640,18 @@ public sealed record GoldfishCard
 
         /// <summary>Lose life and create a Treasure in a single trigger.</summary>
         LoseLifeAndCreateTreasure,
+
+        /// <summary>Permit casting spells as though they had flash.</summary>
+        GrantFlash,
+
+        /// <summary>Permit casting legendary or artifact spells as though they had flash.</summary>
+        GrantFlashLegendaryOrArtifact,
+
+        /// <summary>Repeat supported entry triggers caused by a legendary permanent or artifact.</summary>
+        AdditionalLegendaryOrArtifactEntry,
+
+        /// <summary>Prevent countering spells controlled by the permanent's controller.</summary>
+        SpellsUncounterable,
     }
 
     /// <summary>When an effect applies.</summary>

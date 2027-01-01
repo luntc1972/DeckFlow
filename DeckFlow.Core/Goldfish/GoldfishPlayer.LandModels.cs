@@ -45,7 +45,7 @@ internal sealed partial class GoldfishPlayer
         {
             var rule = trigger.OnDescendShortfall is { } mode && Driver.Life > trigger.LifeFloor && DescendShortfall > 0
                 ? mode : trigger.Default;
-            TriggerEntryRule(land, rule, DoublesEntryTrigger(land) ? 2 : 1);
+            TriggerEntryRule(land, rule, EntryTriggerCount(land));
         }
     }
 

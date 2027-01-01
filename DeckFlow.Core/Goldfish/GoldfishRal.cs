@@ -92,11 +92,12 @@ internal sealed partial class GoldfishPlayer
             LoyaltyCounters = (back.StartingLoyalty ?? 0) + _ralInstantSorceryCasts,
         };
         Board.Add(returned);
+        int entryCount = EntryTriggerCount(returned);
         if (QueueAltarEntries(returned))
         {
             ResolveTriggers();
         }
 
-        CommanderEnteredOrAttacked(returned);
+        CommanderEnteredOrAttacked(returned, entryCount);
     }
 }

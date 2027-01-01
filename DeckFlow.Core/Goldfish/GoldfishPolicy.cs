@@ -806,7 +806,7 @@ internal sealed class GoldfishPolicy
                     reserve = Driver.KeepsReserveUntapped ? TableReserve() : reserve ?? Reserve(_player.Mana.Available);
                     bool doubling = effect.Kind == EffectKind.DoubleCreatureCounters;
                     bool tapDrain = effect is { Kind: EffectKind.OpponentLifeLoss, ActivationTaps: true, DrainLifeGain: > 0 };
-                    if ((doubling || tapDrain || effect.PrintedActivation is not null
+                    if ((doubling || tapDrain || effect.PrintedActivation is not null || effect.ActivationForeshadowCost > 0
                         || effect.Kind is EffectKind.Proliferate or EffectKind.ShuffleExile)
                         && Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } models } seat)
                     {

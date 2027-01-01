@@ -202,9 +202,9 @@ internal sealed partial class GoldfishPlayer
                 {
                     break;
                 }
-                if (seat != self && seat.Loss is null && seat.Player._models.HasDoctorModels)
+                if (seat != self && seat.Loss is null && seat.Player._models.HasFlashGrants)
                 {
-                    seat.Player.OpponentCastDoctor();
+                    seat.Player.TryFlashPermanent();
                 }
             }
         }

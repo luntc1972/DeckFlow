@@ -936,9 +936,10 @@ internal sealed partial class GoldfishPlayer
 
         var land = new Permanent(card, id, Driver.Turn, true, tapped, 0, Driver.OwnTurns);
         Board.Add(land);
+        int entryCount = EntryTriggerCount(land);
         EnterCardModels(land);
         QueueAltarEntries(land);
-        Fire(Trigger.Landfall);
+        Fire(Trigger.Landfall, entryCount);
         OfferLandFetch(land);
     }
 
@@ -1143,6 +1144,8 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
+        // Snapshot before any entry reaction can add or remove a trigger multiplier.
+        int entryCount = permanent is null ? 1 : EntryTriggerCount(permanent);
         if (permanent is not null)
         {
             EnterCardModels(permanent);
@@ -1168,34 +1171,34 @@ internal sealed partial class GoldfishPlayer
             for (int i = 0; i < card.Effects.Count; i++)
             {
                 var effect = card.Effects[i];
-                if (GoldfishEffects.Matches(effect.Trigger, Trigger.Resolution) && permanent.IsActive(effect)
-                    && _triggers!.BeginEvent())
+                if (!GoldfishEffects.Matches(effect.Trigger, Trigger.Resolution) || !permanent.IsActive(effect))
+                {
+                    continue;
+                }
+                int count = card.IsEntryTrigger(i) ? entryCount : 1;
+                for (int j = 0; j < count && _triggers!.BeginEvent(); j++)
                 {
                     _triggers.Enqueue(this, permanent, i, null, 0);
                 }
             }
-            if (GoldfishSearch.HasEntrySearch(card, permanent.Charge, free))
-            {
-                _triggers!.EnqueueEntrySearch(this, permanent, new GoldfishSearch.EntryTrigger(card, permanent.Charge, free));
-            }
         }
         else
         {
-            GoldfishEffects.Apply(this, card, Trigger.Resolution, permanent, free: free);
-            if (!_models.HasDoctorModels || !TryDoctorSearch(id, free))
-            {
-                Policy.Search.Resolve(card, charge: permanent?.Charge ?? 0, free: free);
-            }
+            GoldfishEffects.Apply(this, card, Trigger.Resolution, permanent, free: free, entryCount: entryCount);
+        }
+        if (queueEntryEffects || !_models.HasDoctorModels || !TryDoctorSearch(id, free))
+        {
+            ResolveEntrySearch(card, permanent, entryCount, free, queueEntryEffects);
         }
         if (permanent is not null)
         {
-            FireSourceEvent(permanent, Trigger.EntersAndUpkeep);
+            FireSourceEvent(permanent, Trigger.EntersAndUpkeep, entryCount);
             if (permanent.Charge > 0)
             {
                 FireFirstCharge(permanent);
             }
 
-            CommanderEnteredOrAttacked(permanent);
+            CommanderEnteredOrAttacked(permanent, entryCount);
         }
 
         if (card.Name is not ("Sickening Dreams" or "Toxic Deluge"))
@@ -1256,9 +1259,37 @@ internal sealed partial class GoldfishPlayer
         return copy;
     }
 
+    private void ResolveEntrySearch(GoldfishCard card, Permanent? source, int entryCount, bool free = false, bool defer = false)
+    {
+        int charge = source?.Charge ?? 0;
+        if (source is null || (!defer && !card.HasEntrySearchTrigger))
+        {
+            Policy.Search.Resolve(card, charge: charge, free: free);
+            return;
+        }
+        if (!GoldfishSearch.HasEntrySearch(card, charge, free))
+        {
+            return;
+        }
+
+        int count = card.HasEntrySearchTrigger ? entryCount : 1;
+        for (int i = 0; i < count && !Driver.Finished; i++)
+        {
+            if (defer || Driver is TableGame.Seat { Game.StackPilot.UseCardModels: true })
+            {
+                _triggers!.EnqueueEntrySearch(this, source, new GoldfishSearch.EntryTrigger(card, charge, free));
+            }
+            else
+            {
+                Policy.Search.Resolve(card, charge: charge, free: free);
+            }
+        }
+    }
+
     internal void ResolveAttackingCopy(Permanent copy, bool deferTokenBatch)
     {
         GoldfishCard card = copy.Card;
+        int entryCount = EntryTriggerCount(copy);
         if (deferTokenBatch)
         {
             CreatureEntered(copy, isToken: true, deferTokenBatch: true);
@@ -1268,8 +1299,9 @@ internal sealed partial class GoldfishPlayer
             CreatureTokenEntered(copy, TookFoodReplacementCount);
         }
 
-        GoldfishEffects.Apply(this, card, Trigger.Resolution, copy);
-        Policy.Search.Resolve(card, charge: copy.Charge);
+        GoldfishEffects.Apply(this, card, Trigger.Resolution, copy, entryCount: entryCount);
+        ResolveEntrySearch(card, copy, entryCount);
+        FireSourceEvent(copy, Trigger.EntersAndUpkeep, entryCount);
     }
 
     /// <summary>Chooses and spends a supported protection card when responding to an interaction.</summary>
@@ -1321,11 +1353,14 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Dispatches a trigger through the queue or directly for decks that need no queue.</summary>
-    internal void Fire(Trigger trigger)
+    internal void Fire(Trigger trigger, int repetitions = 1)
     {
         if (_triggers is not null)
         {
-            QueueTrigger(trigger);
+            for (int i = 0; i < repetitions; i++)
+            {
+                QueueTrigger(trigger);
+            }
             ResolveTriggers();
             return;
         }
@@ -1340,7 +1375,7 @@ internal sealed partial class GoldfishPlayer
         for (int i = 0; i < count && !Driver.Finished; i++)
         {
             Permanent source = Board[i];
-            if (!source.Land)
+            for (int j = 0; !source.Land && j < repetitions && !Driver.Finished; j++)
             {
                 GoldfishEffects.Apply(this, source.Card, trigger, source);
             }

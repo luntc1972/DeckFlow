@@ -1,0 +1,12 @@
+{
+  "card": "Chimil, the Inner Sun",
+  "note": "Spells you control cannot be countered. The end-step ability is unmodeled.",
+  "abilities": [
+    {
+      "line": "Spells you control can't be countered.",
+      "requires": "artifact",
+      "when": "continuous",
+      "kind": "spellsUncounterable"
+    }
+  ]
+}

@@ -102,7 +102,7 @@ public sealed class GoldfishMerchantTests
         var sorcery = Spell("Test spell", 0) with { Types = CardType.Sorcery };
         var decks = Create();
         decks[0] = Deck([Blank], [sorcery, sorcery]);
-        decks[1] = Deck([Blank], [Creature("High Fae Trickster", 4), merchant]);
+        decks[1] = Deck([Blank], [GoldfishStaticGrantTests.FlashSource, merchant]);
         var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
             new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true });
 
