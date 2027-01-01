@@ -12,7 +12,9 @@ internal sealed partial class GoldfishPlayer
     private const string JaceStrategist = "Jace, Arcane Strategist";
     private const string JaceTheorist = "The Theorist, Jace Beleren";
     private const string Emperor = "The Emperor of Palamecia // The Lord Master of Hell";
-    private const string Stella = "Stella Lee, Wild Card";
+    internal const string Stella = "Stella Lee, Wild Card";
+    internal const string ValakutAwakening = "Valakut Awakening // Valakut Stoneforge";
+    private const int ValakutLandsKept = 1;
     private const string Tezzeret = "Tezzeret, Cruel Captain";
     private const string Veyran = "Veyran, Voice of Duality";
     private const string Whale = "Dreamtide Whale";
@@ -55,7 +57,7 @@ internal sealed partial class GoldfishPlayer
         Emperor => "Transform after three counters using printed mana value and drain on attack.",
         "The Ozolith" => "Store departing power counters and redistribute at combat.",
         JaceTheorist => "Opponent draws, Illusions and a loyalty finisher.",
-        "Valakut Awakening // Valakut Stoneforge" => "Bottom spare lands and draw replacements plus one.",
+        ValakutAwakening => "Bottom spare lands and draw replacements plus one.",
         Veyran => "Temporary growth and additional modeled magecraft triggers.",
         "Vivi Ornitier" => "Produce blue or red mana once per own turn.",
         ChandraTorch => "Mana mode and spell damage emblem.",
@@ -105,12 +107,13 @@ internal sealed partial class GoldfishPlayer
         }
 
         bool spell = card.IsInstantOrSorcerySpell;
-        int copies = 0;
+        int spellCount = SpellsCastThisTurn;
+        int stormEmblems = _ralStormEmblems;
+        int delayedCopies = spell ? DelayedRalCopies : 0;
+        int stellaCopies = 0;
         if (spell)
         {
-            copies = _ralSpellTurn == Driver.Turn ? _ralCopies : 0;
             _ralCopies = 0;
-            copies += (SpellsCastThisTurn - 1) * (_ralStormEmblems + (card.Name == "Radstorm" ? 1 : 0));
         }
 
         foreach (var source in Board.ToArray())
@@ -128,9 +131,9 @@ internal sealed partial class GoldfishPlayer
                 case Stella when SpellsCastThisTurn == 2:
                     ExilePlayableTop();
                     break;
-                case Stella when spell && SpellsCastThisTurn >= 3 && Ready(source) && !source.Tapped:
+                case Stella when spell && SpellsCastThisTurn >= 3 && CanStellaCopy(source):
                     Tap(source);
-                    copies++;
+                    stellaCopies++;
                     break;
                 case CracklingWit when !card.IsCreature:
                     AddLoyaltyCounter(source);
@@ -163,6 +166,7 @@ internal sealed partial class GoldfishPlayer
             return;
         }
 
+        int copies = RalCopyCount(card, spellCount, stormEmblems, delayedCopies, stellaCopies);
         RalMagecraft();
         for (int i = 0; i < copies && !Driver.Finished; i++)
         {
@@ -171,6 +175,42 @@ internal sealed partial class GoldfishPlayer
             ResolveRal(id, null);
         }
     }
+
+    /// <summary>Returns the delayed copies available this turn.</summary>
+    private int DelayedRalCopies => _ralSpellTurn == Driver.Turn ? _ralCopies : 0;
+
+    /// <summary>Combines delayed, Stella, and storm copies for an instant or sorcery.</summary>
+    private static int RalCopyCount(GoldfishCard card, int spellCount, int stormEmblems, int delayedCopies, int stellaCopies) =>
+        delayedCopies + stellaCopies + (spellCount - 1) * (stormEmblems + (card.Name == "Radstorm" ? 1 : 0));
+
+    /// <summary>Counts copies without tapping Stella or consuming delayed copies.</summary>
+    internal int ForecastRalCopies(GoldfishCard card, int additionalCasts)
+    {
+        if (!_models.HasRalModels || !card.IsInstantOrSorcerySpell)
+        {
+            return 0;
+        }
+
+        int spellCount = SpellsCastThisTurn + additionalCasts;
+        int stellaCopies = 0;
+        if (spellCount >= 3 && (_models.HasForecastStellaCopies || (_models.HasMagecraftEvents && _models.HasForecastCastEvents)))
+        {
+            foreach (Permanent source in Board)
+            {
+                if (CanStellaCopy(source))
+                {
+                    stellaCopies++;
+                }
+            }
+        }
+
+        int delayedCopies = additionalCasts == 1 ? DelayedRalCopies : 0;
+        return RalCopyCount(card, spellCount, _ralStormEmblems, delayedCopies, stellaCopies);
+    }
+
+    /// <summary>Checks whether a battlefield Stella can tap to copy the spell.</summary>
+    private bool CanStellaCopy(Permanent source) =>
+        source.Card.Name == Stella && !source.Land && !source.Removed && !source.Tapped && Ready(source);
 
     /// <summary>Triggers magecraft for each cast or copy, accounting for the controller's trigger multipliers.</summary>
     private void RalMagecraft()
@@ -253,9 +293,9 @@ internal sealed partial class GoldfishPlayer
             case "Tablet of Discovery" when source is not null:
                 ExilePlayableTop();
                 break;
-            case "Valakut Awakening // Valakut Stoneforge":
+            case ValakutAwakening:
                 int replaced = 0;
-                foreach (int land in Hand.Where(i => Card(i).IsLand).Skip(1).ToArray())
+                foreach (int land in Hand.Where(i => Card(i).IsLand).Skip(ValakutLandsKept).ToArray())
                 {
                     Hand.Remove(land);
                     BottomRalCard(land);
@@ -269,6 +309,9 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    /// <summary>Counts the lands that Valakut Awakening would put on the bottom.</summary>
+    internal static int ValakutLandsToReplace(int lands) => Math.Max(0, lands - ValakutLandsKept);
+
     /// <summary>Mana required to cast Snort from the graveyard.</summary>
     private static readonly Cost SnortFlashback = new() { Generic = 5, Symbols = [new Symbol(ManaColor.Red)] };
 
@@ -279,7 +322,8 @@ internal sealed partial class GoldfishPlayer
             && _graveyard?.Contains(id) == true ? SnortFlashback : null;
 
     /// <summary>Checks whether exchanging the hand adds cards without exhausting the library.</summary>
-    internal bool CanExchangeHand(int cardsToDiscard, int drawCount) => cardsToDiscard < drawCount && _remaining >= drawCount;
+    internal bool CanExchangeHand(int cardsToDiscard, int drawCount, int drawsBefore = 0) =>
+        cardsToDiscard < drawCount && _remaining - drawsBefore >= drawCount;
 
     /// <summary>Exchanges the pilot's hand when it produces a larger hand.</summary>
     private void ResolveHandExchange(int drawCount)

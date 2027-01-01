@@ -5,9 +5,9 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Models the crew, equipment and Spacecraft actions not shared with generic Station rules.</summary>
 internal sealed partial class GoldfishPlayer
 {
-    private const string ResearchCraft = "Uthros Research Craft";
+    internal const string ResearchCraft = "Uthros Research Craft";
     private const string Stargazer = "U.S.S. Stargazer, Here and There";
-    private const string EnterpriseC = "U.S.S. Enterprise-C, Time-Tossed";
+    internal const string EnterpriseC = "U.S.S. Enterprise-C, Time-Tossed";
     private const string CommanderData = "Lieutenant Commander Data";
     private const string Broodship = "Exploration Broodship";
     private const string Resupply = "Federation Resupply";
@@ -217,7 +217,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Declines Enterprise-C's optional exchange if a combo piece would be lost.</summary>
     private void ExchangeCrewHand()
     {
-        if (Hand.Count > 0 && Hand.Count <= _remaining && !Hand.Exists(Policy.IsPiece))
+        if (CanExchangeCrewHand(Hand.Count))
         {
             int discarded = Hand.Count;
             DiscardCards(discarded);
@@ -226,6 +226,25 @@ internal sealed partial class GoldfishPlayer
                 Draw(discarded);
             }
         }
+    }
+
+    /// <summary>Checks whether Enterprise-C can replace the hand without discarding a combo piece.</summary>
+    internal bool CanExchangeCrewHand(int cardsToDiscard, int castId = -1, int cardsBefore = 0)
+    {
+        if (cardsToDiscard <= 0 || cardsToDiscard > _remaining - cardsBefore)
+        {
+            return false;
+        }
+
+        foreach (int id in Hand)
+        {
+            if (id != castId && Policy.IsPiece(id))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Death, unlike exile or a return to hand, enables the optional exchange.</summary>
@@ -316,9 +335,9 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        if ((card.Types & CardType.Artifact) != 0 && Board.Exists(static p => p.Card.Name == ResearchCraft && p.Charge >= 3))
+        if (TriggersResearchCraft(card) && Board.Exists(IsChargedResearchCraft))
         {
-            foreach (var craft in Board.FindAll(static p => p.Card.Name == ResearchCraft && p.Charge >= 3))
+            foreach (var craft in Board.FindAll(IsChargedResearchCraft))
             {
                 Draw(1);
                 if (!craft.Removed)
@@ -327,6 +346,32 @@ internal sealed partial class GoldfishPlayer
                 }
             }
         }
+    }
+
+    /// <summary>Checks whether the cast can trigger Uthros Research Craft.</summary>
+    private static bool TriggersResearchCraft(GoldfishCard card) => (card.Types & CardType.Artifact) != 0;
+
+    /// <summary>Checks whether the Craft has reached its artifact-cast trigger tier.</summary>
+    private static bool IsChargedResearchCraft(Permanent source) => source.Card.Name == ResearchCraft && source.Charge >= 3;
+
+    /// <summary>Counts draws from charged Research Craft on an artifact cast.</summary>
+    internal int ForecastResearchCraftDraws(GoldfishCard card)
+    {
+        if (!_models.HasForecastResearchCraft || !TriggersResearchCraft(card))
+        {
+            return 0;
+        }
+
+        int draws = 0;
+        foreach (Permanent source in Board)
+        {
+            if (IsChargedResearchCraft(source))
+            {
+                draws++;
+            }
+        }
+
+        return draws;
     }
 
     /// <summary>Chooses legal actions in a main phase with payment and tap checks.</summary>
@@ -380,7 +425,7 @@ internal sealed partial class GoldfishPlayer
                     int top = TopCard;
                     if (top >= 0 && !Card(top).IsLand && (Card(top).Types & CardType.Artifact) != 0
                         && MayCast(top, fromTop: true)
-                        && Mana.Pay(CostToPay(top, out int tax), tax, effectLife: GoldfishCastForecast.LifeLoss(this, top)))
+                        && Mana.Pay(CostToPay(top, out int tax), tax, effectLife: GoldfishCastForecast.LifeLoss(this, top, fromTop: true)))
                     {
                         source.LastHistoricPlayTurn = Driver.Turn;
                         Cast(top, fromTop: true);

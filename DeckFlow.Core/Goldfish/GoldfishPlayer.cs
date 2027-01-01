@@ -1058,36 +1058,26 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Checks whether a modeled effect applies to the entry life-loss forecast.</summary>
-    internal bool FiresOnEntry(GoldfishCard card, Effect effect, ref int? entryCharge, bool isCommander)
-    {
-        if (effect.Approximation is null && !(effect.FromReading && effect.Kind == EffectKind.LifeLoss))
-        {
-            return false;
-        }
+    /// <summary>Checks whether an effect applies as the permanent enters.</summary>
+    internal bool FiresOnEntry(GoldfishCard card, Effect effect, ref int? entryCharge, bool isCommander) =>
+        ((GoldfishEffects.Matches(effect.Trigger, Trigger.Resolution)
+                && card.TableInteraction.Fallback == TableRemoval.Modal.None)
+            || effect.Trigger == Trigger.EntersAndUpkeep
+            || (isCommander && effect.Trigger == Trigger.CommanderEntersOrAttacks)
+            || (effect.Trigger == Trigger.CreatureEnters && EntersAsCreature(card, ref entryCharge))
+            || (effect.Trigger == Trigger.FirstCharge && card.Station is not null
+                && (entryCharge ??= GoldfishStation.EntryCharge(this, card)) > 0))
+        && ForecastEntryChargeMeetsMinimum(card, effect, ref entryCharge);
 
-        Trigger trigger = effect.Trigger;
-        bool fires = GoldfishEffects.Matches(trigger, Trigger.Resolution)
-            || GoldfishEffects.Matches(trigger, Trigger.EntersAndUpkeep)
-            || (isCommander && GoldfishEffects.Matches(trigger, Trigger.CommanderEntersOrAttacks))
-            || (card.IsCreature && GoldfishEffects.Matches(trigger, Trigger.CreatureEnters));
-        if (!fires && effect.Kind == EffectKind.LifeLoss && card.Station is { } station
-            && (trigger == Trigger.FirstCharge || (trigger == Trigger.CreatureEnters && station.CreatureTier is not null)))
-        {
-            entryCharge ??= GoldfishStation.EntryCharge(this, card);
-            fires = trigger == Trigger.FirstCharge
-                ? entryCharge.Value > 0
-                : Permanent.IsCreatureAtCharge(card, entryCharge.Value);
-        }
+    /// <summary>Checks whether a card will enter as a creature at its starting charge.</summary>
+    private bool EntersAsCreature(GoldfishCard card, ref int? entryCharge) =>
+        card.IsCreature || (card.Station?.CreatureTier is not null
+            && Permanent.IsCreatureAtCharge(card, entryCharge ??= GoldfishStation.EntryCharge(this, card)));
 
-        if (!fires || effect.MinimumCharge <= 0)
-        {
-            return fires;
-        }
-
-        entryCharge ??= card.Station is null ? 0 : GoldfishStation.EntryCharge(this, card);
-        return entryCharge.Value >= effect.MinimumCharge;
-    }
+    /// <summary>Checks whether an effect's charge tier is active on entry.</summary>
+    internal bool ForecastEntryChargeMeetsMinimum(GoldfishCard card, Effect effect, ref int? entryCharge) =>
+        effect.MinimumCharge <= 0 || (card.Station is not null
+            && (entryCharge ??= GoldfishStation.EntryCharge(this, card)) >= effect.MinimumCharge);
 
     /// <summary>Creates an attacking token copy and publishes or defers its token-entry events.</summary>
     internal Permanent CopyAttacking(Permanent original, bool deferTokenBatch = false)

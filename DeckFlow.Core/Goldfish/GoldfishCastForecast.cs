@@ -18,22 +18,25 @@ internal static class GoldfishCastForecast
 
     /// <summary>Forecasts an actual cast and the resolution its caller will perform.</summary>
     internal static int LifeLoss(GoldfishPlayer player, int id, TableRemoval.Target target = default,
-        int earlierCasts = 0, int earlierDraws = 0, bool removalMode = false) =>
+        int earlierCasts = 0, int earlierDraws = 0, bool removalMode = false, bool fromTop = false) =>
         Measure(player, player.Card(id), player.IsCommander(id), target.Removal, removalMode || target.Controller is not null,
-            earlierCasts, earlierDraws, id).Loss;
+            earlierCasts, earlierDraws, id, fromTop).Loss;
 
     /// <summary>Returns modeled life loss from the spell's own resolution or entry.</summary>
     internal static int ResolutionLifeLoss(GoldfishPlayer player, int id) =>
-        ResolutionEvents(player, player.Card(id), player.IsCommander(id), removalMode: false,
-            countDraws: false, handAfterCast: 0).Loss;
+        ResolutionEvents(player, player.Card(id), player.IsCommander(id), removalMode: false, countDraws: false,
+            ownCast: true).Loss
+        + GoldfishPlayer.MalakirFallbackLoss(player.Card(id));
 
     /// <summary>Returns the cast's losses and draws for use in sequential payment forecasts.</summary>
     internal static Events Measure(GoldfishPlayer player, GoldfishCard spell, bool commander = false,
         TableRemoval.Interaction removal = default, bool removalMode = false, int earlierCasts = 0, int earlierDraws = 0,
-        int id = -1)
+        int id = -1, bool fromTop = false)
     {
-        bool countDraws = HasDrawDrains(player);
-        Events events = CastEvents(player, spell, earlierCasts, countDraws);
+        int additionalCasts = earlierCasts + 1;
+        int copies = player.ForecastRalCopies(spell, additionalCasts);
+        bool countDraws = HasDrawDrains(player) || spell.HandExchangeDrawCount > 0 || spell.Name == GoldfishPlayer.EnterpriseC;
+        Events events = CastEvents(player, spell, earlierCasts, copies, countDraws, out int drawsPerMagecraft);
         if (removal.Kind == TableRemoval.Kind.Sweep && TableChosenSweep.IsVariable(spell)
             && removal.ToughnessLimit is int amount)
         {
@@ -44,8 +47,27 @@ internal static class GoldfishCastForecast
             }
         }
 
-        int handAfterCast = player.Hand.Count - (id >= 0 && player.Hand.Contains(id) ? 1 : 0);
-        Events resolution = ResolutionEvents(player, spell, commander, removalMode, countDraws, handAfterCast + events.Draws);
+        Events modeled = ResolutionEvents(player, spell, commander, removalMode, countDraws, ownCast: true);
+        events += copies * modeled;
+
+        Events resolution = modeled + player.ForecastCreatureEntry(spell, additionalCasts, countDraws);
+        bool valakutDraws = countDraws && spell.Name == GoldfishPlayer.ValakutAwakening;
+        int castFromTop = (valakutDraws || spell.HandExchangeDrawCount > 0 || spell.Name == GoldfishPlayer.EnterpriseC)
+            && (fromTop || player.HistoricTopSource(id) is not null) ? 1 : 0;
+        int libraryAdjustment = -castFromTop;
+        if (valakutDraws)
+        {
+            // The cast and first copy fire magecraft before the first resolution.
+            int laterMagecraftDraws = Math.Max(0, copies - 1) * drawsPerMagecraft;
+            int drawsBeforeFirst = earlierDraws + events.Draws + resolution.Draws - laterMagecraftDraws;
+            var valakut = ValakutDraws(player, id, copies, player.Library.Length - castFromTop, drawsBeforeFirst, drawsPerMagecraft);
+            resolution += new Events(0, valakut.Draws);
+            libraryAdjustment += valakut.Bottomed;
+        }
+
+        resolution += HandExchangeEvents(player, spell, id, earlierDraws + castFromTop, events.Draws + resolution.Draws,
+            additionalCasts, countDraws);
+        resolution += CounselEvents(player, spell, additionalCasts, countDraws);
         if (removal.Kind == TableRemoval.Kind.None && !TableChosenSweep.IsSpecial(spell))
         {
             removal = spell.TableInteraction;
@@ -53,13 +75,14 @@ internal static class GoldfishCastForecast
 
         if (player.Driver is not TableGame.Seat caster || removal.Kind != TableRemoval.Kind.Sweep || removal.Bounces)
         {
-            return IncludeDrawLoss(player, events + resolution, earlierDraws, additionalCasts: earlierCasts + 1);
+            return IncludeDrawLoss(player, events + resolution, earlierDraws, additionalCasts: additionalCasts,
+                libraryAdjustment: libraryAdjustment);
         }
 
         // Fixed sweeps resolve after the spell's modeled draws. Chosen sweeps resolve before placement.
         bool chosen = TableChosenSweep.IsSpecial(spell);
         Events beforeSweep = IncludeDrawLoss(player, chosen ? events : events + resolution, earlierDraws,
-            additionalCasts: earlierCasts + 1);
+            additionalCasts: additionalCasts);
         Events afterSweep = chosen ? resolution : default;
         if (!removal.Exile)
         {
@@ -68,19 +91,23 @@ internal static class GoldfishCastForecast
                 if (seat.Loss is null)
                 {
                     afterSweep += seat.Player.ForecastSweepDeaths(seat, removal, own: seat == caster,
-                        earlierCasts + 1, countDraws);
+                        additionalCasts, countDraws);
                 }
             }
         }
 
         return beforeSweep + IncludeDrawLoss(player, afterSweep, earlierDraws + beforeSweep.Draws, removal,
-            additionalCasts: earlierCasts + 1);
+            additionalCasts: additionalCasts);
     }
 
     /// <summary>Budgets cast reactions, including the next step from their draws.</summary>
-    internal static int CastLifeLoss(GoldfishPlayer player, GoldfishCard spell, int earlierCasts) =>
-        IncludeDrawLoss(player, CastEvents(player, spell, earlierCasts, HasDrawDrains(player)), 0,
-            additionalCasts: earlierCasts + 1).Loss;
+    internal static int CastLifeLoss(GoldfishPlayer player, GoldfishCard spell, int earlierCasts)
+    {
+        int additionalCasts = earlierCasts + 1;
+        int copies = player.ForecastRalCopies(spell, additionalCasts);
+        return IncludeDrawLoss(player, CastEvents(player, spell, earlierCasts, copies, HasDrawDrains(player), out _), 0,
+            additionalCasts: additionalCasts).Loss;
+    }
 
     /// <summary>Budgets the discard-mana activation before its intended spell can be funded.</summary>
     internal static Events DiscardLoss(GoldfishPlayer player) =>
@@ -113,9 +140,10 @@ internal static class GoldfishCastForecast
     }
 
     /// <summary>Counts self and opponent losses caused by recording the cast.</summary>
-    private static Events CastEvents(GoldfishPlayer player, GoldfishCard spell, int earlierCasts, bool countDraws)
+    private static Events CastEvents(GoldfishPlayer player, GoldfishCard spell, int earlierCasts, int copies,
+        bool countDraws, out int drawsPerMagecraft)
     {
-        Events events = player.ForecastOwnCast(spell, earlierCasts + 1, countDraws);
+        Events events = player.ForecastOwnCast(spell, earlierCasts + 1, copies, countDraws, out drawsPerMagecraft);
         if (player.SpellsCastThisTurn + earlierCasts == 1 && player.ForecastsLotho)
         {
             events += new Events(1, 0);
@@ -143,6 +171,11 @@ internal static class GoldfishCastForecast
     /// <summary>Counts direct discard reactions and draws by the player paying the discard cost.</summary>
     private static Events DiscardEvents(GoldfishPlayer player, int amount, int additionalCasts, bool countDraws)
     {
+        if (amount <= 0)
+        {
+            return default;
+        }
+
         Events events = player.ForecastDiscard(amount, own: true, additionalCasts, countDraws);
         if (player.Driver is TableGame.Seat caster && caster.Game.HasForecastDiscardDrains)
         {
@@ -160,9 +193,9 @@ internal static class GoldfishCastForecast
 
     /// <summary>Counts one round of draw reactions, limited to the cards available to draw.</summary>
     private static Events IncludeDrawLoss(GoldfishPlayer player, Events events, int earlierDraws,
-        TableRemoval.Interaction swept = default, int additionalCasts = 0)
+        TableRemoval.Interaction swept = default, int additionalCasts = 0, int libraryAdjustment = 0)
     {
-        int draws = Math.Min(events.Draws, Math.Max(0, player.Library.Length - earlierDraws));
+        int draws = Math.Min(events.Draws, Math.Max(0, player.Library.Length + libraryAdjustment - earlierDraws));
         if (draws == 0)
         {
             return events with { Draws = 0 };
@@ -183,44 +216,118 @@ internal static class GoldfishCastForecast
         return new Events(loss, draws);
     }
 
-    /// <summary>Counts the modeled resolution or entry losses and draws of the spell itself.</summary>
+    /// <summary>Counts a card's modeled resolution and entry effects.</summary>
     private static Events ResolutionEvents(GoldfishPlayer player, GoldfishCard card, bool commander, bool removalMode,
-        bool countDraws, int handAfterCast)
+        bool countDraws, bool ownCast = false)
     {
+        bool skipPrintedEntry = ownCast && card.IsPermanent && !countDraws;
         int? entryCharge = null;
         Events events = default;
         for (int index = 0; index < card.Effects.Count; index++)
         {
             Effect effect = card.Effects[index];
-            bool modeledResolution = effect.Trigger == Trigger.Resolution
-                && card.TableInteraction.Fallback == TableRemoval.Modal.None;
-            bool loss = card.IsPermanent ? player.FiresOnEntry(card, effect, ref entryCharge, commander)
-                : modeledResolution || (effect.Trigger == Trigger.EntersOrAttacks
-                    && effect is { Kind: EffectKind.LifeLoss, Approximation: not null });
-            bool draw = countDraws && (modeledResolution || (card.IsPermanent && player.ForecastsEntryDraw(card, effect, commander)));
-            int direct = loss || draw ? EffectLifeLoss(effect) : 0;
-            if ((loss || draw) && effect.Kind == EffectKind.DrawWithGainedLife)
+            if ((effect.RequiresDescendEight && !player.HasDescendEight)
+                || (skipPrintedEntry && effect.Approximation is null && !(effect.FromReading && effect.Kind == EffectKind.LifeLoss)))
             {
-                direct += player.DrawWithLifeCost(effect.Amount);
+                continue;
             }
-            events += new Events(direct, draw ? player.ForecastDrawAmount(effect) : 0);
+
+            bool applies = card.IsPermanent ? player.FiresOnEntry(card, effect, ref entryCharge, commander)
+                : GoldfishEffects.Matches(effect.Trigger, Trigger.Resolution)
+                    && card.TableInteraction.Fallback == TableRemoval.Modal.None
+                    && player.ForecastEntryChargeMeetsMinimum(card, effect, ref entryCharge);
+            if (applies)
+            {
+                int loss = effect.Kind == EffectKind.DrawWithGainedLife
+                    ? player.DrawWithLifeCost(effect.Amount) : EffectLifeLoss(effect);
+                events += new Events(loss, countDraws ? player.ForecastDrawAmount(effect) : 0);
+            }
         }
 
-        if (countDraws)
+        if (countDraws && !removalMode && card.TableInteraction.Fallback == TableRemoval.Modal.DrawTwo)
         {
-            int draws = 0;
-            if (card.HandExchangeDrawCount > 0 && player.CanExchangeHand(handAfterCast + events.Draws, card.HandExchangeDrawCount))
-            {
-                draws = card.HandExchangeDrawCount;
-            }
-            if (!removalMode && card.TableInteraction.Fallback == TableRemoval.Modal.DrawTwo)
-            {
-                draws += 2;
-            }
-            events += new Events(0, draws);
+            events += new Events(0, 2);
         }
 
         return events;
+    }
+
+    /// <summary>Counts the original's hand replacement and the reactions to discarding it.</summary>
+    private static Events HandExchangeEvents(GoldfishPlayer player, GoldfishCard card, int id, int earlierDraws,
+        int drawsBefore, int additionalCasts, bool countDraws)
+    {
+        bool crewExchange = card.Name == GoldfishPlayer.EnterpriseC;
+        int drawCount = card.HandExchangeDrawCount;
+        if (!crewExchange && drawCount <= 0)
+        {
+            return default;
+        }
+
+        int discardCount = player.Hand.Count - (id >= 0 && player.Hand.Contains(id) ? 1 : 0) + drawsBefore;
+        int cardsBefore = earlierDraws + drawsBefore;
+        if (crewExchange)
+        {
+            drawCount = player.CanExchangeCrewHand(discardCount, id, cardsBefore) ? discardCount : 0;
+        }
+        else if (!player.CanExchangeHand(discardCount, drawCount, cardsBefore))
+        {
+            drawCount = 0;
+        }
+
+        return drawCount > 0
+            ? new Events(0, drawCount) + DiscardEvents(player, discardCount, additionalCasts, countDraws) : default;
+    }
+
+    /// <summary>Counts Counsel's fallback payment and a returned creature's entry.</summary>
+    private static Events CounselEvents(GoldfishPlayer player, GoldfishCard card, int additionalCasts, bool countDraws)
+    {
+        if (card.Name is not (GoldfishPlayer.Reanimate or GoldfishPlayer.AnimateDead))
+        {
+            return new Events(GoldfishPlayer.MalakirFallbackLoss(card), 0);
+        }
+
+        int id = player.ReanimationTarget();
+        if (id < 0)
+        {
+            return default;
+        }
+
+        GoldfishCard creature = player.Card(id);
+        int loss = card.Name == GoldfishPlayer.Reanimate ? (int)creature.ManaValue : 0;
+        return new Events(loss, 0) + ResolutionEvents(player, creature, player.IsCommander(id), removalMode: false, countDraws)
+            + player.ForecastCreatureEntry(creature, additionalCasts, countDraws);
+    }
+
+    /// <summary>Bounds Valakut's draws by treating every card drawn as a land.</summary>
+    private static (int Draws, int Bottomed) ValakutDraws(GoldfishPlayer player, int id, int copies, int remaining,
+        int drawsBeforeFirst, int drawsPerMagecraft)
+    {
+        int lands = player.Hand.Count(held => held != id && player.Card(held).IsLand);
+        int bottomed = 0;
+        int draws = 0;
+        for (int index = 0; index <= copies; index++)
+        {
+            int before = index == 0 ? drawsBeforeFirst : index < copies ? drawsPerMagecraft : 0;
+            if (before > remaining)
+            {
+                break;
+            }
+
+            lands += before;
+            int spare = GoldfishPlayer.ValakutLandsToReplace(lands);
+            remaining += spare - before;
+            int actual = Math.Min(spare + 1, remaining);
+            remaining -= actual;
+            lands += actual - spare;
+            bottomed += spare;
+            draws += actual;
+            if (actual <= spare)
+            {
+                break;
+            }
+        }
+
+        return (draws, bottomed);
     }
 
     /// <summary>Returns the known worst-case direct loss of an effect.</summary>

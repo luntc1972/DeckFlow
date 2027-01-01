@@ -5,6 +5,10 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Models supported Orzhov interactions, including actual draw, spell and graveyard events.</summary>
 internal sealed partial class GoldfishPlayer
 {
+    internal const string Reanimate = "Reanimate";
+    internal const string AnimateDead = "Animate Dead";
+    private const string MalakirRebirth = "Malakir Rebirth // Malakir Mire";
+
     private int _silencedOn = -1;
     private int _lurrusTurn = -1;
     private int _orbTurn = -1;
@@ -18,7 +22,7 @@ internal sealed partial class GoldfishPlayer
     internal static string? CounselModel(string name) => name switch
     {
         "Teferi's Protection" => "Phases the board and locks life totals until untap when attacked.",
-        "Animate Dead" => "Reanimates an eligible creature from the pilot's graveyard.",
+        AnimateDead => "Reanimates an eligible creature from the pilot's graveyard.",
         "Authority of the Consuls" => "Taps entering enemy creatures and gains life.",
         "Beseech the Mirror" => "Finds a card for hand without bargaining.",
         "Black Market Connections" => "Uses the Treasure and draw modes while life permits.",
@@ -36,9 +40,9 @@ internal sealed partial class GoldfishPlayer
         "Light of Hope" => "Removes a target or gains four life.",
         "Lotho, Corrupt Shirriff" => "Pays life for Treasure on second spells.",
         "Lurrus of the Dream-Den" => "Casts a low-cost permanent from the graveyard once per turn.",
-        "Malakir Rebirth // Malakir Mire" => "Protects a creature against death for the current turn.",
+        MalakirRebirth => "Protects a creature against death for the current turn.",
         "March of Wretched Sorrow" => "Pays X for creature damage and life gain.",
-        "Reanimate" => "Returns a creature from the pilot's graveyard and loses life equal to mana value.",
+        Reanimate => "Returns a creature from the pilot's graveyard and loses life equal to mana value.",
         "Revival // Revenge" => "Uses the six-mana Revenge half and a single life-loss target.",
         "Sickening Dreams" => "Discards spare cards for symmetric damage.",
         "Silence" => "Blocks opposing spell casts for the rest of the turn.",
@@ -210,8 +214,41 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Chooses an eligible creature from the pilot's own graveyard.</summary>
-    private int ReanimationTarget() => Graveyard.Where(i => Card(i).IsCreature)
-        .OrderByDescending(i => Card(i).ManaValue).FirstOrDefault(-1);
+    internal int ReanimationTarget()
+    {
+        int target = -1;
+        IReadOnlyList<int> graveyard = Graveyard;
+        for (int index = 0; index < graveyard.Count; index++)
+        {
+            int id = graveyard[index];
+            GoldfishCard card = Card(id);
+            if (card.IsCreature && (target < 0 || card.ManaValue.CompareTo(Card(target).ManaValue) > 0))
+            {
+                target = id;
+            }
+        }
+
+        return target;
+    }
+
+    /// <summary>Returns Malakir Rebirth's life payment when the card has no modeled payment.</summary>
+    internal static int MalakirFallbackLoss(GoldfishCard card)
+    {
+        if (card.Name != MalakirRebirth)
+        {
+            return 0;
+        }
+
+        for (int index = 0; index < card.Effects.Count; index++)
+        {
+            if (card.Effects[index].Kind == EffectKind.LifeLoss)
+            {
+                return 0;
+            }
+        }
+
+        return 2;
+    }
 
     /// <summary>Returns a tracked creature card exactly once.</summary>
     private void ReanimateCounsel(bool loseLife)
@@ -251,9 +288,9 @@ internal sealed partial class GoldfishPlayer
         var spell = Card(id);
         switch (spell.Name)
         {
-            case "Reanimate":
-            case "Animate Dead":
-                ReanimateCounsel(spell.Name == "Reanimate");
+            case Reanimate:
+            case AnimateDead:
+                ReanimateCounsel(spell.Name == Reanimate);
                 break;
             case "Beseech the Mirror" when spell.Search is null:
                 if (_remaining > 0)
@@ -298,12 +335,13 @@ internal sealed partial class GoldfishPlayer
                     rival.Player._silencedOn = Driver.Turn;
                 }
                 break;
-            case "Malakir Rebirth // Malakir Mire":
+            case MalakirRebirth:
                 _rebirth = Board.Where(p => p.Creature).MaxBy(p => p.Card.ManaValue);
                 _rebirthTurn = Driver.Turn;
-                if (!spell.Effects.Any(e => e.Kind == EffectKind.LifeLoss))
+                int rebirthLoss = MalakirFallbackLoss(spell);
+                if (rebirthLoss > 0)
                 {
-                    Driver.DamageSelf(2);
+                    Driver.DamageSelf(rebirthLoss);
                 }
                 break;
             case "Starscape Cleric" when source is not null && Mana.Pay(new Cost { Generic = 2, Symbols = [new(ManaColor.Black)] }):

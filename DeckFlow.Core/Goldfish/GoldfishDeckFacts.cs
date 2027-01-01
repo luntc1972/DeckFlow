@@ -71,6 +71,11 @@ internal sealed class GoldfishDeckFacts
         HasForecastCastEvents = Cards.Any(card => card.Effects.Any(effect => ForecastsOwnLifeOrDraw(effect)
             && effect.Trigger is Trigger.SpellCast or Trigger.InstantOrSorceryCast or Trigger.NoncreatureCast or Trigger.CreatureCast
                 or Trigger.CreatureOrSpacecraftCast or Trigger.HistoricCastOnceEachTurn or Trigger.LegendarySpellCast or Trigger.Magecraft));
+        HasForecastStellaCopies = Cards.Any(card => card.Name == GoldfishPlayer.Stella);
+        HasForecastResearchCraft = Cards.Any(card => card.Name == GoldfishPlayer.ResearchCraft);
+        HasForecastCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => ForecastsOwnLifeOrDraw(effect)
+            && effect.Trigger is Trigger.CreatureEnters or Trigger.OtherCreatureEnters or Trigger.OtherNontokenCreatureEnters
+                or Trigger.OtherPermanentEnters));
         HasForecastLotho = Cards.Any(card => card.Name == "Lotho, Corrupt Shirriff");
         HasForecastOwnDrawDrain = Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is Trigger.CardDrawn or Trigger.SecondCardDrawn && effect.Kind == EffectKind.LifeLoss));
@@ -189,6 +194,15 @@ internal sealed class GoldfishDeckFacts
     internal bool HasBogWitchMana { get; }
     /// <summary>Whether any card can listen to an event fired by its controller's cast.</summary>
     internal bool HasForecastCastEvents { get; }
+
+    /// <summary>Whether Stella can supply copies on a third or later spell.</summary>
+    internal bool HasForecastStellaCopies { get; }
+
+    /// <summary>Whether cast forecasts can include draws from Research Craft.</summary>
+    internal bool HasForecastResearchCraft { get; }
+
+    /// <summary>Whether a creature arrival can cause a battlefield listener's loss or draw.</summary>
+    internal bool HasForecastCreatureEntryEvents { get; }
 
     /// <summary>Whether the deck can field Lotho's second-spell life payment.</summary>
     internal bool HasForecastLotho { get; }

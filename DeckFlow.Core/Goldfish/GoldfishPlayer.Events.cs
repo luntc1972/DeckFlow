@@ -245,16 +245,20 @@ internal sealed partial class GoldfishPlayer
             return events;
         }
 
-        foreach (Permanent source in _investigationSnapshot?.Listeners ?? Board)
+        IReadOnlyList<Permanent> listeners = _investigationSnapshot?.Listeners ?? Board;
+        for (int sourceIndex = 0; sourceIndex < listeners.Count; sourceIndex++)
         {
+            Permanent source = listeners[sourceIndex];
             if (source.Removed || !CanQueueFrom(source, trigger)
                 || (swept.Kind == TableRemoval.Kind.Sweep && Driver is TableGame.Seat seat && swept.Matches(seat, source)))
             {
                 continue;
             }
 
-            foreach (Effect effect in source.Card.Effects)
+            IReadOnlyList<Effect> effects = source.Card.Effects;
+            for (int index = 0; index < effects.Count; index++)
             {
+                Effect effect = effects[index];
                 if (MatchesQueuedEffect(source, effect, trigger))
                 {
                     events += ForecastEffect(source, effect, own, additionalCasts, countDraws);
@@ -266,31 +270,25 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Forecasts the caster's own cast listeners and magecraft, including existing spell copies.</summary>
-    internal GoldfishCastForecast.Events ForecastOwnCast(GoldfishCard spell, int additionalCasts, bool countDraws)
+    internal GoldfishCastForecast.Events ForecastOwnCast(GoldfishCard spell, int additionalCasts, int copies,
+        bool countDraws, out int drawsPerMagecraft)
     {
-        GoldfishCastForecast.Events events = new(0, countDraws ? _ralDrawEmblems : 0);
+        drawsPerMagecraft = 0;
+        GoldfishCastForecast.Events events = new(0, countDraws ? _ralDrawEmblems + ForecastResearchCraftDraws(spell) : 0);
         if (Driver.Finished || !_models.HasForecastCastEvents)
         {
             return events;
         }
 
         bool magecraft = spell.IsInstantOrSorcerySpell && _models.HasMagecraftEvents;
-        int veyrans = magecraft ? Board.Count(static source => source.Card.Name == Veyran) : 0;
-        int prodigies = magecraft ? Board.Count(static source => source.Card.Name == "Harmonic Prodigy") : 0;
-        int spellCount = SpellsCastThisTurn + additionalCasts;
-        int magecraftEvents = magecraft ? 1 + (spellCount - 1) * (_ralStormEmblems + (spell.Name == "Radstorm" ? 1 : 0)) : 0;
-        if (magecraft && additionalCasts == 1 && _ralSpellTurn == Driver.Turn)
-        {
-            magecraftEvents += _ralCopies;
-        }
-        if (magecraft && spellCount >= 3)
+        int veyrans = 0;
+        int prodigies = 0;
+        if (magecraft)
         {
             foreach (Permanent source in Board)
             {
-                if (!source.Land && !source.Removed && source.Card.Name == Stella && !source.Tapped && Ready(source))
-                {
-                    magecraftEvents++;
-                }
+                veyrans += source.Card.Name == Veyran ? 1 : 0;
+                prodigies += source.Card.Name == "Harmonic Prodigy" ? 1 : 0;
             }
         }
 
@@ -302,14 +300,18 @@ internal sealed partial class GoldfishPlayer
                 continue;
             }
 
-            foreach (Effect effect in source.Card.Effects)
+            IReadOnlyList<Effect> effects = source.Card.Effects;
+            for (int index = 0; index < effects.Count; index++)
             {
+                Effect effect = effects[index];
                 if (effect.Trigger == Trigger.Magecraft)
                 {
                     if (magecraft && source.IsActive(effect))
                     {
-                        events += (magecraftEvents * MagecraftRepetitions(source, veyrans, prodigies))
+                        var magecraftEvent = MagecraftRepetitions(source, veyrans, prodigies)
                             * ForecastEffect(source, effect, own: true, additionalCasts, countDraws);
+                        events += (1 + copies) * magecraftEvent;
+                        drawsPerMagecraft += magecraftEvent.Draws;
                     }
                 }
                 else if (!source.Land && (MatchesOwnCast(source, effect, spell, queuedTrigger)
@@ -430,18 +432,34 @@ internal sealed partial class GoldfishPlayer
             ? loss + ForecastQueuedEvent(Trigger.OpponentSecondDraw, own: false, swept: swept).Loss : loss;
     }
 
-    /// <summary>Recognizes draw effects on entry using the same event types as placement.</summary>
-    internal bool ForecastsEntryDraw(GoldfishCard card, Effect effect, bool commander) =>
-        (GoldfishEffects.Matches(effect.Trigger, Trigger.EntersAndUpkeep)
-            || (commander && GoldfishEffects.Matches(effect.Trigger, Trigger.CommanderEntersOrAttacks))
-            || (card.IsCreature && GoldfishEffects.Matches(effect.Trigger, Trigger.CreatureEnters)))
-        && (effect.MinimumCharge == 0 || GoldfishStation.EntryCharge(this, card) >= effect.MinimumCharge);
+    /// <summary>Counts existing listeners that can react to a nontoken creature entering.</summary>
+    internal GoldfishCastForecast.Events ForecastCreatureEntry(GoldfishCard card, int additionalCasts, bool countDraws)
+    {
+        int? entryCharge = null;
+        if (!_models.HasForecastCreatureEntryEvents || !EntersAsCreature(card, ref entryCharge))
+        {
+            return default;
+        }
+
+        var events = ForecastQueuedEvent(Trigger.CreatureEnters, own: true, additionalCasts, countDraws);
+        if (_hasNontokenCreatureEntryEvents)
+        {
+            events += ForecastQueuedEvent(Trigger.OtherNontokenCreatureEnters, own: true, additionalCasts, countDraws);
+        }
+        if (_hasAltarEntryEvents && _manualAltarMillDepth == 0)
+        {
+            events += ForecastQueuedEvent(Trigger.OtherPermanentEnters, own: true, additionalCasts, countDraws);
+        }
+
+        return events;
+    }
 
     /// <summary>Counts modeled draws without resolving the effect.</summary>
     internal int ForecastDrawAmount(Effect effect, int? amount = null) => effect.Kind switch
     {
         EffectKind.Draw or EffectKind.SacrificeFoodForDraw
-            when effect.MinimumLifeGained == 0 || LifeGainedThisTurn >= effect.MinimumLifeGained => amount ?? effect.Amount,
+            when (effect.MinimumLifeGained == 0 || LifeGainedThisTurn >= effect.MinimumLifeGained)
+                && (!effect.OptionalDraw || CanDrawOptionally(amount ?? effect.Amount)) => amount ?? effect.Amount,
         EffectKind.DrawWithGainedLife when CanDrawWithLife(amount ?? effect.Amount) => amount ?? effect.Amount,
         EffectKind.RevealLandOrDraw or EffectKind.Explore => 1,
         _ => 0,
