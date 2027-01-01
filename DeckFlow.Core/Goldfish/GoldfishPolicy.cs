@@ -666,7 +666,7 @@ internal sealed class GoldfishPolicy
         foreach (int id in _player.Hand)
         {
             GoldfishCard card = _player.Card(id);
-            if (card.WarpCost is { } cost && CanConsider(id, card)
+            if (card.WarpCost is { } cost && CanConsider(id, card) && _player.MayCast(id)
                 && _player.Mana.Pay(cost, reserve: reserve, effectLife: LifeLoss(_player, id)))
             {
                 return _player.Cast(id) ? _player.Board.Find(permanent => permanent.Id == id) : null;

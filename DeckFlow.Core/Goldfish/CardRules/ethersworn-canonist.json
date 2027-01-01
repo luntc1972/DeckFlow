@@ -1,0 +1,11 @@
+{
+  "card": "Ethersworn Canonist",
+  "note": "Each player may cast at most one nonartifact spell each turn.",
+  "castingRestriction": {
+    "line": "Each player who has cast a nonartifact spell this turn can't cast additional nonartifact spells.",
+    "share": true,
+    "players": "each",
+    "spell": "nonartifact",
+    "limitPerTurn": 1
+  }
+}

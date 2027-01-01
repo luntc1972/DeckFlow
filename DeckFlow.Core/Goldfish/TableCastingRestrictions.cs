@@ -1,5 +1,5 @@
 using CardType = DeckFlow.Core.Goldfish.GoldfishCard.CardType;
-using Rule = DeckFlow.Core.Goldfish.GoldfishCastingRestrictions.Rule;
+using static DeckFlow.Core.Goldfish.GoldfishCastingRestrictions;
 
 namespace DeckFlow.Core.Goldfish;
 
@@ -18,10 +18,18 @@ internal sealed partial class TableGame
 
             foreach (GoldfishPlayer.Permanent piece in controller.Player.Board)
             {
-                if (!piece.Removed && piece.Card.CastingRestriction != Rule.None
-                    && !SatisfiesCastingRule(piece.Card.CastingRestriction, controller, caster, spell, fromHand))
+                if (piece.Removed)
                 {
-                    return false;
+                    continue;
+                }
+
+                var restrictions = piece.Card.CastingRestrictions;
+                for (int i = 0; i < restrictions.Count; i++)
+                {
+                    if (!SatisfiesCastingRule(restrictions[i], controller, caster, spell, fromHand))
+                    {
+                        return false;
+                    }
                 }
             }
         }
@@ -30,13 +38,16 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Applies one restriction using the caster’s turn counts, spell types and relation to the controller.</summary>
-    private bool SatisfiesCastingRule(Rule rule, Seat controller, Seat caster, GoldfishCard spell, bool fromHand) => rule switch
+    private bool SatisfiesCastingRule(Rule rule, Seat controller, Seat caster, GoldfishCard spell, bool fromHand) => rule.When switch
     {
-        Rule.OneSpell => caster.Player.SpellsCastThisTurn == 0,
-        Rule.OneNoncreature => spell.IsCreature || caster.Player.NoncreatureSpellsCastThisTurn == 0,
-        Rule.OneNonartifact => spell.Types.HasFlag(CardType.Artifact) || caster.Player.NonartifactSpellsCastThisTurn == 0,
-        Rule.OpponentsFromHand => controller == caster || fromHand,
-        Rule.OpponentsDuringYourTurn or Rule.OpponentsSpellsAndAbilitiesDuringYourTurn => controller != _active || controller == caster,
-        _ => true,
+        Kind.LimitPerTurn => rule.Filter switch
+        {
+            Spell.Noncreature => spell.IsCreature || caster.Player.NoncreatureSpellsCastThisTurn < rule.Limit,
+            Spell.Nonartifact => (spell.Types & CardType.Artifact) != 0 || caster.Player.NonartifactSpellsCastThisTurn < rule.Limit,
+            _ => caster.Player.SpellsCastThisTurn < rule.Limit,
+        },
+        Kind.OpponentsFromHand => controller == caster || fromHand,
+        Kind.OpponentsDuringYourTurn => controller != _active || controller == caster,
+        _ => throw new InvalidOperationException("Unknown casting restriction."),
     };
 }

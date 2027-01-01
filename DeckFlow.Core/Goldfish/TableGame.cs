@@ -363,7 +363,7 @@ internal sealed partial class TableGame
         HasEntryReplacements = decks.Any(deck => deck.Facts.HasEntryReplacements);
         _hasOpponentCastEvents = Seats.Any(seat => seat.Player.HasOpponentCastEvents);
         _hasOpponentDrawEvents = Seats.Any(seat => seat.Player.HasOpponentDrawEvents);
-        _hasCastingRestrictions = decks.Any(deck => deck.Facts.Cards.Any(card => card.CastingRestriction != GoldfishCastingRestrictions.Rule.None));
+        _hasCastingRestrictions = decks.Any(deck => deck.Facts.Cards.Any(card => card.CastingRestrictions.Count != 0));
         Order = order ?? Enumerable.Range(0, TableSimulator.SeatCount).ToArray();
         if (order is null)
         {
@@ -568,10 +568,6 @@ internal sealed partial class TableGame
             }
         }
     }
-
-    /// <summary>Grand Abolisher shuts off opposing spells during its controller's turn.</summary>
-    internal bool SpellLocked(Seat caster) => _active is { } active && active != caster && active.Loss is null
-        && active.Player.Board.Exists(p => p.Card.Name == "Grand Abolisher");
 
     /// <summary>Applies a group of life changes before checking the resulting losses.</summary>
     internal void ApplyLifeBatch(ReadOnlySpan<LifeChange> changes)

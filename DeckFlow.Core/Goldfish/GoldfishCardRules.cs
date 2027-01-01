@@ -14,6 +14,7 @@ public sealed class GoldfishCardRules
     private readonly Dictionary<string, Definition> _fetchTemplates;
     private readonly Dictionary<string, ArtifactManaGrant> _artifactManaTemplates;
     private readonly Dictionary<string, OracleClause> _sharedClauses;
+    private readonly Dictionary<string, GoldfishCastingRestrictions.Rule> _castingTemplates;
     private readonly GoldfishScalingTokenTemplates _scalingTemplates;
 
     private GoldfishCardRules(Dictionary<string, Definition> cards, Dictionary<string, Definition> fetchTemplates,
@@ -27,6 +28,9 @@ public sealed class GoldfishCardRules
         _artifactManaTemplates = cards.Values.Any(d => d.Local) ? Default._artifactManaTemplates
             : cards.Values.Where(d => d is { Enabled: true, ArtifactMana.Shared: true })
                 .Select(d => d.ArtifactMana!).ToDictionary(grant => grant.Line, StringComparer.Ordinal);
+        _castingTemplates = cards.Values.Any(d => d.Local) ? Default._castingTemplates
+            : cards.Values.Where(d => d.Enabled && d.CastingRestriction is not null)
+                .Select(d => d.CastingRestriction!).ToDictionary(rule => rule.Line, StringComparer.Ordinal);
         _sharedClauses = cards.Values.Any(d => d.Local) ? Default._sharedClauses
             : cards.Values.Where(d => d.Clause?.Shared == true && d.Enabled)
                 .ToDictionary(d => d.Clause!.Text, d => d.Clause!, StringComparer.OrdinalIgnoreCase);
@@ -108,6 +112,10 @@ public sealed class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} {ActivationKey(priorActivation)} — keep the complete printed ability or disable the card.");
                         }
+                        if (bundled.CastingRestriction is { } lockRule && replacement.CastingRestriction != lockRule)
+                        {
+                            errors.Add($"{replacement.Path} castingRestriction — keep the printed restriction or disable the card.");
+                        }
                         if (bundled.PrintedAbilities is { } printed
                             && printed.Any(old => replacement.PrintedAbilities?.Any(next => next.Line == old.Line) != true))
                         {
@@ -180,8 +188,20 @@ public sealed class GoldfishCardRules
         var scalingTemplates = folder is null
             ? new GoldfishScalingTokenTemplates(cards.Values, errors)
             : Default._scalingTemplates;
+        var castingLines = new HashSet<string>(StringComparer.Ordinal);
         foreach (var definition in cards.Values)
         {
+            if (definition.CastingRestriction is { } restriction)
+            {
+                if (definition.Local && Default._castingTemplates.GetValueOrDefault(restriction.Line) != restriction)
+                {
+                    errors.Add($"{definition.Path} castingRestriction — expected the exact printed instruction and its matching behavior.");
+                }
+                if (folder is null && !castingLines.Add(restriction.Line))
+                {
+                    errors.Add($"{definition.Path} castingRestriction — duplicate shared line.");
+                }
+            }
             if (definition.Saga is not null && (folder is null || definition.Local))
             {
                 ValidateSagaGrants(definition.Path, definition.Saga, scalingTemplates, errors);
@@ -470,6 +490,34 @@ public sealed class GoldfishCardRules
             return Default._cards.GetValueOrDefault(name)?.Clause;
         }
         return definition.Clause;
+    }
+
+    internal IReadOnlyList<GoldfishCastingRestrictions.Rule> CastingRestrictions(string name, string frontOracle, bool permanent)
+    {
+        _cards.TryGetValue(name, out var definition);
+        if (definition is { Enabled: false })
+        {
+            return [];
+        }
+
+        // Match the complete source line before the general parser strips quoted text.
+        List<GoldfishCastingRestrictions.Rule>? matches = null;
+        if (permanent)
+        {
+            foreach (string raw in frontOracle.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (_castingTemplates.TryGetValue(GoldfishCastingRestrictions.Normalize(raw), out var rule))
+                {
+                    (matches ??= []).Add(rule);
+                }
+            }
+        }
+        if (definition is { Local: true, CastingRestriction: { } declared }
+            && matches?.Count(rule => rule == declared) != 1)
+        {
+            throw new InvalidDataException($"{definition.Path} castingRestriction.line — expected one printed restriction on a permanent.");
+        }
+        return matches is null ? [] : matches.AsReadOnly();
     }
 
     internal OracleClause? SharedClause(string action) => _sharedClauses.GetValueOrDefault(action);
@@ -993,6 +1041,12 @@ public sealed class GoldfishCardRules
                 continue;
             }
 
+            if (d.CastingRestriction is { } restriction)
+            {
+                string status = !card.CastingRestrictions.Contains(restriction) ? "unmatched"
+                    : restriction.ActivationTypes != GoldfishCard.CardType.None ? "casts only" : "bound";
+                result.Add($"{owner} castingRestriction {status} {restriction.Line}");
+            }
             if (d.Clause is { } clause)
             {
                 string status = card.ClauseLine.HasValue ? "bound" : "unmatched";

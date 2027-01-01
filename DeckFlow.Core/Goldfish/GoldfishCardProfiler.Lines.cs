@@ -39,9 +39,14 @@ public static partial class GoldfishCardProfiler
             return new GoldfishOracleLine(line, GoldfishLineStatus.Read);
         }
 
-        if (!backFace && GoldfishCastingRestrictions.ReadLine(line) == GoldfishCastingRestrictions.Rule.OpponentsSpellsAndAbilitiesDuringYourTurn)
+        if (!backFace && card.CastingRestrictions.Count > 0)
         {
-            return new GoldfishOracleLine(line, GoldfishLineStatus.PartlyRead);
+            string normalized = GoldfishCastingRestrictions.Normalize(line);
+            if (card.CastingRestrictions.FirstOrDefault(rule => rule.Line == normalized) is { } restriction)
+            {
+                var status = restriction.ActivationTypes == CardType.None ? GoldfishLineStatus.Read : GoldfishLineStatus.PartlyRead;
+                return new GoldfishOracleLine(line, status);
+            }
         }
 
         bool spacecraft = !backFace && card.Station is not null;
@@ -173,8 +178,6 @@ public static partial class GoldfishCardProfiler
         || (card.Answers.HasFlag(Answer.Counterspell) && !newAnswers.Counterspell && DeckStatClassifier.IsCounterspellCard(sentence))
         || (newAnswers.Counterspell && GoldfishAnswerWording.IsCounterspell(sentence))
         || TableCounterspell.ReadsAnswerRider(card, sentence)
-        || GoldfishCastingRestrictions.ReadLine(sentence) is not (GoldfishCastingRestrictions.Rule.None
-            or GoldfishCastingRestrictions.Rule.OpponentsSpellsAndAbilitiesDuringYourTurn)
         || (card.Answers.HasFlag(Answer.TargetedRemoval) && InstantTargetProtection.IsMatch(sentence))
         || (card.Answers.HasFlag(Answer.Destroy) && InstantDestroyProtection.IsMatch(sentence))
         || (card.HasBoardProtection && DeckStatClassifier.IsProtectionCard(string.Empty, sentence))

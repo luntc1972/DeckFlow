@@ -1,0 +1,10 @@
+{
+  "card": "Drannith Magistrate",
+  "note": "Opponents may cast spells only from hand.",
+  "castingRestriction": {
+    "line": "Your opponents can't cast spells from anywhere other than their hands.",
+    "share": true,
+    "players": "opponents",
+    "onlyFrom": "hand"
+  }
+}

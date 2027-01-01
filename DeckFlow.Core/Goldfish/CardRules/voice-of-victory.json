@@ -1,0 +1,10 @@
+{
+  "card": "Voice of Victory",
+  "note": "Opponents cannot cast spells on your turn.",
+  "castingRestriction": {
+    "line": "Your opponents can't cast spells during your turn.",
+    "share": true,
+    "players": "opponents",
+    "during": "yourTurn"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "card": "Eidolon of Rhetoric",
+  "note": "Each player may cast at most one spell each turn.",
+  "castingRestriction": {
+    "line": "Each player can't cast more than one spell each turn.",
+    "share": true,
+    "players": "each",
+    "spell": "any",
+    "limitPerTurn": 1
+  }
+}

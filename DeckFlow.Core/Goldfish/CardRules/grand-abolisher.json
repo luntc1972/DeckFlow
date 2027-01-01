@@ -1,0 +1,15 @@
+{
+  "card": "Grand Abolisher",
+  "note": "Opponents cannot cast spells on your turn. The activation restriction is not simulated.",
+  "castingRestriction": {
+    "line": "During your turn, your opponents can't cast spells or activate abilities of artifacts, creatures, or enchantments.",
+    "share": true,
+    "players": "opponents",
+    "during": "yourTurn",
+    "activationTypes": [
+      "artifact",
+      "creature",
+      "enchantment"
+    ]
+  }
+}

@@ -69,7 +69,6 @@ Cyclonic Rift	profile	Recognize targeted bounce and overload cost	TableRemoval.c
 Dawn's Truce	response	Gifts a rival a draw and protects the pilot's battlefield	GoldfishPlayer.Counsel.cs	gift and team protection	missing	open	2	-
 Dawnsire, Sunstar Dreadnought	trigger	At ten charge, removes a vulnerable opposing creature or planeswalker on attack	GoldfishPlayer.Spock.cs	charge gated attack removal	missing	open	2	-
 Dawnsire, Sunstar Dreadnought	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Deafening Silence	continuous	Limit each player to a single noncreature spell in a turn	GoldfishCastingRestrictions.cs	Filtered action restrictions	TableCastingRestrictionsTests.cs	open	0	=> Rule.OneNoncreature,
 Diabolic Intent	activation	Sacrifices a creature as an additional cost	GoldfishPlayer.Counsel.cs	additional sacrifice cost	ManaCardModelTests.cs	open	3	-
 Diabolic Intent	targeting	Chooses the cheapest creature for the cast cost	GoldfishPlayer.Counsel.cs	sacrifice choice	missing	open	-	-
 Doctor Doom, Unrivaled	activation	Taps for cards and checks the remaining library	GoldfishPlayer.Counsel.cs	draw with alternate win check	GhostCounselTests.cs	open	2	-
@@ -78,17 +77,14 @@ Doctor Doom, Unrivaled	ownership	Reserves the entire card for its direct hook	Go
 Doctor Doom, Unrivaled	activation	Publish a dedicated draw ability frame	GoldfishStackPilot.Models.cs	Reusable activation payload	missing	open	0	Ability: ModelAbility.DoctorDoom
 Doctor Doom, Unrivaled	resolution	Dispatch queued draw and alternate win	GoldfishStackPilot.cs	Ordered draw and win conditions	missing	open	0	if (item.Ability == ModelAbility.DoctorDoom)
 Dovin's Veto	profile	Allow uncounterable clause on noncreature counter	TableCounterspell.cs	Static spell restriction	GoldfishAnswerCardTests.cs	open	1	-
-Drannith Magistrate	continuous	Restrict opponents to casting from hand	GoldfishCastingRestrictions.cs	Filtered action restrictions	TableCastingRestrictionsTests.cs	open	0	=> Rule.OpponentsFromHand,
 Dreamtide Whale	trigger	Proliferates on a second spell	GoldfishPlayer.RalModels.cs	second spell	missing	open	1	-
 Dreamtide Whale	trigger	Tracks time counters through upkeep	GoldfishPlayer.RalModels.cs	vanishing	missing	open	-	-
 Dreamtide Whale	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Eidolon of Rhetoric	continuous	Limit each player to a single spell in a turn	GoldfishCastingRestrictions.cs	Filtered action restrictions	TableCastingRestrictionsTests.cs	open	0	=> Rule.OneSpell,
 Enduring Tenacity	trigger	Drain a target opponent by the amount gained	GoldfishOracle.cs	Targeted life event scaling	missing	open	1	text == "target opponent loses that much life."
 Enduring Tenacity	trigger	Drains a target when life is gained	GoldfishPlayer.Counsel.cs	life gain drain	missing	open	2	-
 Enduring Tenacity	trigger	Returns as an enchantment after death	GoldfishPlayer.Counsel.cs	death recursion	missing	open	-	-
 Enduring Tenacity	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Esper Sentinel	profile	Gate stack support on exact text for first noncreature spell tax based on power	GoldfishStackPilot.Payments.cs	Validate compiled trigger and actions	GoldfishStackPaymentTests.cs	open	0	first noncreature spell each turn
-Ethersworn Canonist	continuous	Stop further nonartifact spells after the first	GoldfishCastingRestrictions.cs	Filtered action restrictions	TableCastingRestrictionsTests.cs	open	0	=> Rule.OneNonartifact,
 Exotic Orchard	policy	Ignore opponent-dependent mana during loop safety checks	TableRepeatableUntapFinish.cs	Zone and event applicability	TableArtifactEngineTests.cs	open	0	a land an opponent controls could produce
 Exploration Broodship	activation	At eight charge, may sacrifice a land to recast a permanent once per turn	GoldfishPlayer.Spock.cs	charge gated graveyard casting	missing	open	1	-
 Extruder	combo	Route Extruder and artifact attempts to supported payoff enumeration	GoldfishCombos.cs	Combo requirements and payoff routing	TableArtifactEngineTests.cs	open	0	|| TableGame.IsVendingExtruderLoop(combo))
@@ -108,9 +104,6 @@ Gandalf the White	replacement	Repeats entry triggers for legends and artifacts	G
 Gandalf the White	response	Allows reactive flash	GoldfishPlayer.Doctor.cs	flash permission	missing	open	-	-
 Gandalf the White	profile	Allow a named model on the restricted stack path	GoldfishStackPilot.cs	Scheduling capability check	GoldfishStackEventTests.cs	open	1	-
 Goblin Sharpshooter	combo	Require ready damage outlet for repeatable untaps	TableRepeatableUntapFinish.cs	Repeated damage outlet	TableRepeatableUntapFinishTests.cs	open	1	HasOracleLine(shooter.Card, "{T}: This creature deals 1 damage to any target."
-Grand Abolisher	continuous	Prevents rival spell casts on its controller's turn	GoldfishPlayer.Counsel.cs	opponent casting restriction	missing	open	1	-
-Grand Abolisher	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Grand Abolisher	continuous	Block opposing spells during controller turn	TableGame.cs	Turn-specific casting restriction	missing	open	1	-
 Haliya, Guided by Light	trigger	Checks total life gained for the end step draw	GoldfishPlayer.Counsel.cs	life gain threshold	HaliyaEndStepRegressionTests.cs	open	1	-
 Harmonic Prodigy	replacement	Additional magecraft triggers from Shamans and other Wizards	GoldfishPlayer.RalModels.cs	trigger multiplier by subtype	GoldfishMagecraftRuleTests.cs	open	2	-
 Harmonic Prodigy	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
@@ -286,7 +279,6 @@ Valakut Awakening // Valakut Stoneforge	resolution	Bottom spare lands and draw r
 Veyran, Voice of Duality	replacement	Adds a modeled magecraft trigger	GoldfishPlayer.RalModels.cs	trigger multiplier	GoldfishMagecraftRuleTests.cs	open	1	-
 Veyran, Voice of Duality	trigger	Grows temporarily on instant or sorcery casts and copies	GoldfishPlayer.RalModels.cs	magecraft growth	missing	open	-	-
 Vivi Ornitier	mana	Produce blue or red mana once per own turn	GoldfishPlayer.RalModels.cs	power based mana	missing	open	2	-
-Voice of Victory	continuous	Prevent opposing spells during the controller’s turn	GoldfishCastingRestrictions.cs	Filtered action restrictions	TableCastingRestrictionsTests.cs	open	0	=> Rule.OpponentsDuringYourTurn,
 Walking Ballista	combo	Add Rosie to Ballista attempts with Took	GoldfishCombos.cs	Conditional combo pieces	TableTookVendingTests.cs	open	1	-
 Walking Ballista	policy	Attempt direct lethal before catalog combinations	GoldfishCombos.cs	Finisher priority	TableWalkingBallistaTests.cs	open	-	-
 Walking Ballista	activation	Pays to add a power counter	GoldfishPlayer.Doctor.cs	paid counter	TableWalkingBallistaTests.cs	open	1	-
@@ -344,5 +336,4 @@ Zuran Orb	policy	Sacrifices a tapped land once per turn when low on life or cont
 [shared land entry]	policy	Ignore entry checks based on the opponent count during loop safety checks	TableRepeatableUntapFinish.cs	Zone and event applicability	TableArtifactEngineTests.cs	open	0	unless you have two or more opponents
 [shared land life gain]	policy	Ignore life gain after land entry during loop safety checks	TableRepeatableUntapFinish.cs	Zone and event applicability	TableArtifactEngineTests.cs	open	0	When this land enters, you gain 1 life.
 [shared player hexproof]	profile	Recognize permanent and turn-limited protection spells before resolution	GoldfishStackPilot.cs	Pending player protection	TableWalkingBallistaTests.cs	open	0	spell.IsPermanent ? "You have hexproof." : "You gain hexproof until end of turn."
-[shared spell and activation restriction]	continuous	Restrict opposing spells and selected activated abilities during the controller’s turn	GoldfishCastingRestrictions.cs	Filtered action restrictions	missing	open	0	=> Rule.OpponentsSpellsAndAbilitiesDuringYourTurn,
 [shared station flying]	profile	Allow station thresholds and flying beside compiled event rules	GoldfishStackPilot.Events.cs	Active station abilities	GoldfishStackStationTests.cs	open	0	line.EndsWith("+ | Flying"

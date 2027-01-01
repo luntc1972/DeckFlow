@@ -168,7 +168,7 @@ public sealed record GoldfishCard
         ? chapter.Mana : LandMana;
 
     internal bool IsSaga { get; init; }
-    internal GoldfishCastingRestrictions.Rule CastingRestriction { get; init; }
+    internal IReadOnlyList<GoldfishCastingRestrictions.Rule> CastingRestrictions { get; init; } = [];
 
     internal bool IsHistoric => IsLegendary || IsSaga || Types.HasFlag(CardType.Artifact);
 
@@ -231,7 +231,8 @@ public sealed record GoldfishCard
     internal bool HasModelledRole =>
         HasLandFace || IsCreature || (Types & CardType.Spacecraft) != 0 || PermanentMana.Amount > 0 || IsRitual
         || SacrificeMana.Amount > 0 || LandsToBattlefield + LandsToHand > 0 || Search is not null
-        || IsTargetedRemoval || IsSweeper || HasBoardProtection || Answers != Answer.None || CounterMultiplier > 1;
+        || IsTargetedRemoval || IsSweeper || HasBoardProtection || Answers != Answer.None || CounterMultiplier > 1
+        || CastingRestrictions.Count != 0;
 
     /// <summary>Whether the number of lands searched for comes from X in the mana cost.</summary>
     public bool SearchesXLands { get; init; }

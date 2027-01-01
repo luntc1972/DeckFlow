@@ -477,6 +477,16 @@ An instant or sorcery can use `ritual` in place of `rules`. Specify one mana col
 
 Disabling a bundled ritual removes its additional cost and its mana output, including any output inferred from its printed text.
 
+## Casting restrictions
+
+The table checks each live permanent’s `castingRestriction` when a player tries to cast a spell, including a free cast. A bundled definition sets `share: true` to apply the same rule to matching printed lines on other cards. A local definition omits `share` and must match an existing template’s line and behavior. Disabling a card locally leaves the shared template available to other cards.
+
+| Rule | Printed examples | Fields |
+| --- | --- | --- |
+| Limit spells per turn | [Eidolon of Rhetoric](../DeckFlow.Core/Goldfish/CardRules/eidolon-of-rhetoric.json), Deafening Silence, Ethersworn Canonist | Use `players: "each"`, `limitPerTurn: 1` and `spell` set to `any`, `noncreature` or `nonartifact` respectively. |
+| Limit cast origins | [Drannith Magistrate](../DeckFlow.Core/Goldfish/CardRules/drannith-magistrate.json) | Use `players: "opponents"` and `onlyFrom: "hand"`. |
+| Restrict opposing spells on your turn | Voice of Victory and [Grand Abolisher](../DeckFlow.Core/Goldfish/CardRules/grand-abolisher.json) | Use `players: "opponents"` and `during: "yourTurn"`. Grand Abolisher’s `activationTypes` records its additional restriction. The simulator only enforces the spell restriction and marks the line partly read. |
+
 ## Opponent casts and native abilities
 
 [The Cabbage Merchant](../DeckFlow.Core/Goldfish/CardRules/the-cabbage-merchant.json) uses `opponentCastsSpell` with scope `noncreature` and a single `createToken` action. In the stack pilot, the Food trigger goes above the spell. Players can respond before the Food exists. The legacy scheduler checks listeners before casting flash responses, so a Merchant entering in response sees only later spells. It charges the shared trigger budget and skips the reaction when that budget is exhausted. A local file containing `{"card":"The Cabbage Merchant","enabled":false}` disables all three abilities.

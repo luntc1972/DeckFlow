@@ -29,7 +29,6 @@ internal sealed partial class GoldfishPlayer
         "Diabolic Intent" => "Sacrifices a creature as an additional cost.",
         "Doctor Doom, Unrivaled" => "Taps for cards and checks the remaining library.",
         "Enduring Tenacity" => "Drains a target for actual life gained and returns as an enchantment.",
-        "Grand Abolisher" => "Prevents rival spell casts on its controller's turn.",
         "Haliya, Guided by Light" => "Checks total life gained for the end step draw.",
         "K'rrik, Son of Yawgmoth" => "Can pay life for black mana symbols on spells.",
         "Light of Hope" => "Uses the four-life mode.",
@@ -57,7 +56,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Checks turn locks and whether required sacrifices and targets exist.</summary>
     private bool CanCastCounsel(int id)
     {
-        if (_silencedOn == Driver.Turn || (Driver is TableGame.Seat self && self.Game.SpellLocked(self)))
+        if (_silencedOn == Driver.Turn)
         {
             return false;
         }

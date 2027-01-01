@@ -18,6 +18,7 @@ GoldfishCardRuleReader.Abilities.cs	const string Tail = " is put into a graveyar
 GoldfishCardRuleReader.Abilities.cs	if (line != $"When {GoldfishOracle.ShortName(card)}{Tail}" && line != $"When {card}{Tail}" && line != "When this card" + Tail)
 GoldfishCardRuleReader.Abilities.cs	|| (echo ? line != $"Echo {cost}" : !line.StartsWith(cost + (tap ? ", {T}: " : ": "), StringComparison.Ordinal)))
 GoldfishCardRuleReader.Activation.cs	costs.Add(line.Contains($"Sacrifice {card}:", StringComparison.Ordinal) ? $"Sacrifice {card}" : "Sacrifice this artifact");
+GoldfishCardRuleReader.CastingRestriction.cs	if (line.Length == 0 || line.Contains('\n') || line.Contains('\r') || line != line.Trim() || !line.EndsWith('.'))
 GoldfishCardRuleReader.Clause.cs	if (text != text.Trim() || text.Contains('.') || text.Contains('\n') || text.Contains('\r'))
 GoldfishCardRuleReader.Clause.cs	if (action == "drawingPlayerLosesLife" && !text.Equals($"they lose {count} life", StringComparison.OrdinalIgnoreCase))
 GoldfishCardRuleReader.ConditionalMana.cs	string[] allowed = condition switch
@@ -38,17 +39,6 @@ GoldfishCardRuleReader.Saga.cs	if (line != line.Trim() || line.Contains('\r') ||
 GoldfishCardRuleReader.cs	if (!line.StartsWith("At the beginning of your upkeep, if ", StringComparison.Ordinal)
 GoldfishCardRuleReader.cs	|| line.Contains('\n') || line.Contains('\r') || line != line.Trim())
 GoldfishCardRules.cs	&& raw.All(line => !line.Contains("{T}: Add ", StringComparison.Ordinal)
-GoldfishCastingRestrictions.cs	internal static Rule ReadLine(string line) => line.Trim().TrimEnd('.').Replace('’', '\'') switch
-GoldfishCastingRestrictions.cs	{
-GoldfishCastingRestrictions.cs	"Each player can't cast more than one spell each turn" => Rule.OneSpell,
-GoldfishCastingRestrictions.cs	"Each player can't cast more than one noncreature spell each turn" => Rule.OneNoncreature,
-GoldfishCastingRestrictions.cs	"Each player who has cast a nonartifact spell this turn can't cast additional nonartifact spells" => Rule.OneNonartifact,
-GoldfishCastingRestrictions.cs	"Your opponents can't cast spells from anywhere other than their hands" => Rule.OpponentsFromHand,
-GoldfishCastingRestrictions.cs	"Your opponents can't cast spells during your turn" => Rule.OpponentsDuringYourTurn,
-GoldfishCastingRestrictions.cs	"During your turn, your opponents can't cast spells or activate abilities of artifacts, creatures, or enchantments"
-GoldfishCastingRestrictions.cs	=> Rule.OpponentsSpellsAndAbilitiesDuringYourTurn,
-GoldfishCastingRestrictions.cs	_ => Rule.None,
-GoldfishCastingRestrictions.cs	};
 GoldfishCounterEngineCards.cs	if (index < 0 || Array.LastIndexOf(lines, text) != index || matched.AsSpan(0, i).Contains(index)
 GoldfishCounterEngineCards.cs	private static bool HasQuotes(string text) => text.Contains('"') || text.Contains('“') || text.Contains('”');
 GoldfishCounterEngineCards.cs	if (grant.Removed || !grant.Card.OracleText.Contains("creatures you control", StringComparison.OrdinalIgnoreCase))
