@@ -117,7 +117,10 @@ internal sealed partial class TableGame
         && !target.Player.Board.Exists(piece => !piece.Removed && HasOracleLine(piece.Card, "You have hexproof."));
 
     internal bool CanRespondWithBallista(Seat caster, Seat target) =>
-        CanShootPlayer(target) && !Seats.Any(seat => seat.Loss is null
+        CanShootPlayer(target) && CanEvaluateBallistaDamage(caster);
+
+    internal bool CanEvaluateBallistaDamage(Seat caster) =>
+        !Seats.Any(seat => seat.Loss is null
             && seat.Player.Board.Exists(piece => HasUnresolvedFinishEffect(piece, seat != caster)));
 
     internal void ResolveBallistaDamage(int controller, int target)

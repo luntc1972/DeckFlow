@@ -118,11 +118,6 @@ Grand Abolisher	continuous	Block opposing spells during controller turn	TableGam
 Haliya, Guided by Light	trigger	Checks total life gained for the end step draw	GoldfishPlayer.Counsel.cs	life gain threshold	HaliyaEndStepRegressionTests.cs	open	1	-
 Harmonic Prodigy	replacement	Additional magecraft triggers from Shamans and other Wizards	GoldfishPlayer.RalModels.cs	trigger multiplier by subtype	GoldfishMagecraftRuleTests.cs	open	2	-
 Harmonic Prodigy	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Heroic Intervention	response	Consider protecting a core target during defensive answers	TableAnswers.cs	Defensive priority	TableProtectionTests.cs	open	0	2x HeroicIntervention
-Heroic Intervention	policy	Hold a response when controlling a core permanent	TableGame.cs	Preserve defensive hand options	TableProtectionTests.cs	open	0	2x HeroicIntervention
-Heroic Intervention	continuous	Grant hexproof and indestructible to current permanents for turn	TableProtection.cs	Duration and snapshot recipients	TableProtectionTests.cs	open	1	-
-Heroic Intervention	profile	Require instant with exact team protection wording	TableProtection.cs	Turn-limited group protection	TableProtectionTests.cs	open	-	-
-Heroic Intervention	response	Pay to protect a threatened permanent	TableProtection.cs	Defensive response policy	TableProtectionTests.cs	open	-	-
 High Fae Trickster	response	May cast a permanent in response to an opponent's spell	GoldfishPlayer.Doctor.cs	flash permission	missing	open	2	-
 Ichormoon Gauntlet	trigger	Add loyalty or a power counter on noncreature casts	GoldfishPlayer.RalModels.cs	noncreature cast counters	GoldfishSourceCounterTests.cs	open	2	-
 Into the Void	targeting	Choose up to two creature targets	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	BounceOptional => targets.Length <= 2

@@ -139,7 +139,7 @@ For an experimental four-deck table, run `tool goldfish --knowledge-source local
 Flyers can be blocked by creatures with flying or reach. A spell cast directly off Commander Spock's reveal ability does not fire draw triggers.
 Sarah Jane Smith investigates once per turn when her controller casts a historic spell while she is on the battlefield.
 The Fourth Doctor lets its pilot play one historic card from the library each turn and makes a Food token for that play.
-Table pilots can use instant removal before an eligible commander with an attack trigger attacks. When targeted removal threatens a commander or modeled combo piece, the defending pilot can answer with an affordable counterspell or Heroic Intervention.
+Table pilots can use instant removal before an eligible commander with an attack trigger attacks. When targeted removal threatens a commander or modeled combo piece, the defending pilot can answer with an affordable counterspell or a protection spell such as [Heroic Intervention](DeckFlow.Core/Goldfish/CardRules/heroic-intervention.json). Only permanents the player controls when the protection spell resolves gain hexproof and indestructible. In the stack pilot, Walking Ballista can respond with lethal damage to a threatened creature before protection resolves.
 The table report counts this deck's combo attempts stopped by opponents under per-game interaction.
 It also lists modeled win-plan cards, combo lines from the loaded decks, and recognized answers with their table support.
 The table simulator plays River's Rebuke-style bounce against one opponent. It returns that player's nonland cards to hand, removes tokens, and moves commanders to their command zone. The table counts the effect as a sweeper.

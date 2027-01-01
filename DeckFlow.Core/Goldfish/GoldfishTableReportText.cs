@@ -60,7 +60,7 @@ public static class GoldfishTableReportText
             {
                 text.AppendLine(Invariant($"Per game, {seat.PrecombatCommanderRemovalAttempts:0.000} precombat removal attempts against this deck's commander. ") +
                     Invariant($"This deck spent {seat.CoreRemovalCounterspellsUsed:0.000} counterspells and ") +
-                    Invariant($"{seat.CoreRemovalHeroicInterventionsUsed:0.000} Heroic Interventions defending commanders or combo pieces per game."));
+                    Invariant($"{seat.CoreRemovalHeroicInterventionsUsed:0.000} permanent protection spells defending commanders or combo pieces per game."));
             }
 
             text.AppendLine(Invariant($"Nonland cards fully read: {seat.ReadShare:0.0%}."));
@@ -86,7 +86,7 @@ public static class GoldfishTableReportText
         text.AppendLine("Trampling attackers can deal excess damage to the defending player. " +
             "Graveyard recursion, extra turns, extra combats, first strike and double strike are outside the table model.");
         text.AppendLine("Pilots can use instant removal before an eligible commander with an attack trigger attacks.");
-        text.AppendLine("Targeted removal of a commander or modeled combo piece can draw an affordable counterspell or Heroic Intervention.");
+        text.AppendLine("Targeted removal of a commander or modeled combo piece can draw an affordable counterspell or a spell that protects permanents.");
         text.AppendLine("The table plays River's Rebuke-style nonland bounce and both modes of Cyclonic Rift. " +
             "X sweepers and color-limited removal are outside the table model.");
         text.AppendLine("Removal effects from permanent abilities and triggers are outside the table model.");

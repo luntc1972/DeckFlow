@@ -388,7 +388,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             _ => ["line", "when", "do"],
         });
         string rawLine = Text(element, "line", at);
-        var actions = Items(element, "do", at, (action, where) => Action(action, where, when));
+        var actions = Items(element, "do", at, (action, where) => Action(action, where, when, rawLine));
+        bool protects = actions.Any(action => action.Action == GoldfishOperation.ProtectPermanents);
         bool createsToken = actions.Any(action => action.Token.HasValue);
         string line = createsToken ? GoldfishReadingReader.NormalizeLine(rawLine) : GoldfishCardProfiler.RuleLine(rawLine);
         if (line.Length == 0)
@@ -397,7 +398,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         }
 
         var spell = when == GoldfishRuleEvent.CastSpell ? Filter(Get(element, "spell"), $"{at}.spell", false, spell: true) : null;
-        if (actions.Length > 1 && (createsToken || when is GoldfishRuleEvent.ManaAbility or GoldfishRuleEvent.OtherCreatureEnters
+        if (actions.Length > 1 && (createsToken || protects || when is GoldfishRuleEvent.ManaAbility or GoldfishRuleEvent.OtherCreatureEnters
             or GoldfishRuleEvent.CreatureDealsCombatDamageToYou
             or GoldfishRuleEvent.CastOrCopyInstantOrSorcery or GoldfishRuleEvent.OpponentCastsSpell))
         {
@@ -424,11 +425,12 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         };
     }
 
-    private GoldfishRuleAction Action(JsonElement item, string at, GoldfishRuleEvent when)
+    private GoldfishRuleAction Action(JsonElement item, string at, GoldfishRuleEvent when, string line)
     {
         var name = TypedChoice<GoldfishOperation>(item, "action", at, when switch
         {
-            GoldfishRuleEvent.SpellResolution => [GoldfishOperation.LookAtTop, GoldfishOperation.Proliferate],
+            GoldfishRuleEvent.SpellResolution => [GoldfishOperation.LookAtTop, GoldfishOperation.Proliferate,
+                GoldfishOperation.ProtectPermanents],
             GoldfishRuleEvent.Enters => [GoldfishOperation.SearchLibrary, GoldfishOperation.LookAtTop,
                 GoldfishOperation.CreateToken, GoldfishOperation.GainLife, GoldfishOperation.Draw],
             GoldfishRuleEvent.CastSpell => [GoldfishOperation.AddPowerCounters, GoldfishOperation.AddSourceCounters, GoldfishOperation.Draw],
@@ -494,6 +496,20 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     Error($"{at}.find", "battlefieldTapped requires a land type or land subtype filter");
                 }
                 return new(name, find, destination);
+            case GoldfishOperation.ProtectPermanents:
+                Fields(item, at, "action", "grants", "duration");
+                Text(item, "duration", at, "untilEndOfTurn");
+                var grants = Items(item, "grants", at, (value, field) =>
+                    Choice(value, field, ["hexproof", "indestructible"]));
+                if (grants is not ["hexproof", "indestructible"])
+                {
+                    Error(at + ".grants", "expected hexproof and indestructible in printed order");
+                }
+                if (line != $"Permanents you control gain {string.Join(" and ", grants)} until end of turn.")
+                {
+                    Error(at, "expected the matching permanent protection instruction");
+                }
+                return new(name);
             case GoldfishOperation.Proliferate:
                 Fields(item, at, "action");
                 return new(name);

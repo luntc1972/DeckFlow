@@ -56,9 +56,8 @@ internal sealed partial class TableGame
                 return true;
             }
 
-            if (defending && TryHeroicIntervention(seat, permanent!, target.Removal))
+            if (defending && TryProtectPermanent(seat, permanent!))
             {
-                seat.CoreRemovalHeroicInterventionsUsed++;
                 return true;
             }
         }

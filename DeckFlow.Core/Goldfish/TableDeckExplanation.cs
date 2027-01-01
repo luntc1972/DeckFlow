@@ -85,7 +85,7 @@ public sealed record TableDeckExplanation(
     /// <summary>Identifies a card's interaction role and whether the table simulator supports it.</summary>
     private static InteractionCard? DescribeInteraction(GoldfishCard card)
     {
-        if (TableProtection.IsExactHeroicIntervention(card))
+        if (TableProtection.ProtectsPermanents(card))
         {
             return new(card.Name, "protect permanents from removal", true);
         }

@@ -1,0 +1,17 @@
+{
+  "card": "Heroic Intervention",
+  "note": "Protects permanents you control when the spell resolves.",
+  "rules": [
+    {
+      "line": "Permanents you control gain hexproof and indestructible until end of turn.",
+      "when": "spellResolution",
+      "do": [
+        {
+          "action": "protectPermanents",
+          "grants": ["hexproof", "indestructible"],
+          "duration": "untilEndOfTurn"
+        }
+      ]
+    }
+  ]
+}

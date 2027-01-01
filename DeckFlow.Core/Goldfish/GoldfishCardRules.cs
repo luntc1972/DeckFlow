@@ -328,6 +328,12 @@ public sealed class GoldfishCardRules
             return BindManaModes(card, definition);
         }
 
+        // A protection response must be an exact profiled instant, even for fixtures.
+        if (definition.Rules.Any(rule => rule.Actions.Any(action => action.Action == GoldfishOperation.ProtectPermanents)))
+        {
+            return card;
+        }
+
         var migrated = definition.Rules.Where(rule => rule.Actions[0].Token.HasValue
             || rule.Actions.Any(action => action.Action is GoldfishOperation.AddPowerPerArtifact or GoldfishOperation.AddSourceCounters)
             || rule.When is GoldfishRuleEvent.ManaAbility or GoldfishRuleEvent.SpellResolution
@@ -805,6 +811,15 @@ public sealed class GoldfishCardRules
             var rule = definition.Rules[i];
             // The ordinary parser strips granted text inside quotation marks. Keep its coverage
             // checks, but require the complete printed line before assigning a token rule.
+            if (rule.Actions[0].Action == GoldfishOperation.ProtectPermanents
+                && (!card.Types.HasFlag(GoldfishCard.CardType.Instant) || frontOracle.Trim() != rule.Line))
+            {
+                if (!definition.Local)
+                {
+                    continue;
+                }
+                throw Invalid("permanent protection requires the exact printed instant");
+            }
             bool token = rule.Actions[0].Token.HasValue;
             string key = token ? GoldfishCardProfiler.RuleLine(rule.Line) : rule.Line;
             bool printed = !token || frontOracle.Split('\n').Any(raw => GoldfishReadingReader.NormalizeLine(raw) == rule.Line);
@@ -870,8 +885,13 @@ public sealed class GoldfishCardRules
                 card = card with { Effects = [], EffectLineIndexes = [] };
                 line = line with { Status = GoldfishLineStatus.Unread };
             }
+            // The solo answer flags recognize this exact instant but never grant abilities at the table.
+            bool abstractProtection = rule.Actions[0].Action == GoldfishOperation.ProtectPermanents
+                && card.Answers == (GoldfishCard.Answer.TargetedRemoval | GoldfishCard.Answer.Destroy)
+                && card.Effects.Count == 0 && card.TableInteraction.Kind == TableRemoval.Kind.None;
             // A recognized Station tier is metadata, not an owner of the trigger body.
             bool Unclaimed(GoldfishOracleLine candidate) => candidate.Status == GoldfishLineStatus.Unread
+                || (abstractProtection && candidate.Status == GoldfishLineStatus.Read)
                 || (rule.When == GoldfishRuleEvent.CastSpell && candidate.OnlyTierRead);
             if (!Unclaimed(line)
                 || (baseline is not null && !Unclaimed(baseline[index]))

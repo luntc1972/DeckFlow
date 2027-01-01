@@ -127,6 +127,9 @@ internal sealed partial class GoldfishPlayer
                     case GoldfishOperation.LookAtTop:
                         LookAtTop(action);
                         break;
+                    case GoldfishOperation.ProtectPermanents:
+                        TableProtection.Grant(this);
+                        break;
                     case GoldfishOperation.Proliferate:
                         Proliferate();
                         break;

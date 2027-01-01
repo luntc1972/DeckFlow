@@ -290,7 +290,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         if (_useTablePolicy && !_stack.Stopped)
         {
-            return TryCounterThreat(_game.Seats[seat]) || TryDefendCombat(_game.Seats[seat]);
+            var responder = _game.Seats[seat];
+            return TryCounterThreat(responder) || TryProtectCore(responder) || TryDefendCombat(responder);
         }
         // A rejected proposal leaves this seat with priority. A budget stop leaves the script untouched.
         int index = 0;
@@ -335,26 +336,49 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     private bool TryShootBeforeHexproof(TableGame.Seat seat)
     {
         if (!seat.Player.HasWalkingBallista || !_stack.TryGet(_stack.TopId, out var pending)
-            || pending.Controller == seat.Position || pending.Payload.Model is not { } model
-            || !GrantsPlayerHexproof(model.Spell))
+            || pending.Controller == seat.Position || pending.Payload.Model is not { } model)
         {
             return false;
         }
         var target = _game.Seats[pending.Controller];
-        if (!_game.CanRespondWithBallista(seat, target))
+        GoldfishPlayer.Permanent? creature = null;
+        GoldfishPlayer.Permanent? ballista = null;
+        if (TableProtection.ProtectsPermanents(model.Spell))
         {
-            return false;
+            if (!_stack.TryGet(pending.CauseId, out var threat) || !_game.CanEvaluateBallistaDamage(seat))
+            {
+                return false;
+            }
+
+            creature = ThreatenedCore(target, threat, victim =>
+            {
+                if (!victim.Creature || !TableCombat.HasLethalDamage(target.Player, victim, int.MaxValue))
+                {
+                    return false;
+                }
+                int needed = GoldfishEffects.Toughness(target.Player, victim) - _markedDamage.GetValueOrDefault(victim);
+                ballista = FindShooter(needed, victim);
+                return ballista is not null;
+            });
         }
-        var ballista = seat.Player.Board.Find(piece => !piece.Removed && piece.Creature
-            && piece.PowerCounters >= target.Life && piece.PowerCounters > 0 && TableGame.IsWalkingBallista(piece.Card)
-            && TableGame.BallistaToughness(piece) >= Math.Ceiling(target.Life));
+        else if (GrantsPlayerHexproof(model.Spell) && _game.CanRespondWithBallista(seat, target))
+        {
+            ballista = FindShooter(Math.Ceiling(target.Life), null);
+        }
+
+        GoldfishPlayer.Permanent? FindShooter(double needed, GoldfishPlayer.Permanent? victim) =>
+            seat.Player.Board.Find(piece => !piece.Removed && piece.Creature
+                && piece.PowerCounters >= needed && needed > 0 && TableGame.IsWalkingBallista(piece.Card)
+                && TableGame.BallistaToughness(piece) >= needed
+                && (victim is null || CanShootCreature(seat, target, victim, piece)));
+
         if (ballista is null)
         {
             return false;
         }
 
         int id = _stack.Commit(seat.Position, new Item(ballista.Id, Source: ballista,
-            Caster: target.Position, Ability: ModelAbility.BallistaShot));
+            Caster: target.Position, Subject: creature, Ability: ModelAbility.BallistaShot));
         if (id == 0)
         {
             return false;
@@ -537,6 +561,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         if (item.Ability == ModelAbility.BallistaShot)
         {
             int target = item.Caster!.Value;
+            if (item.Subject is { } victim)
+            {
+                return ResolveCreatureShot(_game.Seats[frame.Controller], _game.Seats[target], victim, item.Source!);
+            }
             if (!_game.CanShootPlayer(_game.Seats[target]))
             {
                 return StackOutcome.AllTargetsIllegal;

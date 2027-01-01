@@ -22,6 +22,7 @@ internal enum GoldfishOperation
     TapArtifactsForMana,
     TapWithCreatureForMana,
     Proliferate,
+    ProtectPermanents,
     SacrificeToken,
 }
 
