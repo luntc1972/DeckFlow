@@ -177,7 +177,12 @@ public sealed partial class AgentWorkbench
             return;
         }
 
-        TakeReloadDecisionRefusal();
+        // Why: A newer load of the same run still owns the refusal announcement.
+        if (_requestedRunId != RunId)
+        {
+            TakeReloadDecisionRefusal();
+        }
+
         var runId = _requestedRunId = RunId;
         if (runId is not null)
         {
@@ -209,7 +214,7 @@ public sealed partial class AgentWorkbench
         IReadOnlyList<AgentRunSummary> library;
         var endedDecision = _decisionView.EndedAwaitedCall;
         var proposalsRead = false;
-        (AgentWorkbenchProposal Proposal, AgentDecisionRefusal Refusal)? deferredRefusal = null;
+        (AgentWorkbenchProposal? ClickedProposal, AgentDecisionRefusal Refusal)? deferredRefusal = null;
         try
         {
             if (runId is not null && _decisionView.HasAwaitedDecision)
@@ -254,7 +259,12 @@ public sealed partial class AgentWorkbench
             if (!_disposed && deferredRefusal is { } deferred && RenderedRun is { } current
                 && current.Run.RunId == runId && ReferenceEquals(current.DecisionRefusal, deferred.Refusal))
             {
-                _decisionView.KeepRefusedProposal(deferred.Proposal);
+                // Why: Opening another run discards the click while the refusal still needs announcing.
+                if (deferred.ClickedProposal is { } clicked)
+                {
+                    _decisionView.KeepRefusedProposal(clicked);
+                }
+
                 _operationMessage = AnnounceRefusal(current, deferred.Refusal) ?? _operationMessage;
             }
 
@@ -451,7 +461,7 @@ public sealed partial class AgentWorkbench
         base.Dispose();
     }
 
-    private (AgentWorkbenchProposal Proposal, AgentDecisionRefusal Refusal)? TakeReloadDecisionRefusal()
+    private (AgentWorkbenchProposal? ClickedProposal, AgentDecisionRefusal Refusal)? TakeReloadDecisionRefusal()
     {
         var deferred = _reloadDecisionRefusal;
         _reloadDecisionRefusal = null;
@@ -462,7 +472,8 @@ public sealed partial class AgentWorkbench
             return pending;
         }
 
-        return null;
+        // Why: The refusal still belongs to this load when its click has been discarded.
+        return deferred is { } announcement ? (null, announcement.Refusal) : null;
     }
 
     private async Task SetLoadedSnapshotAsync(AgentWorkbenchSnapshot? snapshot)
@@ -1954,9 +1965,8 @@ public sealed partial class AgentWorkbench
                 _decisionView.ClearPendingProposal(proposal);
             });
 
-            // Why: While the same run is loading, its pending click belongs to that load.
+            // Why: While the same run is loading, that load owns the refusal announcement.
             if (!handled && !_disposed && _loading && _requestedRunId == snapshot.Run.RunId
-                && _decisionView.IsPendingProposal(proposal)
                 && Coordinator.GetSnapshot(snapshot.Run.RunId) is { } loadingSnapshot
                 && MatchingRefusal(loadingSnapshot) is { } loadingRefusal)
             {

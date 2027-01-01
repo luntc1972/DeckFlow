@@ -761,6 +761,72 @@ public sealed class AgentProposalDecisionTests : BunitContext
         Assert.DoesNotContain(MovedMessage(run, current), OperationStatus(page));
     }
 
+    /// <summary>Announces the refusal once and shows the stored evidence after the owner abandons another run's load.</summary>
+    [Fact]
+    public async Task Refusal_ArrivesWhileRunReloadsAfterOtherRunLoadAbandoned_TellsOwnerOnce()
+    {
+        using var run = CreateRun();
+        using var other = CreateRun(run.Root);
+        var refused = Store(run, Second);
+        var competing = Store(run, Third);
+        Store(other, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, refused.Id);
+        var clicked = OpenCard(page);
+
+        var current = await RefuseDuringSameRunReloadAsync(page, run, refused, competing,
+            showChat: true, abandonedRun: other);
+
+        var message = MovedMessage(run, current);
+        Assert.Equal("true", page.Find(".stage-dock button:nth-child(2)").GetAttribute("aria-pressed"));
+        Assert.Equal(message, OperationStatus(page));
+        Assert.Single(page.FindAll("p, [role='status']"), element => element.TextContent.Trim() == message);
+
+        await ClickAsync(page, ".stage-dock button:first-child");
+
+        var stored = OpenCard(page);
+        AssertRefusedCard(page, stored);
+        Assert.NotSame(clicked, stored);
+        Assert.Equal(refused.Id, stored.PreviewId);
+        Assert.Equal("70", Assert.Single(stored.Goals).After);
+    }
+
+    /// <summary>Announces the refusal once on return from a fully opened run and shows the stored evidence.</summary>
+    [Fact]
+    public async Task Refusal_ArrivesWhileRunReloadsAfterOtherRunOpened_TellsOwnerOnce()
+    {
+        using var run = CreateRun();
+        using var other = CreateRun(run.Root);
+        var refused = Store(run, Second);
+        var competing = Store(run, Third);
+        Store(other, Third);
+        using var page = OpenWithCli(run);
+        await SelectAsync(page, refused.Id);
+        var clicked = OpenCard(page);
+
+        var current = await RefuseDuringSameRunReloadAsync(page, run, refused, competing,
+            showChat: true, openedRun: other);
+
+        var message = MovedMessage(run, current);
+        Assert.Equal("true", page.Find(".stage-dock button:last-child").GetAttribute("aria-pressed"));
+        Assert.Equal(message, OperationStatus(page));
+        Assert.Empty(page.FindAll(Banner));
+        Assert.Single(page.FindAll("p, [role='status'], [role='alert']"),
+            element => element.TextContent.Trim() == message);
+
+        await ClickAsync(page, ".stage-dock button:first-child");
+        if (page.FindComponents<ProposalCard>().SingleOrDefault()?.Instance.Proposal.PreviewId != refused.Id)
+        {
+            await SelectAsync(page, refused.Id);
+        }
+
+        var stored = OpenCard(page);
+        AssertRefusedCard(page, stored);
+        Assert.NotSame(clicked, stored);
+        Assert.Equal(refused.Id, stored.PreviewId);
+        Assert.Equal("70", Assert.Single(stored.Goals).After);
+    }
+
     /// <summary>Shows the stored evidence when the owner visited another run during the pending decision.</summary>
     [Fact]
     public async Task Refusal_ArrivesAfterOtherRunVisited_ShowsReevaluatedProposal()
@@ -2120,7 +2186,7 @@ public sealed class AgentProposalDecisionTests : BunitContext
 
     private async Task<Guid> RefuseDuringSameRunReloadAsync(IRenderedComponent<AgentWorkbench> page,
         AgentRunReaderFixture run, AgentRevisionPreview refused, AgentRevisionPreview competing, bool showChat,
-        bool supersedeReload = false)
+        bool supersedeReload = false, AgentRunReaderFixture? abandonedRun = null, AgentRunReaderFixture? openedRun = null)
     {
         // Complete the CLI reply on the renderer so its continuation reaches the held status read before reopening.
         var reply = new TaskCompletionSource<AgentCliRunResult>();
@@ -2137,13 +2203,36 @@ public sealed class AgentProposalDecisionTests : BunitContext
             await ClickAsync(page, ".stage-dock button:nth-child(2)");
         }
 
-        await ClickAsync(page, ".run-library-link");
-        await page.InvokeAsync(() => SetRunParameterAsync(page, null)).WaitAsync(Timeout);
-        Assert.NotNull(page.Find(".run-library"));
+        var abandonedLoad = Task.CompletedTask;
+        TaskCompletionSource<AgentCliRunResult>? abandonedStatus = null;
+        // Why: Completing the other run's load changes the view selected when the original run reopens.
+        if (openedRun is not null)
+        {
+            QueueStatus(openedRun);
+            await page.InvokeAsync(() => SetRunParameterAsync(page, openedRun.RunId)).WaitAsync(Timeout);
+        }
+        else if (abandonedRun is null)
+        {
+            await ClickAsync(page, ".run-library-link");
+            await page.InvokeAsync(() => SetRunParameterAsync(page, null)).WaitAsync(Timeout);
+            Assert.NotNull(page.Find(".run-library"));
+        }
+        else
+        {
+            abandonedStatus = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _runner.Enqueue(abandonedStatus.Task);
+            await page.InvokeAsync(() =>
+            {
+                abandonedLoad = SetRunParameterAsync(page, abandonedRun.RunId);
+                Assert.Equal("status", Assert.Single(_runner.Invocations.Skip(before + 1)).ExpectedCommand);
+            }).WaitAsync(Timeout);
+            Assert.False(abandonedLoad.IsCompleted);
+        }
 
         run.Evaluate(refused, 40, 70, observedAt: _clock.GetUtcNow());
         var current = run.Apply(competing).CurrentRevisionId;
         var status = StatusResult(run);
+        var beforeDecisionStatus = _runner.Invocations.Count;
         _runner.Enqueue(decisionStatus.Task);
         _runner.Enqueue(reloadStatus.Task);
         var newerStatus = supersedeReload
@@ -2167,10 +2256,27 @@ public sealed class AgentProposalDecisionTests : BunitContext
         Task newerReload = Task.CompletedTask;
         try
         {
+            // Why: The refusal belongs to the original run even when the other run finishes loading.
+            if (openedRun is not null)
+            {
+                Assert.DoesNotContain("Loading workbench…", page.Markup);
+                Assert.Empty(page.FindAll(Banner));
+                Assert.DoesNotContain(MovedMessage(run, current), page.Markup);
+            }
+
+            if (abandonedRun is not null)
+            {
+                Assert.Contains("Loading workbench…", page.Markup);
+                Assert.Empty(page.FindAll(Banner));
+                var message = MovedMessage(run, current);
+                Assert.DoesNotContain(page.FindAll("[role='status']"),
+                    element => element.TextContent.Contains(message, StringComparison.Ordinal));
+            }
+
             await page.InvokeAsync(() =>
             {
                 reply.SetResult(refusal);
-                Assert.Equal(new[] { "apply", "status" }, _runner.Invocations.Skip(before).Select(call => call.ExpectedCommand));
+                Assert.Equal("status", Assert.Single(_runner.Invocations.Skip(beforeDecisionStatus)).ExpectedCommand);
                 reload = SetRunParameterAsync(page, run.RunId);
                 if (newerStatus is not null)
                 {
@@ -2178,7 +2284,7 @@ public sealed class AgentProposalDecisionTests : BunitContext
                     newerReload = LoadRunAsync(page, run.RunId);
                 }
 
-                Assert.Equal(before + 2, _runner.Invocations.Count);
+                Assert.Equal(beforeDecisionStatus + 1, _runner.Invocations.Count);
             }).WaitAsync(Timeout);
             Assert.False(reload.IsCompleted);
 
@@ -2199,9 +2305,13 @@ public sealed class AgentProposalDecisionTests : BunitContext
             decisionStatus.TrySetResult(status);
             reloadStatus.TrySetResult(status);
             newerStatus?.SetResult(status);
+            if (abandonedRun is not null)
+            {
+                abandonedStatus?.TrySetResult(StatusResult(abandonedRun));
+            }
         }
 
-        await Task.WhenAll(reload, newerReload).WaitAsync(Timeout);
+        await Task.WhenAll(reload, newerReload, abandonedLoad).WaitAsync(Timeout);
         return current;
     }
 
