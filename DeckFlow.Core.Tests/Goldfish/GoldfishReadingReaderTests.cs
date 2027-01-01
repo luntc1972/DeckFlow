@@ -30,6 +30,52 @@ public sealed class GoldfishReadingReaderTests
         AssertError(prefix + "[] ", "$");
     }
 
+    public static TheoryData<GoldfishCard.Trigger> AcceptedTriggers => new(GoldfishReadingReader.Triggers.Values);
+    public static TheoryData<GoldfishCard.Trigger> AllTriggers => new(Enum.GetValues<GoldfishCard.Trigger>());
+
+    [Theory]
+    [MemberData(nameof(AcceptedTriggers))]
+    public void Describe_AcceptedTrigger_DescribesReading(GoldfishCard.Trigger trigger)
+    {
+        var effect = DescribableDraw(trigger);
+        var reading = new GoldfishReading("Fixture", "Read this line.", GoldfishReadingOutcome.Effects, [effect]);
+
+        AssertDrawTiming(trigger, GoldfishReadingDescription.Describe(reading));
+    }
+
+    [Theory]
+    [MemberData(nameof(AllTriggers))]
+    public void DescribeEstimates_AnyTrigger_DescribesEstimate(GoldfishCard.Trigger trigger)
+    {
+        var effect = DescribableDraw(trigger);
+        var card = new GoldfishCard
+        {
+            Name = "Fixture",
+            Effects = [effect],
+            EffectLineIndexes = [0],
+            Lines = [new GoldfishOracleLine("Read this line.", GoldfishLineStatus.Approximate) { ApproximationReason = "Fixture estimate." }],
+        };
+
+        AssertDrawTiming(trigger, Assert.Single(GoldfishReadingDescription.DescribeEstimates(card)));
+    }
+
+    private static void AssertDrawTiming(GoldfishCard.Trigger trigger, string text)
+    {
+        Assert.Contains("draw", text);
+        if (trigger == GoldfishCard.Trigger.HistoricCastOnceEachTurn)
+        {
+            Assert.Contains("when you cast a historic spell, once each turn", text);
+        }
+    }
+
+    private static GoldfishCard.Effect DescribableDraw(GoldfishCard.Trigger trigger)
+    {
+        return new GoldfishCard.Effect(GoldfishCard.EffectKind.Draw, trigger, 1)
+        {
+            ActivationCost = trigger == GoldfishCard.Trigger.Activation ? new GoldfishCard.Cost { Generic = 1 } : null,
+        };
+    }
+
     /// <summary>Rejects effect kinds, arguments, and trigger combinations outside the schema.</summary>
     [Theory]
     [InlineData("null", "")]
