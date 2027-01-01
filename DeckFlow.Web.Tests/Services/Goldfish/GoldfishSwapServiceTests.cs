@@ -88,6 +88,59 @@ public sealed class GoldfishSwapServiceTests
         Assert.Empty(variant.SkippedCombos);
     }
 
+    [Fact]
+    public async Task PrepareAsync_TableOnlyTookVendingLoop_ReportsNoSupportedPayoff()
+    {
+        var fixture = TookVendingFixture();
+
+        var prepared = await fixture.PrepareAsync("Pièce", "Candidate");
+
+        var skipped = Assert.Single(prepared.Current.SkippedCombos);
+        Assert.Contains("Peregrin Took", skipped.CardNames);
+        Assert.Contains("Nuka-Cola Vending Machine", skipped.CardNames);
+        Assert.True(skipped.NoSupportedPayoff);
+        Assert.Empty(prepared.Current.Deck.Combos);
+    }
+
+    [Fact]
+    public async Task PrepareTableAsync_TookVendingLoopWithAltar_ListsPlayableCombo()
+    {
+        var fixture = TookVendingFixture();
+        var service = new GoldfishPodService(new GoldfishCardLoader(fixture, fixture), fixture);
+
+        var prepared = await service.PrepareTableAsync(["deck", "deck", "deck", "deck"]);
+
+        Assert.Equal(4, prepared.Count);
+        Assert.All(prepared, seat =>
+        {
+            var combo = Assert.Single(seat.Deck.Combos);
+            Assert.Contains("Peregrin Took", combo.CardNames);
+            Assert.Contains("Nuka-Cola Vending Machine", combo.CardNames);
+            Assert.Empty(seat.SkippedCombos);
+        });
+    }
+
+    private static Fixture TookVendingFixture() => new()
+    {
+        ExtraDeckCards =
+        [
+            Fixture.Card("Peregrin Took", "Legendary Creature — Halfling Citizen") with
+            {
+                OracleText = "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead.\n"
+                    + "Sacrifice three Foods: Draw a card.",
+            },
+            Fixture.Card("Nuka-Cola Vending Machine") with
+            {
+                OracleText = "Whenever you sacrifice a Food, create a tapped Treasure token.",
+            },
+            Fixture.Card("Altar of the Brood") with
+            {
+                OracleText = "Whenever another permanent you control enters, each opponent mills a card.",
+            },
+        ],
+        Combos = new([new SpellbookCombo(["Peregrin Took", "Nuka-Cola Vending Machine"], ["Near-infinite card draw"], "")], []),
+    };
+
     /// <summary>Checks that repeated full-face collection data resolves the combo's single-face name.</summary>
     [Fact]
     public async Task RepeatedFaceCollectionNameCountsComboWithSingleFaceName()
@@ -621,7 +674,7 @@ public sealed class GoldfishSwapServiceTests
     }
 
     /// <summary>Supplies controlled deck loading, card lookup, legality, and combo lookup for swap preparation tests.</summary>
-    private sealed class Fixture : IDeckEntryLoader, IScryfallCardResolver, ICompleteComboLookup
+    private sealed class Fixture : IDeckEntryLoader, IScryfallCardResolver, ICompleteComboLookup, ICommanderSpellbookService
     {
         private static readonly ScryfallCard[] Cards =
         [
@@ -636,6 +689,7 @@ public sealed class GoldfishSwapServiceTests
             Card("Mountain", "Basic Land — Mountain", ["R"]),
         ];
 
+        public IReadOnlyList<ScryfallCard> ExtraDeckCards { get; init; } = [];
         public CommanderSpellbookResult? Combos { get; init; } = new([], []);
         public int BasicCopies { get; init; } = IslandCount;
         public bool IncludeUnknown { get; init; }
@@ -685,6 +739,8 @@ public sealed class GoldfishSwapServiceTests
                 entries.Add(Entry(deckFallbackName));
             }
 
+            entries.AddRange(ExtraDeckCards.Select(card => Entry(card.Name)));
+
             return Task.FromResult(new DeckSourceLoadResult(entries, null));
         }
 
@@ -698,7 +754,7 @@ public sealed class GoldfishSwapServiceTests
                 .Select(identifier => identifier.GetProperty("name").GetString()!).ToArray();
             CollectionRequests.Add(names);
 
-            var cards = Cards.Where(card => card.Name != FallbackCard?.Name &&
+            var cards = Cards.Concat(ExtraDeckCards).Where(card => card.Name != FallbackCard?.Name &&
                 names.Contains(card.Name.Split(" // ")[0], StringComparer.OrdinalIgnoreCase))
                 .Select(card => card.Name == "Candidate" && CandidateCommanderStatus is { } status
                     ? card with { Legalities = new Dictionary<string, string> { ["commander"] = status } }
@@ -723,6 +779,10 @@ public sealed class GoldfishSwapServiceTests
             ComboRequests.Add(entries);
             return Task.FromResult(Combos);
         }
+
+        public Task<CommanderSpellbookResult?> FindCombosAsync(
+            IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken = default) =>
+            FindAllCombosAsync(entries, cancellationToken);
 
         /// <summary>Looks up the fixture's controlled exact-name fallback result.</summary>
         public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)

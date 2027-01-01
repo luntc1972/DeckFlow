@@ -27,6 +27,15 @@ public sealed record GoldfishCombo
     /// <summary>Whether the deck contains an engine payoff for the combo.</summary>
     public bool HasPayoff(IReadOnlyList<GoldfishCard> cards) => Payoffs(cards).Any();
 
+    /// <summary>Checks whether the simulator can attempt this combo in the requested game mode.
+    /// The caller must verify that the combo pieces are in the deck.</summary>
+    public bool CanPlay(IReadOnlyList<GoldfishCard> cards, bool table)
+    {
+        IReadOnlyList<GoldfishCombo> combos = [this];
+        var attempts = GoldfishCombos.BuildAttempts(cards, combos);
+        return (table ? GoldfishCombos.AddTableAttempts(attempts, cards, combos) : attempts).Count > 0;
+    }
+
     /// <summary>Finds the cards and minimum charge levels that turn the combo’s output into a payoff.</summary>
     internal IEnumerable<(string Name, int MinimumCharge)> Payoffs(IReadOnlyList<GoldfishCard> cards)
     {

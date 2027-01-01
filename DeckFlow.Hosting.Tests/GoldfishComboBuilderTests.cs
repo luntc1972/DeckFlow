@@ -43,7 +43,7 @@ public sealed class GoldfishComboBuilderTests
         }
 
         var entry = new SpellbookCombo([took.Name, vending.Name], ["Near-infinite card draw"], "");
-        var (combos, skipped) = GoldfishComboBuilder.Build(new CommanderSpellbookResult([entry], []), cards, index);
+        var (combos, skipped) = GoldfishComboBuilder.Build(new CommanderSpellbookResult([entry], []), cards, index, table: true);
 
         if (hasAltar)
         {
@@ -93,7 +93,7 @@ public sealed class GoldfishComboBuilderTests
         }
 
         var catalog = new CommanderSpellbookResult([new SpellbookCombo(cardNames, ["Infinite +1/+1 counters"], "")], []);
-        var (combos, skipped) = GoldfishComboBuilder.Build(catalog, cards, index);
+        var (combos, skipped) = GoldfishComboBuilder.Build(catalog, cards, index, table: true);
 
         if (hasAltar)
         {
