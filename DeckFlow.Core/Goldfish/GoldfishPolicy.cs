@@ -505,7 +505,7 @@ internal sealed class GoldfishPolicy
         }
 
         TableRemoval.Target target = overload?.Target ?? ForecastTarget(card);
-        if (!CanConsider(id, card, target) || (convokeOnly && !card.HasConvoke)
+        if (!CanConsider(id, card, target, useRituals) || (convokeOnly && !card.HasConvoke)
             || (!card.HasConvoke && !useRituals && manaNeeded > available))
         {
             return;
@@ -549,7 +549,9 @@ internal sealed class GoldfishPolicy
         rituals = null;
         if (useRituals)
         {
-            rituals = _player.Mana.PlanRituals(cost, tax, reserve, excluded: id, effectLife: lifeLoss,
+            // A ritual can consume a pending copy before the follow-up spell is cast.
+            int directLoss = Driver.Life > lifeLoss ? lifeLoss : 0;
+            rituals = _player.Mana.PlanRituals(cost, tax, reserve, excluded: id, effectLife: directLoss,
                 manaLeft: manaLeft, chosenSweep: chosenSweep, followupTarget: target);
             return rituals is not null;
         }
@@ -595,8 +597,9 @@ internal sealed class GoldfishPolicy
         card.IsModelled || Driver.SupportsInteraction(card);
 
     /// <summary>Checks whether the card is eligible for normal spell selection.</summary>
-    private bool CanConsider(int id, GoldfishCard card, TableRemoval.Target target = default) =>
-        !card.IsLand && Driver.Life > GoldfishCastForecast.LifeLoss(_player, id, target) && _player.RitualForecast(card).Amount == 0
+    private bool CanConsider(int id, GoldfishCard card, TableRemoval.Target target = default, bool useRituals = false) =>
+        !card.IsLand && (useRituals || Driver.Life > GoldfishCastForecast.LifeLoss(_player, id, target))
+        && _player.RitualForecast(card).Amount == 0
         && Driver.CanPlay(card)
         && card.Name != "Teferi's Protection"
         && (!IsPiece(id) || card.IsPermanent || card.Name == "Revival // Revenge");
