@@ -28,7 +28,7 @@ internal sealed partial class TableGame
         && card.OracleText.Trim() == ManufactorOracle
         && card.Effects.Any(effect => effect.Kind == EffectKind.ReplaceClueFoodTreasure && effect.Trigger == Trigger.Continuous);
 
-    /// <summary>Attempts the finite artifact loop with the existing Altar or Ballista payoff.</summary>
+    /// <summary>Attempts the finite artifact loop with the mill or damage payoff.</summary>
     private bool TryVendingExtruderPayoff(Seat caster, string payoff)
     {
         GoldfishPlayer player = caster.Player;
@@ -42,7 +42,8 @@ internal sealed partial class TableGame
         Permanent? manufactor = player.Board.Find(piece => !piece.Removed && IsNativeManufactor(piece.Card));
         Permanent? extruder = player.Board.Find(IsUsableExtruder);
         bool mill = payoff == AltarName;
-        Permanent? converter = player.Board.Find(piece => !piece.Removed && (mill ? IsMillAltar(piece.Card) : IsWalkingBallista(piece.Card)));
+        Permanent? converter = mill ? player.Board.Find(piece => !piece.Removed && IsMillAltar(piece.Card))
+            : FindCounterPayoff(player, payoff);
         if (vending is null || manufactor is null || extruder is null || converter is null)
         {
             return false;
@@ -51,7 +52,7 @@ internal sealed partial class TableGame
         Span<LifeChange> shots = stackalloc LifeChange[TableSimulator.SeatCount - 1];
         int required = 0;
         if (mill ? !CanMillTable(caster, modeledReplacement: manufactor)
-            : !FindBallistaShots(caster, converter, shots, out _, out required, checkCounters: false, modeledReplacement: manufactor)
+            : !FindCounterShots(caster, converter, shots, out _, out required, checkCounters: false, modeledReplacement: manufactor)
                 || required <= converter.PowerCounters)
         {
             return false;
@@ -79,11 +80,11 @@ internal sealed partial class TableGame
         }
 
         if (!mill && !Finished && caster.Loss is null && !converter.Removed && !manufactor.Removed
-            && FindBallistaShots(caster, converter, shots, out int count, out _, modeledReplacement: manufactor)
+            && FindCounterShots(caster, converter, shots, out int count, out _, modeledReplacement: manufactor)
             && ResolveComboPieces(caster, [], [converter], []) && !converter.Removed && !manufactor.Removed
-            && FindBallistaShots(caster, converter, shots, out count, out required, modeledReplacement: manufactor))
+            && FindCounterShots(caster, converter, shots, out count, out required, modeledReplacement: manufactor))
         {
-            ResolveBallistaShots(caster, converter, shots[..count], required, byCombo: true);
+            ResolveCounterShots(caster, converter, shots[..count], required, byCombo: true);
         }
 
         return true;

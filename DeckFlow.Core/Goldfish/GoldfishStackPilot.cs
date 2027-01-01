@@ -339,17 +339,17 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     // and all players get priority again before the next object resolves.
     private bool TryShootBeforeHexproof(TableGame.Seat seat)
     {
-        if (!seat.Player.HasWalkingBallista || !_stack.TryGet(_stack.TopId, out var pending)
+        if (!seat.Player.HasCounterDamage || !_stack.TryGet(_stack.TopId, out var pending)
             || pending.Controller == seat.Position || pending.Payload.Model is not { } model)
         {
             return false;
         }
         var target = _game.Seats[pending.Controller];
         GoldfishPlayer.Permanent? creature = null;
-        GoldfishPlayer.Permanent? ballista = null;
+        GoldfishPlayer.Permanent? outlet = null;
         if (TableProtection.ProtectsPermanents(model.Spell))
         {
-            if (!_stack.TryGet(pending.CauseId, out var threat) || !_game.CanEvaluateBallistaDamage(seat))
+            if (!_stack.TryGet(pending.CauseId, out var threat) || !_game.CanEvaluateCounterDamage(seat))
             {
                 return false;
             }
@@ -361,41 +361,41 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
                     return false;
                 }
                 int needed = GoldfishEffects.Toughness(target.Player, victim) - _markedDamage.GetValueOrDefault(victim);
-                ballista = FindShooter(needed, victim);
-                return ballista is not null;
+                outlet = FindShooter(needed, victim);
+                return outlet is not null;
             });
         }
-        else if (GrantsPlayerHexproof(model.Spell) && _game.CanRespondWithBallista(seat, target))
+        else if (GrantsPlayerHexproof(model.Spell) && _game.CanRespondWithCounters(seat, target))
         {
-            ballista = FindShooter(Math.Ceiling(target.Life), null);
+            outlet = FindShooter(Math.Ceiling(target.Life), null);
         }
 
         GoldfishPlayer.Permanent? FindShooter(double needed, GoldfishPlayer.Permanent? victim) =>
             seat.Player.Board.Find(piece => !piece.Removed && piece.Creature
-                && piece.PowerCounters >= needed && needed > 0 && TableGame.IsWalkingBallista(piece.Card)
-                && TableGame.BallistaToughness(piece) >= needed
+                && piece.PowerCounters >= needed && needed > 0 && TableGame.IsCounterDamageSource(piece.Card)
+                && TableGame.OutletToughness(piece) >= needed
                 && (victim is null || CanShootCreature(seat, target, victim, piece)));
 
-        if (ballista is null)
+        if (outlet is null)
         {
             return false;
         }
 
-        int id = _stack.Commit(seat.Position, new Item(ballista.Id, Source: ballista,
-            Caster: target.Position, Subject: creature, Ability: ModelAbility.BallistaShot));
+        int id = _stack.Commit(seat.Position, new Item(outlet.Id, Source: outlet,
+            Caster: target.Position, Subject: creature, Ability: ModelAbility.CounterShot));
         if (id == 0)
         {
             return false;
         }
-        ballista.PowerCounters--;
-        ballista.Power--;
-        if (TableGame.BallistaToughness(ballista) <= 0)
+        outlet.PowerCounters--;
+        outlet.Power--;
+        if (TableGame.OutletToughness(outlet) <= 0)
         {
-            seat.Player.RemoveCreatures([ballista]);
+            seat.Player.RemoveCreatures([outlet]);
         }
         if (RecordTrace)
         {
-            _trace.Add($"Ballista shot {id} seat={seat.Position} target={target.Position}");
+            _trace.Add($"Counter shot {id} seat={seat.Position} target={target.Position}");
         }
         return true;
     }
@@ -575,7 +575,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             player.ResolveChapter(item.Source!, chapter);
             return StackOutcome.Resolved;
         }
-        if (item.Ability == ModelAbility.BallistaShot)
+        if (item.Ability == ModelAbility.CounterShot)
         {
             int target = item.Caster!.Value;
             if (item.Subject is { } victim)
@@ -586,7 +586,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             {
                 return StackOutcome.AllTargetsIllegal;
             }
-            _game.ResolveBallistaDamage(frame.Controller, target);
+            _game.ResolveCounterDamage(frame.Controller, target);
             return StackOutcome.Resolved;
         }
         if (item.Channel is { } channel)

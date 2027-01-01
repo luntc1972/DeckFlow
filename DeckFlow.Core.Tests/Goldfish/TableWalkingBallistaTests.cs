@@ -1,5 +1,6 @@
 using DeckFlow.Core.Goldfish;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
+using static DeckFlow.Core.Tests.Goldfish.GoldfishCardProfilerTests;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
@@ -13,9 +14,90 @@ public sealed class TableWalkingBallistaTests
         IsCreature = true,
         IsPermanent = true,
         Types = CardType.Artifact | CardType.Creature,
+        CounterDamage = TableTestDecks.CounterDamage(true),
         CastingCost = new Cost { HasX = true },
         OracleText = "This creature enters with X +1/+1 counters on it.\n{4}: Put a +1/+1 counter on this creature.\nRemove a +1/+1 counter from this creature: It deals 1 damage to any target.",
     };
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Cast_ConfiguredCounterDamage_UsesPrintedCostsAndPaidX(bool stack)
+    {
+        var rules = GoldfishMerchantTests.LocalRules("""
+            {"card":"Counter Archer","note":"X counters, one per shot.",
+             "counterDamage":{"manaPerX":1,"addCounterCost":2,"damagePerCounter":1}}
+            """);
+        var card = ProfileOutlet("Counter Archer", "{X}", Ballista.OracleText.Replace("{4}", "{2}"), rules);
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [card]) with { CardRules = rules };
+        decks[1] = Deck([Blank], [TableAnswerTestDecks.Interaction("Counter target spell."), TableAnswerTestDecks.Island]);
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true },
+            stackPilot: stack ? new GoldfishStackPilot { UseCardModels = true } : null);
+        bool checkedBoard = false;
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            var player = active.Player;
+            var responder = game.Seats[1];
+            Assert.True(responder.Player.Hand.Remove(2));
+            responder.Player.EnterLand(2, forceTapped: false);
+            TableTestDecks.AddCreature(active, TableTestDecks.Creature("Threat", 15));
+            Assert.Same(active, game.OpponentWithHighestThreat(responder));
+            player.Mana.Float(new Mana(ManaColor.Colorless, 3));
+            var cost = player.CostToPay(1, out int tax, out _, 3);
+            Assert.Equal(3, cost.Generic);
+            Assert.True(player.Mana.Pay(cost, tax));
+            // A single X with three counters is below the automatic counterspell threshold.
+            Assert.True(player.Cast(1, counterX: 3));
+            Assert.Equal(0, responder.CounterspellsUsed);
+            var outlet = Assert.Single(player.Board, piece => piece.Id == 1);
+            Assert.Equal(3, outlet.PowerCounters);
+            player.Mana.Float(new Mana(ManaColor.Colorless, 2));
+            active.GrowCounterDamage();
+            Assert.Equal(4, outlet.PowerCounters);
+            checkedBoard = true;
+        });
+        Assert.True(checkedBoard);
+    }
+
+    [Fact]
+    public void Profile_DisabledOrMismatchedCounterDamage_DoesNotOfferShots()
+    {
+        var disabled = GoldfishMerchantTests.LocalRules("""{"card":"Walking Ballista","enabled":false}""");
+        Assert.False(TableGame.IsCounterDamageSource(ProfileOutlet(Ballista.Name, "{X}{X}", Ballista.OracleText, disabled)));
+        Assert.False(TableGame.IsCounterDamageSource(ProfileOutlet(Ballista.Name, "{X}", Ballista.OracleText, GoldfishCardRules.Default)));
+        Assert.False(TableGame.IsCounterDamageSource(ProfileOutlet(Ballista.Name, "{X}{X}",
+            Ballista.OracleText.Replace("1 damage", "2 damage"), GoldfishCardRules.Default)));
+    }
+
+    [Fact]
+    public void Profile_LocalCounterDamage_RequiresMatchingTextAndCost()
+    {
+        var rules = GoldfishMerchantTests.LocalRules("""
+            {"card":"Counter Archer","note":"X counters, one per shot.",
+             "counterDamage":{"manaPerX":2,"addCounterCost":4,"damagePerCounter":1}}
+            """);
+        Assert.Throws<InvalidDataException>(() => ProfileOutlet("Counter Archer", "{X}", Ballista.OracleText, rules));
+        Assert.Throws<InvalidDataException>(() => ProfileOutlet("Counter Archer", "{X}{X}",
+            Ballista.OracleText.Replace("{4}", "{3}"), rules));
+        Assert.Throws<InvalidDataException>(() => GoldfishMerchantTests.LocalRules("""
+            {"card":"Counter Archer","note":"Invalid damage.",
+             "counterDamage":{"manaPerX":2,"addCounterCost":4,"damagePerCounter":2}}
+            """));
+    }
+
+    private static GoldfishCard ProfileOutlet(string name, string cost, string text, GoldfishCardRules rules)
+    {
+        var card = Card(name, "Artifact Creature — Construct", text, cost, 0) with { Power = "0", Toughness = "0" };
+        var (_, cards) = GoldfishCardProfiler.ProfileCards(
+            [new DeckFlow.Core.Manabase.DeckCardEntry { Card = card, Quantity = 1 }], rules);
+        return Assert.Single(cards);
+    }
 
     /// <summary>A paid cast needs two mana for one counter.</summary>
     [Theory]
@@ -129,7 +211,7 @@ public sealed class TableWalkingBallistaTests
         });
 
         Assert.Equal(wins, game.Winner == game.Seats[0]);
-        Assert.Equal(wins, game.WonByWalkingBallista);
+        Assert.Equal(wins, game.WonByCounterDamage);
         if (wins)
         {
             Assert.Equal(TableLossCause.Drain, game.WinCause);
@@ -181,7 +263,7 @@ public sealed class TableWalkingBallistaTests
             Assert.Equal(wins ? 0 : lands, player.Mana.Available);
         });
 
-        Assert.Equal(wins, game.WonByWalkingBallista);
+        Assert.Equal(wins, game.WonByCounterDamage);
         if (wins)
         {
             Assert.Equal(TableLossCause.Drain, game.WinCause);
@@ -193,6 +275,7 @@ public sealed class TableWalkingBallistaTests
     [InlineData(true, false, true)]
     [InlineData(false, true, false)]
     [InlineData(true, true, false)]
+    [InlineData(true, false, true, "configured")]
     [InlineData(true, false, false, "prevent")]
     [InlineData(false, false, false, "weakened")]
     public void Cast_HexproofSpell_BallistaRespondsBeforeProtectionResolves(bool instant, bool alreadyProtected, bool lethal, string? condition = null)
@@ -206,7 +289,13 @@ public sealed class TableWalkingBallistaTests
         };
         var decks = TableTestDecks.Create();
         decks[0] = Deck([Blank], [protection]);
-        decks[1] = Deck([Blank], [Ballista]);
+        var shooterCard = condition == "configured"
+            ? ProfileOutlet("Counter Archer", "{X}{X}", Ballista.OracleText, GoldfishMerchantTests.LocalRules("""
+                {"card":"Counter Archer","note":"Use counters.",
+                 "counterDamage":{"manaPerX":2,"addCounterCost":4,"damagePerCounter":1}}
+                """))
+            : Ballista;
+        decks[1] = Deck([Blank], [shooterCard]);
         var pilot = new GoldfishStackPilot { UseCardModels = true, RecordTrace = true };
         var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
             new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
@@ -238,9 +327,9 @@ public sealed class TableWalkingBallistaTests
 
             Assert.Equal(lethal, active.Loss is not null);
             Assert.Equal(lethal ? 0 : 2, active.Life);
-            Assert.Equal(lethal, !shooter.Board.Any(p => p.Card.Name == Ballista.Name));
+            Assert.Equal(lethal, !shooter.Board.Any(p => p.Card.Name == shooterCard.Name));
             Assert.Equal(!lethal && !instant, active.Player.Board.Any(p => p.Card.Name == protection.Name));
-            Assert.Equal(lethal ? 2 : 0, pilot.Trace.Count(e => e.StartsWith("Ballista shot ")));
+            Assert.Equal(lethal ? 2 : 0, pilot.Trace.Count(e => e.StartsWith("Counter shot ")));
             Assert.Null(pilot.StopReason);
         });
     }
@@ -317,7 +406,7 @@ public sealed class TableWalkingBallistaTests
             Assert.Null(pilot.StopReason);
             Assert.Equal(pays ? 1 : 0, player.Board.Count(p => p.Land && p.Tapped));
             Assert.Equal(pays ? 256 : 0, player.Clues);
-            Assert.Equal(wins, game.WonByWalkingBallista);
+            Assert.Equal(wins, game.WonByCounterDamage);
             Assert.Equal(wins, game.Winner == active);
         });
     }
@@ -363,16 +452,18 @@ public sealed class TableWalkingBallistaTests
             Assert.Equal(expected, player.Board.Single(p => p.Id == 1).PowerCounters);
             Assert.Equal(mana, player.Mana.Available);
             Assert.Null(game.Winner);
-            Assert.False(game.WonByWalkingBallista);
+            Assert.False(game.WonByCounterDamage);
         });
     }
 
-    [Fact]
-    public void CheckBoardCombo_SecondBallistaHasEnoughCounters_UsesThatCopy()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CheckBoardCombo_SecondBallistaHasEnoughCounters_UsesThatCopy(bool stack)
     {
         var decks = TableTestDecks.Create();
         decks[0] = Deck([Blank], [Ballista, Ballista]);
-        var pilot = new GoldfishStackPilot { UseCardModels = true };
+        var pilot = stack ? new GoldfishStackPilot { UseCardModels = true } : null;
         var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
             new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
         game.Run(default, active =>
@@ -391,10 +482,94 @@ public sealed class TableWalkingBallistaTests
 
             active.Player.Policy.CheckBoardCombo();
 
-            Assert.True(game.WonByWalkingBallista);
+            Assert.True(game.WonByCounterDamage);
             Assert.All(active.Player.Board, piece => Assert.Equal(1, piece.PowerCounters));
-            Assert.Same(active, game.Winner);
+            if (stack)
+            {
+                Assert.Same(active, game.Winner);
+            }
         });
+        Assert.Same(game.Seats[0], game.Winner);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void GrowCounterDamage_TwoCreatures_AddsToOneThatCanFinish(bool stack, bool largerFirst)
+    {
+        var listener = TableTestDecks.Creature("Observer", 1, new Effect(EffectKind.Draw, Trigger.Landfall, 1));
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [Ballista, Ballista, listener]);
+        var pilot = stack ? new GoldfishStackPilot { UseCardModels = true } : null;
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            var player = active.Player;
+            player.Hand.Clear();
+            player.Resolve(1, powerCounters: largerFirst ? 11 : 1);
+            player.Resolve(2, powerCounters: largerFirst ? 1 : 11);
+            player.Resolve(3);
+            foreach (var opponent in game.Seats.Where(seat => seat != active))
+            {
+                opponent.Life = 4;
+            }
+            player.Mana.Float(new Mana(ManaColor.Colorless, 4));
+            player.Fire(Trigger.Landfall);
+            if (stack)
+            {
+                Assert.Empty(player.Hand);
+            }
+
+            active.GrowCounterDamage();
+
+            Assert.Single(player.Hand);
+            Assert.True(game.WonByCounterDamage);
+            Assert.Equal(1, player.Board.Single(piece => piece.Id == (largerFirst ? 2 : 1)).PowerCounters);
+        });
+        Assert.Same(game.Seats[0], game.Winner);
+    }
+
+    [Fact]
+    public void GrowCounterDamage_ReturnInResponse_SpendsManaAndLosesSource()
+    {
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [Ballista]);
+        decks[1] = Deck([Blank], [TableAnswerTestDecks.Interaction("Return target creature to its owner's hand.")]);
+        var pilot = new GoldfishStackPilot { UseCardModels = true };
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        bool checkedActivation = false;
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            var player = active.Player;
+            player.Hand.Remove(1);
+            player.Resolve(1, powerCounters: 1);
+            var creature = Assert.Single(player.Board);
+            var rival = game.Seats[1];
+            rival.Player.Mana.Float(new Mana(ManaColor.Blue, 1));
+            pilot.QueueTargetedResponse(rival, 1, new(active, creature));
+            player.Mana.Float(new Mana(ManaColor.Colorless, 4));
+
+            active.GrowCounterDamage();
+
+            Assert.Equal(0, player.Mana.Available);
+            Assert.Contains(1, player.Hand);
+            Assert.True(creature.Removed);
+            Assert.Equal(1, creature.PowerCounters);
+            checkedActivation = true;
+        });
+        Assert.True(checkedActivation);
     }
 
     /// <summary>Creates a deterministic Ballista table with the supplied opponent interaction when applicable.</summary>

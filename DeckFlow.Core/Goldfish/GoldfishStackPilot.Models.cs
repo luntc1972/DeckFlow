@@ -9,7 +9,7 @@ internal sealed partial class GoldfishStackPilot
     {
         None,
         BoardCombo,
-        BallistaShot,
+        CounterShot,
         DoctorDoom,
         LandFetch,
         Equip,
@@ -226,7 +226,7 @@ internal sealed partial class GoldfishStackPilot
         }
         if (counters > 0)
         {
-            spell = spell with { ManaValue = 2 * counters };
+            spell = spell.WithCounterX(counters);
         }
         var model = new ModelSpell(spell, target, counters, wins, seat.Player.SunburstCharge(spell, free));
 

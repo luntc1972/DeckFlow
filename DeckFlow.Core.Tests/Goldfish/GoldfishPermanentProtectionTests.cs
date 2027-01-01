@@ -130,7 +130,7 @@ public sealed class GoldfishPermanentProtectionTests
             BeforePriority = _ =>
             {
                 var owner = game.Seats[1].Player;
-                if (bounce && !bounced && target is not null && stack!.Trace.Any(line => line.StartsWith("Ballista shot ")))
+                if (bounce && !bounced && target is not null && stack!.Trace.Any(line => line.StartsWith("Counter shot ")))
                 {
                     bounced = true;
                     stack.QueueTargetedResponse(game.Seats[2], 1, new(game.Seats[1], target));
@@ -181,7 +181,7 @@ public sealed class GoldfishPermanentProtectionTests
             {
                 Assert.Null(stack.StopReason);
                 int shots = survives ? 0 : bounce ? 1 : 2 - damage;
-                Assert.Equal(shots, stack.Trace.Count(line => line.StartsWith("Ballista shot ")));
+                Assert.Equal(shots, stack.Trace.Count(line => line.StartsWith("Counter shot ")));
                 if (bounce)
                 {
                     Assert.True(bounced);
@@ -226,7 +226,7 @@ public sealed class GoldfishPermanentProtectionTests
             Assert.Equal(1, owner.CoreRemovalHeroicInterventionsUsed);
             Assert.True(TableProtection.IsActive(owner.Player, first));
             Assert.True(second.Removed);
-            Assert.Equal(2, stack.Trace.Count(line => line.StartsWith("Ballista shot ")));
+            Assert.Equal(2, stack.Trace.Count(line => line.StartsWith("Counter shot ")));
         });
     }
 
@@ -260,6 +260,7 @@ public sealed class GoldfishPermanentProtectionTests
         IsCreature = true,
         IsPermanent = true,
         Types = CardType.Artifact | CardType.Creature,
+        CounterDamage = TableTestDecks.CounterDamage(true),
         CastingCost = new Cost { HasX = true },
         OracleText = "This creature enters with X +1/+1 counters on it.\n{4}: Put a +1/+1 counter on this creature.\nRemove a +1/+1 counter from this creature: It deals 1 damage to any target.",
     };

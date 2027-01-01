@@ -188,6 +188,7 @@ TableBillLonis.cs	private const string JaheiraName = "Jaheira, Friend of the For
 TableBillLonis.cs	&& HasOracleLine(card, "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.");
 TableBillLonis.cs	&& HasOracleLine(card, "If you would create a Clue, Food, or Treasure token, instead create one of each.")
 TableBillLonis.cs	: card.Name == JaheiraName && HasOracleLine(card, "Tokens you control have \"{T}: Add {G}.\""));
+TableCounterDamage.cs	&& !target.Player.Board.Exists(piece => !piece.Removed && HasOracleLine(piece.Card, "You have hexproof."));
 TableCounterspell.cs	private const string SwanBird = "Its controller creates a 2/2 blue Bird creature token with flying";
 TableCounterspell.cs	private const string FlareAlternative = "You may sacrifice a nontoken blue creature rather than pay this spell's mana cost";
 TableCounterspell.cs	&& (HandlesStackSpell(card) || card.Answers.HasFlag(Answer.Counterspell) || card.OracleText.Contains("counter target", StringComparison.OrdinalIgnoreCase));
@@ -224,8 +225,3 @@ TableRepeatableUntapFinish.cs	line is "{T}: Add one mana of any color that a lan
 TableRepeatableUntapFinish.cs	or "This land enters tapped unless you have two or more opponents."
 TableRepeatableUntapFinish.cs	or "When this land enters, you gain 1 life."
 TableRepeatableUntapFinish.cs	or "Cycling {2} ({2}, Discard this card: Draw a card.)";
-TableWalkingBallista.cs	private const string BallistaCounterAbility = "{4}: Put a +1/+1 counter on this creature.";
-TableWalkingBallista.cs	&& HasOracleLine(card, "This creature enters with X +1/+1 counters on it.")
-TableWalkingBallista.cs	&& HasOracleLine(card, "Remove a +1/+1 counter from this creature: It deals 1 damage to any target.");
-TableWalkingBallista.cs	&& HasOracleLine(piece.Card, BallistaCounterAbility));
-TableWalkingBallista.cs	&& !target.Player.Board.Exists(piece => !piece.Removed && HasOracleLine(piece.Card, "You have hexproof."));

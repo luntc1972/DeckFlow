@@ -321,10 +321,10 @@ internal sealed class GoldfishPolicy
         GoldfishCard spell = _player.Card(best);
         TableRemoval.Target target = default;
         Cost? castReserve = Driver.KeepsReserveUntapped ? ReserveForCast(best, spell, reserve) : null;
-        int ballistaX = Driver is TableGame.Seat && TableGame.IsWalkingBallista(spell)
-            ? _player.PlaysFreeFromExile(best) ? 0 : LargestWalkingBallistaX(best, castReserve)
+        int counterX = Driver is TableGame.Seat && TableGame.IsCounterDamageSource(spell)
+            ? _player.PlaysFreeFromExile(best) ? 0 : LargestCounterDamageX(best, castReserve)
             : 1;
-        Cost cost = _player.CostToPay(best, out int tax, out _, walkingBallistaX: ballistaX);
+        Cost cost = _player.CostToPay(best, out int tax, out _, counterX: counterX);
         if (PlanOverload(best, spell, castReserve) is { } alternate)
         {
             (target, cost, tax) = alternate;
@@ -353,7 +353,7 @@ internal sealed class GoldfishPolicy
         }
 
         _player.Cast(best, target: target, paidSweep: spell.TableInteraction.Kind == TableRemoval.Kind.Sweep,
-            historicPermission: historicPermission, walkingBallistaX: ballistaX, modeTarget: modeTarget);
+            historicPermission: historicPermission, counterX: counterX, modeTarget: modeTarget);
         return ProgressAfterPayment(available);
 
         // Each payment-only retry consumes a creature or life the refused spell or its payment needs,
@@ -402,8 +402,8 @@ internal sealed class GoldfishPolicy
             effectLife: LifeLoss(_player, best));
     }
 
-    /// <summary>Finds the largest payable Ballista X while preserving the selected reserve.</summary>
-    private int LargestWalkingBallistaX(int id, Cost? reserve)
+    /// <summary>Finds the largest payable X while preserving the selected reserve.</summary>
+    private int LargestCounterDamageX(int id, Cost? reserve)
     {
         int low = 1;
         int high = Math.Max(1, _player.Mana.Available);
@@ -821,7 +821,7 @@ internal sealed class GoldfishPolicy
                         used++;
                         if (finish)
                         {
-                            seat.TryWalkingBallistaFinish();
+                            seat.TryCounterDamageFinish();
                             break;
                         }
                         continue;
@@ -866,12 +866,12 @@ internal sealed class GoldfishPolicy
     }
 
     // Outside an explicit combo, conserve mana once the current attack is lethal or each
-    // growing creature already hits for a full life total. Ballista can divide its damage.
+    // growing creature already hits for a full life total. Counter damage can be divided among opponents.
     private bool ShouldDoubleCounters(TableGame.Seat seat, out bool finish)
     {
         finish = false;
         // If the damage is already funded, adding counters cannot remove a targeting restriction.
-        if (_player.HasWalkingBallista && TableGame.FindBallistaWithDamage(seat) is not null)
+        if (_player.HasCounterDamage && TableGame.FindLethalOutlet(seat) is not null)
         {
             return false;
         }
@@ -882,7 +882,7 @@ internal sealed class GoldfishPolicy
         if (investigator is not null && _player.Board.Exists(piece => !piece.Removed && piece.Card.Effects.Any(effect =>
             GoldfishPlayer.IsTokenCounter(effect) && piece.IsActive(effect))))
         {
-            finish = _player.HasWalkingBallista && seat.Game.CanFinishAfterDoubling(seat, investigator);
+            finish = _player.HasCounterDamage && seat.Game.CanFinishAfterDoubling(seat, investigator);
             return finish;
         }
 
@@ -903,7 +903,7 @@ internal sealed class GoldfishPolicy
                 continue;
             }
 
-            if (TableGame.IsWalkingBallista(creature.Card) || stats.Power(creature) < largest || creature.HasTrample)
+            if (TableGame.IsCounterDamageSource(creature.Card) || stats.Power(creature) < largest || creature.HasTrample)
             {
                 return _player.AfterCombat || !TableCombat.CanAttackForLethal(seat);
             }

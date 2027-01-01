@@ -10,7 +10,6 @@ internal sealed partial class TableGame
     private const string LonisName = "Lonis, Genetics Expert";
     private const string ExtruderName = "Extruder";
     private const string ManufactorName = "Academy Manufactor";
-    private const string BallistaName = "Walking Ballista";
     private const string AltarName = "Altar of the Brood";
 
     private static readonly Regex UnresolvedMill = new(
@@ -28,9 +27,9 @@ internal sealed partial class TableGame
             yield break;
         }
 
-        if (cards.Any(IsWalkingBallista))
+        foreach (string payoff in CounterDamagePayoffs(cards))
         {
-            yield return BallistaName;
+            yield return payoff;
         }
 
         if (cards.Any(IsMillAltar))
@@ -69,7 +68,8 @@ internal sealed partial class TableGame
         Permanent? lonis = player.Board.Find(piece => piece.Creature && !piece.Removed && IsLonis(piece.Card));
         Permanent? extruder = player.Board.Find(IsUsableExtruder);
         bool mill = payoff == AltarName;
-        Permanent? converter = player.Board.Find(piece => !piece.Removed && (mill ? IsMillAltar(piece.Card) : IsWalkingBallista(piece.Card)));
+        Permanent? converter = mill ? player.Board.Find(piece => !piece.Removed && IsMillAltar(piece.Card))
+            : FindCounterPayoff(player, payoff);
         if (lonis is null || extruder is null || converter is null || ExtruderSeed(player) is not { } seed)
         {
             return false;
@@ -79,7 +79,7 @@ internal sealed partial class TableGame
         int count = 0;
         int required = 0;
         if (mill ? !CanMillTable(caster)
-            : !FindBallistaShots(caster, converter, shots, out count, out required, checkCounters: false))
+            : !FindCounterShots(caster, converter, shots, out count, out required, checkCounters: false))
         {
             return false;
         }
@@ -92,7 +92,7 @@ internal sealed partial class TableGame
         }
 
         if (mill ? !CanMillTable(caster)
-            : !FindBallistaShots(caster, converter, shots, out count, out required, checkCounters: false))
+            : !FindCounterShots(caster, converter, shots, out count, out required, checkCounters: false))
         {
             return true;
         }
@@ -150,9 +150,9 @@ internal sealed partial class TableGame
         }
 
         if (!mill && !Finished && caster.Loss is null && player.Board.Contains(converter)
-            && FindBallistaShots(caster, converter, shots, out count, out required))
+            && FindCounterShots(caster, converter, shots, out count, out required))
         {
-            ResolveBallistaShots(caster, converter, shots[..count], required, byCombo: true);
+            ResolveCounterShots(caster, converter, shots[..count], required, byCombo: true);
         }
 
         return true;

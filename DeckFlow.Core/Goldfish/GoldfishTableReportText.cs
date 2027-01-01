@@ -48,7 +48,7 @@ public static class GoldfishTableReportText
                 Invariant($"{seat.CommanderDamageWins} commander damage, {seat.DrainWins} drain, {seat.OutlastedWins} last deck standing."));
             if (seat.WalkingBallistaWins > 0)
             {
-                text.AppendLine(Invariant($"Walking Ballista closed {seat.WalkingBallistaWins} of these wins with counter damage."));
+                text.AppendLine(Invariant($"Spending +1/+1 counters for damage closed {seat.WalkingBallistaWins} of these wins."));
             }
 
             text.AppendLine($"Losses by cause: {(seat.Losses.Count == 0 ? "none" : string.Join("; ", seat.Losses.Select(DescribeLoss)))}.");

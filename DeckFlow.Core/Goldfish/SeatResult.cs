@@ -43,7 +43,7 @@ public sealed record SeatResult(
     /// <summary>Wins clinched by this deck's combat damage or poison.</summary>
     public int CombatWins { get; init; }
 
-    /// <summary>Wins closed by activating Walking Ballista for lethal damage.</summary>
+    /// <summary>Wins closed by spending counters for lethal damage. The historical property name preserves report compatibility.</summary>
     public int WalkingBallistaWins { get; init; }
 
     /// <summary>Wins clinched by this deck's commander combat damage.</summary>

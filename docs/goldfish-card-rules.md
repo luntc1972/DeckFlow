@@ -505,6 +505,26 @@ An instant or sorcery can use `ritual` in place of `rules`. Specify one mana col
 
 Disabling a bundled ritual removes its additional cost and its mana output, including any output inferred from its printed text.
 
+## Damage from counters
+
+[Walking Ballista](../DeckFlow.Core/Goldfish/CardRules/walking-ballista.json) uses `counterDamage`. For an artifact creature with the same entry and damage text, a local file can change how many X symbols and how much mana the abilities require.
+
+```json
+{
+  "card": "Counter Archer",
+  "note": "Spend counters to deal damage.",
+  "counterDamage": {
+    "manaPerX": 1,
+    "addCounterCost": 2,
+    "damagePerCounter": 1
+  }
+}
+```
+
+Use one to three X symbols and no other mana in the casting cost. If present, the middle printed ability pays one to 100 generic mana to put a +1/+1 counter on the creature. Omit `addCounterCost` for a creature without that ability. Only the bundled definition supplies the shared entry and damage wording. The parser requires one damage per counter.
+
+Table play chooses a payable X while preserving the selected mana reserve. A free cast gets zero counters from X. The policy spends counters for lethal damage, including in response to pending player hexproof. It also considers threatened creatures before a protection spell resolves. A player already protected from opposing targets cannot be chosen. Finite combo attempts use the actual names of the profiled damage source and token-triggered counter source. The historical report field `WalkingBallistaWins` counts wins from this mechanic.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

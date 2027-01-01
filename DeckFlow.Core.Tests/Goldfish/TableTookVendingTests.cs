@@ -30,7 +30,14 @@ public sealed class TableTookVendingTests
     [InlineData(3, 1, true, false, false)]
     [InlineData(2, 2, true, false, false)]
     [InlineData(3, 2, false, false, false)]
-    public void CheckBoardCombo_TookVendingBallista_RequiresFoodRosieAndAllDraws(int food, int draws, bool hasRosie, bool wins, bool useStack)
+    [InlineData(3, 1, true, true, false, false, true)]
+    [InlineData(3, 1, true, true, true, false, true)]
+    [InlineData(3, 2, true, true, false, true)]
+    [InlineData(3, 2, true, true, false, false)]
+    [InlineData(3, 2, true, true, true, true)]
+    [InlineData(3, 2, true, true, true, false)]
+    public void CheckBoardCombo_TookVendingBallista_RequiresFoodRosieAndAllDraws(int food, int draws, bool hasRosie,
+        bool wins, bool useStack, bool? secondFirst = null, bool sameName = false)
     {
         TableGame game = CreateGame(Ballista, pilot: useStack ? new GoldfishStackPilot { UseCardModels = true } : null);
         game.Run(default, caster =>
@@ -46,6 +53,17 @@ public sealed class TableTookVendingTests
             var ballista = Add(player, Ballista, 3);
             ballista.PowerCounters = 1;
             ballista.Power = 1;
+            if (secondFirst is bool first)
+            {
+                var other = Add(player, sameName ? Ballista : Ballista with { Name = "Second outlet" }, 5);
+                other.PowerCounters = sameName ? 7 : 1;
+                other.Power = other.PowerCounters;
+                if (first)
+                {
+                    player.Board.Remove(other);
+                    player.Board.Insert(0, other);
+                }
+            }
             AddTappedFoods(player, food);
             if (hasRosie)
             {
@@ -63,8 +81,9 @@ public sealed class TableTookVendingTests
             Assert.Null(caster.Loss);
             Assert.Equal(wins ? 0 : draws, player.Library.Length);
             Assert.Equal(1, ballista.PowerCounters);
+            Assert.Null(player.PreferredCounterTarget);
             Assert.Equal(wins, game.Seats.Where(seat => seat != caster).All(seat => seat.Loss is not null));
-            Assert.Equal(wins ? 6 : 0, player.Board.Count(piece => piece.ResourceToken == GoldfishTokenType.Treasure && piece.Tapped));
+            Assert.Equal(wins ? 3 * draws : 0, player.Board.Count(piece => piece.ResourceToken == GoldfishTokenType.Treasure && piece.Tapped));
             Assert.Equal(food, player.Board.Count(piece => piece.ResourceToken == GoldfishTokenType.Food && piece.Tapped));
         });
 

@@ -160,9 +160,7 @@ Revival // Revenge	policy	Chooses the six mana Revenge half	GoldfishPlayer.Couns
 Revival // Revenge	resolution	Uses the six-mana Revenge half and a single life-loss target	GoldfishPlayer.Counsel.cs	split card life changes	CounselCardModelTests.cs	open	-	-
 Revival // Revenge	policy	Allow casting a nonpermanent combo piece	GoldfishPolicy.cs	Combo piece retention preference	missing	open	1	-
 Rhystic Study	profile	Gate stack support on exact text for optional draw with fixed tax	GoldfishStackPilot.Payments.cs	Validate compiled trigger and actions	GoldfishStackPaymentTests.cs	open	0	you may draw a card unless that player pays {1}.
-Rosie Cotton of South Lane	combo	Require Rosie for the Took and Ballista finish	GoldfishCombos.cs	Payoff-specific prerequisites	TableTookVendingTests.cs	open	1	-
 Rosie Cotton of South Lane	policy	Choose a different recipient to stop repeating when possible	GoldfishPlayer.Events.cs	Finite loop exit policy	GoldfishStackCatalogTests.cs	open	0	foreach (Permanent candidate in _investigationSnapshot?.CounterTargets ?? Board)
-Rosie Cotton of South Lane	targeting	Require counter placement on Ballista from token entries	TableTookVending.cs	Payoff-specific target legality	TableTookVendingTests.cs	open	1	-
 Sensei's Divining Top	activation	Exchanges itself for a draw	GoldfishPlayer.Doctor.cs	library exchange	missing	open	1	-
 Sensei's Divining Top	activation	Orders the best of the top three first	GoldfishPlayer.Doctor.cs	library ordering	missing	open	-	-
 Serum Snare	ownership	Reserve named interaction model	TableGame.Interactions.cs	Conditional proliferate	InteractionCardModelTests.cs	open	1	-
@@ -243,36 +241,6 @@ Valakut Awakening // Valakut Stoneforge	resolution	Bottom spare lands and draw r
 Veyran, Voice of Duality	replacement	Adds a modeled magecraft trigger	GoldfishPlayer.RalModels.cs	trigger multiplier	GoldfishMagecraftRuleTests.cs	open	1	-
 Veyran, Voice of Duality	trigger	Grows temporarily on instant or sorcery casts and copies	GoldfishPlayer.RalModels.cs	magecraft growth	missing	open	-	-
 Vivi Ornitier	mana	Produce blue or red mana once per own turn	GoldfishPlayer.RalModels.cs	power based mana	missing	open	2	-
-Walking Ballista	combo	Add Rosie to Ballista attempts with Took	GoldfishCombos.cs	Conditional combo pieces	TableTookVendingTests.cs	open	1	-
-Walking Ballista	policy	Attempt direct lethal before catalog combinations	GoldfishCombos.cs	Finisher priority	TableWalkingBallistaTests.cs	open	-	-
-Walking Ballista	activation	Pays to add a power counter	GoldfishPlayer.Doctor.cs	paid counter	TableWalkingBallistaTests.cs	open	1	-
-Walking Ballista	activation	Removes counters for lethal damage	GoldfishPlayer.Doctor.cs	targeted damage	TableWalkingBallistaTests.cs	open	-	-
-Walking Ballista	combo	Project damage counters after investigation triggers	GoldfishPlayer.Events.cs	Bounded counter chain	GoldfishStackCatalogTests.cs	open	2	-
-Walking Ballista	targeting	Prefer Ballista over other counter recipients	GoldfishPlayer.Events.cs	Counter recipient preference	GoldfishStackCatalogTests.cs	open	-	-
-Walking Ballista	mana	Replace double X with twice the selected value	GoldfishPlayer.cs	Repeated variable cost	TableWalkingBallistaTests.cs	open	0	Generic = 2 * walkingBallistaX
-Walking Ballista	policy	Attempt post-combat growth	GoldfishPlayer.cs	Mana sink priorities	TableWalkingBallistaTests.cs	open	-	-
-Walking Ballista	replacement	Set entry counters from paid X or zero on free casts	GoldfishPlayer.cs	Counters from casting choices	TableWalkingBallistaTests.cs	open	-	-
-Walking Ballista	resolution	Remove the creature if its toughness is nonpositive after entry	GoldfishPlayer.cs	State-based creature loss	TableWalkingBallistaTests.cs	open	-	-
-Walking Ballista	policy	Check for lethal damage after activations	GoldfishPolicy.cs	Lethal activation preference	TableWalkingBallistaTests.cs	open	0	seat.TryWalkingBallistaFinish();
-Walking Ballista	policy	Choose the largest affordable X while preserving reserves	GoldfishPolicy.cs	Variable cost preference	TableWalkingBallistaTests.cs	open	-	-
-Walking Ballista	policy	Prefer doubling counters on a viable damage outlet	GoldfishPolicy.cs	Damage conversion scoring	TableBillLonisTests.cs	open	-	-
-Walking Ballista	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Walking Ballista	activation	Remove a counter and check source toughness per shot	GoldfishStackPilot.cs	Pay counter cost and check state	TableWalkingBallistaTests.cs	open	0	TableGame.BallistaToughness(ballista) <= 0
-Walking Ballista	resolution	Resolve queued shot against the selected opponent	GoldfishStackPilot.cs	Independent targeted ability frame	TableWalkingBallistaTests.cs	open	-	-
-Walking Ballista	response	Choose lethal shots above pending hexproof before passing priority	GoldfishStackPilot.cs	Threat-aware response priority	TableWalkingBallistaTests.cs	open	-	-
-Walking Ballista	combo	Select a counter damage outlet for artifact loops	TableArtifactEngine.cs	Damage payoff eligibility	TableArtifactEngineTests.cs	open	1	-
-Walking Ballista	combo	Compute required doublings for counter damage	TableBillLonis.cs	Bounded damage payoff	TableBillLonisTests.cs	open	0	else if (!FindBallistaShots(caster, converter, shots, out _, out required,
-Walking Ballista	combo	Compute draws needed for lethal counters	TableTookVending.cs	Bounded damage payoff	TableTookVendingTests.cs	open	0	if (cards.Any(IsRosie) && cards.Any(IsWalkingBallista))
-Walking Ballista	combo	Bound activations by counter damage required	TableVendingExtruder.cs	Bounded damage payoff	TableVendingExtruderTests.cs	open	0	ResolveBallistaShots(caster, converter, shots[..count], required, byCombo: true);
-Walking Ballista	activation	Pay four to grow a matching Ballista	TableWalkingBallista.cs	Paid counter placement	TableWalkingBallistaTests.cs	open	1	HasOracleLine(piece.Card, BallistaCounterAbility)
-Walking Ballista	combo	Attempt finite lethal sequence from current counter supply	TableWalkingBallista.cs	Bounded repeat with source toughness checks	TableWalkingBallistaTests.cs	open	-	-
-Walking Ballista	policy	Select a lethal outlet while reserving resources	TableWalkingBallista.cs	Damage projection and mana reservation	TableWalkingBallistaTests.cs	open	-	-
-Walking Ballista	profile	Require an artifact creature entering with X counters	TableWalkingBallista.cs	Capability-based finisher recognition	TableWalkingBallistaTests.cs	open	-	HasOracleLine(card, "This creature enters with X +1/+1 counters on it."
-Walking Ballista	resolution	Resolve counter damage after paying activation costs	TableWalkingBallista.cs	Independent damage object	TableWalkingBallistaTests.cs	open	-	-
-Walking Ballista	response	Reject unsupported board effects before responding to protection	TableWalkingBallista.cs	Response safety conditions	TableWalkingBallistaTests.cs	open	-	-
-Walking Ballista	targeting	Allocate lethal shots across unprotected opponents	TableWalkingBallista.cs	Split damage and target eligibility	TableWalkingBallistaTests.cs	open	-	-
-Walking Ballista	profile	Require the ability to remove a counter for one targeted damage	TableWalkingBallista.cs	Targeted damage ability predicate	TableWalkingBallistaTests.cs	open	-	HasOracleLine(card, "Remove a +1/+1 counter from this creature: It deals 1 damage to any target."
-Walking Ballista	targeting	Reject opponents protected by a permanent granting player hexproof	TableWalkingBallista.cs	Target restrictions	TableWalkingBallistaTests.cs	open	-	HasOracleLine(piece.Card, "You have hexproof.")
 Will of the Jeskai	policy	Consult the exchange condition when reporting unused cards	GoldfishLeftovers.cs	Shared playability conditions	missing	open	0	|| player.Policy.CanExchangeWithJeskaiWill(id, card) is false)
 Will of the Jeskai	ownership	Skip the hand exchange line handled by the named model	GoldfishOracle.cs	Exclusive modal line ownership	JeskaiWillRegressionTests.cs	open	1	Each player may discard their hand and draw five cards.
 Will of the Jeskai	policy	Optional hand exchange for five cards	GoldfishPlayer.RalModels.cs	hand exchange	JeskaiWillRegressionTests.cs	open	2	-

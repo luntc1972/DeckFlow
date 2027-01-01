@@ -81,8 +81,8 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
             foreach (string payoff in TableGame.TookVendingPayoffs(combo, cards))
             {
                 tableAttempts ??= new List<Attempt>(attempts);
-                IReadOnlyList<string> pieces = payoff == "Walking Ballista"
-                    ? [.. combo.CardNames, "Rosie Cotton of South Lane", payoff]
+                IReadOnlyList<string> pieces = cards.Any(card => card.Name == payoff && TableGame.IsCounterDamageSource(card))
+                    ? [.. combo.CardNames, cards.First(TableGame.IsTokenCounterSource).Name, payoff]
                     : [.. combo.CardNames, payoff];
                 tableAttempts.Add(new Attempt(combo, pieces, payoff, 0, UsesTookVending: true));
             }
@@ -171,7 +171,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
             return false;
         }
 
-        if (player.Driver is TableGame.Seat seat && (seat.TryWalkingBallistaFinish() || seat.TryRepeatableUntapFinish()))
+        if (player.Driver is TableGame.Seat seat && (seat.TryCounterDamageFinish() || seat.TryRepeatableUntapFinish()))
         {
             _lastAttempt = player.Driver.Turn;
             return true;

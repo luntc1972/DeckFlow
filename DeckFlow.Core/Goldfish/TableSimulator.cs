@@ -46,7 +46,7 @@ public static class TableSimulator
             {
                 SeatTotals seat = totals[winner.Position];
                 seat.Wins++;
-                if (game.WonByWalkingBallista)
+                if (game.WonByCounterDamage)
                 {
                     seat.WalkingBallistaWins++;
                 }

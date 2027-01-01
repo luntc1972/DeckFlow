@@ -456,6 +456,9 @@ internal sealed partial class GoldfishPlayer
                 && CanTargetForEvasion(source, candidate))
             .MaxBy(candidate => GoldfishEffects.Power(this, candidate));
 
+    // A finite combo's draw budget assumes these counters go to the selected payoff.
+    internal Permanent? PreferredCounterTarget { get; set; }
+
     /// <summary>Chooses an eligible creature to receive the supported targeted counter.</summary>
     private Permanent? PickCounterTarget(Permanent source, Effect effect)
     {
@@ -482,17 +485,19 @@ internal sealed partial class GoldfishPlayer
                 return candidate;
             }
 
-            if (candidate.Card.Name == "Walking Ballista" && another)
+            if (TableGame.IsCounterDamageSource(candidate.Card) && another)
             {
                 if (!tokenTrigger)
                 {
                     return candidate;
                 }
 
-                // Prefer Ballista for the final counter, after choosing the number of repetitions.
-                target = candidate;
+                if (target is null || target != PreferredCounterTarget)
+                {
+                    target = candidate;
+                }
             }
-            else if (target is null || (candidate.Power > target.Power && (!tokenTrigger || target.Card.Name != "Walking Ballista")))
+            else if (target is null || (candidate.Power > target.Power && (!tokenTrigger || !TableGame.IsCounterDamageSource(target.Card))))
             {
                 target = candidate;
             }
@@ -548,7 +553,7 @@ internal sealed partial class GoldfishPlayer
 
     // Forecast only the one-investigator, one-counter-per-Clue case. The activation
     // itself must still resolve through the stack and may be answered.
-    internal Permanent? BallistaAfterInvestigations(Permanent investigator, out int clues)
+    internal Permanent? OutletAfterInvestigations(Permanent investigator, out int clues)
     {
         clues = CounterAmount(investigator.Card, investigator.PowerCounters);
         if (_triggers is null || clues > _triggers.RemainingTriggers - 1
@@ -586,7 +591,7 @@ internal sealed partial class GoldfishPlayer
                         return null;
                     }
                     target = PickCounterTarget(piece, effect);
-                    if (target is null || !TableGame.IsWalkingBallista(target.Card))
+                    if (target is null || !TableGame.IsCounterDamageSource(target.Card))
                     {
                         return null;
                     }

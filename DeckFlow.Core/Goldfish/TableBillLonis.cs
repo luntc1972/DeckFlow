@@ -36,9 +36,9 @@ internal sealed partial class TableGame
             yield break;
         }
 
-        if (cards.Any(IsWalkingBallista))
+        foreach (string payoff in CounterDamagePayoffs(cards))
         {
-            yield return BallistaName;
+            yield return payoff;
         }
 
         if (cards.Any(IsMillAltar))
@@ -75,7 +75,8 @@ internal sealed partial class TableGame
         Permanent? bill = player.Board.Find(piece => !piece.Removed && piece.Creature && IsBill(piece.Card));
         Permanent? lonis = player.Board.Find(piece => !piece.Removed && piece.Creature && IsLonis(piece.Card));
         Permanent? fuel = player.Board.Find(piece => !piece.Removed && piece.Creature && IsBillFuel(piece.Card, manufactor));
-        Permanent? converter = player.Board.Find(piece => !piece.Removed && (mill ? IsMillAltar(piece.Card) : IsWalkingBallista(piece.Card)));
+        Permanent? converter = mill ? player.Board.Find(piece => !piece.Removed && IsMillAltar(piece.Card))
+            : FindCounterPayoff(player, payoff);
         if (bill is null || lonis is null || fuel is null || converter is null)
         {
             return false;
@@ -149,9 +150,9 @@ internal sealed partial class TableGame
         }
 
         if (!mill && !Finished
-            && FindBallistaShots(caster, converter, shots, out int count, out int required, modeledReplacement: replacement))
+            && FindCounterShots(caster, converter, shots, out int count, out int required, modeledReplacement: replacement))
         {
-            ResolveBallistaShots(caster, converter, shots[..count], required, byCombo: true);
+            ResolveCounterShots(caster, converter, shots[..count], required, byCombo: true);
         }
 
         return true;
@@ -213,7 +214,7 @@ internal sealed partial class TableGame
 
             required = RemainingOpponentCards(caster);
         }
-        else if (!FindBallistaShots(caster, converter, shots, out _, out required,
+        else if (!FindCounterShots(caster, converter, shots, out _, out required,
             checkCounters: false, modeledReplacement: replacement))
         {
             return false;

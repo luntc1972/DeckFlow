@@ -44,6 +44,7 @@ public sealed class TableArtifactEngineTests
         IsCreature = true,
         Types = CardType.Artifact | CardType.Creature,
         Toughness = 0,
+        CounterDamage = TableTestDecks.CounterDamage(false),
         CastingCost = new Cost { HasX = true },
         OracleText = "This creature enters with X +1/+1 counters on it.\n"
             + "Remove a +1/+1 counter from this creature: It deals 1 damage to any target.",
@@ -98,7 +99,7 @@ public sealed class TableArtifactEngineTests
         if (wins)
         {
             Assert.Equal(TableLossCause.Combo, game.WinCause);
-            Assert.True(game.WonByWalkingBallista);
+            Assert.True(game.WonByCounterDamage);
         }
     }
 

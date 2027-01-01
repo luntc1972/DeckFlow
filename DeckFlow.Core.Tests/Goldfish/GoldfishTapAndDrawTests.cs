@@ -115,6 +115,7 @@ public sealed class GoldfishTapAndDrawTests
             {
                 Name = "Walking Ballista",
                 Types = CardType.Artifact | CardType.Creature,
+                CounterDamage = TableTestDecks.CounterDamage(true),
                 CastingCost = new Cost { HasX = true },
                 OracleText = "This creature enters with X +1/+1 counters on it.\n{4}: Put a +1/+1 counter on this creature.\nRemove a +1/+1 counter from this creature: It deals 1 damage to any target.",
             };

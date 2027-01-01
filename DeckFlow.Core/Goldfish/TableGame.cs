@@ -218,10 +218,10 @@ internal sealed partial class TableGame
         /// <summary>Attempts the supported Bristly Bill and Lonis finish.</summary>
         internal bool TryBillLonisPayoff(GoldfishCombo combo, string payoff) => _game.TryBillLonisPayoff(this, combo, payoff);
 
-        /// <summary>Attempts to add a counter to an eligible Walking Ballista.</summary>
-        internal void GrowWalkingBallista() => _game.GrowWalkingBallista(this);
-        /// <summary>Attempts to remove counters from Walking Ballista for a verified lethal finish.</summary>
-        internal bool TryWalkingBallistaFinish() => _game.TryWalkingBallistaFinish(this);
+        /// <summary>Attempts to add a counter to a creature that can spend it to deal damage.</summary>
+        internal void GrowCounterDamage() => _game.GrowCounterDamage(this);
+        /// <summary>Attempts to remove counters to deal lethal damage.</summary>
+        internal bool TryCounterDamageFinish() => _game.TryCounterDamageFinish(this);
 
         /// <summary>Attempts the enabled repeatable untap finish when its pieces remain legal.</summary>
         internal bool TryRepeatableUntapFinish() => _game._enableRepeatableUntapFinish && _game.TryRepeatableUntapFinish(this);
@@ -396,7 +396,7 @@ internal sealed partial class TableGame
     }
 
     internal Seat? Winner { get; private set; }
-    internal bool WonByWalkingBallista { get; private set; }
+    internal bool WonByCounterDamage { get; private set; }
     internal bool WonByRepeatableUntapFinish { get; private set; }
     internal bool Usable { get; private set; } = true;
     internal TableLossCause? WinCause => _lastLoss is { ResponsibleSeat: int source } && source == Winner?.Position

@@ -208,7 +208,7 @@ internal sealed partial class GoldfishPlayer
         _playLeftovers = playLeftovers;
         GoldfishDeckFacts facts = deck.Facts;
         _models = facts;
-        HasWalkingBallista = facts.HasWalkingBallista;
+        HasCounterDamage = facts.HasCounterDamage;
         _hasTokenEvents = facts.HasTokenEvents;
         _tracksDescend = facts.TracksDescend;
         _hasDiscardEvents = facts.HasDiscardEvents;
@@ -318,7 +318,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Looks up the card represented by a deck slot.</summary>
     internal GoldfishCard Card(int id) => _cards[id];
-    internal bool HasWalkingBallista { get; }
+    internal bool HasCounterDamage { get; }
 
     /// <summary>Checks whether the commander has yet to be cast from its origin.</summary>
     internal bool IsFirstCommanderCast(int id) => id < CommanderCount && _casts[id] == 0;
@@ -353,8 +353,8 @@ internal sealed partial class GoldfishPlayer
         (!HasManaModels || CanCastManaModel(id)) && CanCastCounsel(id) && TrySelectSpellTarget(Card(id), out _)
         && (!Driver.ChecksCastingRestrictions || Driver.MayCastSpell(Card(id), !fromTop && Hand.Contains(id)));
 
-    /// <summary>Resolves alternative costs, Ballista's chosen X, commander tax, and eligible reductions.</summary>
-    internal Cost CostToPay(int id, out int tax, out bool discounted, int walkingBallistaX = 1, Cost? alternativeCost = null)
+    /// <summary>Resolves alternative costs, the chosen X, commander tax, and eligible reductions.</summary>
+    internal Cost CostToPay(int id, out int tax, out bool discounted, int counterX = 1, Cost? alternativeCost = null)
     {
         discounted = false;
         GoldfishCard card = Card(id);
@@ -367,9 +367,9 @@ internal sealed partial class GoldfishPlayer
         {
             cost = cost with { LegendarySpell = true };
         }
-        if (alternativeCost is null && Driver is TableGame.Seat && TableGame.IsWalkingBallista(card))
+        if (alternativeCost is null && Driver is TableGame.Seat && TableGame.IsCounterDamageSource(card))
         {
-            cost = cost with { HasX = false, Generic = 2 * walkingBallistaX };
+            cost = cost with { HasX = false, Generic = card.CounterDamage!.ManaPerX * counterX };
             discounted = true;
         }
 
@@ -689,9 +689,9 @@ internal sealed partial class GoldfishPlayer
                 GoldfishLeftovers.Play(this);
             }
             UseFoodAfterCombat();
-            if (HasWalkingBallista && Driver is TableGame.Seat seat)
+            if (HasCounterDamage && Driver is TableGame.Seat seat)
             {
-                seat.GrowWalkingBallista();
+                seat.GrowCounterDamage();
             }
             ActivatePostcombatLands();
 
@@ -948,7 +948,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Commits a cast from its permitted origin and resolves it if the table does not stop it.</summary>
     internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false,
-        bool fromTop = false, Permanent? historicPermission = null, int walkingBallistaX = 1,
+        bool fromTop = false, Permanent? historicPermission = null, int counterX = 1,
         GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null)
     {
         free |= PlaysFreeFromExile(id);
@@ -987,7 +987,7 @@ internal sealed partial class GoldfishPlayer
         GoldfishCard stackSpell = Mana.ApplyPaidSpellProtection(spell, free);
         if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } models } caster)
         {
-            int powerCounters = !free && TableGame.IsWalkingBallista(spell) ? walkingBallistaX : 0;
+            int powerCounters = !free && TableGame.IsCounterDamageSource(spell) ? counterX : 0;
             return models.CastModel(caster, id, stackSpell, free, target, powerCounters,
                 fromTop || historicPermission is not null, historicPermission, graveyardCost: graveyardCost, modeTarget: modeTarget);
         }
@@ -1005,11 +1005,11 @@ internal sealed partial class GoldfishPlayer
             MakeTokens(GoldfishTokenType.Food, 1);
         }
 
-        bool ballista = Driver is TableGame.Seat && TableGame.IsWalkingBallista(spell);
-        int counters = ballista && !free ? walkingBallistaX : 0;
+        bool outlet = Driver is TableGame.Seat && TableGame.IsCounterDamageSource(spell);
+        int counters = outlet && !free ? counterX : 0;
         if (counters > 0)
         {
-            stackSpell = stackSpell with { ManaValue = 2 * counters };
+            stackSpell = stackSpell.WithCounterX(counters);
         }
 
         if (Driver.Finished)
@@ -1177,7 +1177,7 @@ internal sealed partial class GoldfishPlayer
         if (permanent?.Creature == true)
         {
             CreatureEntered(permanent);
-            if (Driver is TableGame.Seat && TableGame.IsWalkingBallista(card) && TableGame.BallistaToughness(permanent) <= 0)
+            if (Driver is TableGame.Seat && TableGame.IsCounterDamageSource(card) && TableGame.OutletToughness(permanent) <= 0)
             {
                 RemoveCreatures([permanent]);
             }

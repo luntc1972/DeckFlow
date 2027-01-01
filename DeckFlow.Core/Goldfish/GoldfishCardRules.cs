@@ -120,6 +120,10 @@ public sealed class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} {ActivationKey(priorActivation)} — keep the complete printed ability or disable the card.");
                         }
+                        if (bundled.CounterDamage is not null && replacement.CounterDamage != bundled.CounterDamage)
+                        {
+                            errors.Add($"{replacement.Path} counterDamage — keep the counter costs or disable the card.");
+                        }
                         if (bundled.TargetedSpell is { } targetRule && replacement.TargetedSpell != targetRule)
                         {
                             errors.Add($"{replacement.Path} targetedSpell — keep the targeting rule or disable the card.");
@@ -719,7 +723,10 @@ public sealed class GoldfishCardRules
         }
     }
 
-    internal GoldfishCard Bind(GoldfishCard card, int frontCount, string frontOracle)
+    internal GoldfishCounterDamage? CounterDamageTemplate =>
+        _cards.Values.FirstOrDefault(definition => definition is { Enabled: true, CounterDamage: not null })?.CounterDamage;
+
+    internal GoldfishCard Bind(GoldfishCard card, int frontCount, string frontOracle, string? printedCost = null)
     {
         _cards.TryGetValue(card.Name, out var definition);
         if (definition?.Card != card.Name)
@@ -730,6 +737,37 @@ public sealed class GoldfishCardRules
         if (definition is null)
         {
             return card;
+        }
+        if (definition.Enabled && definition.CounterDamage is { } outlet)
+        {
+            if (!outlet.Matches(card, printedCost, out bool canGrow) || GoldfishRuleOwnership.HasExclusiveModel(card))
+            {
+                if (definition.Local)
+                {
+                    throw new InvalidDataException($"{definition.Path} counterDamage — expected matching artifact creature abilities and mana cost.");
+                }
+                return card;
+            }
+            var covered = card.Lines.ToArray();
+            for (int i = 0; i < frontCount; i++)
+            {
+                // The damage policy chooses opponents and only attempts a verified lethal sequence.
+                covered[i] = covered[i] with
+                {
+                    Status = covered[i].Text == outlet.DamageLine ? GoldfishLineStatus.PartlyRead : GoldfishLineStatus.Read,
+                };
+            }
+            return card with
+            {
+                CounterDamage = outlet with
+                {
+                    BoundText = card.OracleText,
+                    CanGrow = canGrow,
+                },
+                IsModelled = true,
+                Lines = Array.AsReadOnly(covered),
+                SimulationNote = definition.Note,
+            };
         }
         if (definition.Enabled && definition.SpellMode is { } mode)
         {
@@ -1189,6 +1227,11 @@ public sealed class GoldfishCardRules
                     string status = card.PrintedAbilitiesBound ? "bound" : "unmatched";
                     result.Add($"{owner} {status} {ability.Effect.Kind} {ability.Line}");
                 }
+            }
+            if (d.CounterDamage is { } outlet)
+            {
+                string status = card.CounterDamage is not null ? "bound" : "unmatched";
+                result.Add($"{owner} {status} counterDamage X symbols={outlet.ManaPerX}");
             }
             if (d.SpellMode is { } spellMode)
             {

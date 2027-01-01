@@ -8,7 +8,6 @@ internal sealed partial class TableGame
 {
     private const string TookName = "Peregrin Took";
     private const string VendingName = "Nuka-Cola Vending Machine";
-    private const string RosieName = "Rosie Cotton of South Lane";
     private const int TookFoodCost = 3;
     private const int TookVendingEntries = 6;
 
@@ -25,9 +24,12 @@ internal sealed partial class TableGame
             yield break;
         }
 
-        if (cards.Any(IsRosie) && cards.Any(IsWalkingBallista))
+        if (cards.Any(IsTokenCounterSource))
         {
-            yield return BallistaName;
+            foreach (string payoff in CounterDamagePayoffs(cards))
+            {
+                yield return payoff;
+            }
         }
 
         if (cards.Any(IsMillAltar))
@@ -43,8 +45,8 @@ internal sealed partial class TableGame
         && card.Effects.Any(effect => effect is
         { Kind: EffectKind.SacrificeFoodForDraw, Trigger: Trigger.Activation, ActivationFoodCost: TookFoodCost, Amount: 1 });
 
-    /// <summary>Recognizes Rosie Cotton's token-triggered counter effect for the Ballista payoff.</summary>
-    private static bool IsRosie(GoldfishCard card) => card.Name == RosieName && card.IsCreature
+    /// <summary>Recognizes a creature's token-triggered counter effect for counter damage.</summary>
+    internal static bool IsTokenCounterSource(GoldfishCard card) => card.IsCreature
         && card.Effects.Any(effect => effect is
         { Kind: EffectKind.OtherCreatureCounter, Trigger: Trigger.AnyTokenMade, Amount: 1 });
 
@@ -61,9 +63,10 @@ internal sealed partial class TableGame
         Permanent? took = player.Board.Find(piece => !piece.Removed && piece.Creature && IsTook(piece.Card));
         Permanent? vending = player.Board.Find(piece => !piece.Removed && IsNativeVendingMachine(piece.Card));
         bool mill = payoff == AltarName;
-        Permanent? rosie = mill ? null : player.Board.Find(piece => !piece.Removed && piece.Creature && IsRosie(piece.Card));
-        Permanent? converter = player.Board.Find(piece => !piece.Removed && (mill ? IsMillAltar(piece.Card) : IsWalkingBallista(piece.Card)));
-        if (took is null || vending is null || converter is null || (!mill && rosie is null))
+        Permanent? counterSource = mill ? null : player.Board.Find(piece => !piece.Removed && piece.Creature && IsTokenCounterSource(piece.Card));
+        Permanent? converter = mill ? player.Board.Find(piece => !piece.Removed && IsMillAltar(piece.Card))
+            : FindCounterPayoff(player, payoff);
+        if (took is null || vending is null || converter is null || (!mill && counterSource is null))
         {
             return false;
         }
@@ -74,7 +77,7 @@ internal sealed partial class TableGame
             return false;
         }
 
-        List<Permanent> pieces = rosie is null ? [took, vending, converter] : [took, vending, rosie, converter];
+        List<Permanent> pieces = counterSource is null ? [took, vending, converter] : [took, vending, counterSource, converter];
         caster.RecordCatalogAttempt();
         if (!ResolveComboPieces(caster, [], pieces, []))
         {
@@ -88,20 +91,29 @@ internal sealed partial class TableGame
         }
 
         using var altarMill = player.ReplayAltarMill(mill, stackTokens: StackPilot is { UseCardModels: true });
-        for (int step = 0; step < draws && ComboIntact(caster, pieces, []); step++)
+        var previous = player.PreferredCounterTarget;
+        player.PreferredCounterTarget = mill ? previous : converter;
+        try
         {
-            int remaining = RequiredTookVendingDraws(caster, converter, took, mill);
-            if (remaining <= 0 || remaining > player.Library.Length || !PlayTookVendingActivation(caster, mill))
+            for (int step = 0; step < draws && ComboIntact(caster, pieces, []); step++)
             {
-                break;
+                int remaining = RequiredTookVendingDraws(caster, converter, took, mill);
+                if (remaining <= 0 || remaining > player.Library.Length || !PlayTookVendingActivation(caster, mill))
+                {
+                    break;
+                }
             }
+        }
+        finally
+        {
+            player.PreferredCounterTarget = previous;
         }
 
         Span<LifeChange> shots = stackalloc LifeChange[TableSimulator.SeatCount - 1];
         if (!mill && ComboIntact(caster, pieces, [])
-            && FindBallistaShots(caster, converter, shots, out int count, out int required, modeledReplacement: took))
+            && FindCounterShots(caster, converter, shots, out int count, out int required, modeledReplacement: took))
         {
-            ResolveBallistaShots(caster, converter, shots[..count], required, byCombo: true);
+            ResolveCounterShots(caster, converter, shots[..count], required, byCombo: true);
         }
 
         return true;
@@ -118,7 +130,7 @@ internal sealed partial class TableGame
         }
 
         Span<LifeChange> shots = stackalloc LifeChange[TableSimulator.SeatCount - 1];
-        if (!FindBallistaShots(caster, converter, shots, out _, out int required, checkCounters: false, modeledReplacement: took))
+        if (!FindCounterShots(caster, converter, shots, out _, out int required, checkCounters: false, modeledReplacement: took))
         {
             return -1;
         }

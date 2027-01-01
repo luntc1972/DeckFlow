@@ -47,7 +47,7 @@ internal sealed partial class GoldfishStackPilot
 
     private StackOutcome ResolveCreatureShot(Seat caster, Seat owner, Permanent target, Permanent source)
     {
-        // A final counter can kill the Ballista as a cost. Only the target must still be present.
+        // A final counter can kill the source as a cost. Only the target must still be present.
         if (!CanShootCreature(caster, owner, target, source))
         {
             return StackOutcome.AllTargetsIllegal;

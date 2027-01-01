@@ -41,7 +41,7 @@ internal sealed class GoldfishDeckFacts
         HasDoctorModels = Cards.Any(c => GoldfishPlayer.DoctorModel(c.Name) is not null);
         HasRalModels = Cards.Any(c => GoldfishPlayer.RalModel(c.Name) is not null);
         HasCounselModels = Cards.Any(c => GoldfishPlayer.CounselModel(c.Name) is not null);
-        HasWalkingBallista = Cards.Any(TableGame.IsWalkingBallista);
+        HasCounterDamage = Cards.Any(TableGame.IsCounterDamageSource);
         HasPrecombatEvasion = Cards.Any(card => card.Effects.Any(effect => effect.Evasion?.BeforeCombat == true));
         HasCommanderEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CommanderEntersOrAttacks));
         HasFirstChargeEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.FirstCharge));
@@ -142,7 +142,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasFirstTapUntap { get; }
     internal bool HasCounterRules { get; }
     internal bool HasCostReducers { get; }
-    internal bool HasWalkingBallista { get; }
+    internal bool HasCounterDamage { get; }
     internal bool HasPrecombatEvasion { get; }
     internal bool HasTokenEvents { get; }
 

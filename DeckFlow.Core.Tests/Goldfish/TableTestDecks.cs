@@ -29,6 +29,13 @@ internal static class TableTestDecks
         IsModelled = true,
     };
 
+    internal static GoldfishCounterDamage CounterDamage(bool growth)
+    {
+        var rule = GoldfishCardRules.Default.CounterDamageTemplate!;
+        string middle = growth ? rule.GrowthLine + "\n" : "";
+        return rule with { BoundText = $"{rule.EntryLine}\n{middle}{rule.DamageLine}", CanGrow = growth };
+    }
+
     /// <summary>Places a fixture creature on the specified seat's battlefield.</summary>
     internal static GoldfishPlayer.Permanent AddCreature(TableGame.Seat seat, GoldfishCard card)
     {

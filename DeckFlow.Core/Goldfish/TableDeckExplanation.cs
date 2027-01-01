@@ -37,7 +37,7 @@ public sealed record TableDeckExplanation(
             }
 
             var contributions = card.Effects.Select(FinishContribution).OfType<string>().ToList();
-            if (TableGame.IsWalkingBallista(card))
+            if (TableGame.IsCounterDamageSource(card))
             {
                 contributions.Add("turns +1/+1 counters into direct damage");
             }

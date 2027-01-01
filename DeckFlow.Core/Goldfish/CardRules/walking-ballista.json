@@ -1,0 +1,11 @@
+{
+  "card": "Walking Ballista",
+  "note": "Pay twice X for X counters. Pay four to grow or remove counters for one damage each.",
+  "counterDamage": {
+    "manaPerX": 2,
+    "addCounterCost": 4,
+    "damagePerCounter": 1,
+    "entryLine": "This creature enters with X +1/+1 counters on it.",
+    "damageLine": "Remove a +1/+1 counter from this creature: It deals 1 damage to any target."
+  }
+}

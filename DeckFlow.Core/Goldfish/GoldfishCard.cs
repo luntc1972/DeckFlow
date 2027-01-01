@@ -95,6 +95,11 @@ public sealed record GoldfishCard
     internal int? StartingLoyalty { get; init; }
     internal TableCounterspell.Profile? Counterspell { get; init; }
     internal TableRemoval.Interaction TableInteraction { get; init; }
+    internal GoldfishCounterDamage? CounterDamage { get; init; }
+
+    internal GoldfishCard WithCounterX(int x) =>
+        CounterDamage is { } rule ? this with { ManaValue = rule.ManaPerX * x } : this;
+
     internal GoldfishTargetProfile? TypedTarget { get; init; }
 
     internal (TableRemoval.Interaction Interaction, IReadOnlyList<GoldfishOracleLine> FrontLines)? WithoutNewRemoval { get; init; }

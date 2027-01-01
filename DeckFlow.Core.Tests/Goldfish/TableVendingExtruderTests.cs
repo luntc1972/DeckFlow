@@ -33,6 +33,19 @@ public sealed class TableVendingExtruderTests
         Toughness = 0,
     };
 
+    [Fact]
+    public void AddTableAttempts_MultipleCounterDamageSources_TriesEachDistinctPayoff()
+    {
+        var combo = new GoldfishCombo([Vending.Name, Manufactor.Name, Extruder.Name], GoldfishComboResult.Win);
+        var archer = Ballista with { Name = "Counter Archer" };
+        GoldfishCard[] cards = [Vending, Manufactor, Extruder, Ballista, archer, archer];
+
+        var attempts = GoldfishCombos.AddTableAttempts([], cards, [combo]);
+
+        Assert.Equal([Ballista.Name, archer.Name], attempts.Select(attempt => attempt.Payoff!).ToArray());
+        Assert.All(attempts, attempt => Assert.Equal(attempt.Payoff, attempt.CardNames[^1]));
+    }
+
     /// <summary>Checks that the catalog's win classification still requires an available supported table payoff.</summary>
     [Fact]
     public void BuildAttempts_VendingExtruderCatalogWin_RequiresProvedTablePayoff()
@@ -190,7 +203,7 @@ public sealed class TableVendingExtruderTests
         });
 
         Assert.Same(game.Seats[0], game.Winner);
-        Assert.True(game.WonByWalkingBallista);
+        Assert.True(game.WonByCounterDamage);
         Assert.Equal(TableLossCause.Combo, game.WinCause);
         Assert.Equal(0, pilot.LegacyDispatchAttempts);
         Assert.Null(pilot.StopReason);

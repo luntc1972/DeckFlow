@@ -408,7 +408,7 @@ public static partial class GoldfishCardProfiler
             // ProducedMana includes quoted chapter grants, even before the chapter resolves.
             profile = profile with { LandMana = IndependentSagaMana(frontLines) };
         }
-        profile = cardRules.Bind(profile, frontLines.Length, fact.FrontOracleText);
+        profile = cardRules.Bind(profile, frontLines.Length, fact.FrontOracleText, fact.ManaCost);
         return profile with { Counterspell = TableCounterspell.ReadProfile(profile) };
 
         // Both answer profiles must retain ownership after a saved reading selects the fallback.

@@ -19,6 +19,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         GoldfishLandActivation? LandActivation = null, GoldfishPrintedAbility? LandUpkeep = null, GoldfishSaga? Saga = null,
         ConditionalManaAbility? ConditionalMana = null, GoldfishComboPolicy? ComboPolicy = null,
         GoldfishCastingRestrictions.Rule? CastingRestriction = null, GoldfishTargetProfile? TargetedSpell = null,
+        GoldfishCounterDamage? CounterDamage = null,
         GoldfishCardSpellMode? SpellMode = null);
 
     internal Definition? Read(Stream stream, bool local)
@@ -84,10 +85,12 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             bool ritual = Has(root, "ritual");
             bool saga = Has(root, "saga");
             bool printed = Has(root, "abilities");
+            bool counterDamage = Has(root, "counterDamage");
             bool targetedSpell = Has(root, "targetedSpell");
             bool restriction = Has(root, "castingRestriction");
             bool clause = Has(root, "clause");
             Fields(root, "", conditionalMana ? ["card", "note", "enabled", "conditionalMana"]
+                : counterDamage ? ["card", "note", "enabled", "counterDamage"]
                 : targetedSpell ? ["card", "note", "enabled", "targetedSpell"]
                 : restriction ? ["card", "note", "enabled", "castingRestriction"]
                 : spellMode ? ["card", "note", "enabled", "spellMode"]
@@ -101,6 +104,21 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             string card = Text(root, "card", "");
             bool enabled = Flag(root, "enabled", "") ?? true;
             string note = enabled || Has(root, "note") ? Text(root, "note", "") : "";
+            if (counterDamage)
+            {
+                const string At = "counterDamage";
+                var item = Get(root, At);
+                Fields(item, At, local ? ["manaPerX", "addCounterCost", "damagePerCounter"]
+                    : ["manaPerX", "addCounterCost", "damagePerCounter", "entryLine", "damageLine"]);
+                int symbols = Count(item, "manaPerX", At, 3);
+                int growth = Has(item, "addCounterCost") ? Count(item, "addCounterCost", At, 100) : 0;
+                Count(item, "damagePerCounter", At, 1);
+                var template = local ? GoldfishCardRules.Default.CounterDamageTemplate : null;
+                string entry = template?.EntryLine ?? Text(item, "entryLine", At);
+                string damage = template?.DamageLine ?? Text(item, "damageLine", At);
+                return new(path, card, note, enabled, [], Digest(root), local,
+                    CounterDamage: new(symbols, growth, entry, damage));
+            }
             if (targetedSpell)
             {
                 return new(path, card, note, enabled, [], Digest(root), local,
