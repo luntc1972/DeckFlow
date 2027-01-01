@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using DeckFlow.Core.Manabase;
 using static DeckFlow.Core.Goldfish.GoldfishCardRuleReader;
+using ManaColor = DeckFlow.Core.Goldfish.GoldfishCard.ManaColor;
 
 namespace DeckFlow.Core.Goldfish;
 
@@ -77,6 +78,22 @@ public sealed class GoldfishCardRules
 
                     if (replacement.Enabled)
                     {
+                        if (bundled.Ritual is not null && replacement.Ritual is null)
+                        {
+                            errors.Add($"{replacement.Path} ritual — disable the whole card or retain its ritual.");
+                        }
+                        if (bundled.ChargeMana && !replacement.ChargeMana)
+                        {
+                            errors.Add($"{replacement.Path} chargeMana — disable the whole card or retain its charge ability.");
+                        }
+                        if (bundled.DamageManaColors != ManaColor.None && replacement.DamageManaColors == ManaColor.None)
+                        {
+                            errors.Add($"{replacement.Path} manaModes — disable the whole card or retain its mana modes.");
+                        }
+                        if (bundled.LandTrigger is not null && replacement.LandTrigger is null)
+                        {
+                            errors.Add($"{replacement.Path} landTrigger — disable the whole card or retain its land trigger.");
+                        }
                         if (bundled.LandEntry is not null && replacement.LandEntry is null)
                         {
                             errors.Add($"{replacement.Path} landEntry — disable the whole card or retain its land entry condition.");
@@ -194,15 +211,28 @@ public sealed class GoldfishCardRules
     internal GoldfishCard BindSparseRules(GoldfishCard card)
     {
         if (card.OracleText.Length != 0 || card.Lines.Count != 0 || card.Rules.Count != 0
-            || !_cards.TryGetValue(card.Name, out var definition) || definition.Local
-            || definition.Card != card.Name || !definition.Enabled)
+            || !_cards.TryGetValue(card.Name, out var definition) || definition.Card != card.Name)
         {
             return card;
         }
 
+        if (definition.Ritual is not null || (!definition.Enabled && Default._cards.GetValueOrDefault(card.Name)?.Ritual is not null))
+        {
+            return BindRitual(card, definition, sparse: true);
+        }
+        if (definition.Local || !definition.Enabled)
+        {
+            return card;
+        }
+        if (definition.ChargeMana || definition.DamageManaColors != ManaColor.None)
+        {
+            return BindManaModes(card, definition);
+        }
+
         var migrated = definition.Rules.Where(rule => rule.Actions[0].Token.HasValue
             || rule.Actions.Any(action => action.Action is GoldfishOperation.AddPowerPerArtifact or GoldfishOperation.AddSourceCounters)
-            || rule.When is GoldfishRuleEvent.ManaAbility or GoldfishRuleEvent.CastOrCopyInstantOrSorcery
+            || rule.When is GoldfishRuleEvent.ManaAbility or GoldfishRuleEvent.SpellResolution
+                or GoldfishRuleEvent.CastOrCopyInstantOrSorcery
                 or GoldfishRuleEvent.OpponentSearchesLibrary or GoldfishRuleEvent.OpponentDrawsSecondCard or GoldfishRuleEvent.CreatureDealsCombatDamageToYou
             || (rule.When == GoldfishRuleEvent.OpponentCastsSpell && rule.Actions[0].Action != GoldfishOperation.DrawUnlessPaid))
             .Select(rule => GoldfishStation.TryTier(rule.Line, out int tier, out _)
@@ -211,24 +241,127 @@ public sealed class GoldfishCardRules
         return migrated.Length == 0 ? card : card with { Rules = Array.AsReadOnly(migrated) };
     }
 
+    private static GoldfishCard BindRitual(GoldfishCard card, Definition definition, bool sparse = false)
+    {
+        if (!definition.Enabled)
+        {
+            return card with { Ritual = null, RitualMana = default };
+        }
+
+        // Untyped fixture spells may rely on the bundled identity. Printed and local cards need a spell type.
+        bool placeholder = sparse && !definition.Local && !card.IsPermanent && !card.IsLand && card.Types == default;
+        if ((!card.IsInstantOrSorcerySpell && !placeholder) || GoldfishRuleOwnership.HasExclusiveModel(card))
+        {
+            if (definition.Local)
+            {
+                throw new InvalidDataException($"{definition.Path} ritual — {card.Name} requires an instant or sorcery without a native model.");
+            }
+            return card;
+        }
+        return card with
+        {
+            Ritual = definition.Ritual,
+            RitualMana = default,
+            IsModelled = true,
+            SimulationNote = definition.Note,
+        };
+    }
+
+    private static GoldfishCard BindManaModes(GoldfishCard card, Definition definition) => card with
+    {
+        ChargeMana = definition.ChargeMana,
+        PermanentMana = definition.ChargeMana ? default : new GoldfishCard.Mana(ManaColor.Colorless | definition.DamageManaColors, 1),
+        DamageManaColors = definition.DamageManaColors,
+        IsModelled = true,
+        SimulationNote = definition.Note,
+    };
+
     internal GoldfishLandEntry? LandEntry(string name) =>
         _cards.TryGetValue(name, out var definition) && definition.Card == name && definition.Enabled
             ? definition.LandEntry : null;
 
+    internal GoldfishLandTrigger? LandTrigger(string name) =>
+        _cards.TryGetValue(name, out var definition) && definition.Card == name && definition.Enabled
+            ? definition.LandTrigger : null;
+
+    // A trailing proliferate instruction is already recognized by the generic parser.
+    // Transfer only this one effect so the preceding selection resolves first.
+    private static bool ReplacesProliferate(GoldfishCard card, GoldfishCardRule rule, string frontOracle)
+    {
+        if (!card.IsInstantOrSorcerySpell || card.WithoutNewRemoval is not null
+            || card.Lines is not [{ Status: GoldfishLineStatus.PartlyRead }]
+            || card.EffectLineIndexes is not [0] || card.Effects is not [var effect]
+            || effect != new GoldfishCard.Effect(GoldfishCard.EffectKind.Proliferate, GoldfishCard.Trigger.Resolution, 1)
+            || rule.When != GoldfishRuleEvent.SpellResolution
+            || !rule.Line.StartsWith("Look at the top ", StringComparison.Ordinal)
+            || !rule.Line.EndsWith(". Proliferate.", StringComparison.Ordinal)
+            || rule.Actions is not [{ Action: GoldfishOperation.LookAtTop }, { Action: GoldfishOperation.Proliferate }])
+        {
+            return false;
+        }
+
+        string printed = GoldfishReadingReader.NormalizeLine(frontOracle);
+        return printed == rule.Line || (printed.StartsWith(rule.Line + " (", StringComparison.Ordinal)
+            && GoldfishCardProfiler.RuleLine(printed) == rule.Line);
+    }
+
     internal GoldfishCard Bind(GoldfishCard card, int frontCount, string frontOracle)
     {
-        if (!_cards.TryGetValue(card.Name, out var definition) || definition.Card != card.Name || !definition.Enabled)
+        if (!_cards.TryGetValue(card.Name, out var definition) || definition.Card != card.Name)
         {
             return card;
         }
+        if (definition.Ritual is not null || (!definition.Enabled && Default._cards.GetValueOrDefault(card.Name)?.Ritual is not null))
+        {
+            return BindRitual(card, definition);
+        }
+        if (!definition.Enabled)
+        {
+            if (Default._cards.GetValueOrDefault(card.Name)?.Rules is [var shipped]
+                && ReplacesProliferate(card, shipped, frontOracle))
+            {
+                return card with
+                {
+                    Effects = [],
+                    EffectLineIndexes = [],
+                    Lines = [card.Lines[0] with { Status = GoldfishLineStatus.Unread }],
+                    IsModelled = card.HasModelledRole || card.SimulationNote is not null,
+                };
+            }
+            // ProducedMana includes the damaging colors. Disabling that mode must never make them free.
+            if (!Default._cards.TryGetValue(card.Name, out var bundled) || bundled.DamageManaColors == ManaColor.None)
+            {
+                return card;
+            }
+            var safe = (card.PermanentMana.Colors & ManaColor.Colorless) != 0
+                ? new GoldfishCard.Mana(ManaColor.Colorless, 1) : default;
+            return card with { PermanentMana = safe };
+        }
+        if (definition.ChargeMana || definition.DamageManaColors != ManaColor.None)
+        {
+            if (card.IsLand || !card.IsPermanent || !card.Types.HasFlag(GoldfishCard.CardType.Artifact)
+                || (definition.ChargeMana && card.IsCreature)
+                || card.ConditionalMana != GoldfishCard.ManaCondition.None || card.SacrificeMana.Amount != 0
+                || GoldfishRuleOwnership.HasExclusiveModel(card))
+            {
+                if (definition.Local)
+                {
+                    string field = definition.ChargeMana ? "chargeMana" : "manaModes";
+                    throw new InvalidDataException($"{definition.Path} {field} — {card.Name} requires a compatible artifact without conflicting mana abilities.");
+                }
+                return card;
+            }
+            return BindManaModes(card, definition);
+        }
 
-        if (definition.LandEntry is not null)
+        if (definition.LandEntry is not null || definition.LandTrigger is not null)
         {
             if (!card.HasLandFace && !card.IsLand)
             {
                 if (definition.Local)
                 {
-                    throw new InvalidDataException($"{definition.Path} landEntry — {card.Name} has no land face.");
+                    string field = definition.LandEntry is null ? "landTrigger" : "landEntry";
+                    throw new InvalidDataException($"{definition.Path} {field} — {card.Name} has no land face.");
                 }
                 return card;
             }
@@ -266,7 +399,14 @@ public sealed class GoldfishCardRules
 
             int index = matches[0];
             var line = lines[index];
-            if (card.IsLand || !card.IsPermanent)
+            if (rule.When == GoldfishRuleEvent.SpellResolution)
+            {
+                if (!card.IsInstantOrSorcerySpell)
+                {
+                    throw Invalid("spellResolution requires an instant or sorcery front face");
+                }
+            }
+            else if (card.IsLand || !card.IsPermanent)
             {
                 throw Invalid("only nonland permanents are supported");
             }
@@ -300,6 +440,11 @@ public sealed class GoldfishCardRules
             if (GoldfishRuleOwnership.OwnsNativeLine(card, rule.Line))
             {
                 throw Invalid("existing native ability owns this line");
+            }
+            if (ReplacesProliferate(card, rule, frontOracle))
+            {
+                card = card with { Effects = [], EffectLineIndexes = [] };
+                line = line with { Status = GoldfishLineStatus.Unread };
             }
             // A recognized Station tier is metadata, not an owner of the trigger body.
             bool Unclaimed(GoldfishOracleLine candidate) => candidate.Status == GoldfishLineStatus.Unread
@@ -378,9 +523,33 @@ public sealed class GoldfishCardRules
                 continue;
             }
 
+            if (d.Ritual is not null)
+            {
+                result.Add($"{owner} ritual {d.Note}");
+            }
+            if (d.ChargeMana)
+            {
+                result.Add($"{owner} chargeMana sunburst, remove a charge counter for one mana of any color");
+            }
+            if (d.DamageManaColors != ManaColor.None)
+            {
+                result.Add($"{owner} manaModes colorless or {d.DamageManaColors} for 1 damage");
+            }
             if (d.LandEntry is { } entry)
             {
                 result.Add($"{owner} landEntry {GoldfishCardRuleReader.RuleName(entry.Condition)}");
+            }
+
+            if (d.LandTrigger is { } trigger)
+            {
+                string when = trigger.UntappedOnly ? "entersUntapped" : "enters";
+                var action = trigger.Default.Actions[0];
+                result.Add($"{owner} landTrigger {when} {GoldfishCardRuleReader.RuleName(action.Action)} {action.Count}");
+                if (trigger.OnDescendShortfall is { } alternative)
+                {
+                    var mode = alternative.Actions[0];
+                    result.Add($"{owner} onDescendShortfall {GoldfishCardRuleReader.RuleName(mode.Action)} {mode.Count} above {trigger.LifeFloor} life");
+                }
             }
 
             foreach (var rule in d.Rules)

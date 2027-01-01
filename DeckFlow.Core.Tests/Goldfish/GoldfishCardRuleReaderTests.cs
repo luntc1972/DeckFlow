@@ -414,7 +414,40 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Talisman of Progress")]
+    [InlineData("Scout", "Creature")]
+    [InlineData("Scout", "Artifact Land")]
+    [InlineData("The Mind Stone", "Artifact")]
+    public void Validate_ManaModesOnInvalidSource_RejectsDefinition(string name, string type)
+    {
+        var rules = Read($$"""
+            { "card":"{{name}}", "note":"Check mana.",
+              "manaModes":{ "safe":"colorless", "damage":1, "colors":["blue","white"] } }
+            """);
+        var error = Assert.Throws<InvalidDataException>(() => rules.Validate([Entry("", type, name)]));
+        Assert.Contains("manaModes", error.Message);
+    }
+
+    [Fact]
+    public void Load_OverrideDropsManaModes_RejectsPartialReplacement()
+    {
+        var error = Assert.Throws<InvalidDataException>(() => Read(FileText.Replace("Scout", "Talisman of Progress")));
+        Assert.Contains("manaModes", error.Message);
+    }
+
+    [Theory]
+    [InlineData("""{"safe":"colorless","damage":1,"colors":["red","red"]}""")]
+    [InlineData("""{"safe":"colorless","damage":1,"colors":["blue","colorless"]}""")]
+    [InlineData("""{"safe":"colorless","damage":0,"colors":["red","green"]}""")]
+    [InlineData("""{"safe":"green","damage":1,"colors":["red","green"]}""")]
+    [InlineData("""{"safe":"colorless","damage":1,"colors":[]}""")]
+    public void Load_InvalidManaModes_RejectsDefinition(string modes)
+    {
+        var error = Assert.Throws<InvalidDataException>(() =>
+            Read($$"""{"card":"Fixture","note":"Check mana.","manaModes":{{modes}} }"""));
+        Assert.Contains("manaModes", error.Message);
+    }
+
+    [Theory]
     [InlineData("Gandalf the White")]
     [InlineData("Bristly Bill, Spine Sower")]
     public void Profile_NativeOrDirectHook_RejectsRule(string name)

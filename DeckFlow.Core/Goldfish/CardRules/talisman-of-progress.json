@@ -1,0 +1,12 @@
+{
+  "card": "Talisman of Progress",
+  "note": "Produces colorless mana safely or deals one damage for white or blue mana.",
+  "manaModes": {
+    "safe": "colorless",
+    "damage": 1,
+    "colors": [
+      "white",
+      "blue"
+    ]
+  }
+}

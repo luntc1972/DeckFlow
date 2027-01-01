@@ -116,7 +116,7 @@ internal sealed class GoldfishHealthRecorder(GoldfishDeck deck)
         _unspent = player.Mana.Available;
         _topdeckThisTurn = player.Hand.Count <= 1;
         _floodThisTurn = _unspent >= 3 && player.Hand.All(id =>
-            player.Card(id).IsLand || player.Card(id).HasLandFace || player.Card(id).RitualMana.Amount > 0);
+            player.Card(id).IsLand || player.Card(id).HasLandFace || player.Card(id).IsRitual);
     }
 
     /// <summary>Records the result of cleanup discard in the current turn's diagnostics.</summary>

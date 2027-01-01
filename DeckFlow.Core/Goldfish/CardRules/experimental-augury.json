@@ -1,0 +1,23 @@
+{
+  "card": "Experimental Augury",
+  "note": "Take the first card, bottom the other cards in order, then proliferate.",
+  "rules": [
+    {
+      "line": "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order. Proliferate.",
+      "when": "spellResolution",
+      "do": [
+        {
+          "action": "lookAtTop",
+          "count": 3,
+          "find": "any",
+          "pick": "first",
+          "take": 1,
+          "rest": "bottom"
+        },
+        {
+          "action": "proliferate"
+        }
+      ]
+    }
+  ]
+}

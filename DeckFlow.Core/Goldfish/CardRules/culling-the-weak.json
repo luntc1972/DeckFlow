@@ -1,0 +1,9 @@
+{
+  "card": "Culling the Weak",
+  "note": "Sacrifices a creature as an additional cost and adds four black mana on resolution.",
+  "ritual": {
+    "color": "black",
+    "amount": 4,
+    "additionalCost": "sacrificeCreature"
+  }
+}

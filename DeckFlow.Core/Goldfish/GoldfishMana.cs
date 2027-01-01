@@ -12,9 +12,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     private Mana[] _sources = new Mana[104];
     private GoldfishPlayer.Permanent?[] _owners = new GoldfishPlayer.Permanent?[104];
     private int[] _spent = new int[104];
-    private bool[] _talismanSources = new bool[104];
-    private Mana[] _talismanUsed = [];
-    private int[] _talismanAssigned = [];
+    private ManaColor[] _damageColors = new ManaColor[104];
+    private bool _hasDamageMana;
+    private Mana[] _damageSources = [];
+    private int[] _damageAssigned = [];
     private readonly List<Mana> _floating = [];
     private int _sourceCount;
     private bool _usesConditionalMana;
@@ -103,7 +104,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     /// <summary>Tests or commits a mana payment, accounting for tax, life, convoke, and reserves.</summary>
     internal bool Pay(Cost cost, int tax = 0, bool spend = true, Cost? reserve = null, ReadOnlySpan<int> unavailable = default,
         int effectLife = 0, bool convoke = false, bool persistentReserve = true, bool untappedOnly = false,
-        bool allowReadyConvoke = false, Span<int> manaLeft = default)
+        bool allowReadyConvoke = false, Span<int> manaLeft = default, GoldfishPlayer.Permanent? sacrifice = null)
     {
         if (spend)
         {
@@ -118,7 +119,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         int life = (int)Math.Ceiling(player.Driver.Life) - 1 - effectLife;
         bool keepsReserveUntapped = persistentReserve && player.Driver.KeepsReserveUntapped;
         if (!TryPreparePayment(cost, tax, reserve, life, keepsReserveUntapped, unavailable, convoke, untappedOnly,
-            allowReadyConvoke, null, out int manaSources, out int pain))
+            allowReadyConvoke, null, out int manaSources, out int pain, sacrifice))
         {
             return false;
         }
@@ -129,7 +130,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             return true;
         }
 
-        PaidColorCount = player.HasManaModels ? SunburstColors(manaSources) : 0;
+        PaidColorCount = player.HasChargeMana ? SunburstColors(cost, tax, manaSources) : 0;
         _paidWithLegendaryMana = cost.LegendarySpell && _hasLegendaryColorChoice && UseLegendaryColorChoice(cost, tax, life);
         int floatingCount = _floating.Count;
         int treasureSpent = 0;
@@ -159,7 +160,23 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             }
             else if (i == floatingCount)
             {
-                Treasure -= used;
+                if (sacrifice?.ResourceToken == GoldfishTokenType.Treasure)
+                {
+                    int needed = used;
+                    for (int j = player.Board.Count - 1; j >= 0 && needed > 0; j--)
+                    {
+                        var token = player.Board[j];
+                        if (token != sacrifice && AvailableTreasure(token, null))
+                        {
+                            player.Remove(token);
+                            needed--;
+                        }
+                    }
+                }
+                else
+                {
+                    Treasure -= used;
+                }
                 treasureSpent = used;
             }
             else if (_owners[i] is { } owner)
@@ -170,7 +187,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                     continue;
                 }
 
-                if (!_sources[i].UrzaTap && owner.Card.Name == "Pentad Prism")
+                if (_sources[i].ConsumesCharge)
                 {
                     owner.Charge -= used;
                     continue;
@@ -181,7 +198,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                     player.Tap(helper);
                 }
 
-                if (owner.Land && owner.Tapped && player.CanSacrificeLandForMana)
+                if (owner.Land && owner.Tapped && player.LandSacrificeColors != ManaColor.None)
                 {
                     player.Remove(owner);
                 }
@@ -218,36 +235,33 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     /// <summary>Use the same source order for ritual forecasts and committed payments.</summary>
     private bool TryPreparePayment(Cost cost, int tax, Cost? reserve, int life, bool keepsReserveUntapped,
         ReadOnlySpan<int> unavailable, bool convoke, bool untappedOnly, bool allowReadyConvoke,
-        RitualSources? forecast, out int manaSources, out int pain)
+        RitualSources? forecast, out int manaSources, out int pain, GoldfishPlayer.Permanent? sacrifice)
     {
         pain = 0;
         int floatingCount = forecast?.Floating.Count ?? _floating.Count;
         bool tapTreasures = CanTapTokenMana && (forecast?.Treasure ?? Treasure) > 0;
-        manaSources = PreparePayment(cost, reserve, unavailable, convoke, untappedOnly, allowReadyConvoke, tapTreasures, forecast);
-        if (!CanPayWithOptions(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount))
+        manaSources = PreparePayment(cost, reserve, unavailable, convoke, untappedOnly, allowReadyConvoke, tapTreasures, forecast, sacrifice);
+        if (CanPayWithOptions(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount)
+            && SurvivesPayment(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount, out pain))
         {
-            if (!tapTreasures)
-            {
-                return false;
-            }
-
-            // Try the printed Treasure ability when preserving all Treasures could not fund the payment.
-            manaSources = PreparePayment(cost, reserve, unavailable, convoke, untappedOnly, allowReadyConvoke, tapTreasures: false, forecast);
-            if (!CanPayWithOptions(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount))
-            {
-                return false;
-            }
+            return true;
+        }
+        if (!tapTreasures)
+        {
+            return false;
         }
 
-        pain = player.HasManaModels ? TalismanDamage(cost, tax, life, manaSources, floatingCount) : 0;
-        return pain == 0 || pain + cost.Life <= life;
+        // Using a Treasure's printed ability may replace a lethal colored mode with a safe one.
+        manaSources = PreparePayment(cost, reserve, unavailable, convoke, untappedOnly, allowReadyConvoke, tapTreasures: false, forecast, sacrifice);
+        return CanPayWithOptions(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount)
+            && SurvivesPayment(cost, tax, reserve, life, manaSources, keepsReserveUntapped, floatingCount, out pain);
     }
 
     /// <summary>Collects sources eligible for the contemplated payment and adds supported alternatives.</summary>
     private int PreparePayment(Cost cost, Cost? reserve, ReadOnlySpan<int> unavailable, bool convoke,
-        bool untappedOnly, bool allowReadyConvoke, bool tapTreasures, RitualSources? forecast)
+        bool untappedOnly, bool allowReadyConvoke, bool tapTreasures, RitualSources? forecast, GoldfishPlayer.Permanent? sacrifice)
     {
-        Refresh(unavailable, tapTreasures, cost, reserve, forecast);
+        Refresh(unavailable, tapTreasures, cost, reserve, forecast, sacrifice);
         if (untappedOnly)
         {
             _sources.AsSpan(0, _floating.Count).Clear();
@@ -309,7 +323,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         do
         {
             AddForecastFloating(new Mana(ManaColor.Black, usable), index);
-            if (CanPay(cost, tax, reserve, life, persistentReserve: persistent, floatingCount: index + 1))
+            if (CanPay(cost, tax, reserve, life, persistentReserve: persistent, floatingCount: index + 1)
+                && SurvivesPayment(cost, tax, reserve, life, _sourceCount, persistent, index + 1, out _))
             {
                 return true;
             }
@@ -372,7 +387,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         bool table = player.Driver.KeepsReserveUntapped;
         int life = (int)Math.Ceiling(player.Driver.Life) - 1;
         int floatingCount = _floating.Count;
-        RitualSources? forecast = _groups is null ? null : new(_floating, Treasure);
+        bool tracksCreatures = player.Hand.Any(id => player.Card(id).Ritual?.SacrificeCreature == true);
+        RitualSources? forecast = _groups is null && !tracksCreatures ? null : new(_floating, Treasure);
         if (forecast is null)
         {
             Refresh(unavailable);
@@ -385,13 +401,25 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 
         // Spend only scratch mana until a hand-order sequence pays for the follow-up.
         List<int> plan = [];
+        bool landGrantPlanned = false;
         foreach (int id in player.Hand)
         {
             GoldfishCard card = player.Card(id);
-            Mana output = player.RitualForecast(card);
-            if (output.Amount <= 0 || id == excluded || pending.Contains(id) || !player.CanCastManaModel(id))
+            Mana output = player.RitualForecast(card, forecast?.Sacrificed);
+            if (output.Amount <= 0 || id == excluded || pending.Contains(id)
+                || (landGrantPlanned && card.Ritual?.SacrificeLandUntilEndOfTurn == true))
             {
                 continue;
+            }
+
+            GoldfishPlayer.Permanent? victim = null;
+            if (card.Ritual?.SacrificeCreature == true)
+            {
+                victim = player.RitualSacrifice(forecast!.Sacrificed);
+                if (victim is null)
+                {
+                    continue;
+                }
             }
 
             int lifeLoss = GoldfishPolicy.LifeLoss(player, id);
@@ -402,18 +430,34 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 
             Cost ritualCost = player.CostToPay(id, out int ritualTax);
             if (!CanPayRitualPlanCost(ritualCost, ritualTax, table ? reserve : null, life - lifeLoss,
-                table, floatingCount, unavailable, forecast, out int pain))
+                table, floatingCount, unavailable, forecast, out int pain, victim))
             {
                 continue;
             }
 
             plan.Add(id);
+            // A second grant cannot create another set of lands. A sacrificed creature also loses its mana ability.
+            landGrantPlanned |= card.Ritual?.SacrificeLandUntilEndOfTurn == true;
+            if (victim is not null)
+            {
+                if (AvailableTreasure(victim, forecast))
+                {
+                    forecast!.Treasure--;
+                }
+                forecast!.Sacrifice(victim);
+            }
             if (forecast is null)
             {
                 SpendForecastMana(output, ref floatingCount);
             }
             else
             {
+                // Keep the grant attached to each land. A creature cost can consume an animated land first.
+                if (card.Ritual?.SacrificeLandUntilEndOfTurn == true)
+                {
+                    forecast.LandSacrificeColors = output.Colors;
+                    output = default;
+                }
                 SpendGroupedForecast(forecast, output);
                 floatingCount = forecast.Floating.Count;
             }
@@ -456,21 +500,21 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     {
         Array.Copy(_sources, index, _sources, index + 1, last - index);
         _sources[index] = mana;
-        if (player.HasManaModels)
+        if (_hasDamageMana)
         {
-            Array.Copy(_talismanSources, index, _talismanSources, index + 1, last - index);
-            _talismanSources[index] = false;
+            Array.Copy(_damageColors, index, _damageColors, index + 1, last - index);
+            _damageColors[index] = ManaColor.None;
         }
     }
 
     /// <summary>Checks a forecast payment against the life left after earlier rituals.</summary>
     private bool CanPayRitualPlanCost(Cost cost, int tax, Cost? reserve, int life, bool table, int floatingCount,
-        ReadOnlySpan<int> unavailable, RitualSources? forecast, out int pain)
+        ReadOnlySpan<int> unavailable, RitualSources? forecast, out int pain, GoldfishPlayer.Permanent? sacrifice = null)
     {
         if (forecast is not null)
         {
             return TryPreparePayment(cost, tax, reserve, life, table, unavailable, convoke: false, untappedOnly: false,
-                allowReadyConvoke: false, forecast, out _, out pain);
+                allowReadyConvoke: false, forecast, out _, out pain, sacrifice);
         }
 
         pain = 0;
@@ -479,8 +523,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             return false;
         }
 
-        pain = player.HasManaModels ? TalismanDamage(cost, tax, life, _sourceCount, floatingCount) : 0;
-        return pain == 0 || pain + cost.Life <= life;
+        return SurvivesPayment(cost, tax, reserve, life, _sourceCount, table, floatingCount, out pain);
     }
 
     /// <summary>Pays for and casts the selected rituals in their planned order.</summary>
@@ -488,8 +531,11 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     {
         foreach (int id in rituals)
         {
-            if (player.Driver.Finished || !player.CanCastManaModel(id) || !Pay(player.CostToPay(id, out int tax), tax, reserve: reserve,
-                unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player, id))
+            bool needsCreature = player.Card(id).Ritual?.SacrificeCreature == true;
+            var victim = needsCreature ? player.RitualSacrifice() : null;
+            if (player.Driver.Finished || (needsCreature && victim is null)
+                || !Pay(player.CostToPay(id, out int tax), tax, reserve: reserve,
+                    unavailable: unavailable, effectLife: GoldfishPolicy.LifeLoss(player, id), sacrifice: victim)
                 || !player.Cast(id))
             {
                 return false;
@@ -548,6 +594,35 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                     && TryPayWithReserve(cost, reserve, tax, life, manaSources, persistentReserve, floatingCount)));
     }
 
+    /// <summary>Checks the chosen allocation before any taps or discards, including the life needed for a reserve.</summary>
+    private bool SurvivesPayment(Cost cost, int tax, Cost? reserve, int life, int manaSources,
+        bool persistentReserve, int floatingCount, out int damage)
+    {
+        damage = 0;
+        if (!_hasDamageMana)
+        {
+            return true;
+        }
+
+        if (CanSurviveAllocation(out damage))
+        {
+            return true;
+        }
+
+        // A generic payment can consume the only safe source of a reserved color. Match both costs together once.
+        return reserve is not null
+            && TryPayWithReserve(cost, reserve, tax, life, manaSources, persistentReserve, floatingCount)
+            && CanSurviveAllocation(out damage);
+
+        bool CanSurviveAllocation(out int paymentDamage)
+        {
+            paymentDamage = ManaDamage(_sources.AsSpan(0, _sourceCount), _spent, cost, tax, life, manaSources, floatingCount);
+            int left = life - cost.Life - paymentDamage;
+            return left >= 0 && (reserve is null
+                || LeavesAnswer(reserve, left, manaSources, persistentReserve, floatingCount, checkDamage: true));
+        }
+    }
+
     /// <summary>Tries an alternative allocation that keeps the selected answer affordable.</summary>
     private bool TryPayWithReserve(Cost cost, Cost reserve, int tax, int life, int manaSources, bool persistentReserve, int floatingCount)
     {
@@ -581,7 +656,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         {
             if (_spent[i] != 0)
             {
-                usable[i] = default;
+                // Charge counters persist independently, unlike mana from a tap ability.
+                usable[i] = usable[i].ConsumesCharge ? usable[i] with { Amount = usable[i].Amount - _spent[i] } : default;
             }
         }
 
@@ -591,7 +667,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     }
 
     /// <summary>Checks whether unspent eligible sources can still pay for the reserved answer.</summary>
-    private bool LeavesAnswer(Cost cost, int life, int manaSources, bool persistentReserve, int floatingCount)
+    private bool LeavesAnswer(Cost cost, int life, int manaSources, bool persistentReserve, int floatingCount,
+        bool checkDamage = false)
     {
         if (cost.Generic + cost.Symbols.Count > Total() - SpentTotal())
         {
@@ -605,13 +682,14 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         var conditions = ConditionsAfterPayment(floatingCount, manaSources);
         for (int i = 0; i < manaSources; i++)
         {
-            remaining[i] = persistentReserve && (i < floatingCount || (i > floatingCount && _spent[i] > 0))
+            remaining[i] = persistentReserve && (i < floatingCount || (i > floatingCount && _spent[i] > 0 && !_sources[i].ConsumesCharge))
                 ? default
                 : RemainingMana(i, conditions);
         }
 
         SetLegendaryColorChoices(remaining, cost.LegendarySpell);
-        return ManaPayment.TryPay(remaining, cost, spent, life);
+        return ManaPayment.TryPay(remaining, cost, spent, life)
+            && (!checkDamage || ManaDamage(remaining, spent, cost, 0, life, manaSources, floatingCount) + cost.Life <= life);
     }
 
     /// <summary>Allows restricted colored mana for legendary spells while retaining colorless mode.</summary>
@@ -672,6 +750,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     internal bool CanTapLegendaryCreature => player.AfterCombat && player.HasLegendaryCreatureMana
         && player.Board.Exists(source => source.Card.Effects.Any(effect =>
             effect.Kind == EffectKind.LegendaryCreatureMana && source.IsActive(effect)));
+
+    private bool AvailableTreasure(GoldfishPlayer.Permanent token, RitualSources? forecast) =>
+        token.ResourceToken == GoldfishTokenType.Treasure && !token.Tapped && player.Ready(token)
+        && forecast?.Spent.Contains(token) != true;
 
     /// <summary>Identifies an owner that is sacrificed instead of tapped when used for mana.</summary>
     private static bool SacrificesForMana(GoldfishPlayer.Permanent owner) =>
@@ -734,39 +816,61 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 
     /// <summary>Rebuilds the source list from floating mana, resources, and usable permanents.</summary>
     private void Refresh(ReadOnlySpan<int> unavailable = default, bool tapTreasures = false, Cost? cost = null,
-        Cost? reserve = null, RitualSources? forecast = null)
+        Cost? reserve = null, RitualSources? forecast = null, GoldfishPlayer.Permanent? sacrifice = null)
     {
         _sourceCount = 0;
         _additionalTaps?.Clear();
         _usesConditionalMana = false;
+        _hasDamageMana = false;
         _hasLegendaryColorChoice = false;
         foreach (Mana mana in forecast?.Floating ?? _floating)
         {
             Add(mana);
         }
 
-        Add(new Mana(AnyColor, tapTreasures ? 0 : forecast?.Treasure ?? Treasure));
+        int treasure = tapTreasures ? 0 : forecast?.Treasure ?? Treasure;
+        if (treasure > 0 && sacrifice is not null && AvailableTreasure(sacrifice, forecast))
+        {
+            treasure--;
+        }
+        Add(new Mana(AnyColor, treasure));
         bool canTapLegendary = CanTapLegendaryCreature;
         bool canTapArtifact = player.HasArtifactBlueMana && player.Board.Exists(source => source.Card.Effects.Any(effect =>
             effect.Kind == EffectKind.ArtifactBlueMana && source.IsActive(effect)));
         int? artifacts = null;
         ManaColor? legendary = null;
         bool canTapTokens = CanTapTokenMana;
+        ManaColor landSacrifice = player.LandSacrificeColors | (forecast?.LandSacrificeColors ?? ManaColor.None);
         foreach (var permanent in player.Board)
         {
-            if (unavailable.Contains(permanent.Id) || forecast?.Spent.Contains(permanent) == true)
+            if (unavailable.Contains(permanent.Id) || forecast?.Sacrificed?.Contains(permanent) == true)
             {
                 continue;
             }
 
-            if (permanent.Tapped && permanent.Land && player.CanSacrificeLandForMana)
+            // Removing counters is independent of tapping the same artifact for another ability.
+            if (permanent.Card.ChargeMana && !permanent.Land)
             {
-                Add(new Mana(ManaColor.Black, 1), permanent);
+                int charge = permanent.Charge - (forecast?.ChargeSpent.GetValueOrDefault(permanent) ?? 0);
+                if (charge > 0)
+                {
+                    Add(new Mana(AnyColor, charge) { ConsumesCharge = true }, permanent);
+                }
+            }
+
+            if (forecast?.Spent.Contains(permanent) == true)
+            {
+                continue;
+            }
+
+            if (permanent.Tapped && permanent.Land && landSacrifice != ManaColor.None && permanent != sacrifice)
+            {
+                Add(new Mana(landSacrifice, 1), permanent);
                 continue;
             }
 
             GoldfishCard card = permanent.Card;
-            if (permanent.Tapped && card.Name != "Pentad Prism")
+            if (permanent.Tapped)
             {
                 continue;
             }
@@ -776,18 +880,6 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 ManaCondition.Metalcraft => (artifacts ??= player.ArtifactCount) >= 3 ? card.PermanentMana : default,
                 _ => permanent.Land ? card.LandMana : card.PermanentMana.Amount > 0 ? card.PermanentMana : card.SacrificeMana,
             };
-            if (player.HasManaModels && !permanent.Land)
-            {
-                mana = card.Name switch
-                {
-                    "Talisman of Progress" => new Mana(ManaColor.Colorless | ManaColor.White | ManaColor.Blue, 1),
-                    "Talisman of Hierarchy" => new Mana(ManaColor.Colorless | ManaColor.White | ManaColor.Black, 1),
-                    "Talisman of Creativity" => new Mana(ManaColor.Colorless | ManaColor.Blue | ManaColor.Red, 1),
-                    "Pentad Prism" => new Mana(AnyColor, permanent.Charge),
-                    _ => mana,
-                };
-            }
-
             if (!permanent.Land && card.Rules.Count > 0 && NeedsCreatureTap(permanent) && player.Ready(permanent))
             {
                 mana = WithCreatureMana(permanent, unavailable, forecast, canTapTokens, canTapArtifact);
@@ -811,7 +903,9 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             }
             else
             {
-                bool nativeReady = mana.Amount > 0 && mana.Colors != ManaColor.None && player.Ready(permanent);
+                // A creature can tap before being sacrificed for the spell, but cannot be sacrificed twice.
+                bool nativeReady = mana.Amount > 0 && mana.Colors != ManaColor.None && player.Ready(permanent)
+                    && (permanent != sacrifice || !SacrificesForMana(permanent));
                 bool inTreasurePool = permanent.ResourceToken == GoldfishTokenType.Treasure && !tapTreasures && player.Ready(permanent);
                 if (canTapArtifact && permanent.Artifact && !inTreasurePool)
                 {
@@ -819,11 +913,12 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                         : mana.Amount == 1 && !SacrificesForMana(permanent) && !mana.LegendaryColorChoice
                             ? mana with { Colors = mana.Colors | ManaColor.Blue }
                             : mana with { UrzaBlueAlternative = true };
-                    Add(available, permanent);
+                    // The independent blue tap ability is always safe, even if the printed blue mode deals damage.
+                    Add(available, permanent, card.DamageManaColors & ~ManaColor.Blue);
                 }
                 else if (nativeReady)
                 {
-                    Add(mana, permanent);
+                    Add(mana, permanent, card.DamageManaColors);
                 }
             }
         }
@@ -902,8 +997,9 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         return new Mana(AnyColor, 1);
     }
 
-    /// <summary>Rechecks selected mana with each Talisman restricted to colorless, charging only needed colors.</summary>
-    private int TalismanDamage(Cost cost, int tax, int life, int manaSources, int floatingCount)
+    /// <summary>Restrict selected sources to safe modes and charge only unavoidable uses of their damaging colors.</summary>
+    private int ManaDamage(ReadOnlySpan<Mana> sources, ReadOnlySpan<int> spent, Cost cost, int tax, int life,
+        int manaSources, int floatingCount)
     {
         if (cost.Symbols.Count == 0)
         {
@@ -911,83 +1007,141 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         }
 
         int first = floatingCount + 1;
-        while (first < manaSources && !SpentTalisman(first))
+        while (first < manaSources && (spent[first] == 0 || _damageColors[first] == ManaColor.None))
         {
             first++;
         }
-
-        if (first == manaSources)
+        if (first >= manaSources)
         {
             return 0;
         }
 
-        if (_sourceCount > ManaPayment.StackSourceLimit && _talismanUsed.Length < _sourceCount)
+        if (sources.Length > ManaPayment.StackSourceLimit && _damageSources.Length < sources.Length)
         {
-            _talismanUsed = new Mana[_sources.Length];
-            _talismanAssigned = new int[_sources.Length];
+            _damageSources = new Mana[_sources.Length];
+            _damageAssigned = new int[_sources.Length];
         }
 
-        Span<Mana> used = _sourceCount <= ManaPayment.StackSourceLimit
-            ? stackalloc Mana[_sourceCount] : _talismanUsed.AsSpan(0, _sourceCount);
-        Span<int> assigned = _sourceCount <= ManaPayment.StackSourceLimit
-            ? stackalloc int[_sourceCount] : _talismanAssigned.AsSpan(0, _sourceCount);
-        for (int i = 0; i < _sourceCount; i++)
+        Span<Mana> used = sources.Length <= ManaPayment.StackSourceLimit
+            ? stackalloc Mana[sources.Length] : _damageSources.AsSpan(0, sources.Length);
+        Span<int> assigned = sources.Length <= ManaPayment.StackSourceLimit
+            ? stackalloc int[sources.Length] : _damageAssigned.AsSpan(0, sources.Length);
+        for (int i = 0; i < sources.Length; i++)
         {
-            used[i] = _sources[i] with { Amount = _spent[i] };
+            used[i] = sources[i] with { Amount = spent[i] };
         }
 
-        int pain = 0;
+        int damage = 0;
         for (int i = first; i < manaSources; i++)
         {
-            if (SpentTalisman(i))
+            if (spent[i] == 0 || _damageColors[i] == ManaColor.None || sources[i].UrzaTap)
             {
-                var colored = used[i];
-                used[i] = new Mana(ManaColor.Colorless, 1);
-                if (!ManaPayment.TryPay(used, cost, assigned, life, tax))
+                continue;
+            }
+
+            var full = used[i];
+            used[i] = full with { Colors = full.Colors & ~_damageColors[i] };
+            if (!ManaPayment.TryPay(used, cost, assigned, life, tax))
+            {
+                used[i] = full;
+                damage++;
+            }
+        }
+
+        return damage;
+    }
+
+    /// <summary>Counts distinct colors spent, honoring required symbols before assigning generic mana.</summary>
+    private int SunburstColors(Cost cost, int tax, int manaSources)
+    {
+        Span<bool> possible = stackalloc bool[32];
+        possible.Clear();
+        possible[0] = true;
+        int best = 0;
+        if (cost.Symbols.Count == 0)
+        {
+            return CountGeneric(_spent, possible);
+        }
+
+        // Replay only the units actually spent, including any convoke used to satisfy symbols.
+        // This retains the payment solver's hybrid choices without spending a unit twice.
+        Span<Mana> paid = _sourceCount <= ManaPayment.StackSourceLimit
+            ? stackalloc Mana[_sourceCount] : new Mana[_sourceCount];
+        Span<int> generic = _sourceCount <= ManaPayment.StackSourceLimit
+            ? stackalloc int[_sourceCount] : new int[_sourceCount];
+        Span<int> sources = cost.Symbols.Count <= ManaPayment.StackSourceLimit
+            ? stackalloc int[cost.Symbols.Count] : new int[cost.Symbols.Count];
+        for (int i = 0; i < _sourceCount; i++)
+        {
+            paid[i] = _sources[i] with { Amount = _spent[i] };
+        }
+        if (!ManaPayment.TryPay(paid, cost, generic, int.MaxValue, tax, sources))
+        {
+            throw new InvalidOperationException("The committed payment cannot satisfy its own mana cost.");
+        }
+
+        for (int i = 0; i < sources.Length; i++)
+        {
+            int source = sources[i];
+            if (source >= 0 && source < manaSources)
+            {
+                generic[source]--;
+                Include(possible, paid[source].Colors & cost.Symbols[i].Colors, 1);
+            }
+        }
+        return CountGeneric(generic, possible);
+
+        int CountGeneric(ReadOnlySpan<int> spent, Span<bool> masks)
+        {
+            for (int i = 0; i < manaSources; i++)
+            {
+                ManaColor colors = _sources[i].Colors;
+                if (spent[i] > 0 && (colors & ManaColor.Colorless) == 0)
                 {
-                    used[i] = colored;
-                    pain++;
+                    Include(masks, colors, spent[i]);
+                }
+            }
+            return best;
+        }
+
+        // Each unit can add one new color to any already achievable subset of the five colors.
+        void Include(Span<bool> possible, ManaColor colors, int amount)
+        {
+            int options = (int)(colors & AnyColor);
+            int units = Math.Min(amount, System.Numerics.BitOperations.PopCount((uint)options));
+            for (int unit = 0; unit < units; unit++)
+            {
+                for (int mask = possible.Length - 1; mask >= 0; mask--)
+                {
+                    if (!possible[mask])
+                    {
+                        continue;
+                    }
+                    for (int choices = options & ~mask; choices != 0; choices &= choices - 1)
+                    {
+                        int next = mask | (choices & -choices);
+                        possible[next] = true;
+                        best = Math.Max(best, System.Numerics.BitOperations.PopCount((uint)next));
+                    }
                 }
             }
         }
-
-        return pain;
     }
-
-    /// <summary>Chooses distinct colors where possible for the two generic mana spent on Pentad Prism.</summary>
-    private int SunburstColors(int manaSources)
-    {
-        ManaColor colors = ManaColor.None;
-        int coloredUnits = 0;
-        for (int i = 0; i < manaSources; i++)
-        {
-            if (_spent[i] > 0 && (_sources[i].Colors & AnyColor) != 0 && (_sources[i].Colors & ManaColor.Colorless) == 0)
-            {
-                colors |= _sources[i].Colors;
-                coloredUnits += _spent[i];
-            }
-        }
-
-        return Math.Min(2, Math.Min(coloredUnits, System.Numerics.BitOperations.PopCount((uint)colors)));
-    }
-
-    /// <summary>Identifies selected Talisman mana that may cost life.</summary>
-    private bool SpentTalisman(int index) => _spent[index] > 0 && !_sources[index].UrzaTap && _talismanSources[index];
 
     /// <summary>Appends a mana source and records the permanent that provides it when applicable.</summary>
-    private void Add(Mana mana, GoldfishPlayer.Permanent? owner = null)
+    private void Add(Mana mana, GoldfishPlayer.Permanent? owner = null, ManaColor damageColors = ManaColor.None)
     {
         if (_sourceCount == _sources.Length)
         {
             Array.Resize(ref _sources, _sourceCount * 2);
             Array.Resize(ref _owners, _sources.Length);
             Array.Resize(ref _spent, _sources.Length);
-            Array.Resize(ref _talismanSources, _sources.Length);
+            Array.Resize(ref _damageColors, _sources.Length);
         }
 
         _sources[_sourceCount] = mana;
-        _talismanSources[_sourceCount] = owner?.Card.Name is
-            "Talisman of Progress" or "Talisman of Hierarchy" or "Talisman of Creativity";
+        _damageColors[_sourceCount] = damageColors;
+        _hasDamageMana |= damageColors != ManaColor.None;
         _owners[_sourceCount++] = owner;
         _usesConditionalMana |= owner is { Card.ConditionalMana: not ManaCondition.None };
         _hasLegendaryColorChoice |= mana.LegendaryColorChoice;

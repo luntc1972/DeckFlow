@@ -1,0 +1,12 @@
+{
+  "card": "Talisman of Resilience",
+  "note": "Produces colorless mana safely or deals one damage for black or green mana.",
+  "manaModes": {
+    "safe": "colorless",
+    "damage": 1,
+    "colors": [
+      "black",
+      "green"
+    ]
+  }
+}

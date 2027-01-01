@@ -9,7 +9,8 @@ internal static class ManaPayment
     internal const int StackSourceLimit = 128;
 
     /// <summary>Attempts to pay a cost and records how much each source contributes.</summary>
-    internal static bool TryPay(ReadOnlySpan<Mana> sources, Cost cost, Span<int> spent, int life, int extraGeneric = 0)
+    internal static bool TryPay(ReadOnlySpan<Mana> sources, Cost cost, Span<int> spent, int life, int extraGeneric = 0,
+        Span<int> symbolSources = default)
     {
         if (!cost.IsPayable || (cost.Life > 0 && cost.Life > life))
         {
@@ -20,7 +21,9 @@ internal static class ManaPayment
         long available = AvailableUnits(sources);
 
         spent.Clear();
-        return Match(sources, cost.Symbols, spent, 0, generic, available);
+        // Two-brid symbols paid as generic have no required source.
+        symbolSources.Fill(-1);
+        return Match(sources, cost.Symbols, spent, 0, generic, available, symbolSources: symbolSources);
     }
 
     /// <summary>Checks payment while preserving enough mana for a second cost.</summary>
@@ -59,7 +62,8 @@ internal static class ManaPayment
     /// <summary>Matches a mana requirement to an eligible source.</summary>
     private static bool Match(
         ReadOnlySpan<Mana> sources, IReadOnlyList<Symbol> symbols, Span<int> spent,
-        int index, long generic, long available, int firstCount = -1, Span<int> firstSpent = default, long firstGeneric = 0)
+        int index, long generic, long available, int firstCount = -1, Span<int> firstSpent = default, long firstGeneric = 0,
+        Span<int> symbolSources = default)
     {
         if (available < generic + symbols.Count - index)
         {
@@ -107,8 +111,12 @@ internal static class ManaPayment
 
                 tried |= bit;
                 spent[i]++;
-                if (Match(sources, symbols, spent, index + 1, generic, available - 1, firstCount, firstSpent, firstGeneric))
+                if (Match(sources, symbols, spent, index + 1, generic, available - 1, firstCount, firstSpent, firstGeneric, symbolSources))
                 {
+                    if (!symbolSources.IsEmpty)
+                    {
+                        symbolSources[index] = i;
+                    }
                     if (index < firstCount)
                     {
                         firstSpent[i]++;
@@ -122,7 +130,7 @@ internal static class ManaPayment
 
         return symbol.GenericAlternative > 0
             && Match(sources, symbols, spent, index + 1, generic + symbol.GenericAlternative, available, firstCount, firstSpent,
-                firstGeneric + (index < firstCount ? symbol.GenericAlternative : 0));
+                firstGeneric + (index < firstCount ? symbol.GenericAlternative : 0), symbolSources);
     }
 
     /// <summary>Ranks mana options by how many requirements they can cover.</summary>

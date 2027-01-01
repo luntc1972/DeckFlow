@@ -1,0 +1,9 @@
+{
+  "card": "Risa",
+  "note": "Gains one life on entry.",
+  "landTrigger": {
+    "when": "enters",
+    "action": "gainLife",
+    "count": 1
+  }
+}

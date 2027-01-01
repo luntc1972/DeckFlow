@@ -15,24 +15,29 @@ internal sealed partial class GoldfishPlayer
                 continue;
             }
 
-            for (int i = 0; i < triggers; i++)
-            {
-                if (Driver is TableGame.Seat { Game.StackPilot: { } pilot })
-                {
-                    pilot.CaptureAbility(this, source, rule);
-                    continue;
-                }
-                foreach (var action in rule.Actions)
-                {
-                    if (Driver.Finished)
-                    {
-                        return;
-                    }
+            TriggerEntryRule(source, rule, triggers);
+        }
+    }
 
-                    if (action.Choice != "decline")
-                    {
-                        ResolveEntryAction(source, action);
-                    }
+    private void TriggerEntryRule(Permanent source, GoldfishCardRule rule, int triggers)
+    {
+        for (int i = 0; i < triggers; i++)
+        {
+            if (Driver is TableGame.Seat { Game.StackPilot: { } pilot })
+            {
+                pilot.CaptureAbility(this, source, rule);
+                continue;
+            }
+            foreach (var action in rule.Actions)
+            {
+                if (Driver.Finished)
+                {
+                    return;
+                }
+
+                if (action.Choice != "decline")
+                {
+                    ResolveEntryAction(source, action);
                 }
             }
         }
@@ -51,28 +56,75 @@ internal sealed partial class GoldfishPlayer
             case GoldfishOperation.CreateToken when action.Token is { } kind:
                 MakeScalingToken(kind);
                 break;
+            case GoldfishOperation.Scry:
+            case GoldfishOperation.Surveil:
+                OrderLandCards(action.Count, surveil: action.Action == GoldfishOperation.Surveil);
+                break;
             case GoldfishOperation.SearchLibrary:
                 SearchWithCrew(action.Find!.Matches, putLand: action.To == "battlefieldTapped");
                 break;
             case GoldfishOperation.LookAtTop:
-                LookAtTop(action.Count, action.Find!);
+                LookAtTop(action);
                 break;
             default:
                 throw new InvalidOperationException($"Unsupported entry action '{action.Action}'.");
         }
     }
 
-    /// <summary>Take the first match and randomize only the other cards inspected.</summary>
-    private void LookAtTop(int limit, GoldfishCardFilter find)
+    /// <summary>Apply the selected front-face instructions once per spell or copy, without recasting it.</summary>
+    private void ResolveSpellRules(GoldfishCard spell)
     {
+        if (spell.Rules.Count == 0 || !spell.IsInstantOrSorcerySpell)
+        {
+            return;
+        }
+
+        foreach (var rule in spell.Rules)
+        {
+            if (rule.When != GoldfishRuleEvent.SpellResolution)
+            {
+                continue;
+            }
+
+            foreach (var action in rule.Actions)
+            {
+                if (Driver.Finished)
+                {
+                    return;
+                }
+                switch (action.Action)
+                {
+                    case GoldfishOperation.LookAtTop:
+                        LookAtTop(action);
+                        break;
+                    case GoldfishOperation.Proliferate:
+                        Proliferate();
+                        break;
+                    default:
+                        throw new InvalidOperationException($"Unsupported spell action '{action.Action}'.");
+                }
+            }
+        }
+    }
+
+    /// <summary>Move the first match into hand without drawing or searching.</summary>
+    private void LookAtTop(GoldfishRuleAction action)
+    {
+        int limit = Math.Min(_remaining, action.Count);
         Span<int> bottom = stackalloc int[limit];
         int count = 0;
         bool found = false;
-        for (int i = 0; i < limit && _remaining > 0; i++)
+        for (int i = 0; i < limit; i++)
         {
+            // The bottom placement takes precedence over exile if the library is short.
+            if (action.ExileToPlay && i == 1 && limit >= 3)
+            {
+                ExilePlayableTop();
+                continue;
+            }
             int id = TopCard;
             RemoveTop();
-            if (!found && find.Matches(Card(id)))
+            if (!found && (action.Find is null || action.Find.Matches(Card(id))))
             {
                 Hand.Add(id);
                 found = true;
@@ -83,7 +135,15 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        _shuffle.Shuffle(bottom[..count]);
+        if (action.BottomInOrder)
+        {
+            // Index zero is the bottom. Draw the inspected cards in their original order.
+            bottom[..count].Reverse();
+        }
+        else
+        {
+            _shuffle.Shuffle(bottom[..count]);
+        }
         Array.Copy(_library, 0, _library, count, _remaining);
         bottom[..count].CopyTo(_library);
         _remaining += count;

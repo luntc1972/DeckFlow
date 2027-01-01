@@ -9,7 +9,8 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
 {
     internal sealed record Definition(string Path, string Card, string Note, bool Enabled,
-        GoldfishCardRule[] Rules, string Digest, bool Local, GoldfishLandEntry? LandEntry = null);
+        GoldfishCardRule[] Rules, string Digest, bool Local, GoldfishLandEntry? LandEntry = null, GoldfishLandTrigger? LandTrigger = null,
+        ManaColor DamageManaColors = ManaColor.None, bool ChargeMana = false, GoldfishRitual? Ritual = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -32,14 +33,39 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
                 return ReadShipped(root);
             }
 
-            bool land = Has(root, "landEntry");
-            Fields(root, "", "card", "note", "enabled", land ? "landEntry" : "rules");
+            bool land = Has(root, "landEntry") || Has(root, "landTrigger");
+            bool mana = Has(root, "manaModes");
+            bool charge = Has(root, "chargeMana");
+            bool ritual = Has(root, "ritual");
+            Fields(root, "", land ? ["card", "note", "enabled", "landEntry", "landTrigger"]
+                : ["card", "note", "enabled", mana ? "manaModes" : charge ? "chargeMana" : ritual ? "ritual" : "rules"]);
             string card = Text(root, "card", "");
             bool enabled = Flag(root, "enabled", "") ?? true;
             string note = enabled || Has(root, "note") ? Text(root, "note", "") : "";
+            if (ritual)
+            {
+                return new(path, card, note, enabled, [], Digest(root), local, Ritual: ReadRitual(Get(root, "ritual")));
+            }
+            if (charge)
+            {
+                const string At = "chargeMana";
+                var mode = Get(root, At);
+                Fields(mode, At, "entersWith", "cost", "produces");
+                Text(mode, "entersWith", At, "sunburst");
+                Text(mode, "cost", At, "charge");
+                Text(mode, "produces", At, "anyColor");
+                return new(path, card, note, enabled, [], Digest(root), local, ChargeMana: true);
+            }
+            if (mana)
+            {
+                return new(path, card, note, enabled, [], Digest(root), local,
+                    DamageManaColors: ManaModes(Get(root, "manaModes")));
+            }
             if (land)
             {
-                return new(path, card, note, enabled, [], Digest(root), local, LandEntry(Get(root, "landEntry")));
+                return new(path, card, note, enabled, [], Digest(root), local,
+                    Has(root, "landEntry") ? LandEntry(Get(root, "landEntry")) : null,
+                    Has(root, "landTrigger") ? LandTrigger(Get(root, "landTrigger")) : null);
             }
 
             GoldfishCardRule[] rules = enabled || Has(root, "rules") ? Items(root, "rules", "", Rule) : [];
@@ -59,6 +85,86 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
             errors.Add($"{path} — invalid JSON: {ex.Message}");
             return null;
         }
+    }
+
+    private GoldfishRitual ReadRitual(JsonElement entry)
+    {
+        const string At = "ritual";
+        var color = TypedChoice<ManaColor>(entry, "color", At,
+            [ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green, ManaColor.Colorless]);
+        if (Has(entry, "untilEndOfTurn"))
+        {
+            Fields(entry, At, "color", "untilEndOfTurn");
+            Text(entry, "untilEndOfTurn", At, "sacrificeLand");
+            return new(color, 1, null, false, false, true);
+        }
+
+        bool creatures = Get(entry, "amount").ValueKind == JsonValueKind.String;
+        Fields(entry, At, creatures ? ["color", "amount", "additionalCost"] : ["color", "amount", "thresholdAmount", "additionalCost"]);
+        if (creatures)
+        {
+            Text(entry, "amount", At, "creatureCardsInGraveyard");
+        }
+        bool sacrifice = Has(entry, "additionalCost");
+        if (sacrifice)
+        {
+            Text(entry, "additionalCost", At, "sacrificeCreature");
+        }
+        return new(color, creatures ? 1 : Count(entry, "amount", At, 100),
+            Has(entry, "thresholdAmount") ? Count(entry, "thresholdAmount", At, 100) : null, creatures, sacrifice, false);
+    }
+
+    private ManaColor ManaModes(JsonElement modes)
+    {
+        const string At = "manaModes";
+        Fields(modes, At, "safe", "damage", "colors");
+        Text(modes, "safe", At, "colorless");
+        Count(modes, "damage", At, 1);
+        ManaColor colors = ManaColor.None;
+        foreach (string name in Items(modes, "colors", At, (item, path) =>
+            Choice(item, path, ["white", "blue", "black", "red", "green"])))
+        {
+            if (!Enum.TryParse<ManaColor>(name, ignoreCase: true, out var color))
+            {
+                continue;
+            }
+            if ((colors & color) != 0)
+            {
+                Error("manaModes.colors", "duplicate mana color");
+            }
+            colors |= color;
+        }
+        return colors;
+    }
+
+    private GoldfishLandTrigger LandTrigger(JsonElement entry)
+    {
+        const string At = "landTrigger";
+        Fields(entry, At, "when", "action", "count", "onDescendShortfall");
+        string when = Text(entry, "when", At, "enters", "entersUntapped");
+        GoldfishCardRule? alternative = null;
+        int floor = 0;
+        if (Has(entry, "onDescendShortfall"))
+        {
+            const string Path = "landTrigger.onDescendShortfall";
+            var mode = Get(entry, "onDescendShortfall");
+            Fields(mode, Path, "action", "count", "lifeAbove");
+            floor = Count(mode, "lifeAbove", Path, 100);
+            alternative = LandMode(mode, Path);
+        }
+        return new(when == "entersUntapped", LandMode(entry, At), alternative, floor);
+    }
+
+    private GoldfishCardRule LandMode(JsonElement entry, string at)
+    {
+        var operation = TypedChoice<GoldfishOperation>(entry, "action", at,
+            [GoldfishOperation.GainLife, GoldfishOperation.Scry, GoldfishOperation.Surveil]);
+        int count = Count(entry, "count", at, operation == GoldfishOperation.GainLife ? 100 : 1);
+        var action = new GoldfishRuleAction(operation, Count: count)
+        {
+            Effect = operation == GoldfishOperation.GainLife ? new Effect(EffectKind.LifeGain, Trigger.Resolution, count) : null,
+        };
+        return new(at, GoldfishRuleEvent.Enters, null, [action]);
     }
 
     private GoldfishLandEntry LandEntry(JsonElement entry)
@@ -182,6 +288,7 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
     {
         var name = TypedChoice<GoldfishOperation>(item, "action", at, when switch
         {
+            GoldfishRuleEvent.SpellResolution => [GoldfishOperation.LookAtTop, GoldfishOperation.Proliferate],
             GoldfishRuleEvent.Enters => [GoldfishOperation.SearchLibrary, GoldfishOperation.LookAtTop,
                 GoldfishOperation.CreateToken, GoldfishOperation.GainLife, GoldfishOperation.Draw],
             GoldfishRuleEvent.CastSpell => [GoldfishOperation.AddPowerCounters, GoldfishOperation.AddSourceCounters, GoldfishOperation.Draw],
@@ -247,12 +354,11 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
                     Error($"{at}.find", "battlefieldTapped requires a land type or land subtype filter");
                 }
                 return new(name, find, destination);
+            case GoldfishOperation.Proliferate:
+                Fields(item, at, "action");
+                return new(name);
             case GoldfishOperation.LookAtTop:
-                Fields(item, at, "action", "find", "count", "pick", "take", "rest");
-                Text(item, "pick", at, "first");
-                Text(item, "rest", at, "bottomRandom");
-                Count(item, "take", at, 1);
-                return new(name, Filter(Get(item, "find"), $"{at}.find", false), Count: Count(item, "count", at, 100));
+                return LookAtTop(item, at, when == GoldfishRuleEvent.SpellResolution);
             case GoldfishOperation.AddSourceCounters:
                 Fields(item, at, "action", "counter", "count");
                 return new(name, Count: Count(item, "count", at, 100))
@@ -300,6 +406,33 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
         }
     }
 
+    private GoldfishRuleAction LookAtTop(JsonElement item, string at, bool spell)
+    {
+        Fields(item, at, spell
+            ? ["action", "find", "count", "pick", "take", "rest", "exileToPlay"]
+            : ["action", "find", "count", "pick", "take", "rest"]);
+        Text(item, "pick", at, "first");
+        Count(item, "take", at, 1);
+        int limit = Count(item, "count", at, 100);
+        bool ordered = Text(item, "rest", at, spell ? ["bottomRandom", "bottom"] : ["bottomRandom"]) == "bottom";
+        var selector = Get(item, "find");
+        bool any = spell && selector.ValueKind == JsonValueKind.String && selector.GetString() == "any";
+        bool exile = Has(item, "exileToPlay");
+        if (exile)
+        {
+            Count(item, "exileToPlay", at, 1);
+            if (!any || !ordered || limit < 3)
+            {
+                Error($"{at}.exileToPlay", "requires at least three cards, find any and rest bottom");
+            }
+        }
+        return new(GoldfishOperation.LookAtTop, any ? null : Filter(selector, $"{at}.find", false), Count: limit)
+        {
+            BottomInOrder = ordered,
+            ExileToPlay = exile,
+        };
+    }
+
     private GoldfishCardFilter Filter(JsonElement element, string at, bool permanent, bool spell = false,
         bool? parentNoncreature = null)
     {
@@ -308,11 +441,13 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
             : spell ? ["types", "supertypes", "subtypes", "anyOf", "noncreature"]
             : ["types", "supertypes", "subtypes", "anyOf"]);
         CardType types = default;
-        foreach (string type in Names("types", "artifact", "land", "creature", "spacecraft"))
+        foreach (string type in Names("types", "artifact", "land", "creature", "spacecraft", "instant", "sorcery"))
         {
             types |= type switch
             {
                 "artifact" => CardType.Artifact,
+                "instant" => CardType.Instant,
+                "sorcery" => CardType.Sorcery,
                 "land" => CardType.Land,
                 "spacecraft" => CardType.Spacecraft,
                 "creature" => CardType.Creature,

@@ -34,8 +34,6 @@ internal sealed partial class GoldfishPlayer
         "Chandra's Ignition" => "Strongest creature hits rivals and other creatures at the table.",
         ChandraChill => "Surveil into hand or cast-triggered draw emblem.",
         Whale => "Time counters and second-spell proliferation.",
-        "Experimental Augury" => "Choose from the top three before proliferating.",
-        "Expressive Iteration" => "Select a card for hand, exile one for this turn and bottom the rest.",
         "Flame of Anor" => "Draw mode when resolving.",
         "Galvanic Iteration" => "Copy the next instant or sorcery this turn.",
         "Harmonic Prodigy" => "Additional magecraft triggers from Shamans and other Wizards.",
@@ -46,7 +44,6 @@ internal sealed partial class GoldfishPlayer
         "Radstorm" => "Storm copies for previous own casts this turn.",
         CracklingWit => "Otter, draw and storm emblem.",
         StormConduit => "Targeted damage on casts and copies, scry or copy the next spell.",
-        "Silundi Vision // Silundi Isle" => "Find a spell in the top six.",
         "Temur Battle Rage" => "Approximate double strike as extra attacking power with conditional trample.",
         Stella => "Playable exile on the second spell for this turn and tap for copies.",
         "Stealth Mission" => "Two counters and unblockable this turn.",
@@ -167,6 +164,7 @@ internal sealed partial class GoldfishPlayer
         {
             TriggerMagecraft();
             GoldfishEffects.Apply(this, card, Trigger.Resolution, null);
+            ResolveSpellRules(card);
             ResolveRal(id, null);
         }
     }
@@ -224,19 +222,6 @@ internal sealed partial class GoldfishPlayer
         {
             case "Galvanic Iteration":
                 ScheduleRalCopy();
-                break;
-            case "Experimental Augury":
-                SelectRalCards(3, false);
-                if (!card.Effects.Any(effect => effect.Kind == EffectKind.Proliferate))
-                {
-                    Proliferate();
-                }
-                break;
-            case "Expressive Iteration":
-                SelectRalCards(3, true);
-                break;
-            case "Silundi Vision // Silundi Isle":
-                SelectRalCards(6, false, spellsOnly: true);
                 break;
             case "Stealth Mission" when RalTarget() is { } target:
                 GoldfishEffects.AddPowerCounters(this, target, 2);
@@ -306,32 +291,6 @@ internal sealed partial class GoldfishPlayer
         Array.Copy(_library, 0, _library, 1, _remaining);
         _library[0] = id;
         _remaining++;
-    }
-
-    /// <summary>Looks at the top cards, keeping the first eligible one and exiling or bottoming the others.</summary>
-    private void SelectRalCards(int count, bool exile, bool spellsOnly = false)
-    {
-        bool kept = false;
-        for (int i = Math.Min(_remaining, count); i > 0; i--)
-        {
-            int top = TopCard;
-            if (!kept && (!spellsOnly || Card(top).IsInstantOrSorcerySpell))
-            {
-                RemoveTop();
-                Hand.Add(top);
-                kept = true;
-            }
-            else if (exile)
-            {
-                ExilePlayableTop();
-                exile = false;
-            }
-            else
-            {
-                RemoveTop();
-                BottomRalCard(top);
-            }
-        }
     }
 
     /// <summary>Records the second draw and the number of extra draws available to Proft's combat trigger.</summary>

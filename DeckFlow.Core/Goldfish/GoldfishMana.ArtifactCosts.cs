@@ -11,7 +11,16 @@ internal sealed partial class GoldfishMana
     {
         internal List<Mana> Floating { get; } = [.. floating];
         internal HashSet<Permanent> Spent { get; } = [];
+        internal HashSet<Permanent>? Sacrificed { get; private set; }
+        internal ManaColor LandSacrificeColors { get; set; }
+        internal Dictionary<Permanent, int> ChargeSpent { get; } = [];
         internal int Treasure { get; set; } = treasure;
+
+        internal void Sacrifice(Permanent source)
+        {
+            Spent.Add(source);
+            (Sacrificed ??= []).Add(source);
+        }
     }
 
     // Replay the exact first-choice payment. A ritual can split a pair even when the target needs both members.
@@ -34,25 +43,40 @@ internal sealed partial class GoldfishMana
             {
                 int needed = _spent[i];
                 forecast.Treasure -= needed;
-                foreach (var token in player.Board)
+                // The committed token payment consumes the newest available Treasure first.
+                for (int j = player.Board.Count - 1; j >= 0 && needed > 0; j--)
                 {
-                    if (token.ResourceToken == GoldfishTokenType.Treasure && !token.Tapped && player.Ready(token)
-                        && forecast.Spent.Add(token) && --needed == 0)
+                    var token = player.Board[j];
+                    if (AvailableTreasure(token, forecast))
                     {
-                        break;
+                        forecast.Sacrifice(token);
+                        needed--;
                     }
                 }
             }
             else if (_owners[i] is { } owner)
             {
-                forecast.Spent.Add(owner);
+                if (_sources[i].ConsumesCharge)
+                {
+                    forecast.ChargeSpent[owner] = forecast.ChargeSpent.GetValueOrDefault(owner) + _spent[i];
+                    continue;
+                }
+                // A creature reserved for sacrifice may also tap, but its Treasure was already deducted.
+                if (AvailableTreasure(owner, forecast))
+                {
+                    forecast.Treasure--;
+                }
+                if ((owner.Land && owner.Tapped) || (!_sources[i].UrzaTap && SacrificesForMana(owner)))
+                {
+                    forecast.Sacrifice(owner);
+                }
+                else
+                {
+                    forecast.Spent.Add(owner);
+                }
                 if (AdditionalTap(owner, i) is { } helper)
                 {
                     forecast.Spent.Add(helper);
-                }
-                if (owner.ResourceToken == GoldfishTokenType.Treasure && player.Ready(owner))
-                {
-                    forecast.Treasure--;
                 }
                 if (remaining.Amount > 0)
                 {
@@ -64,7 +88,10 @@ internal sealed partial class GoldfishMana
                 _groups!.MarkSpent(forecast.Spent, i);
             }
         }
-        forecast.Floating.Add(output);
+        if (output.Amount > 0)
+        {
+            forecast.Floating.Add(output);
+        }
     }
 
     private bool CanPayWithOptions(Cost cost, int tax, Cost? reserve, int life, int manaSources, bool persistentReserve,
@@ -181,7 +208,7 @@ internal sealed partial class GoldfishMana
 
             for (int i = 0; i < _start; i++)
             {
-                if (mana._owners[i] is { Artifact: true } owner)
+                if (!mana._sources[i].ConsumesCharge && mana._owners[i] is { Artifact: true } owner)
                 {
                     _slots[owner] = i;
                 }

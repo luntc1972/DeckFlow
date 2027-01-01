@@ -3,6 +3,7 @@ namespace DeckFlow.Core.Goldfish;
 internal enum GoldfishRuleEvent
 {
     Enters,
+    SpellResolution,
     CastSpell,
     CastOrCopyInstantOrSorcery,
     Continuous,

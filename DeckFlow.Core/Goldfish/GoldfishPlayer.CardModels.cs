@@ -7,6 +7,7 @@ internal sealed partial class GoldfishPlayer
 {
     private readonly GoldfishDeckFacts _models;
     internal bool HasManaModels => _models.HasManaModels;
+    internal bool HasChargeMana => _models.HasChargeMana;
     internal bool HasSpockModels => _models.HasSpockModels;
     private int _modelDraws;
     private int _lastModelDrawTurn = -1;
@@ -17,7 +18,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Describes specialized behavior separately from text recognized by the line parser.</summary>
     internal static string? ModelFor(string name) => SpockModel(name) ?? DoctorModel(name) ?? RalModel(name)
-        ?? CounselModel(name) ?? ManaModel(name) ?? LandModel(name) ?? TableGame.InteractionModel(name);
+        ?? CounselModel(name) ?? LandModel(name) ?? TableGame.InteractionModel(name);
 
     /// <summary>Visits opponents still in the game, using seat order for deterministic choices.</summary>
     private IEnumerable<TableGame.Seat> LiveRivals()
@@ -274,11 +275,15 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Applies supplemental resolution effects before recording spent spells.</summary>
-    private void ResolveCardModels(int id, Permanent? source, bool free)
+    private void ResolveCardModels(int id, Permanent? source)
     {
+        if (source is null)
+        {
+            ResolveSpellRules(Card(id));
+        }
         if (HasManaModels)
         {
-            ResolveManaModel(id, source, free);
+            ResolveManaModel(id);
         }
         if (_models.HasSpockModels)
         {

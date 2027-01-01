@@ -871,6 +871,7 @@ internal sealed partial class GoldfishPlayer
                 fromTop || historicPermission is not null, historicPermission);
         }
 
+        int charge = SunburstCharge(spell, free);
         using var castScope = Driver.DeferCastTriggers();
         if (fromTop || historicPermission is not null)
         {
@@ -902,7 +903,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         target.Resolve();
-        Resolve(id, free: free, powerCounters: counters);
+        Resolve(id, free: free, charge: charge, powerCounters: counters);
         return true;
     }
 
@@ -1055,7 +1056,7 @@ internal sealed partial class GoldfishPlayer
         {
             Driver.ResolveSweep(card);
         }
-        ResolveCardModels(id, permanent, free);
+        ResolveCardModels(id, permanent);
         return permanent;
     }
 

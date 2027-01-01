@@ -14,7 +14,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         TargetedSpell? Targeted = null, bool Free = false, ModelSpell? Model = null,
         GoldfishPlayer.Permanent? Subject = null, ModelAbility Ability = ModelAbility.None);
 
-    internal sealed record ModelSpell(GoldfishCard Spell, TableRemoval.Target Target, int Counters, bool Wins);
+    internal sealed record ModelSpell(GoldfishCard Spell, TableRemoval.Target Target, int Counters, bool Wins, int Charge);
 
     private TableGame _game = null!;
     private GoldfishStack<Item> _stack = null!;
@@ -102,7 +102,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     private static bool Supports(GoldfishCard card)
     {
         if (card.Search is not null || card.LandsToHand != 0 || card.LandsToBattlefield != 0 || card.HasApproximateEffects
-            || card.TapsOpposingCreatures || card.TransmuteLineIndex is not null || card.RitualMana.Amount != 0
+            || card.TapsOpposingCreatures || card.TransmuteLineIndex is not null || card.IsRitual
             || card.PermanentMana.Amount != 0)
         {
             return false;
@@ -540,7 +540,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
                 _playerHexproof |= 1 << frame.Controller;
             }
             item.Model?.Target.Resolve();
-            player.Resolve(item.CardId, free: item.Free, powerCounters: item.Model?.Counters ?? 0);
+            player.Resolve(item.CardId, free: item.Free, charge: item.Model?.Charge ?? 0,
+                powerCounters: item.Model?.Counters ?? 0);
             if (!player.Card(item.CardId).IsPermanent)
             {
                 return StackOutcome.Resolved;

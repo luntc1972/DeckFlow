@@ -9,6 +9,8 @@ internal enum GoldfishOperation
     AddPowerCounters,
     AddSourceCounters,
     GainLife,
+    Scry,
+    Surveil,
     Draw,
     DrawUnlessPaid,
     DrainCaster,
@@ -18,6 +20,7 @@ internal enum GoldfishOperation
     ShippedEffect,
     TapArtifactsForMana,
     TapWithCreatureForMana,
+    Proliferate,
     SacrificeToken,
 }
 
@@ -36,5 +39,7 @@ internal sealed record GoldfishRuleAction(GoldfishOperation Action, GoldfishCard
     internal string? Choice { get; init; }
     internal GoldfishTokenType? Resource { get; init; }
     internal GoldfishScalingToken? Token { get; init; }
+    internal bool BottomInOrder { get; init; }
+    internal bool ExileToPlay { get; init; }
     internal bool SourcePower { get; init; }
 }

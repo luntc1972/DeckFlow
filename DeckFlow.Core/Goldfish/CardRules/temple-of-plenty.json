@@ -1,0 +1,9 @@
+{
+  "card": "Temple of Plenty",
+  "note": "Scries one on entry.",
+  "landTrigger": {
+    "when": "enters",
+    "action": "scry",
+    "count": 1
+  }
+}

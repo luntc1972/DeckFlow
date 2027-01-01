@@ -828,7 +828,7 @@ internal sealed partial class GoldfishPlayer
     {
         int top = TopCard;
         if (landPlays == 0 && !Driver.Finished
-            && (PlayExiledLand() || ((CanPlayLandFromTop() || (HistoricTopSource(top) is not null && Card(top).IsLand))
+            && (Policy.PlayLand(exileOnly: true) || ((CanPlayLandFromTop() || (HistoricTopSource(top) is not null && Card(top).IsLand))
                 && Policy.PlayLand())))
         {
             landPlays++;

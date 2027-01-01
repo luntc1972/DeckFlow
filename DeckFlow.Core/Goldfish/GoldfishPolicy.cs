@@ -129,7 +129,19 @@ internal sealed class GoldfishPolicy
     }
 
     /// <summary>Chooses a land play from an available origin and puts it onto the battlefield.</summary>
-    internal bool PlayLand()
+    internal bool PlayLand(bool exileOnly = false)
+    {
+        bool played = exileOnly ? _player.PlayExiledLand() : TryPlayLand();
+        if (played)
+        {
+            // A land play is complete before the next land or spell decision. Lands put onto the
+            // battlefield by an effect wait for the enclosing action to finish instead.
+            (Driver as TableGame.Seat)?.Game.StackPilot?.FinishModelAction();
+        }
+        return played;
+    }
+
+    private bool TryPlayLand()
     {
         ManaColor colors = LandColors();
         int best = ChooseLandFromHand(colors, actualLandOnly: false);
@@ -1262,12 +1274,12 @@ internal sealed class GoldfishPolicy
     }
 
     /// <summary>Identifies cards that provide mana or develop the mana base.</summary>
-    private static bool IsMana(GoldfishCard card) => card.PermanentMana.Amount > 0 || card.RitualMana.Amount > 0
+    private static bool IsMana(GoldfishCard card) => card.PermanentMana.Amount > 0 || card.IsRitual
         || card.SacrificeMana.Amount > 0 || card.LandsToBattlefield + card.LandsToHand > 0;
 
     /// <summary>Filters out cards that lack a supported proactive casting role.</summary>
     internal static bool IsCastable(GoldfishPlayer player, GoldfishCard card) =>
-        !card.IsLand && !card.HasLandFace && card.CastingCost.IsPayable && card.RitualMana.Amount == 0
+        !card.IsLand && !card.HasLandFace && card.CastingCost.IsPayable && !card.IsRitual
         && !IsHeldAnswer(card) && player.Driver.InteractionScore(card) is null;
 
     /// <summary>Identifies a spell the pilot should retain for a response.</summary>

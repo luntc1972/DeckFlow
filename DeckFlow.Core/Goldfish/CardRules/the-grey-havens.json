@@ -1,0 +1,9 @@
+{
+  "card": "The Grey Havens",
+  "note": "Scries one on entry.",
+  "landTrigger": {
+    "when": "enters",
+    "action": "scry",
+    "count": 1
+  }
+}

@@ -1,8 +1,13 @@
 {
   "card": "Ni'Var Science Academy",
-  "note": "Requires two other lands to enter untapped.",
+  "note": "Requires two other lands to enter untapped. Chooses surveil one on untapped entry. The flying mode is unsupported.",
   "landEntry": {
     "condition": "minimumLands",
     "count": 2
+  },
+  "landTrigger": {
+    "when": "entersUntapped",
+    "action": "surveil",
+    "count": 1
   }
 }

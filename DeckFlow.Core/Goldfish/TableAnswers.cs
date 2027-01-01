@@ -196,6 +196,7 @@ internal sealed partial class TableGame
                 continue;
             }
 
+            int charge = player.SunburstCharge(spell);
             player.TakeFromOrigin(id, remaining, tapPieces);
             if (AnswerSpell(caster, player.Mana.ApplyPaidSpellProtection(spell), wins: last))
             {
@@ -210,7 +211,7 @@ internal sealed partial class TableGame
                 return false;
             }
 
-            player.Resolve(id);
+            player.Resolve(id, charge: charge);
             if (spell.IsPermanent && player.Board.Find(permanent => permanent.Id == id) is { } piece)
             {
                 pieces.Add(piece);

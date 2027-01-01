@@ -109,7 +109,7 @@ internal sealed partial class GoldfishStackPilot
         {
             spell = spell with { ManaValue = 2 * counters };
         }
-        var model = new ModelSpell(spell, target, counters, wins);
+        var model = new ModelSpell(spell, target, counters, wins, seat.Player.SunburstCharge(spell, free));
 
         int Publish()
         {

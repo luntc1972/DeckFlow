@@ -1,0 +1,9 @@
+{
+  "card": "Cabal Ritual",
+  "note": "Adds three black mana or five with at least seven cards in the graveyard.",
+  "ritual": {
+    "color": "black",
+    "amount": 3,
+    "thresholdAmount": 5
+  }
+}

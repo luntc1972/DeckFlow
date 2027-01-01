@@ -1,0 +1,12 @@
+{
+  "card": "Talisman of Indulgence",
+  "note": "Produces colorless mana safely or deals one damage for black or red mana.",
+  "manaModes": {
+    "safe": "colorless",
+    "damage": 1,
+    "colors": [
+      "black",
+      "red"
+    ]
+  }
+}

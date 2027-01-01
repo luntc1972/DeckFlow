@@ -39,11 +39,16 @@ public sealed record GoldfishCard
     /// <summary>Mana available from the permanent’s own tap ability.</summary>
     public Mana PermanentMana { get; init; }
 
+    internal bool ChargeMana { get; init; }
+    internal ManaColor DamageManaColors { get; init; }
     internal ManaCondition ConditionalMana { get; init; }
     internal ManaColor PermanentColors { get; init; }
 
     /// <summary>Temporary mana produced by resolving the spell.</summary>
     public Mana RitualMana { get; init; }
+
+    internal GoldfishRitual? Ritual { get; init; }
+    internal bool IsRitual => Ritual is not null || RitualMana.Amount > 0;
 
     /// <summary>Lands searched onto the battlefield.</summary>
     public int LandsToBattlefield { get; init; }
@@ -204,7 +209,7 @@ public sealed record GoldfishCard
     public string? SimulationNote { get; init; }
 
     internal bool HasModelledRole =>
-        HasLandFace || IsCreature || (Types & CardType.Spacecraft) != 0 || PermanentMana.Amount > 0 || RitualMana.Amount > 0
+        HasLandFace || IsCreature || (Types & CardType.Spacecraft) != 0 || PermanentMana.Amount > 0 || IsRitual
         || SacrificeMana.Amount > 0 || LandsToBattlefield + LandsToHand > 0 || Search is not null
         || IsTargetedRemoval || IsSweeper || HasBoardProtection || Answers != Answer.None || CounterMultiplier > 1;
 
@@ -696,6 +701,7 @@ public sealed record GoldfishCard
     /// <param name="Amount">Number of units available.</param>
     public readonly record struct Mana(ManaColor Colors, int Amount)
     {
+        internal bool ConsumesCharge { get; init; }
         internal bool LegendaryColorChoice { get; init; }
         internal bool UrzaBlueAlternative { get; init; }
         internal bool UrzaTap { get; init; }

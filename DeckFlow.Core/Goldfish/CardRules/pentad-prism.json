@@ -1,0 +1,9 @@
+{
+  "card": "Pentad Prism",
+  "note": "Enters with a charge counter for each color spent. Each counter pays for one mana of any color.",
+  "chargeMana": {
+    "entersWith": "sunburst",
+    "cost": "charge",
+    "produces": "anyColor"
+  }
+}

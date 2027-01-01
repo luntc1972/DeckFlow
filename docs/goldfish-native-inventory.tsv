@@ -41,7 +41,7 @@ Blind Obedience	profile	Enable the entry replacement path when present	GoldfishD
 Blind Obedience	replacement	Tap opposing artifacts and creatures on entry	GoldfishPlayer.CardModels.cs	Opponent entry filter	missing	open	1	-
 Blind Obedience	replacement	Taps opposing creatures and artifacts on entry	GoldfishPlayer.Counsel.cs	opposing entry tapped	missing	open	2	-
 Blind Obedience	trigger	Offers a hybrid mana payment to drain opponents on cast	GoldfishPlayer.Counsel.cs	extort	missing	open	-	-
-Bog Witch	activation	Spend black mana and tap the Witch before discarding for three black	GoldfishMana.Discard.cs	Composite mana cost	TableBogWitchTests.cs	open	0	if (!CanPay(BogWitchSeed, tax: 0, reserve: null, life))
+Bog Witch	activation	Spend black mana and tap the Witch before discarding for three black	GoldfishMana.Discard.cs	Composite mana cost	TableBogWitchTests.cs	open	0	if (!CanPay(BogWitchSeed, tax: 0, reserve: null, life)
 Bog Witch	mana	Forecast a black seed payment and three mana after discard	GoldfishMana.Discard.cs	Composite mana forecast	TableBogWitchTests.cs	open	-	-
 Bog Witch	activation	Recognize paid tap and discard for black mana	GoldfishOracle.cs	Composite mana ability cost	TableBogWitchTests.cs	open	1	-
 Boseiju, Who Endures	land	Channels from hand against a rival permanent using the legendary discount	GoldfishPlayer.LandModels.cs	channel ability	GoldfishActivationAndSearchTests.cs	open	1	-
@@ -54,8 +54,6 @@ Bristly Bill, Spine Sower	ownership	Reserves the entire card for its direct hook
 Bristly Bill, Spine Sower	activation	Commit a paid counter doubling activation	GoldfishStackPilot.Models.cs	Stackable paid activation	GoldfishStackCatalogTests.cs	open	0	_stack.Commit(seat.Position, new Item(source.Id, Source: source, Effect: effect))
 Bristly Bill, Spine Sower	activation	Plan and replay funded doublings within counter limits	TableBillLonis.cs	Bounded exponential counter growth	TableBillLonisTests.cs	open	1	-
 Bristly Bill, Spine Sower	combo	Require exact doubling activation and two supported partner pieces	TableBillLonis.cs	Combo prerequisites	TableBillLonisTests.cs	open	-	HasOracleLine(card, "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control."
-Cabal Ritual	mana	Checks actual graveyard size for threshold	GoldfishPlayer.Counsel.cs	threshold mana	ManaCardModelTests.cs	open	1	-
-Cabal Ritual	mana	Threshold checks the graveyard before adding black mana	GoldfishPlayer.ManaModels.cs	conditional ritual	ManaCardModelTests.cs	open	2	-
 Captain Sisay	activation	Taps to find a legendary card	GoldfishPlayer.Spock.cs	legendary search	SpockCardModelTests.cs	open	3	-
 Casal, Lurkwood Pathfinder	profile	Require exact front and back rules before enabling transformation	GoldfishCasal.cs	Two-face ability binding	TableCasalTrampleTests.cs	open	1	-
 Casal, Lurkwood Pathfinder	trigger	Pay mana when attacking to transform the same permanent	GoldfishCasal.cs	Optional paid transformation	TableCasalTrampleTests.cs	open	-	-
@@ -77,8 +75,6 @@ City of Death	trigger	Copies an available non-Saga resource or scaled artifact t
 Cloudshift	targeting	Exile and return a controlled creature as a new object	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	card.OracleText == Blink
 Cloudshift	targeting	Require the blink target to belong to the caster	GoldfishStackPilot.Targets.cs	Target controller restriction	GoldfishStackTargetTests.cs	open	-	card.OracleText != Blink || owner == caster
 Confessor	trigger	Bind individual discards by any player	GoldfishOracle.cs	Per-player discard trigger	TableDiscardTests.cs	open	1	Trigger.AnyCardDiscarded && text.Equals("you may gain 1 life"
-Culling the Weak	mana	Adds four black mana on resolution	GoldfishPlayer.ManaModels.cs	ritual	missing	open	4	-
-Culling the Weak	mana	Sacrifices a creature on cast	GoldfishPlayer.ManaModels.cs	additional sacrifice cost	ManaCardModelTests.cs	open	-	-
 Cyberdrive Awakener	continuous	Check other sources for artifact creature flying	GoldfishEffects.cs	Filtered keyword grant	CyberdriveAwakenerTests.cs	open	0	2x GrantArtifactFlying
 Cyberdrive Awakener	resolution	Animate noncreature artifacts as 4/4 until turn end	GoldfishEffects.cs	Temporary type and stat replacement	CyberdriveAwakenerTests.cs	open	-	-
 Cyberdrive Awakener	continuous	Grant flying to other artifact creatures	GoldfishOracle.cs	Filtered keyword grant	CyberdriveAwakenerTests.cs	open	0	text.Equals("Other artifact creatures you control have flying."
@@ -104,7 +100,6 @@ Drannith Magistrate	continuous	Restrict opponents to casting from hand	GoldfishC
 Dreamtide Whale	trigger	Proliferates on a second spell	GoldfishPlayer.RalModels.cs	second spell	missing	open	1	-
 Dreamtide Whale	trigger	Tracks time counters through upkeep	GoldfishPlayer.RalModels.cs	vanishing	missing	open	-	-
 Dreamtide Whale	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Earth, Sector 001	land	Gains one life on entry	GoldfishPlayer.LandModels.cs	land entry trigger	missing	open	2	-
 Eidolon of Rhetoric	continuous	Limit each player to a single spell in a turn	GoldfishCastingRestrictions.cs	Filtered action restrictions	TableCastingRestrictionsTests.cs	open	0	=> Rule.OneSpell,
 Enduring Tenacity	combo	Resolve pair with Revival // Revenge through native abilities	GoldfishCombos.cs	Data-selected native combo route	missing	open	1	-
 Enduring Tenacity	trigger	Drain a target opponent by the amount gained	GoldfishOracle.cs	Targeted life event scaling	missing	open	1	text == "target opponent loses that much life."
@@ -114,9 +109,7 @@ Enduring Tenacity	ownership	Reserves the entire card for its direct hook	Goldfis
 Esper Sentinel	profile	Gate stack support on exact text for first noncreature spell tax based on power	GoldfishStackPilot.Payments.cs	Validate compiled trigger and actions	GoldfishStackPaymentTests.cs	open	0	first noncreature spell each turn
 Ethersworn Canonist	continuous	Stop further nonartifact spells after the first	GoldfishCastingRestrictions.cs	Filtered action restrictions	TableCastingRestrictionsTests.cs	open	0	=> Rule.OneNonartifact,
 Exotic Orchard	policy	Ignore opponent-dependent mana during loop safety checks	TableRepeatableUntapFinish.cs	Zone and event applicability	TableArtifactEngineTests.cs	open	0	a land an opponent controls could produce
-Experimental Augury	resolution	Choose from the top three before proliferating	GoldfishPlayer.RalModels.cs	select from top then proliferate	missing	open	2	-
 Exploration Broodship	activation	At eight charge, may sacrifice a land to recast a permanent once per turn	GoldfishPlayer.Spock.cs	charge gated graveyard casting	missing	open	1	-
-Expressive Iteration	resolution	Select a card for hand, exile one for this turn and bottom the rest	GoldfishPlayer.RalModels.cs	split cards between zones	RalCardModelTests.cs	open	2	-
 Extruder	combo	Route Extruder and artifact attempts to supported payoff enumeration	GoldfishCombos.cs	Combo requirements and payoff routing	TableArtifactEngineTests.cs	open	0	|| TableGame.IsVendingExtruderLoop(combo))
 Extruder	activation	Recognize artifact sacrifice for a counter	GoldfishCounterEngineCards.cs	Sacrifice cost and targeted counters	GoldfishExtruderTests.cs	open	1	-
 Extruder	targeting	Decline unresolved protection and shroud for counter targets	GoldfishCounterEngineCards.cs	Source-aware counter target legality	missing	open	-	-
@@ -129,7 +122,6 @@ Extruder	activation	Sacrifice Food and resolve token triggers before the counter
 Extruder	combo	Require Extruder as the artifact sacrifice outlet	TableVendingExtruder.cs	Repeatable sacrifice prerequisites	TableVendingExtruderTests.cs	open	-	-
 Fabled Passage	land	Sacrifices the fetch land and searches for an eligible land	GoldfishPlayer.LandModels.cs	fetch activation	BasicFetchLandTests.cs	open	4	-
 Feast of Sanity	trigger	Bind the controller discard event	GoldfishOracle.cs	Self discard trigger	TableDiscardTests.cs	open	1	text.Equals("this enchantment deals 1 damage to any target and you gain 1 life"
-Federation Outpost	land	Chooses life or surveil on untapped entry	GoldfishPlayer.LandModels.cs	land entry trigger	LandCardModelTests.cs	open	3	-
 Federation Resupply	activation	Can pay the graveyard cost and return a creature to reuse the tutor	GoldfishPlayer.Spock.cs	graveyard recast cost	missing	open	1	-
 Finale of Devastation	resolution	Pays X from spare mana to recruit a creature, with the team bonus at ten	GoldfishPlayer.Doctor.cs	X creature search and team bonus	missing	open	2	-
 Flame of Anor	policy	Draw mode when resolving	GoldfishPlayer.RalModels.cs	modal draw	missing	open	2	-
@@ -211,7 +203,6 @@ Mox Opal	mana	Require metalcraft before enabling mana	GoldfishCardProfiler.cs	Bo
 Mutavault	land	Pays one to animate the land for combat	GoldfishPlayer.LandModels.cs	activated land ability	missing	open	3	-
 Mystic Sanctuary	land	Recovers an instant or sorcery on untapped entry	GoldfishPlayer.LandModels.cs	land entry trigger	missing	open	2	-
 Nature's Rhythm	resolution	Pays X from spare mana to recruit a creature from the library	GoldfishPlayer.Doctor.cs	X creature search	missing	open	2	-
-Ni'Var Science Academy	land	Chooses surveil on untapped entry	GoldfishPlayer.LandModels.cs	land entry trigger	missing	open	2	-
 Niv-Mizzet, Ghost Counsel	combo	Resolve pair with Starving Revenant or Sheoldred through native abilities	GoldfishCombos.cs	Data-selected native combo route	missing	open	1	-
 Niv-Mizzet, Ghost Counsel	policy	Pay life to draw only if life and library are sufficient	GoldfishEffects.cs	Conditional life payment	GhostCounselTests.cs	open	0	DrawWithGainedLife
 Niv-Mizzet, Ghost Counsel	activation	Tap to drain each opponent and gain one life	GoldfishOracle.cs	Multi-action activation	GhostCounselTests.cs	open	1	(Trigger.Activation, GhostCounselDrain)
@@ -232,11 +223,6 @@ Ominous Seas	activation	Spend eight foreshadow counters for a Kraken	GoldfishOra
 Ominous Seas	trigger	Add a foreshadow counter on draw	GoldfishOracle.cs	Named counter trigger	GoldfishWordingTests.cs	open	-	-
 Ominous Seas	activation	Check and spend foreshadow counters for an activation	GoldfishPolicy.cs	Named counter cost	GoldfishWordingTests.cs	open	0	permanent.ForeshadowCounters -= effect.ActivationForeshadowCost;
 Otawara, Soaring City	land	Channels from hand against a rival permanent using the legendary discount	GoldfishPlayer.LandModels.cs	channel ability	missing	open	1	-
-Pentad Prism	activation	Spend charge counters individually without tapping	GoldfishMana.cs	Remove-counter cost	ManaCardModelTests.cs	open	3	-
-Pentad Prism	mana	Limit available mana by remaining charge counters	GoldfishMana.cs	Counter-based mana capacity	ManaCardModelTests.cs	open	-	-
-Pentad Prism	mana	Grants charge counters for colors spent	GoldfishPlayer.ManaModels.cs	sunburst	missing	open	2	-
-Pentad Prism	mana	Spends charge counters for mana	GoldfishPlayer.ManaModels.cs	counter payment	ManaCardModelTests.cs	open	-	-
-Pentad Prism	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Peregrin Took	combo	Route Took and Vending Machine attempts to supported payoff enumeration	GoldfishCombos.cs	Combo requirements and payoff routing	TableTookVendingTests.cs	open	0	foreach (string payoff in TableGame.TookVendingPayoffs(combo, cards))
 Peregrin Took	activation	Recognize draw for sacrificing three Foods	GoldfishCounterEngineCards.cs	Resource batch sacrifice cost	GoldfishPeregrinTookTests.cs	open	1	-
 Peregrin Took	replacement	Add Food to token creation	GoldfishCounterEngineCards.cs	Apply token replacement once per event	GoldfishPeregrinTookTests.cs	open	-	-
@@ -256,9 +242,7 @@ Proft's Eidetic Memory	continuous	Removes the cleanup hand limit	GoldfishPlayer.
 Proft's Eidetic Memory	trigger	Grants counters for extra draws before combat	GoldfishPlayer.RalModels.cs	combat counters	missing	open	-	-
 Proft's Eidetic Memory	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Prologue to Phyresis	resolution	Give every opponent a poison counter	GoldfishOracle.cs	Counter distribution to opponents	GoldfishPoisonEffectsTests.cs	open	0	text.Equals("each opponent gets a poison counter"
-Q Continuum	land	Chooses surveil on untapped entry	GoldfishPlayer.LandModels.cs	land entry trigger	missing	open	2	-
 Radstorm	trigger	Storm copies for previous own casts this turn	GoldfishPlayer.RalModels.cs	storm	missing	open	2	-
-Rain of Filth	mana	Sacrifice tapped lands for black mana when needed this turn	GoldfishPlayer.ManaModels.cs	conditional ritual	ManaCardModelTests.cs	open	4	-
 Ral, Crackling Wit	activation	Creates an Otter for one loyalty gained	GoldfishPlayer.RalModels.cs	loyalty token	missing	open	1	-
 Ral, Crackling Wit	activation	Spends ten loyalty to draw three and grant storm	GoldfishPlayer.RalModels.cs	storm emblem	missing	open	-	-
 Ral, Crackling Wit	activation	Spends three loyalty to draw three and discard two	GoldfishPlayer.RalModels.cs	loyalty hand exchange	missing	open	-	-
@@ -290,7 +274,6 @@ Revival // Revenge	policy	Chooses the six mana Revenge half	GoldfishPlayer.Couns
 Revival // Revenge	resolution	Uses the six-mana Revenge half and a single life-loss target	GoldfishPlayer.Counsel.cs	split card life changes	CounselCardModelTests.cs	open	-	-
 Revival // Revenge	policy	Allow casting a nonpermanent combo piece	GoldfishPolicy.cs	Combo piece retention preference	missing	open	1	-
 Rhystic Study	profile	Gate stack support on exact text for optional draw with fixed tax	GoldfishStackPilot.Payments.cs	Validate compiled trigger and actions	GoldfishStackPaymentTests.cs	open	0	you may draw a card unless that player pays {1}.
-Risa	land	Gains one life on entry	GoldfishPlayer.LandModels.cs	land entry trigger	missing	open	2	-
 Rivendell	land	Scries two with a legendary creature in play	GoldfishPlayer.LandModels.cs	activated land ability	missing	open	2	-
 River's Rebuke	targeting	Return nonland permanents of a legal player target	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	card.OracleText == BouncePlayer
 River's Rebuke	resolution	Return nonlands of targeted player	TableRemoval.cs	Player-targeted bounce	TableRemovalTests.cs	open	0	.Equals(PlayerBounce, StringComparison.OrdinalIgnoreCase)
@@ -310,7 +293,6 @@ Sensei's Divining Top	activation	Orders the best of the top three first	Goldfish
 Serum Snare	ownership	Reserve named interaction model	TableGame.Interactions.cs	Conditional proliferate	InteractionCardModelTests.cs	open	1	-
 Serum Snare	resolution	Proliferate after bouncing a permanent of mana value at most three	TableRemoval.cs	Conditional bounce rider	InteractionCardModelTests.cs	open	2	-
 Seven of Nine, Unassimilated	trigger	Draws and conditionally discards based on differently named lands	GoldfishPlayer.Doctor.cs	land name check	missing	open	1	-
-Shadowy Backstreet	land	Surveils one when the land enters	GoldfishPlayer.LandModels.cs	land entry trigger	LandCardModelTests.cs	open	2	-
 Sheoldred, the Apocalypse	combo	Resolve pair with Niv-Mizzet through native abilities	GoldfishCombos.cs	Data-selected native combo route	missing	open	1	-
 Sheoldred, the Apocalypse	trigger	Each opponent loses two life per draw	GoldfishPlayer.Counsel.cs	opposing draw life loss	GoldfishStackEventTests.cs	open	2	-
 Sheoldred, the Apocalypse	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
@@ -324,7 +306,6 @@ Sickening Dreams	activation	Discards spare cards on cast	GoldfishPlayer.Counsel.
 Sickening Dreams	resolution	Discards spare cards for symmetric damage	GoldfishPlayer.Counsel.cs	discard count damage	missing	open	-	-
 Sickening Dreams	ownership	Suppress the generic sweep before resolving the special model	GoldfishPlayer.cs	Exclusive sweep ownership	missing	open	1	-
 Silence	resolution	Blocks opposing spell casts for the rest of the turn	GoldfishPlayer.Counsel.cs	temporary casting restriction	TableCastingRestrictionsTests.cs	open	2	-
-Silundi Vision // Silundi Isle	resolution	Find a spell in the top six	GoldfishPlayer.RalModels.cs	filtered library selection	missing	open	2	-
 Skirge Familiar	activation	Discard for one black before attempting other mana outlets	GoldfishMana.Discard.cs	Prioritized discard mana	TableSkirgeFamiliarTests.cs	open	0	2x CanPayAfterSkirge(cost, tax, reserve, excluded, unavailable, pending, effectLife)
 Skirge Familiar	policy	Use discard mana to enable descend before a draw	GoldfishMana.Discard.cs	Optional discard outlet	StarvingRevenantTests.cs	open	-	-
 Skirge Familiar	mana	Forecast spells after discarding cards for mana	GoldfishMana.cs	Discard-based mana planning	TableSkirgeFamiliarTests.cs	open	0	if (!cost.IsPayable || !HasLiveSkirge())
@@ -335,7 +316,6 @@ Slip Out the Back	resolution	Return phased creature before untapping without ent
 Slip Out the Back	resolution	Use phasing instead of removing a creature	TableRemoval.cs	Phasing rider	InteractionCardModelTests.cs	open	2	-
 Smothering Tithe	trigger	Offer a two-mana payment on opponent draw and create Treasure if unpaid	GoldfishOracle.cs	Opponent payment trigger	SmotheringTitheTests.cs	open	1	text.Equals(TithePaymentLine
 Smothering Tithe	trigger	Uses the native opposing draw tax and Treasure event	GoldfishPlayer.Doctor.cs	optional draw tax	SmotheringTitheTests.cs	open	1	-
-Songs of the Damned	mana	Black mana equal to the creature cards in the graveyard	GoldfishPlayer.ManaModels.cs	conditional ritual	ManaCardModelTests.cs	open	2	-
 Spelunking	continuous	Recognize the land entry untap effect	GoldfishOracle.cs	Land entry modifier	GoldfishActivationAndSearchTests.cs	open	0	text.Equals("Lands you control enter untapped"
 Spelunking	land	Skip the optional life payment when the land already enters untapped	GoldfishPlayer.LandModels.cs	Redundant cost avoidance	GoldfishActivationAndSearchTests.cs	open	0	Driver.Life > payment && !LandsEnterUntapped
 Spelunking	replacement	Apply the untap modifier only while an active source remains	GoldfishPlayer.cs	Active continuous effects	GoldfishActivationAndSearchTests.cs	open	0	effect.Kind == EffectKind.UntappedLands && source.IsActive(effect)
@@ -363,16 +343,6 @@ Swords to Plowshares	resolution	Gain life equal to exiled creature power	TableRe
 Swords to Plowshares	profile	Recognize the exile spell with a life gain rider	TableRemoval.cs	Exile with last known power	TableRemovalTests.cs	open	-	line.Equals(ExileWithLifeGain
 Sylvan Library	policy	Buys up to two extra cards above the pilot's life reserve	GoldfishPlayer.Doctor.cs	draw for life	missing	open	2	-
 Tablet of Discovery	resolution	Play the top card during the turn of entry via temporary exile	GoldfishPlayer.RalModels.cs	temporary top card access	missing	open	2	-
-Talisman of Creativity	mana	Charge damage only for committed colored mana	GoldfishMana.cs	Mana-mode damage	ManaCardModelTests.cs	open	2	-
-Talisman of Creativity	mana	Offer colorless or either printed color	GoldfishMana.cs	Selectable mana modes	ManaCardModelTests.cs	open	-	-
-Talisman of Creativity	mana	Colorless mana or one life for colored mana	GoldfishPlayer.ManaModels.cs	mana production	ManaCardModelTests.cs	open	1	-
-Talisman of Hierarchy	mana	Charge damage only for committed colored mana	GoldfishMana.cs	Mana-mode damage	ManaCardModelTests.cs	open	2	-
-Talisman of Hierarchy	mana	Offer colorless or either printed color	GoldfishMana.cs	Selectable mana modes	ManaCardModelTests.cs	open	-	-
-Talisman of Hierarchy	mana	Colorless mana or one life for colored mana	GoldfishPlayer.ManaModels.cs	mana production	ManaCardModelTests.cs	open	1	-
-Talisman of Progress	mana	Charge damage only for committed colored mana	GoldfishMana.cs	Mana-mode damage	missing	open	2	-
-Talisman of Progress	mana	Offer colorless or either printed color	GoldfishMana.cs	Selectable mana modes	missing	open	-	-
-Talisman of Progress	mana	Colorless mana or one life for colored mana	GoldfishPlayer.ManaModels.cs	mana production	ManaCardModelTests.cs	open	1	-
-Talisman of Progress	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	GoldfishCardRuleReaderTests.cs	open	1	-
 Teferi's Protection	resolution	Skip ordinary post-resolution graveyard placement	GoldfishPlayer.CardModels.cs	Spell destination override	missing	open	1	-
 Teferi's Protection	response	Phases the board and locks life totals until untap when attacked	GoldfishPlayer.Counsel.cs	phasing and life lock	CounselCardModelTests.cs	open	2	-
 Teferi's Protection	policy	Exclude a protective response from normal proactive casts	GoldfishPolicy.cs	Reactive cast preference	missing	open	1	-
@@ -380,9 +350,6 @@ Teferi's Protection	resolution	Remove protected board from play until next untap
 Teferi's Protection	response	Pay after attackers are declared and clear combat against defender	TableGame.Interactions.cs	Protection response to attack	missing	open	-	-
 Tekuthal, Inquiry Dominus	replacement	Recognize the effect doubling each proliferation	GoldfishOracle.cs	Event repetition	TableProliferateTests.cs	open	0	text.Equals("If you would proliferate, proliferate twice instead"
 Tekuthal, Inquiry Dominus	replacement	Multiply repetitions for each active proliferate replacement	GoldfishPlayer.Events.cs	Repeated event replacement	TableProliferateTests.cs	open	0	effect.Kind == EffectKind.DoubleProliferate
-Temple of Enlightenment	land	Scries one on entry	GoldfishPlayer.LandModels.cs	land entry trigger	missing	open	2	-
-Temple of Mystery	land	Scries one on entry	GoldfishPlayer.LandModels.cs	land entry trigger	missing	open	2	-
-Temple of Plenty	land	Scries one on entry	GoldfishPlayer.LandModels.cs	land entry trigger	missing	open	2	-
 Temur Battle Rage	resolution	Approximate double strike as extra attacking power with conditional trample	GoldfishPlayer.RalModels.cs	temporary combat keywords	missing	open	2	-
 Tendrils of Agony	resolution	Resolves one targeted drain per storm copy and original	GoldfishPlayer.Counsel.cs	targeted drain	CounselCardModelTests.cs	open	3	-
 Tendrils of Agony	trigger	Counts spells at cast to determine storm copies	GoldfishPlayer.Counsel.cs	storm	missing	open	-	-
@@ -396,7 +363,6 @@ The Emperor of Palamecia // The Lord Master of Hell	trigger	Transforms after acc
 The Eternity Elevator	mana	Uses its charge total as mana output at twenty charge	GoldfishPlayer.Spock.cs	charge threshold mana	missing	open	2	-
 The Eternity Elevator	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 The Fourth Doctor	trigger	Create Food on use of a historic top-card permission	GoldfishStackPilot.Models.cs	Play permission with linked reward	missing	open	0	MakeTokens(GoldfishTokenType.Food
-The Grey Havens	land	Scries one on entry	GoldfishPlayer.LandModels.cs	land entry trigger	missing	open	2	-
 The Lord Master of Hell	trigger	Drains on attack after transformation	GoldfishPlayer.RalModels.cs	attack drain	missing	open	2	-
 The Lord Master of Hell	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 The Mind Stone	activation	Pays to harness the Stone	GoldfishPlayer.Counsel.cs	harness cost	missing	open	2	-
@@ -418,7 +384,6 @@ The Third Doctor	continuous	Boost the source for noncreature tokens	GoldfishOrac
 The Third Doctor	trigger	Choose a Clue, Food or Treasure on entry	GoldfishOracle.cs	Resource choice	missing	open	-	create your choice of a Clue token, a Food token, or a Treasure token
 The Third Doctor	policy	Prefer Food at low life or a Clue with an empty hand over Treasure when affordable	GoldfishPlayer.Tokens.cs	Resource choice scoring	missing	open	0	NoncreatureToken
 Thousand Moons Smithy	profile	Recognize the exact entry wording for the GnomeSoldier token template	GoldfishCardRules.cs	Validate a token template from its definition	GoldfishScalingTokenTests.cs	open	0	=> GoldfishScalingToken.GnomeSoldier,
-Thundering Falls	land	Surveils one when the land enters	GoldfishPlayer.LandModels.cs	land entry trigger	missing	open	2	-
 Tinybones, Pocket Nuisance	trigger	Damage opponents after a discard batch	GoldfishOracle.cs	Batch-triggered opponent damage	TableDiscardTests.cs	open	2	text.Equals("Tinybones deals 1 damage to each opponent"
 Tinybones, Pocket Nuisance	trigger	Force each opponent to discard on entry	GoldfishOracle.cs	Opponent discard	TableDiscardTests.cs	open	-	text.Equals("each opponent discards a card"
 Tireless Provisioner	trigger	Bind a choice of Food or Treasure on landfall	GoldfishOracle.cs	Landfall resource choice	GoldfishWordingTests.cs	open	0	Trigger.Landfall && text.Equals("create a Food token or a Treasure token"
@@ -471,7 +436,6 @@ Veyran, Voice of Duality	replacement	Adds a modeled magecraft trigger	GoldfishPl
 Veyran, Voice of Duality	trigger	Grows temporarily on instant or sorcery casts and copies	GoldfishPlayer.RalModels.cs	magecraft growth	missing	open	-	-
 Vivi Ornitier	mana	Produce blue or red mana once per own turn	GoldfishPlayer.RalModels.cs	power based mana	missing	open	2	-
 Voice of Victory	continuous	Prevent opposing spells during the controller’s turn	GoldfishCastingRestrictions.cs	Filtered action restrictions	TableCastingRestrictionsTests.cs	open	0	=> Rule.OpponentsDuringYourTurn,
-Vulcan	land	Gains one life on entry	GoldfishPlayer.LandModels.cs	land entry trigger	missing	open	2	-
 Walking Ballista	combo	Add Rosie to Ballista attempts with Took	GoldfishCombos.cs	Conditional combo pieces	TableTookVendingTests.cs	open	1	-
 Walking Ballista	policy	Attempt direct lethal before catalog combinations	GoldfishCombos.cs	Finisher priority	TableWalkingBallistaTests.cs	open	-	-
 Walking Ballista	activation	Pays to add a power counter	GoldfishPlayer.Doctor.cs	paid counter	TableWalkingBallistaTests.cs	open	1	-

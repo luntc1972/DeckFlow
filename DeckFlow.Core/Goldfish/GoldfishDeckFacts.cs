@@ -10,9 +10,11 @@ internal sealed class GoldfishDeckFacts
     {
         CardRules = cardRules;
         Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).Select(cardRules.BindSparseRules).ToArray());
-        HasManaModels = Cards.Any(c => GoldfishPlayer.ManaModel(c.Name) is not null);
+        HasChargeMana = Cards.Any(card => card.ChargeMana);
+        HasManaModels = HasChargeMana || Cards.Any(c => c.DamageManaColors != ManaColor.None || c.Ritual is not null);
         HasLandModels = Cards.Any(c => GoldfishPlayer.LandModel(c.Name) is not null
-            || GoldfishPlayer.IsBasicFetchLand(c) || cardRules.LandEntry(c.Name) is not null);
+            || GoldfishPlayer.IsBasicFetchLand(c) || cardRules.LandEntry(c.Name) is not null
+            || cardRules.LandTrigger(c.Name) is not null);
         HasCombatDamageTakenRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CreatureDealsCombatDamageToYou));
         HasCreatureEntryRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OtherCreatureEnters));
         HasEntryReplacements = Cards.Any(c => c.TapsOpposingCreatures || c.Name == "Blind Obedience");
@@ -39,7 +41,8 @@ internal sealed class GoldfishDeckFacts
         HasMarthaClueEvasion = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.MarthaClueEvasion));
         HasCommanderEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CommanderEntersOrAttacks));
         HasFirstChargeEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.FirstCharge));
-        HasPlayableExile = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.PlayExiledTop));
+        HasPlayableExile = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.PlayExiledTop)
+            || card.Rules.Any(rule => rule.Actions.Any(action => action.ExileToPlay)));
         HasFirstTapUntap = Cards.Any(card => card.UntapsFirstTap);
         HasCounterRules = Cards.Any(card => card.CounterMultiplier > 1 || card.TapCounterBonus > 0);
         HasCostReducers = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.SpellsCostLess));
@@ -125,6 +128,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasAnyTokenEvents { get; }
     internal bool HasDiscardEvents { get; }
     internal bool HasManaModels { get; }
+    internal bool HasChargeMana { get; }
     internal bool HasLandModels { get; }
     internal bool HasCombatDamageTakenRules { get; }
     internal bool HasCreatureEntryRules { get; }

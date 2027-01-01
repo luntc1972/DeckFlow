@@ -197,6 +197,75 @@ Use `landEntry` in place of `rules` to set the tap condition on a land face. Use
 
 Use integers from 1 to 100 and distinct basic land types from `Plains`, `Island`, `Swamp`, `Mountain` and `Forest`. See [Breeding Pool](../DeckFlow.Core/Goldfish/CardRules/breeding-pool.json) for the payment example. Disabling a land definition restores the tap behavior from its underlying land profile.
 
+### Land entry triggers
+
+Use `landTrigger` alone or alongside `landEntry`. The simulator checks `when` after entry replacements. Choose `enters` for every entry or `entersUntapped` for an untapped entry. Choose `gainLife` with a count from 1 to 100, or `scry` or `surveil` with count 1. The pilot chooses a mode when the land enters. Players can respond before the trigger resolves, even if the land leaves play. The legacy scheduler resolves the effect immediately.
+
+```json
+{
+  "card": "Moonlit Station",
+  "note": "Gain four or surveil when the land enters untapped.",
+  "landEntry": { "condition": "minimumLands", "count": 1 },
+  "landTrigger": {
+    "when": "entersUntapped",
+    "action": "gainLife",
+    "count": 4,
+    "onDescendShortfall": { "action": "surveil", "count": 1, "lifeAbove": 13 }
+  }
+}
+```
+
+An optional `onDescendShortfall` selects the alternate action only when the pilot is short of Descend 8 and life is strictly above `lifeAbove`. See [Federation Outpost](../DeckFlow.Core/Goldfish/CardRules/federation-outpost.json). Ni’Var Science Academy and Q Continuum always choose surveil. Their creature-targeting modes remain unsupported. A local override must keep both parts of a bundled land definition, or disable the whole definition.
+
+## Mana with a damage cost
+
+Use `manaModes` for a nonland artifact that taps for one colorless mana safely or one colored mana with one damage. See [Talisman of Progress](../DeckFlow.Core/Goldfish/CardRules/talisman-of-progress.json).
+
+```json
+{
+  "card": "Test stone",
+  "note": "White or blue costs one damage. Colorless is safe.",
+  "manaModes": { "safe": "colorless", "damage": 1, "colors": ["white", "blue"] }
+}
+```
+
+Choose distinct values from `white`, `blue`, `black`, `red` and `green`. Only a committed use of the damaging mode costs life. Disabling a bundled definition leaves its printed colorless mana available. Like land conditions, these settings describe the simulator’s model without claiming generic Oracle line coverage.
+
+## Charge counters for mana
+
+[Pentad Prism](../DeckFlow.Core/Goldfish/CardRules/pentad-prism.json) shows how a noncreature artifact with Sunburst can spend charge counters for mana.
+
+```json
+{
+  "card": "Local Spectrum",
+  "note": "Each charge counter can supply one mana of any color.",
+  "chargeMana": { "entersWith": "sunburst", "cost": "charge", "produces": "anyColor" }
+}
+```
+
+The engine records distinct colors spent on the spell before responses. A free cast starts with zero counters. Removing a charge counter does not tap the artifact, so the pilot can use counters even after tapping the artifact for another ability. Only ordinary casts track the colors paid per spell. The solo combo shortcut uses a combined payment. The planner takes the first feasible hybrid assignment, which can yield fewer colors than another legal payment.
+
+## Rituals and additional casting costs
+
+An instant or sorcery can use `ritual` in place of `rules`. Specify one mana color, including `colorless` if appropriate. The pilot checks for a legal sacrifice before casting. A countered spell still costs the creature and produces no mana.
+
+```json
+{
+  "card": "Local Threshold",
+  "note": "Add two red mana or six with threshold.",
+  "ritual": { "color": "red", "amount": 2, "thresholdAmount": 6 }
+}
+```
+
+| Example | Fields |
+| --- | --- |
+| [Cabal Ritual](../DeckFlow.Core/Goldfish/CardRules/cabal-ritual.json) | `amount` is the normal output. Optional `thresholdAmount` replaces it when the graveyard contains at least seven cards on resolution. Both amounts range from 1 to 100. |
+| [Songs of the Damned](../DeckFlow.Core/Goldfish/CardRules/songs-of-the-damned.json) | Use `"amount": "creatureCardsInGraveyard"` for one mana per creature card in the graveyard. |
+| [Culling the Weak](../DeckFlow.Core/Goldfish/CardRules/culling-the-weak.json) | Add `"additionalCost": "sacrificeCreature"` to require one creature when casting. |
+| [Rain of Filth](../DeckFlow.Core/Goldfish/CardRules/rain-of-filth.json) | Use `"untilEndOfTurn": "sacrificeLand"` in place of an amount. The pilot offers tapped lands for one mana each until the turn ends. |
+
+Disabling a bundled ritual removes its additional cost and its mana output, including any output inferred from its printed text.
+
 ## Opponent casts and native abilities
 
 [The Cabbage Merchant](../DeckFlow.Core/Goldfish/CardRules/the-cabbage-merchant.json) uses `opponentCastsSpell` with scope `noncreature` and a single `createToken` action. In the stack pilot, the Food trigger goes above the spell. Players can respond before the Food exists. The legacy scheduler checks listeners before casting flash responses, so a Merchant entering in response sees only later spells. It charges the shared trigger budget and skips the reaction when that budget is exhausted. A local file containing `{"card":"The Cabbage Merchant","enabled":false}` disables all three abilities.
@@ -239,6 +308,8 @@ Each rule contains a printed `line`, a `when` event and an ordered `do` array. T
 | `enters` | `createToken` | One action. Set `token` to `construct` or `gnomeSoldier`. |
 | `enters` | `searchLibrary` | `find` filter and `to` of `hand` or `battlefieldTapped`. The battlefield destination requires a land filter. |
 | `enters` | `lookAtTop` | `count` from 1 to 100, `find`, `pick: "first"`, `take: 1`, `rest: "bottomRandom"`. |
+| `spellResolution` | `lookAtTop` | As for `enters`. You can also use `find: "any"` or keep the remaining cards in order with `rest: "bottom"`. To exile a card to play this turn, set `exileToPlay: 1` with both of those settings and `count` of at least 3. The pilot takes a card for hand and reserves one for the bottom before exiling. |
+| `spellResolution` | `proliferate` | Proliferate once at this point in the sequence. To replace an existing generic proliferate effect on a partially read selection spell, use exactly `lookAtTop` then `proliferate` on the matching printed line. See [Experimental Augury](../DeckFlow.Core/Goldfish/CardRules/experimental-augury.json). |
 | `castSpell` | `addSourceCounters` | Require `spell`. Choose `counter` of `power` (+1/+1 on a creature), `charge` (artifact) or `loyalty` (planeswalker), with `count` from 1 to 100. |
 | `castSpell` | `draw` | Require `spell`. Supply `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |
 | `castSpell` | `addPowerCounters` | Put `spell` on the rule. Supply `count` from 1 to 100 and `target: "strongestOwnCreature"` on the action. |
@@ -256,7 +327,7 @@ Each rule contains a printed `line`, a `when` event and an ordered `do` array. T
 | `continuous` | `addPowerPerArtifact` | Supply `count` from 1 to 100. The source gains that much power per artifact you control while it is a creature. |
 | `continuous` | `grantIndestructible` | `to` is a filter object selecting protected permanents you control. Use `excludeSource: true` for “other”. |
 
-Filters combine supplied conditions. `types` supports artifact, creature, land and spacecraft. `supertypes` supports basic and legendary. `subtypes` accepts individual printed subtype words such as `goblin` or `assembly-worker`, matched without regard to case. Rule details flag local search and look subtypes absent from the starting library. For `battlefieldTapped`, include the land type or a known land subtype (Plains, Island, Swamp, Mountain, Forest or Planet) in every alternative. Use `anyOf` with an array of filters for alternatives. Only permanent recipients accept `tapped` and `excludeSource`. See [Genesis Device](../DeckFlow.Core/Goldfish/CardRules/genesis-device.json) for a basic land **or** a Planet.
+Filters combine supplied conditions. `types` supports artifact, creature, instant, land, sorcery and spacecraft. `supertypes` supports basic and legendary. `subtypes` accepts individual printed subtype words such as `goblin` or `assembly-worker`, matched without regard to case. Rule details flag local search and look subtypes absent from the starting library. For `battlefieldTapped`, include the land type or a known land subtype (Plains, Island, Swamp, Mountain, Forest or Planet) in every alternative. Use `anyOf` with an array of filters for alternatives. Only permanent recipients accept `tapped` and `excludeSource`. See [Genesis Device](../DeckFlow.Core/Goldfish/CardRules/genesis-device.json) for a basic land **or** a Planet.
 
 For example, [Darksteel Forge](examples/goldfish/darksteel-forge.json) protects all your artifacts, including itself. Copy just that JSON file into your local rules folder. Its action uses a filter for `to`, while a library search uses a destination string.
 

@@ -1,0 +1,9 @@
+{
+  "card": "Shadowy Backstreet",
+  "note": "Surveils one on entry.",
+  "landTrigger": {
+    "when": "enters",
+    "action": "surveil",
+    "count": 1
+  }
+}

@@ -1,8 +1,18 @@
 {
   "card": "Federation Outpost",
-  "note": "Requires two other lands to enter untapped.",
+  "note": "Requires two other lands to enter untapped. Gains two life on untapped entry. Chooses surveil one instead when above eight life and short of Descend.",
   "landEntry": {
     "condition": "minimumLands",
     "count": 2
+  },
+  "landTrigger": {
+    "when": "entersUntapped",
+    "action": "gainLife",
+    "count": 2,
+    "onDescendShortfall": {
+      "action": "surveil",
+      "count": 1,
+      "lifeAbove": 8
+    }
   }
 }

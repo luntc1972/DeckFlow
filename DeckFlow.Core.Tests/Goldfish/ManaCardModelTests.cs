@@ -164,6 +164,45 @@ public sealed class ManaCardModelTests
         Assert.NotEqual(GoldfishCastResult.Progress, result);
     }
 
+    /// <summary>One Treasure and two colorless payments fund the ritual without spending life.</summary>
+    [Fact]
+    public void CastRituals_DamagingRedWouldBeLethal_UsesTreasureAndSafeColorlessModes()
+    {
+        var game = SeethingSongGame(withCombo: false, safeMana: true);
+        var player = game.Player!;
+        var target = player.Card(2).CastingCost;
+        Assert.Equal(5, player.Mana.Available);
+        var plan = player.Mana.PlanRituals(target);
+        Assert.Equal(new[] { 1 }, plan);
+        Assert.Equal(2, player.Mana.Treasure);
+        Assert.True(player.Mana.CastRituals(plan!));
+        Assert.Equal(0.56, game.Life);
+        Assert.Equal(7, player.Mana.Available);
+        Assert.Equal(1, player.Mana.Treasure);
+        Assert.All(player.Board.Where(piece => piece.Id is 8 or 9), piece => Assert.True(piece.Tapped));
+        Assert.True(player.Mana.Pay(target));
+        Assert.Equal(1, player.Mana.Available);
+        Assert.Equal(0.56, game.Life);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CastNext_SeethingSongHasSafePayment_CastsPayoffWithoutLifeLoss(bool withCombo)
+    {
+        var game = SeethingSongGame(withCombo, safeMana: true);
+        var player = game.Player!;
+        for (int attempt = 0; attempt < 4 && player.Hand.Contains(2); attempt++)
+        {
+            player.Policy.CastNext();
+        }
+
+        Assert.DoesNotContain(1, player.Hand);
+        Assert.DoesNotContain(2, player.Hand);
+        Assert.Equal(0.56, game.Life);
+        Assert.Contains(player.Board, piece => piece.Id == 2);
+    }
+
     /// <summary>A refused Seething Song payment leaves normal solo casting with no progress.</summary>
     [Fact]
     public void CastNext_SoloDoesNotReportProgressWhenSeethingSongCannotBePaid()
@@ -177,7 +216,7 @@ public sealed class ManaCardModelTests
     {
         var game = SeethingSongGame(withCombo: true);
         var player = game.Player!;
-        Assert.Equal(new[] { 1 }, player.Mana.PlanRituals(player.Card(2).CastingCost));
+        Assert.Null(player.Mana.PlanRituals(player.Card(2).CastingCost));
         var board = player.Board.Select(permanent => (Permanent: permanent, permanent.Tapped)).ToArray();
         int treasures = player.Mana.Treasure;
         double life = game.Life;
@@ -241,16 +280,17 @@ public sealed class ManaCardModelTests
         Assert.Contains(player.Board, permanent => permanent.Id == 2);
     }
 
-    /// <summary>The solo casting loop still uses Dark Ritual after payment invalidates Culling the Weak.</summary>
+    /// <summary>Pay with the Swamp, sacrifice Blood Pet, then cast the creature without spending Dark Ritual.</summary>
     [Fact]
-    public void CastNext_SoloContinuesWhenPaymentSacrificesCullingTheWeaksOnlyCreature()
+    public void CastNext_SoloCullingUsesSwamp_KeepsDarkRitual()
     {
         var player = CullingTheWeakGame(withCombo: false).Player!;
 
         var result = player.Policy.CastNext();
         Assert.Equal(GoldfishCastResult.Progress, result);
         Assert.DoesNotContain(player.Board, permanent => permanent.Id == 4);
-        Assert.Equal(new[] { 1, 2, 3 }, player.Hand);
+        Assert.True(Assert.Single(player.Board, permanent => permanent.Id == 5).Tapped);
+        Assert.Equal(2, Assert.Single(player.Hand));
         for (int attempt = 1; attempt < 10 && result == GoldfishCastResult.Progress; attempt++)
         {
             result = player.Policy.CastNext();
@@ -260,9 +300,9 @@ public sealed class ManaCardModelTests
         Assert.Contains(player.Board, permanent => permanent.Id == 3);
     }
 
-    /// <summary>A solo combo retries after Culling the Weak loses its only creature during payment.</summary>
+    /// <summary>A solo combo can reserve Blood Pet for Culling and use the Swamp for its mana cost.</summary>
     [Fact]
-    public void CastNext_SoloComboContinuesWhenPaymentSacrificesCullingTheWeaksOnlyCreature()
+    public void CastNext_ComboCullingUsesSwamp_KeepsDarkRitual()
     {
         var game = CullingTheWeakGame(withCombo: true);
         var player = game.Player!;
@@ -270,7 +310,8 @@ public sealed class ManaCardModelTests
         var result = player.Policy.CastNext();
         Assert.Equal(GoldfishCastResult.Progress, result);
         Assert.DoesNotContain(player.Board, permanent => permanent.Id == 4);
-        Assert.Equal(new[] { 1, 2, 3 }, player.Hand);
+        Assert.True(Assert.Single(player.Board, permanent => permanent.Id == 5).Tapped);
+        Assert.Equal(new[] { 2, 3 }, player.Hand);
         for (int attempt = 1; attempt < 10 && !game.Finished && result == GoldfishCastResult.Progress; attempt++)
         {
             result = player.Policy.CastNext();
@@ -382,7 +423,7 @@ public sealed class ManaCardModelTests
     private static void AssertFailedSeethingSongDoesNotReportProgress(GoldfishGame game)
     {
         var player = game.Player!;
-        Assert.Equal(new[] { 1 }, player.Mana.PlanRituals(player.Card(2).CastingCost));
+        Assert.Null(player.Mana.PlanRituals(player.Card(2).CastingCost));
         var hand = player.Hand.ToArray();
         var board = player.Board.Select(permanent => (permanent.Id, permanent.Tapped)).ToArray();
         int treasures = player.Mana.Treasure;
@@ -397,7 +438,7 @@ public sealed class ManaCardModelTests
         Assert.NotEqual(GoldfishCastResult.Progress, result);
     }
 
-    private static GoldfishGame SeethingSongGame(bool withCombo)
+    private static GoldfishGame SeethingSongGame(bool withCombo, bool safeMana = false)
     {
         var song = Spell("Seething Song", 3) with
         {
@@ -444,7 +485,7 @@ public sealed class ManaCardModelTests
         var sacrificeMana = comboPiece with
         {
             Name = "Sacrifice Artifact",
-            SacrificeMana = new Mana(GoldfishMana.AnyColor, 1),
+            SacrificeMana = new Mana(safeMana ? GoldfishMana.AnyColor : ManaColor.Blue, 1),
         };
         GoldfishGame game = new(Deck([Blank],
             [song, target, comboPiece, swamp, swamp, swamp, swamp, hierarchy, creativity, tokenMana, sacrificeMana],
@@ -467,7 +508,13 @@ public sealed class ManaCardModelTests
             player.Resolve(id);
         }
 
-        player.Mana.Treasure = 2;
+        player.Mana.Treasure = safeMana ? 2 : 0;
+        if (!safeMana)
+        {
+            // Three sources remain, but the only source of red would deal lethal damage.
+            Assert.Equal(3, player.Mana.Available);
+            Assert.False(player.Mana.Pay(song.CastingCost, spend: false));
+        }
         return game;
     }
 

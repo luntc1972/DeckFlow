@@ -1,5 +1,9 @@
 namespace DeckFlow.Core.Goldfish;
 
+/// <summary>Choose the entry mode once before other players can respond.</summary>
+internal sealed record GoldfishLandTrigger(bool UntappedOnly, GoldfishCardRule Default,
+    GoldfishCardRule? OnDescendShortfall, int LifeFloor);
+
 internal enum GoldfishLandCondition
 {
     PayLife,

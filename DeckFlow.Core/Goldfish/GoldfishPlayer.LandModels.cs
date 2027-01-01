@@ -12,11 +12,6 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Describes supplemental behavior beyond native land mana and cycling.</summary>
     internal static string? LandModel(string name) => name switch
     {
-        "Shadowy Backstreet" or "Thundering Falls" => "Surveils one when the land enters.",
-        "Federation Outpost" => "Chooses life or surveil on untapped entry.",
-        "Ni'Var Science Academy" or "Q Continuum" => "Chooses surveil on untapped entry.",
-        "Earth, Sector 001" or "Vulcan" or "Risa" => "Gains one life on entry.",
-        "Temple of Plenty" or "Temple of Mystery" or "Temple of Enlightenment" or "The Grey Havens" => "Scries one on entry.",
         "Academy Ruins" => "Puts an artifact card from the graveyard on top of the library.",
         "Mystic Sanctuary" => "Recovers an instant or sorcery on untapped entry.",
         "Inventors' Fair" => "Gains life and can search for an artifact with three artifacts in play.",
@@ -71,21 +66,15 @@ internal sealed partial class GoldfishPlayer
             Driver.ChangeLife(-payment, checkForLoss: true);
         }
 
+        if (_models.CardRules.LandTrigger(land.Card.Name) is { } trigger && (!trigger.UntappedOnly || !land.Tapped))
+        {
+            var rule = trigger.OnDescendShortfall is { } mode && Driver.Life > trigger.LifeFloor && DescendShortfall > 0
+                ? mode : trigger.Default;
+            TriggerEntryRule(land, rule, DoublesEntryTrigger(land) ? 2 : 1);
+        }
+
         switch (land.Card.Name)
         {
-            case "Earth, Sector 001" or "Vulcan" or "Risa":
-                GainLife(1);
-                break;
-            case "Federation Outpost" when !land.Tapped && (DescendShortfall == 0 || Driver.Life <= 8):
-                GainLife(2);
-                break;
-            case "Shadowy Backstreet" or "Thundering Falls":
-            case "Federation Outpost" or "Ni'Var Science Academy" or "Q Continuum" when !land.Tapped:
-                OrderLandCards(1, surveil: true);
-                break;
-            case "The Grey Havens" or "Temple of Enlightenment" or "Temple of Mystery" or "Temple of Plenty":
-                OrderLandCards(1);
-                break;
             case "Mystic Sanctuary" when !land.Tapped:
                 ReturnLandTarget(c => c.IsInstantOrSorcerySpell);
                 break;

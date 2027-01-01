@@ -24,7 +24,6 @@ internal sealed partial class GoldfishPlayer
         "Beseech the Mirror" => "Finds a card for hand without bargaining.",
         "Black Market Connections" => "Uses the Treasure and draw modes while life permits.",
         "Blind Obedience" => "Taps rival creatures and artifacts and offers extort.",
-        "Cabal Ritual" => "Checks actual graveyard size for threshold.",
         "Chain of Smog" => "Can target self to fuel Descend or discard from a rival.",
         "Dawn's Truce" => "Gifts a rival a draw and protects the pilot's battlefield.",
         "Diabolic Intent" => "Sacrifices a creature as an additional cost.",

@@ -1,0 +1,8 @@
+{
+  "card": "Songs of the Damned",
+  "note": "Adds one black mana per creature card in the graveyard.",
+  "ritual": {
+    "color": "black",
+    "amount": "creatureCardsInGraveyard"
+  }
+}
