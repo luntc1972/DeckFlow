@@ -1,17 +1,33 @@
+using System.Text.Json;
+
 namespace DeckFlow.Core.Goldfish;
 
 /// <summary>Distinguishes card-wide native models from abilities owned on a single Oracle line.</summary>
 internal static class GoldfishRuleOwnership
 {
-    // Migrated models claim the lines still owned by a native handler.
-    // All other models keep whole-card ownership.
-    private static readonly Dictionary<string, string[]> NativePrefixes = new(StringComparer.Ordinal)
+    // Only the embedded catalog can release whole-card ownership. Local overrides
+    // (including disabled cards) must still respect the remaining native lines.
+    private static readonly Dictionary<string, string[]> NativePrefixes = new(StringComparer.Ordinal);
+
+    internal static string PrefixDigest { get; }
+
+    static GoldfishRuleOwnership()
     {
-        ["Urza, Lord High Artificer"] = ["Tap an untapped artifact you control:", "{5}:"],
-        ["Captain Sisay"] = ["{T}:"],
-        ["Lieutenant Commander Data"] = ["{1}, Remove three counters"],
-        ["Ral, Crackling Wit"] = ["+1:", "-3:", "-10:", "−3:", "−10:"],
-    };
+        var type = typeof(GoldfishRuleOwnership);
+        using var stream = type.Assembly.GetManifestResourceStream(type, "NativeLinePrefixes.json")
+            ?? throw new InvalidDataException("Missing embedded NativeLinePrefixes.json.");
+        using var document = JsonDocument.Parse(stream);
+        foreach (var entry in document.RootElement.EnumerateObject())
+        {
+            var prefixes = entry.Value.Deserialize<string[]>();
+            if (string.IsNullOrWhiteSpace(entry.Name) || prefixes is not { Length: > 0 }
+                || prefixes.Any(string.IsNullOrWhiteSpace) || !NativePrefixes.TryAdd(entry.Name, prefixes))
+            {
+                throw new InvalidDataException($"Invalid or duplicate native reservation for '{entry.Name}' in NativeLinePrefixes.json.");
+            }
+        }
+        PrefixDigest = GoldfishCardRuleReader.Digest(document.RootElement);
+    }
 
     internal static bool HasExclusiveModel(GoldfishCard card) =>
         HasDirectHook(card) || (!NativePrefixes.ContainsKey(card.Name) && GoldfishPlayer.ModelFor(card.Name) is not null);

@@ -1,0 +1,18 @@
+{
+  "card": "The Cabbage Merchant",
+  "note": "Creates one Food when an opponent casts a noncreature spell.",
+  "rules": [
+    {
+      "line": "Whenever an opponent casts a noncreature spell, create a Food token.",
+      "when": "opponentCastsSpell",
+      "scope": "noncreature",
+      "do": [
+        {
+          "action": "createToken",
+          "token": "food",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

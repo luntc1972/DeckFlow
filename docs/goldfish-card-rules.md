@@ -41,7 +41,7 @@ The pilot chooses to search. Both types must match the same card. An artifact th
 ## Which lines qualify?
 
 - Use an exact card name and copy the front-face Oracle line. For scaling tokens on entry, copy the entire printed line including quoted abilities and reminder text. For other actions, the profiler strips reminder text when matching. Escape any double quotes inside a JSON string as `\"`. Match one wholly unread line. The profiler supplies the current Station threshold even when the number is on a preceding line.
-- A rule cannot replace a generic effect, a native ability, a special search or a land-ramp action. Urza, Lord High Artificer and Captain Sisay reserve their activated abilities and allow rules on separate unread lines. Lieutenant Commander Data and Ral, Crackling Wit also keep their activated abilities. Their cast triggers come from JSON. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
+- A rule cannot replace a generic effect, a native ability, a special search or a land-ramp action. Urza, Lord High Artificer and Captain Sisay reserve their activated abilities and allow rules on separate unread lines. Lieutenant Commander Data and Ral, Crackling Wit also keep their activated abilities. Their cast triggers come from JSON. The Cabbage Merchant reserves its combat-damage trigger. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
 - Set a short `note` describing the supported behavior. A covered line does not mean all of the card’s abilities work. Genesis Device’s activated sacrifice ability remains outside these rules.
 - The optional folder accepts top-level JSON files, one file per card, up to 64 KiB per file. A replacement of a bundled card must cover its bundled lines. To turn the card’s rules off entirely use `{"card":"The Seriema","enabled":false}`. Removing that file restores the embedded selection on the next invocation.
 - `--no-ai-cards` controls saved readings separately. `--ai-cards` imports and saves readings. `--card-rules` selects local files for the current command.
@@ -173,6 +173,14 @@ These table-only events watch each opponent separately. Omit `controller` and `s
 [Gleaming Splendor](../DeckFlow.Core/Goldfish/CardRules/gleaming-splendor.json) makes a Treasure on each opponent’s second draw of the turn, even when several cards are drawn together. Opening hands are excluded. Its activated ability remains unmodeled.
 
 List actions in printed order. Queued life-gain triggers wait for the rule to finish. A draw must come last because some native draw reactions resolve immediately. Leave lines with actions after a draw unmodeled.
+
+## Opponent casts and native abilities
+
+[The Cabbage Merchant](../DeckFlow.Core/Goldfish/CardRules/the-cabbage-merchant.json) uses `opponentCastsSpell` with scope `noncreature` and a single `createToken` action. In the stack pilot, the Food trigger goes above the spell. Players can respond before the Food exists. The legacy scheduler checks listeners before casting flash responses, so a Merchant entering in response sees only later spells. It charges the shared trigger budget and skips the reaction when that budget is exhausted. A local file containing `{"card":"The Cabbage Merchant","enabled":false}` disables that rule. Creatures dealing combat damage to the controller still cause Food sacrifices. This change does not implement the separate mana ability.
+
+For a partial migration, remove the old C# handler for the migrated line. Add the exact card name and the prefixes of abilities that C# still handles to [NativeLinePrefixes.json](../DeckFlow.Core/Goldfish/NativeLinePrefixes.json). Include alternate printed forms where needed, such as the two minus signs on loyalty abilities. A prefix must identify only the ability being retained. Test the default, an override and disabled rules. Once the last native handler is gone, remove the reservation.
+
+The prefix file ships with Core and contributes to the rules hash. It stays in effect for every local selection. Only a build can change these reservations. Adding a rule for an unclaimed card still works through the local folder alone.
 
 ## Opponent payments
 

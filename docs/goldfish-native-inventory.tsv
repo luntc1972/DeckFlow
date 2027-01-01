@@ -62,7 +62,6 @@ Cabal Ritual	mana	Checks actual graveyard size for threshold	GoldfishPlayer.Coun
 Cabal Ritual	mana	Threshold checks the graveyard before adding black mana	GoldfishPlayer.ManaModels.cs	conditional ritual	ManaCardModelTests.cs	open	2	-
 Canopy Vista	land	Requires two basic lands to enter untapped	GoldfishPlayer.LandModels.cs	conditional untapped entry	missing	open	2	-
 Captain Sisay	activation	Taps to find a legendary card	GoldfishPlayer.Spock.cs	legendary search	SpockCardModelTests.cs	open	3	-
-Captain Sisay	ownership	Reserves the legendary card search	GoldfishRuleOwnership.cs	per-ability ownership	GoldfishBindingRevisionTests.cs	open	1	-
 Casal, Lurkwood Pathfinder	profile	Require exact front and back rules before enabling transformation	GoldfishCasal.cs	Two-face ability binding	TableCasalTrampleTests.cs	open	1	-
 Casal, Lurkwood Pathfinder	trigger	Pay mana when attacking to transform the same permanent	GoldfishCasal.cs	Optional paid transformation	TableCasalTrampleTests.cs	open	-	-
 Casal, Lurkwood Pathfinder	ownership	Reserves the entire card when its custom back face is available	GoldfishRuleOwnership.cs	face-specific ownership	missing	open	0	card.CasalBackFace is not null
@@ -191,7 +190,6 @@ K'rrik, Son of Yawgmoth	mana	Can pay life for black mana symbols on spells	Goldf
 Kambal, Consul of Allocation	profile	Gate stack support on exact text for two-life opponent drain	GoldfishStackPilot.cs	Validate compiled trigger and actions	GoldfishStackTableTests.cs	open	0	that player loses 2 life and you gain 2 life.
 Karn's Bastion	land	Pays four and taps to proliferate	GoldfishPlayer.LandModels.cs	activated land ability	GoldfishActivationAndSearchTests.cs	open	2	-
 Lieutenant Commander Data	activation	Spends power counters to draw	GoldfishPlayer.Spock.cs	remove counters to draw	GoldfishSourceCounterTests.cs	open	1	-
-Lieutenant Commander Data	ownership	Reserves the counter removal activation	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Light of Hope	policy	Uses the four-life mode	GoldfishPlayer.Counsel.cs	modal life gain	missing	open	2	-
 Lightning Greaves	activation	Equips a creature for haste and protection from opposing removal	GoldfishPlayer.Spock.cs	equipment	missing	open	1	-
 Lightning Greaves	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
@@ -289,9 +287,6 @@ Ral, Crackling Wit	activation	Creates an Otter for one loyalty gained	GoldfishPl
 Ral, Crackling Wit	activation	Spends ten loyalty to draw three and grant storm	GoldfishPlayer.RalModels.cs	storm emblem	missing	open	-	-
 Ral, Crackling Wit	activation	Spends three loyalty to draw three and discard two	GoldfishPlayer.RalModels.cs	loyalty hand exchange	missing	open	-	-
 Ral, Crackling Wit	policy	Prefers a storm emblem then hand exchange with a small hand	GoldfishPlayer.RalModels.cs	loyalty choice	missing	open	-	-
-Ral, Crackling Wit	ownership	Reserves the +1 loyalty activation	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Ral, Crackling Wit	ownership	Reserves the -10 loyalty activation	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	-	-
-Ral, Crackling Wit	ownership	Reserves the -3 loyalty activation	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	-	-
 Ral, Leyline Prodigy	activation	Adds loyalty and applies a temporary spell discount	GoldfishPlayer.RalModels.cs	loyalty discount	missing	open	1	-
 Ral, Leyline Prodigy	activation	Deals targeted damage with a conditional draw	GoldfishPlayer.RalModels.cs	loyalty damage	missing	open	-	-
 Ral, Leyline Prodigy	policy	Spends two loyalty only with another blue permanent	GoldfishPlayer.RalModels.cs	loyalty choice	missing	open	-	-
@@ -444,8 +439,7 @@ Tezzeret, Cruel Captain	activation	Untaps an artifact or creature and adds a cou
 Tezzeret, Cruel Captain	policy	Prioritizes searching for a cheap artifact over untapping	GoldfishPlayer.RalModels.cs	loyalty choice	missing	open	-	-
 Tezzeret, Cruel Captain	trigger	Adds loyalty when an artifact enters	GoldfishPlayer.RalModels.cs	artifact entry loyalty	missing	open	-	-
 Tezzeret, Cruel Captain	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-The Cabbage Merchant	trigger	Creates Food for opposing noncreature spells	GoldfishPlayer.Doctor.cs	opponent cast	missing	open	1	-
-The Cabbage Merchant	trigger	Sacrifices Food when dealt damage	GoldfishPlayer.Doctor.cs	damage	missing	open	-	-
+The Cabbage Merchant	trigger	Sacrifice a Food token for each creature dealing combat damage to the controller	GoldfishPlayer.Doctor.cs	damage	GoldfishMerchantTests.cs	open	1	if (ControlsDoctorCard(DoctorFoodEngine))
 The Emperor of Palamecia // The Lord Master of Hell	trigger	Transforms after accumulating three counters	GoldfishPlayer.RalModels.cs	transform	missing	open	1	-
 The Eternity Elevator	mana	Uses its charge total as mana output at twenty charge	GoldfishPlayer.Spock.cs	charge threshold mana	missing	open	2	-
 The Eternity Elevator	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
@@ -523,8 +517,6 @@ Urza, Lord High Artificer	mana	Offer artifact tap for blue as an alternative to 
 Urza, Lord High Artificer	mana	Recognize tapping an untapped artifact for blue mana	GoldfishOracle.cs	Granted mana ability	UrzaArtifactManaTests.cs	open	0	text.Equals(ArtifactBlueManaLine
 Urza, Lord High Artificer	activation	Pays five to shuffle and gain top card access	GoldfishPlayer.Doctor.cs	library access	GoldfishActivationAndSearchTests.cs	open	1	-
 Urza, Lord High Artificer	mana	Taps artifacts for blue mana	GoldfishPlayer.Doctor.cs	artifact tap mana	missing	open	-	-
-Urza, Lord High Artificer	ownership	Reserves the artifact mana ability	GoldfishRuleOwnership.cs	per-ability ownership	GoldfishBindingRevisionTests.cs	open	1	-
-Urza, Lord High Artificer	ownership	Reserves the shuffle and play activation	GoldfishRuleOwnership.cs	per-ability ownership	GoldfishBindingRevisionTests.cs	open	-	-
 Urza, Lord High Artificer	profile	Allow a named model on the restricted stack path	GoldfishStackPilot.cs	Scheduling capability check	GoldfishStackEventTests.cs	open	1	-
 Valakut Awakening // Valakut Stoneforge	resolution	Bottom spare lands and draw replacements plus one	GoldfishPlayer.RalModels.cs	hand exchange	missing	open	2	-
 Vault of Champions	land	Requires two living opponents to enter untapped	GoldfishPlayer.LandModels.cs	conditional untapped entry	missing	open	2	-

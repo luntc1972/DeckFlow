@@ -31,7 +31,7 @@ internal sealed partial class GoldfishPlayer
         DoctorSpot => "Creates Food for nontoken legendary entries, including itself.",
         "Sylvan Library" => "Buys up to two extra cards above the pilot's life reserve.",
         "Teshar, Ancestor's Apostle" => "Returns a small creature on a historic cast.",
-        DoctorFoodEngine => "Makes Food for opposing noncreature spells and sacrifices Food when hit.",
+        DoctorFoodEngine => "Sacrifices one Food when a creature deals combat damage to you.",
         DoctorUrza => "Taps artifacts for blue mana and can spend five mana for top-library access.",
         "Walking Ballista" => "Table play supports paid counters and lethal counter damage.",
         "Smothering Tithe" => "Uses the native opposing draw tax and Treasure event.",
@@ -223,18 +223,8 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Responds to opposing casts at most once a turn while preserving ordinary payment and answers.</summary>
-    internal void OpponentCastDoctor(GoldfishCard card)
+    internal void OpponentCastDoctor()
     {
-        if (!card.IsCreature && ControlsDoctorCard(DoctorFoodEngine))
-        {
-            MakeTokens(GoldfishTokenType.Food, 1);
-        }
-
-        // The scripted stack owns response choices. Never cast a flash response inline.
-        if (Driver is TableGame.Seat { Game.StackPilot: not null })
-        {
-            return;
-        }
         bool anyPermanent = ControlsDoctorCard("High Fae Trickster");
         if (_doctorFlashTurn == Driver.Turn || (!anyPermanent && !ControlsDoctorCard(GandalfWhite)) || Driver.Finished)
         {

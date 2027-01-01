@@ -178,10 +178,6 @@ internal sealed partial class GoldfishPlayer
                 continue;
             }
             var other = seat.Player;
-            if (other._models.HasDoctorModels)
-            {
-                other.OpponentCastDoctor(Card(id));
-            }
             if (other._models.HasRivalCastRules)
             {
                 other.TriggerCastRules(Card(id), opponent: true);
@@ -193,6 +189,23 @@ internal sealed partial class GoldfishPlayer
             if (other._models.HasCounselModels || other._models.HasOpponentCastRules)
             {
                 other.OpponentCastCounsel(self, Card(id), pending, unavailable);
+            }
+        }
+
+        // Existing listeners must see the cast before an inline flash response can
+        // introduce a new listener. The stack pilot owns its own priority windows.
+        if (self.Game.StackPilot is null)
+        {
+            foreach (var seat in self.Game.Seats)
+            {
+                if (self.Loss is not null || self.Game.Finished)
+                {
+                    break;
+                }
+                if (seat != self && seat.Loss is null && seat.Player._models.HasDoctorModels)
+                {
+                    seat.Player.OpponentCastDoctor();
+                }
             }
         }
     }

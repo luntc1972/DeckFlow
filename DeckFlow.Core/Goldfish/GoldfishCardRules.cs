@@ -15,7 +15,8 @@ public sealed class GoldfishCardRules
         _cards = cards;
         var ordered = cards.Values.OrderBy(d => d.Card, StringComparer.Ordinal).ToArray();
         LocalCardNames = Array.AsReadOnly(ordered.Where(d => d.Local).Select(d => d.Card).ToArray());
-        Hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat(ordered.Select(d => d.Digest)))));
+        string digests = GoldfishRuleOwnership.PrefixDigest + string.Concat(ordered.Select(d => d.Digest));
+        Hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(digests)));
     }
 
     /// <summary>The curated cards embedded in this build.</summary>

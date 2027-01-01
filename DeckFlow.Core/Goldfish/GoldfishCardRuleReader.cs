@@ -82,7 +82,7 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
         return new(path, reading.Card, reading.Line, true, [rule], Digest(root), false);
     }
 
-    private static string Digest(JsonElement root)
+    internal static string Digest(JsonElement root)
     {
         using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer))
