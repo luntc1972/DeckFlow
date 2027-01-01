@@ -481,6 +481,37 @@ internal sealed partial class GoldfishPlayer
         return target;
     }
 
+    // Mandatory cast triggers resolve before the spell, even if it would otherwise win.
+    internal bool WouldOverdrawOnLegendaryCast(GoldfishCard spell)
+    {
+        if (!_hasLegendaryCastEvents || !spell.IsLegendary || spell.IsLand)
+        {
+            return false;
+        }
+
+        int left = Library.Length;
+        foreach (var permanent in Board)
+        {
+            if (permanent.Removed)
+            {
+                continue;
+            }
+            foreach (var effect in permanent.Card.Effects)
+            {
+                if (effect is { Trigger: Trigger.LegendarySpellCast, Kind: EffectKind.Draw, OptionalDraw: false }
+                    && permanent.IsActive(effect) && LifeGainedThisTurn >= effect.MinimumLifeGained)
+                {
+                    left -= effect.Amount;
+                    if (left < 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     internal static bool IsTokenCounter(Effect effect) =>
         effect is { Kind: EffectKind.OtherCreatureCounter, Trigger: Trigger.AnyTokenMade, Amount: > 0, TokenType: null };
 
@@ -490,16 +521,68 @@ internal sealed partial class GoldfishPlayer
     internal static bool InvestigatesFromCounters(Permanent creature) =>
         creature.Card.Effects.Any(effect => IsCounterInvestigation(effect) && creature.IsActive(effect));
 
+    // Forecast only the one-investigator, one-counter-per-Clue case. The activation
+    // itself must still resolve through the stack and may be answered.
+    internal Permanent? BallistaAfterInvestigations(Permanent investigator, out int clues)
+    {
+        clues = CounterAmount(investigator.Card, investigator.PowerCounters);
+        if (_triggers is null || clues > _triggers.RemainingTriggers - 1
+            || CounterAmount(investigator.Card, 1) != 1 || TookFoodReplacementCount != 0
+            || CountManufactorReplacements() != 0 || HasExtraTokenTriggers())
+        {
+            return null;
+        }
+
+        Permanent? target = null;
+        int investigations = 0;
+        foreach (var piece in Board)
+        {
+            if (piece.Removed)
+            {
+                continue;
+            }
+            foreach (var effect in piece.Card.Effects)
+            {
+                if (!piece.IsActive(effect))
+                {
+                    continue;
+                }
+                if (effect.Trigger == Trigger.SelfCountersAdded && piece.Creature)
+                {
+                    if (piece != investigator || !IsCounterInvestigation(effect) || ++investigations > 1)
+                    {
+                        return null;
+                    }
+                }
+                if (IsTokenCounter(effect))
+                {
+                    if (target is not null || effect.Amount != 1)
+                    {
+                        return null;
+                    }
+                    target = PickCounterTarget(piece, effect);
+                    if (target is null || !TableGame.IsWalkingBallista(target.Card))
+                    {
+                        return null;
+                    }
+                }
+            }
+        }
+        return target;
+    }
+
+    private bool HasExtraTokenTriggers() =>
+        Board.Exists(piece => !piece.Removed && piece.Card.Effects.Any(effect =>
+            effect.Trigger is Trigger.OtherPermanentEnters or Trigger.TokenBatchEntered or Trigger.TokenMade
+            || (effect.Trigger == Trigger.AnyTokenMade && !IsTokenCounter(effect))));
+
     private bool ShouldRepeatInvestigation(Permanent investigator)
     {
         // Resolve each iteration for priority and token listeners. Prefer an immediate exit
         // when the next counter can fan out into several investigations or token events.
         // With extra triggers, aim for lethal power against a starting opponent and leave
         // room for the other abilities that still have to resolve this turn.
-        bool extraTriggers = Board.Exists(piece => !piece.Removed && piece.Card.Effects.Any(effect =>
-            effect.Trigger is Trigger.OtherPermanentEnters or Trigger.TokenBatchEntered or Trigger.TokenMade
-            || (effect.Trigger == Trigger.AnyTokenMade && !IsTokenCounter(effect))));
-        int goal = _script?.InvestigationCounterGoal ?? (extraTriggers ? PodRules.StartingLife : 256);
+        int goal = _script?.InvestigationCounterGoal ?? (HasExtraTokenTriggers() ? PodRules.StartingLife : 256);
         return investigator.PowerCounters < goal && _triggers is { RemainingTriggers: > 32 }
             && CounterAmount(investigator.Card, 1) == 1 && TookFoodReplacementCount == 0
             && CountManufactorReplacements() == 0;

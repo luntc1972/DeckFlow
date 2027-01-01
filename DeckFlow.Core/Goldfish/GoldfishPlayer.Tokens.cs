@@ -336,7 +336,8 @@ internal sealed partial class GoldfishPlayer
     internal void UseTokens(GoldfishTokenType type, int limit = int.MaxValue, Cost? reserve = null)
     {
         TokenUse use = TokenUses[(int)type];
-        for (int used = 0; used < Math.Min(limit, use.Limit) && TokenCount(type) > 0 && !Driver.Finished && _triggers?.HasRoom != false; used++)
+        for (int used = 0; used < Math.Min(limit, use.Limit) && TokenCount(type) > 0 && !Driver.Finished
+            && !Policy.PassOnOptionalActions && _triggers?.HasRoom != false; used++)
         {
             if (((type is GoldfishTokenType.Clue or GoldfishTokenType.Blood) && TopCard < 0)
                 || (type == GoldfishTokenType.Blood && Hand.Count == 0)

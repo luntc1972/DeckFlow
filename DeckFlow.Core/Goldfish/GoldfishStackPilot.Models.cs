@@ -9,6 +9,7 @@ internal sealed partial class GoldfishStackPilot
     {
         None,
         BoardCombo,
+        BallistaShot,
         DoctorDoom,
     }
 

@@ -184,6 +184,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     internal void BeginTurn(int position)
     {
         ResetPaymentPlans();
+        _playerHexproof = 0;
         _active = position;
         _lastStep = TurnStep.Upkeep;
         _stack.BeginTurn(position);
@@ -269,6 +270,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             return committed;
         }
+        if (UseCardModels && !_stack.Stopped && TryShootBeforeHexproof(_game.Seats[seat]))
+        {
+            return true;
+        }
         if (_useTablePolicy && !_stack.Stopped)
         {
             return TryCounterThreat(_game.Seats[seat]) || TryDefendCombat(_game.Seats[seat]);
@@ -301,6 +306,56 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             }
         }
         return false;
+    }
+
+    private int _playerHexproof;
+
+    internal bool HasPlayerHexproof(int position) => (_playerHexproof & (1 << position)) != 0;
+
+    private static bool GrantsPlayerHexproof(GoldfishCard spell) =>
+        spell.OracleText.Split('\n', StringSplitOptions.TrimEntries).Contains(
+            spell.IsPermanent ? "You have hexproof." : "You gain hexproof until end of turn.", StringComparer.Ordinal);
+
+    // Respond one activation at a time. The protection spell stays underneath each shot
+    // and all players get priority again before the next object resolves.
+    private bool TryShootBeforeHexproof(TableGame.Seat seat)
+    {
+        if (!seat.Player.HasWalkingBallista || !_stack.TryGet(_stack.TopId, out var pending)
+            || pending.Controller == seat.Position || pending.Payload.Model is not { } model
+            || !GrantsPlayerHexproof(model.Spell))
+        {
+            return false;
+        }
+        var target = _game.Seats[pending.Controller];
+        if (!_game.CanRespondWithBallista(seat, target))
+        {
+            return false;
+        }
+        var ballista = seat.Player.Board.Find(piece => !piece.Removed && piece.Creature
+            && piece.PowerCounters >= target.Life && piece.PowerCounters > 0 && TableGame.IsWalkingBallista(piece.Card)
+            && TableGame.BallistaToughness(piece) >= Math.Ceiling(target.Life));
+        if (ballista is null)
+        {
+            return false;
+        }
+
+        int id = _stack.Commit(seat.Position, new Item(ballista.Id, Source: ballista,
+            Caster: target.Position, Ability: ModelAbility.BallistaShot));
+        if (id == 0)
+        {
+            return false;
+        }
+        ballista.PowerCounters--;
+        ballista.Power--;
+        if (TableGame.BallistaToughness(ballista) <= 0)
+        {
+            seat.Player.RemoveCreatures([ballista]);
+        }
+        if (RecordTrace)
+        {
+            _trace.Add($"Ballista shot {id} seat={seat.Position} target={target.Position}");
+        }
+        return true;
     }
 
     private bool TryCounterThreat(TableGame.Seat seat)
@@ -415,6 +470,16 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     {
         var player = _game.Seats[frame.Controller].Player;
         var item = frame.Payload;
+        if (item.Ability == ModelAbility.BallistaShot)
+        {
+            int target = item.Caster!.Value;
+            if (!_game.CanShootPlayer(_game.Seats[target]))
+            {
+                return StackOutcome.AllTargetsIllegal;
+            }
+            _game.ResolveBallistaDamage(frame.Controller, target);
+            return StackOutcome.Resolved;
+        }
         if (item.Ability == ModelAbility.DoctorDoom)
         {
             player.ResolveDoomDraw();
@@ -470,6 +535,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         else
         {
+            if (item.Model is { Spell: { IsPermanent: false } spell } && GrantsPlayerHexproof(spell))
+            {
+                _playerHexproof |= 1 << frame.Controller;
+            }
             item.Model?.Target.Resolve();
             player.Resolve(item.CardId, free: item.Free, powerCounters: item.Model?.Counters ?? 0);
             if (!player.Card(item.CardId).IsPermanent)

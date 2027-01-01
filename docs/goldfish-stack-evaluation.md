@@ -455,3 +455,23 @@ Each row covers 5,000 pilot games. Repeated logs matched byte for byte. A trigge
 Before the loop change, 697 games across the three additional seeds reached a check with all specialized pieces present. Of those, 642 reached an effect check that flagged possible interference. No game was blocked solely by friendly Manufactor, Took or Bilbo replacements. The four confirmed forced loops now end as draws. Six large token chains remain incomplete.
 
 At seed 12271 game 3999 still records the Altar finish in both engines. Compared with the preceding checkpoint, 40 pilot and 39 default games changed winner. The Release Goldfish filter passed 2,033 tests and the changed-lines gate passed. Keep S5 on hold. Review identified a possible missed Ballista kill when the pilot declines further counter doubling with a large Lonis and Rosie. Test whether the remaining trigger budget can support that line before relaxing the policy.
+
+## S4 priority and imported readings
+
+A profiled opponent with a lethal Walking Ballista can spend counters above a pending player protection spell. The pilot recognizes the complete lines “You have hexproof.” on a permanent and “You gain hexproof until end of turn.” on a spell. Each response costs one counter. Players receive priority before damage resolves, and the target must remain legal. This does not provide general support for other protection wording or migrate every existing combo shortcut to individual shots.
+
+With one investigator and one counter per Clue, the pilot can double a large Lonis for lethal Ballista damage. The forecast checks remaining triggers, other token listeners and damage restrictions. It checks the actual finish again after responses. The pilot also avoids legendary spells that would force more mandatory draws than its library contains.
+
+The six previously incomplete games finished in a diagnostic run with a higher limit. The busiest turns took 1,002 to 1,247 triggers. Four games lost the Doctor player to a mandatory draw from Reki. Preventing those losing casts alone left 41 games at the trigger limit. The profiled strategy now holds further ordinary casts, discretionary permanent activations and optional resource-token spending after 750 triggers. The 1,000-trigger limit still applies to every turn. Combat, priority and mandatory effects continue. This policy can leave playable cards unused.
+
+### Branch comparison
+
+Compared with `feature/goldfish-json-readings` at `5261dcdf0`, the earlier payment-loop and card-play fixes were already represented. Ported the active land-entry payment condition, proliferate eligibility, poison checks and nested draw handling for eliminated players. Existing search handling passed the imported search tests.
+
+The other branch ships 37 JSON arrays. Seven files were imported byte for byte. Enthusiastic Mechanaut, Etherium Sculptor, Foundry Inspector, Geist of Saint Thalia, Iron Lad, Young Avenger and Longshot, Rebel Bowman reduce spell costs. Hot Dog Cart creates Food. The embedded adapter shares line ownership and the rules digest with the existing reader. User-supplied rules retain the existing object format. Only the rules digest changed in the stored one-deck report.
+
+Four files overlap existing pilot rules and seven have named handlers. The remaining 19 need additional ownership or execution support, including type-specific bonuses, scry, surveil, sacrifice activations, search and lines with multiple effects. They remain outside the import.
+
+### Replays
+
+All 20,000 pilot games across seeds 12271, 24767, 49157 and 98711 finished, including four mandatory draws. The default ran 5,000 games at 12271. Each run repeated byte for byte. At the shared seed, the pilot changed 31 winners and the default changed two relative to the preceding checkpoint. The engines differed on 1,402 winners or winner statuses. Game 3999 remained the only catalog commitment per engine. The Release Goldfish filter passed 2,094 tests and changed-lines formatting passed. Keep S5 on hold pending broader accuracy evidence.

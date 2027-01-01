@@ -281,6 +281,37 @@ public sealed class GoldfishStackCatalogTests
     }
 
     [Fact]
+    public void CastNext_LateInTriggerHeavyTurn_LeavesRoomForMandatoryTriggers()
+    {
+        var listener = Body("Listener", 1, 0) with
+        {
+            Effects = [new Effect(EffectKind.LifeGain, Trigger.AnyTokenMade, 1)],
+        };
+        var decks = Create();
+        decks[0] = Deck([Blank], [listener, Body("Optional", 1, 0)]);
+        var pilot = new GoldfishStackPilot { UseCardModels = true };
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default, seat =>
+        {
+            if (game.Turn == 1)
+            {
+                var player = seat.Player;
+                player.Hand.Remove(1);
+                player.Resolve(1);
+                player.MakeTokens(GoldfishTokenType.Food, 750);
+                Assert.Equal(GoldfishCastResult.Hold, player.Policy.CastNext());
+                Assert.Contains(2, player.Hand);
+                player.MakeTokens(GoldfishTokenType.Food, 250);
+                pilot.FinishModelAction();
+                Assert.Equal(1040, seat.Life);
+                Assert.Equal(0, pilot.RemainingTriggers);
+                Assert.Null(pilot.StopReason);
+            }
+        });
+    }
+
+    [Fact]
     public void Run_TokenCountersWithInvestigate_PicksLegalTargetThatBreaksTheLoop()
     {
         var investigate = Body("Investigator", 5, 0) with

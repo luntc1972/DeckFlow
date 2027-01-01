@@ -13,6 +13,11 @@ internal sealed class GoldfishPolicy
     private bool _held;
     private int _decisionNumber;
     internal const int ActivationLimit = 5;
+
+    // Leave the final quarter of a standard turn's trigger budget for combat, responses
+    // and cleanup. The stack still checks every trigger, including mandatory chains.
+    internal bool PassOnOptionalActions => Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot }
+        && pilot.TriggerLimit - pilot.RemainingTriggers >= GoldfishTriggerQueue.Limit * 3 / 4;
     private Dictionary<GoldfishPlayer.Permanent, int>? _activationCounts;
     private IGoldfishDriver Driver => _player.Driver;
 
@@ -231,7 +236,7 @@ internal sealed class GoldfishPolicy
             }
         }
 
-        if (_held && !exileOnly)
+        if (PassOnOptionalActions || (_held && !exileOnly))
         {
             return GoldfishCastResult.Hold;
         }
@@ -585,6 +590,7 @@ internal sealed class GoldfishPolicy
     private bool CanConsider(int id, GoldfishCard card) =>
         !card.IsLand && Driver.Life > LifeLoss(_player, id) && _player.RitualForecast(card).Amount == 0
         && Driver.CanPlay(card)
+        && (Driver is not TableGame.Seat { Game.StackPilot.UseCardModels: true } || !_player.WouldOverdrawOnLegendaryCast(card))
         && card.Name != "Teferi's Protection"
         && (!IsPiece(id) || card.IsPermanent || card.Name == "Revival // Revenge");
 
@@ -660,6 +666,10 @@ internal sealed class GoldfishPolicy
     /// <summary>Chooses supported permanent abilities and pays their modeled activation costs.</summary>
     internal void Activate()
     {
+        if (PassOnOptionalActions)
+        {
+            return;
+        }
         var stack = (Driver as TableGame.Seat)?.Game.StackPilot;
         _player.ActivateCardModels();
         stack?.FinishModelAction();
@@ -681,7 +691,7 @@ internal sealed class GoldfishPolicy
                 }
 
                 ReadOnlySpan<int> unavailable = effect.ActivationTaps ? [permanent.Id] : [];
-                while (used < ActivationLimit && !Driver.Finished && !permanent.Removed
+                while (used < ActivationLimit && !Driver.Finished && !PassOnOptionalActions && !permanent.Removed
                     && permanent.ForeshadowCounters >= effect.ActivationForeshadowCost
                     && (!effect.ActivationTaps || (!permanent.Tapped && _player.Ready(permanent)
                         && (_player.TapIsFree(permanent) || !WouldAttackForLethal(permanent)))))
@@ -753,12 +763,17 @@ internal sealed class GoldfishPolicy
                     if (effect.Kind == EffectKind.DoubleCreatureCounters
                         && Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } models } seat)
                     {
-                        if (!ShouldDoubleCounters(seat)
+                        if (!ShouldDoubleCounters(seat, out bool finish)
                             || !models.ActivateCounterDoubling(seat, permanent, effect, cost, reserve))
                         {
                             break;
                         }
                         used++;
+                        if (finish)
+                        {
+                            seat.TryWalkingBallistaFinish();
+                            break;
+                        }
                         continue;
                     }
 
@@ -808,21 +823,23 @@ internal sealed class GoldfishPolicy
 
     // Outside an explicit combo, conserve mana once the current attack is lethal or each
     // growing creature already hits for a full life total. Ballista can divide its damage.
-    private bool ShouldDoubleCounters(TableGame.Seat seat)
+    private bool ShouldDoubleCounters(TableGame.Seat seat, out bool finish)
     {
-        // Doubling a large investigator creates a separate token trigger for each counter.
-        if (_player.Board.Exists(piece => !piece.Removed && piece.Creature && piece.PowerCounters >= PodRules.StartingLife
-                && GoldfishPlayer.InvestigatesFromCounters(piece))
-            && _player.Board.Exists(piece => !piece.Removed && piece.Card.Effects.Any(effect =>
-                GoldfishPlayer.IsTokenCounter(effect) && piece.IsActive(effect))))
-        {
-            return false;
-        }
-
+        finish = false;
         // If the damage is already funded, adding counters cannot remove a targeting restriction.
         if (_player.HasWalkingBallista && TableGame.FindBallistaWithDamage(seat) is not null)
         {
             return false;
+        }
+
+        // Doubling a large investigator creates a separate token trigger for each counter.
+        var investigator = _player.Board.Find(piece => !piece.Removed && piece.Creature && piece.PowerCounters >= PodRules.StartingLife
+            && GoldfishPlayer.InvestigatesFromCounters(piece));
+        if (investigator is not null && _player.Board.Exists(piece => !piece.Removed && piece.Card.Effects.Any(effect =>
+            GoldfishPlayer.IsTokenCounter(effect) && piece.IsActive(effect))))
+        {
+            finish = _player.HasWalkingBallista && seat.Game.CanFinishAfterDoubling(seat, investigator);
+            return finish;
         }
 
         double largest = 0;

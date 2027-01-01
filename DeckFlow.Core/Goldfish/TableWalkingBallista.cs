@@ -35,6 +35,19 @@ internal sealed partial class TableGame
             && piece.PowerCounters >= required && IsWalkingBallista(piece.Card) && BallistaToughness(piece) > 0);
     }
 
+    internal bool CanFinishAfterDoubling(Seat caster, Permanent investigator)
+    {
+        var ballista = caster.Player.BallistaAfterInvestigations(investigator, out int clues);
+        if (ballista is null)
+        {
+            return false;
+        }
+
+        Span<LifeChange> shots = stackalloc LifeChange[TableSimulator.SeatCount - 1];
+        return FindBallistaShots(caster, ballista, shots, out _, out int required, checkCounters: false)
+            && 2L * ballista.PowerCounters + clues >= required;
+    }
+
     /// <summary>Pays for supported Ballista counter activations when they contribute to a viable finish.</summary>
     private void GrowWalkingBallista(Seat caster)
     {
@@ -99,6 +112,21 @@ internal sealed partial class TableGame
         return true;
     }
 
+    internal bool CanShootPlayer(Seat target) =>
+        target.Loss is null && !target.ProtectedUntilUntap && StackPilot?.HasPlayerHexproof(target.Position) != true
+        && !target.Player.Board.Exists(piece => !piece.Removed && HasOracleLine(piece.Card, "You have hexproof."));
+
+    internal bool CanRespondWithBallista(Seat caster, Seat target) =>
+        CanShootPlayer(target) && !Seats.Any(seat => seat.Loss is null
+            && seat.Player.Board.Exists(piece => HasUnresolvedFinishEffect(piece, seat != caster)));
+
+    internal void ResolveBallistaDamage(int controller, int target)
+    {
+        ChangeLife([new LifeChange(target, -1, controller, TableLossCause.Drain)]);
+        WonByWalkingBallista = Seats[controller].Loss is null && Seats[target].Life <= 0
+            && Seats.All(seat => seat.Position == controller || seat.Position == target || seat.Loss is not null);
+    }
+
     /// <summary>Spends Ballista counters and applies the selected damage assignments.</summary>
     private void ResolveBallistaShots(Seat caster, Permanent ballista, ReadOnlySpan<LifeChange> shots, int required,
         bool byCombo = false)
@@ -146,6 +174,11 @@ internal sealed partial class TableGame
             if (seat == caster)
             {
                 continue;
+            }
+
+            if (!CanShootPlayer(seat))
+            {
+                return false;
             }
 
             double damage = Math.Ceiling(seat.Life);

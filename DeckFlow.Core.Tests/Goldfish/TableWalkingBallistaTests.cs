@@ -189,6 +189,140 @@ public sealed class TableWalkingBallistaTests
     }
 
     [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, false, "prevent")]
+    [InlineData(false, false, false, "weakened")]
+    public void Cast_HexproofSpell_BallistaRespondsBeforeProtectionResolves(bool instant, bool alreadyProtected, bool lethal, string? condition = null)
+    {
+        var protection = new GoldfishCard
+        {
+            Name = "Player protection",
+            IsPermanent = !instant,
+            Types = instant ? CardType.Instant : CardType.Enchantment,
+            OracleText = instant ? "You gain hexproof until end of turn." : "You have hexproof.",
+        };
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [protection]);
+        decks[1] = Deck([Blank], [Ballista]);
+        var pilot = new GoldfishStackPilot { UseCardModels = true, RecordTrace = true };
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            active.Life = 2;
+            if (alreadyProtected)
+            {
+                active.Player.Board.Add(new GoldfishPlayer.Permanent(Land with { OracleText = "You have hexproof." }, 2, 0, true, false, 0));
+            }
+            var shooter = game.Seats[1].Player;
+            shooter.Hand.Remove(1);
+            shooter.Resolve(1, powerCounters: 2);
+            if (condition == "prevent")
+            {
+                active.Player.Board.Add(new GoldfishPlayer.Permanent(
+                    Land with { OracleText = "Prevent all damage that would be dealt to you." }, 2, 0, true, false, 0));
+            }
+            if (condition == "weakened")
+            {
+                shooter.Board.Single(p => p.Id == 1).TemporaryToughness = -1;
+            }
+            pilot.CastModel(active, 1, protection, free: true);
+
+            Assert.Equal(lethal, active.Loss is not null);
+            Assert.Equal(lethal ? 0 : 2, active.Life);
+            Assert.Equal(lethal, !shooter.Board.Any(p => p.Card.Name == Ballista.Name));
+            Assert.Equal(!lethal && !instant, active.Player.Board.Any(p => p.Card.Name == protection.Name));
+            Assert.Equal(lethal ? 2 : 0, pilot.Trace.Count(e => e.StartsWith("Ballista shot ")));
+            Assert.Null(pilot.StopReason);
+        });
+    }
+
+    [Theory]
+    [InlineData("lethal", true, true)]
+    [InlineData("no mana", false, false)]
+    [InlineData("low budget", false, false)]
+    [InlineData("hexproof", false, false)]
+    [InlineData("short", false, false)]
+    [InlineData("response", true, false)]
+    public void Activate_LargeInvestigation_OnlyDoublesForSupportedBallistaFinish(string scenario, bool pays, bool wins)
+    {
+        var lonis = TableAnswerTestDecks.Body("Lonis, Genetics Expert", 1, 0) with
+        {
+            Effects = [new Effect(EffectKind.InvestigateFromCounters, Trigger.SelfCountersAdded, 0)],
+        };
+        var rosie = TableAnswerTestDecks.Body("Rosie Cotton of South Lane", 1, 0) with
+        {
+            Effects = [new Effect(EffectKind.OtherCreatureCounter, Trigger.AnyTokenMade, 1)],
+        };
+        var bill = TableAnswerTestDecks.Body("Bristly Bill, Spine Sower", 1, 0) with
+        {
+            Effects = [new Effect(EffectKind.DoubleCreatureCounters, Trigger.Activation, 0)
+                { ActivationCost = new Cost { Generic = 1 } }],
+        };
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [Ballista, lonis, rosie, bill, Land]);
+        TableGame game = null!;
+        var protection = new GoldfishPlayer.Permanent(Land with { OracleText = "You have hexproof." }, 1, 0, true, false, 0);
+        var pilot = new GoldfishStackPilot
+        {
+            UseCardModels = true,
+            TriggerLimit = scenario == "low budget" ? 256 : 1000,
+            BeforePriority = seat =>
+            {
+                if (scenario == "response" && seat == 1 && game.Seats[0].Player.Clues > 0
+                    && !game.Seats[1].Player.Board.Contains(protection))
+                {
+                    game.Seats[1].Player.Board.Add(protection);
+                }
+            },
+        };
+        game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            var player = active.Player;
+            player.Hand.Clear();
+            player.Resolve(1, powerCounters: 1);
+            player.Resolve(2, powerCounters: 256);
+            player.Resolve(3);
+            player.Resolve(4);
+            if (scenario != "no mana")
+            {
+                player.EnterLand(5);
+            }
+            if (scenario == "hexproof")
+            {
+                game.Seats[1].Player.Board.Add(protection);
+            }
+            if (scenario == "short")
+            {
+                game.Seats[1].Life = 179;
+            }
+
+            player.Policy.Activate();
+
+            Assert.Null(pilot.StopReason);
+            Assert.Equal(pays ? 1 : 0, player.Board.Count(p => p.Land && p.Tapped));
+            Assert.Equal(pays ? 256 : 0, player.Clues);
+            Assert.Equal(wins, game.WonByWalkingBallista);
+            Assert.Equal(wins, game.Winner == active);
+        });
+    }
+
+    [Theory]
     [InlineData(11, 22, 3)]
     [InlineData(12, 12, 4)]
     public void PlayOwnTurn_BallistaHasDamageButNoLegalFinish_PreservesMana(int counters, int expected, int mana)

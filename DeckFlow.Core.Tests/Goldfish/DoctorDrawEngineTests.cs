@@ -198,6 +198,39 @@ public sealed class DoctorDrawEngineTests
         });
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public void CastNext_RekiSkipsOnlyLethalLegendaryDraws(int left, bool castLegend)
+    {
+        GoldfishCard legend = ReadCard("Legendary spell", "Legendary Creature", "", "{0}", 0);
+        GoldfishCard other = ReadCard("Ordinary spell", "Creature", "", "{0}", 0);
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [Reki, legend, other, Blank, Blank, Blank, Blank, Blank, Blank]);
+        var pilot = new GoldfishStackPilot { UseCardModels = true };
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            var player = seat.Player;
+            player.Hand.Remove(1);
+            player.Resolve(1);
+            player.MillFromTop(player.Library.Length - left);
+            player.Policy.CastNext();
+            player.Policy.CastNext();
+
+            Assert.Null(seat.Loss);
+            Assert.Contains(player.Board, p => p.Id == 3);
+            Assert.Equal(castLegend, player.Board.Any(p => p.Id == 2));
+            Assert.Equal(!castLegend, player.Hand.Contains(2));
+        });
+    }
+
     /// <summary>Initializes the test pilot's board and library state.</summary>
     private static TableGame Start(GoldfishDeck[] decks) =>
         new(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
