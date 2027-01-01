@@ -71,7 +71,9 @@ public static class GoldfishReadingDescription
         EffectKind.SkirgeDiscardMana => "you can discard a card to add one black mana",
         EffectKind.RalCoinFlip => "on your turn, flip a coin to return Ral transformed or take one damage",
         EffectKind.OpponentsDiscard => "each opponent discards a card",
-        EffectKind.MarthaClueEvasion => "Martha and up to one other target creature can't be blocked this turn",
+        EffectKind.GrantEvasion => effect.Evasion?.OptionalAlly == true
+            ? "this creature and up to one other target creature can't be blocked this turn"
+            : "this creature can't be blocked this turn",
         EffectKind.BelladonnaTokenEntry => "the first three token entries each turn gain 1 life, draw a card, then give each of your creatures a +1/+1 counter",
         EffectKind.ChooseClueFoodTreasure => "you create your choice of a Clue, Food, or Treasure",
         EffectKind.Food => $"you create {Amount(effect, estimate, "Food")}",

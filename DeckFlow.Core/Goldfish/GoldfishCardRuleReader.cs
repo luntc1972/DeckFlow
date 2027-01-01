@@ -72,7 +72,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             }
             if (printed)
             {
-                var abilities = Items(root, "abilities", "", PrintedAbility);
+                var abilities = Items(root, "abilities", "", (item, at) => PrintedAbility(item, at, card));
                 if (abilities.Any(ability => ability.Effect.Kind is EffectKind.Equip or EffectKind.EquippedHasteHexproof or EffectKind.EquippedHasteShroud)
                     && (abilities.Length != 2 || abilities.Count(a => a.Effect.Kind == EffectKind.Equip) != 1
                         || abilities.Count(a => a.Effect.Kind is EffectKind.EquippedHasteShroud or EffectKind.EquippedHasteHexproof) != 1))

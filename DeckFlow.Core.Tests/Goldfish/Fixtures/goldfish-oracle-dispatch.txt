@@ -57,9 +57,9 @@ GoldfishCastingRestrictions.cs	_ => Rule.None,
 GoldfishCastingRestrictions.cs	};
 GoldfishCounterEngineCards.cs	if (index < 0 || Array.LastIndexOf(lines, text) != index || matched.AsSpan(0, i).Contains(index)
 GoldfishCounterEngineCards.cs	private static bool HasQuotes(string text) => text.Contains('"') || text.Contains('“') || text.Contains('”');
+GoldfishCounterEngineCards.cs	if (grant.Removed || !grant.Card.OracleText.Contains("creatures you control", StringComparison.OrdinalIgnoreCase))
 GoldfishEffects.cs	ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack)
 GoldfishEffects.cs	|| (ability == Trigger.EntersAndUpkeep && trigger == Trigger.TurnStart);
-GoldfishOracle.cs	internal const string MarthaClueEvasion = "Martha Jones and up to one other target creature can't be blocked this turn";
 GoldfishOracle.cs	private const string GhostCounsel = "Niv-Mizzet, Ghost Counsel";
 GoldfishOracle.cs	private const string GhostCounselDrain = "{T}: Each opponent loses 1 life and you gain 1 life.";
 GoldfishOracle.cs	private const string GhostCounselDraw = "you may pay that much life. If you do, draw that many cards.";
@@ -104,7 +104,6 @@ GoldfishOracle.cs	&& text.Equals("this enchantment deals 1 damage to any target 
 GoldfishOracle.cs	if (timing == Trigger.AnyCardDiscarded && text.Equals("you may gain 1 life", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (timing == Trigger.Resolution && sourceEnters && text.Equals("each opponent discards a card", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (timing == Trigger.DiscardBatch && text.Equals("Tinybones deals 1 damage to each opponent", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	&& text.Equals(MarthaClueEvasion, StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	&& text.Equals("If you would create a Clue, Food, or Treasure token, instead create one of each", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	&& text.Equals("If you would create a Food token, instead create a Food token and a Treasure token", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
@@ -193,10 +192,6 @@ GoldfishPlayer.Doctor.cs	if (!Card(id).IsHistoric || !ControlsDoctorCard("Teshar
 GoldfishPlayer.Doctor.cs	if (ControlsDoctorCard("Sylvan Library"))
 GoldfishPlayer.Doctor.cs	bool anyPermanent = ControlsDoctorCard("High Fae Trickster");
 GoldfishPlayer.Doctor.cs	if (_doctorFlashTurn == Driver.Turn || (!anyPermanent && !ControlsDoctorCard(GandalfWhite)) || Driver.Finished)
-GoldfishPlayer.Events.cs	Board.Any(permanent => !permanent.Removed && (permanent.Card.OracleText.Contains("shroud", StringComparison.OrdinalIgnoreCase)
-GoldfishPlayer.Events.cs	|| permanent.Card.OracleText.Contains("protection from blue", StringComparison.OrdinalIgnoreCase)
-GoldfishPlayer.Events.cs	|| permanent.Card.OracleText.Contains("protection from everything", StringComparison.OrdinalIgnoreCase)
-GoldfishPlayer.Events.cs	|| permanent.Card.OracleText.Contains("can't be the target", StringComparison.OrdinalIgnoreCase)));
 GoldfishPlayer.LandActivations.cs	bool eligible = ability.Target switch
 GoldfishPlayer.LandActivations.cs	{
 GoldfishPlayer.LandActivations.cs	GoldfishLandTarget.Creature => piece.Creature,
@@ -266,7 +261,6 @@ TableArtifactEngine.cs	&& HasOracleLine(card, "Whenever one or more +1/+1 counte
 TableArtifactEngine.cs	&& HasOracleLine(card, "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.");
 TableArtifactEngine.cs	&& card.Types.HasFlag(CardType.Artifact) && HasOracleLine(card, "Sacrifice an artifact: Put a +1/+1 counter on target creature.");
 TableArtifactEngine.cs	&& HasOracleLine(card, "Whenever another permanent you control enters, each opponent mills a card.");
-TableArtifactEngine.cs	if (line is "Whenever you sacrifice a Clue, " + GoldfishOracle.MarthaClueEvasion + ".")
 TableArtifactEngine.cs	&& line is "{4}{U}: This land becomes a copy of target creature you control until end of turn, except it isn't legendary and it's a Robot artifact in addition to its other types."
 TableBillLonis.cs	private const string JaheiraName = "Jaheira, Friend of the Forest";
 TableBillLonis.cs	&& HasOracleLine(card, "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.");

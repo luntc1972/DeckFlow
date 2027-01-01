@@ -202,7 +202,6 @@ internal sealed partial class GoldfishPlayer
         GoldfishDeckFacts facts = deck.Facts;
         _models = facts;
         HasWalkingBallista = facts.HasWalkingBallista;
-        _hasMarthaClueEvasion = facts.HasMarthaClueEvasion;
         _hasTokenEvents = facts.HasTokenEvents;
         _tracksDescend = facts.TracksDescend;
         _hasDiscardEvents = facts.HasDiscardEvents;
@@ -616,7 +615,7 @@ internal sealed partial class GoldfishPlayer
         {
             bool stationed = GoldfishStation.Play(this, beforeCombat: true);
             PlayAdditionalLands(ref landPlays);
-            UseClueForMartha();
+            UseTokenForEvasion();
             if (stack is not null)
             {
                 FinishStackMainPhase(stack, ref landPlays, stationed);

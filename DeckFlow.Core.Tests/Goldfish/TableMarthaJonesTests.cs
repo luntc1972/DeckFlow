@@ -40,7 +40,7 @@ public sealed class TableMarthaJonesTests
             }
 
             var player = active.Player;
-            Assert.Contains(Martha.Effects, effect => effect.Kind == EffectKind.MarthaClueEvasion);
+            Assert.Contains(Martha.Effects, effect => effect.Kind == EffectKind.GrantEvasion);
             var martha = new GoldfishPlayer.Permanent(Martha, 0, 0, false, false, 3);
             player.Board.Add(martha);
             var ally = new GoldfishCard { Name = "Ally", Types = CardType.Creature, IsCreature = true, Power = 4, Toughness = 4 };

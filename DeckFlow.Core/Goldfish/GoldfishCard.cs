@@ -71,6 +71,7 @@ public sealed record GoldfishCard
     public CardType Types { get; init; }
 
     internal bool PrintedAbilitiesBound { get; init; }
+    internal sealed record EvasionGrant(string Line, bool OptionalAlly, bool BeforeCombat);
     internal int? ClauseLine { get; init; }
 
     internal bool IsInstantOrSorcerySpell => !IsPermanent && (Types & (CardType.Instant | CardType.Sorcery)) != 0;
@@ -531,8 +532,8 @@ public sealed record GoldfishCard
         /// <summary>Each opposing seat discards a card from its hand.</summary>
         OpponentsDiscard,
 
-        /// <summary>Makes Martha Jones and up to one other target creature unblockable this turn.</summary>
-        MarthaClueEvasion,
+        /// <summary>Makes the source and optionally one other target creature unblockable this turn.</summary>
+        GrantEvasion,
 
         /// <summary>Lets the controller tap an untapped artifact for blue mana.</summary>
         ArtifactBlueMana,
@@ -792,6 +793,7 @@ public sealed record GoldfishCard
     {
         internal GoldfishApproximation? Approximation { get; init; }
         internal GoldfishTokenType? TokenType { get; init; }
+        internal EvasionGrant? Evasion { get; init; }
         internal bool TokensEnterTapped { get; init; }
         internal int ActivationFoodCost { get; init; }
         internal bool OptionalDraw { get; init; }

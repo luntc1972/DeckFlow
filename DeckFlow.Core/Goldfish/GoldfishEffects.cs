@@ -170,13 +170,13 @@ internal static class GoldfishEffects
                     AddPowerCounters(player, eventTarget, amount);
                 }
                 break;
-            case EffectKind.MarthaClueEvasion:
-                if (eventTarget is not null && !player.CanTargetMarthaAlly(eventTarget))
+            case EffectKind.GrantEvasion:
+                if (source is null || (eventTarget is not null && !player.CanTargetForEvasion(source, eventTarget)))
                 {
                     break;
                 }
 
-                if (source is not null && !source.Removed)
+                if (!source.Removed && player.Board.Contains(source))
                 {
                     source.TemporaryUnblockable = true;
                 }

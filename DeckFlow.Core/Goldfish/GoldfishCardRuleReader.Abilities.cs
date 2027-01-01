@@ -6,7 +6,7 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed partial class GoldfishCardRuleReader
 {
-    private GoldfishPrintedAbility PrintedAbility(JsonElement item, string at)
+    private GoldfishPrintedAbility PrintedAbility(JsonElement item, string at, string card)
     {
         string line = Text(item, "line", at);
         if (line.Contains('\n') || line.Contains('\r') || line != line.Trim() || GoldfishCardProfiler.RuleLine(line).Length == 0)
@@ -38,6 +38,7 @@ internal sealed partial class GoldfishCardRuleReader
             ("activation", "draw") => [.. allowed, "sacrificeFood", "count"],
             ("activation", "targetCreatureCounter") => [.. allowed, "sacrifice", "count"],
             ("activation", "food") => [.. allowed, "cost", "tap", "count"],
+            ("tokenSacrificed", "cantBeBlocked") => [.. allowed, "tokens", "duration", "affected", "activateBeforeCombat"],
             ("tokenSacrificed", "treasure") => [.. allowed, "tokens", "tapped", "count"],
             ("tokenSacrificed", _) => [.. allowed, "tokens", "count"],
             (_, "targetCreatureCounter" or "otherCreatureCounter" or "evolve" or "noncreatureTokenPump" or "chooseClueFoodTreasure" or "food") => [.. allowed, "count"],
@@ -46,7 +47,7 @@ internal sealed partial class GoldfishCardRuleReader
 
         if (when == "tokenSacrificed")
         {
-            return TokenSacrifice(item, at, line, required, kind);
+            return TokenSacrifice(item, at, line, required, kind, card);
         }
 
         Effect effect = (when, kind) switch
@@ -125,12 +126,37 @@ internal sealed partial class GoldfishCardRuleReader
         return new(line, required, UnknownAbility(at));
     }
 
-    private GoldfishPrintedAbility TokenSacrifice(JsonElement item, string at, string line, CardType required, string kind)
+    private GoldfishPrintedAbility TokenSacrifice(JsonElement item, string at, string line, CardType required, string kind, string card)
     {
         string[] tokens = Items(item, "tokens", at, (value, path) => Choice(value, path, ["clue", "food"]));
         if (tokens.Distinct().Count() != tokens.Length)
         {
             Error(at + ".tokens", "expected distinct token types");
+        }
+        if (kind == "cantBeBlocked")
+        {
+            Text(item, "duration", at, "untilEndOfTurn");
+            bool ally = Text(item, "affected", at, "source", "sourceAndUpToOneOther") == "sourceAndUpToOneOther";
+            bool beforeCombat = Flag(item, "activateBeforeCombat", at) ?? false;
+            if (!required.HasFlag(CardType.Creature) || tokens.Length != 1)
+            {
+                Error(at, "expected a creature and one sacrifice type");
+                return new(line, required, UnknownAbility(at));
+            }
+            bool clue = tokens[0] == "clue";
+            string token = clue ? "Clue" : "Food";
+            string trigger = $"Whenever you sacrifice a {token}, ";
+            string end = (ally ? " and up to one other target creature" : "") + " can't be blocked this turn.";
+            if (line != trigger + card + end && line != trigger + "this creature" + end)
+            {
+                Error(at + ".line", "expected the printed sacrifice trigger, recipients and duration");
+            }
+
+            return new(line, required, new Effect(EffectKind.GrantEvasion, clue ? Trigger.ClueSacrificed : Trigger.TokenSacrificed, 1)
+            {
+                Evasion = new(line, ally, beforeCombat),
+                TokenType = clue ? null : GoldfishTokenType.Food,
+            });
         }
         int count = Count(item, "count", at, kind == "explore" ? 1 : 100);
         if (tokens.Length == 0)

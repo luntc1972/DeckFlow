@@ -192,9 +192,12 @@ internal sealed partial class TableGame
     // Evasion still triggers normally. A copy ability needs both a legal target and mana.
     private static bool IsSafeDuringMill(GoldfishPlayer controller, Permanent piece, ReadOnlySpan<char> line)
     {
-        if (line is "Whenever you sacrifice a Clue, " + GoldfishOracle.MarthaClueEvasion + ".")
+        foreach (var effect in piece.Card.Effects)
         {
-            return piece.Card.Effects.Any(effect => effect.Kind == EffectKind.MarthaClueEvasion);
+            if (effect.Evasion is { } grant && line.SequenceEqual(grant.Line))
+            {
+                return true;
+            }
         }
 
         return piece.Card.IsLand && piece.Tapped

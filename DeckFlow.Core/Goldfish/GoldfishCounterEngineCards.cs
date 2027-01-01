@@ -7,9 +7,12 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Binds exact printed abilities and checks counter targets.</summary>
 internal static class GoldfishCounterEngineCards
 {
+    private static readonly Regex CreatureRestrictionGrant = new(
+        @"^(?<other>other )?creatures you control (?:have (?<keywords>[^.\n]+)|(?<keywords>can't be the targets? of [^.\n]+))\.?(?:[ \t]*\([^\n]*\))?\r?$",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private static readonly Regex CounterTargetRestriction = new(
         @"(?:^|\n|,\s*)(?:shroud\b|(?:(?<hexproof>hexproof)\b|protection(?= from ))(?: from (?<quality>[^,.\n(]+)(?:,\s*(?:and )?from (?<quality>[^,.\n(]+))*)?)"
-        + @"|can't be the target of (?:spells or abilities(?! your opponents control)|(?<nongreen>nongreen spells or abilities from nongreen sources))",
+        + @"|can't be the targets? of (?:spells or abilities(?! your opponents control)|(?<nongreen>nongreen spells or abilities from nongreen sources))",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Bind all listed effects together so partial Oracle matches leave coverage untouched.</summary>
@@ -85,13 +88,45 @@ internal static class GoldfishCounterEngineCards
     internal static bool CanTargetFromHand(GoldfishCard source, Permanent target, bool opposing) =>
         CanTarget(new AbilitySource(source, source.IsCreature, source.Types.HasFlag(CardType.Artifact)), target, opposing);
 
+    internal static bool CanTargetControlledCreature(GoldfishPlayer player, Permanent source, Permanent target)
+    {
+        var origin = new AbilitySource(source.Card, source.Creature, source.Artifact);
+        if (!CanTarget(origin, target, opposing: false))
+        {
+            return false;
+        }
+        foreach (var grant in player.Board)
+        {
+            if (grant.Removed || !grant.Card.OracleText.Contains("creatures you control", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            foreach (Match match in CreatureRestrictionGrant.Matches(grant.Card.OracleText))
+            {
+                if ((grant != target || !match.Groups["other"].Success)
+                    && !AllowsTargeting(origin, match.Groups["keywords"].Value
+                        .Replace(" and shroud", ", shroud", StringComparison.OrdinalIgnoreCase)
+                        .Replace(" and protection from ", ", protection from ", StringComparison.OrdinalIgnoreCase), opposing: false))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     private static bool CanTarget(AbilitySource source, Permanent target, bool opposing)
     {
         if (target.HasEquipmentShroud)
         {
             return false;
         }
-        foreach (Match restriction in CounterTargetRestriction.Matches(target.Card.OracleText))
+        return AllowsTargeting(source, target.Card.OracleText, opposing);
+    }
+
+    private static bool AllowsTargeting(AbilitySource source, string text, bool opposing)
+    {
+        foreach (Match restriction in CounterTargetRestriction.Matches(text))
         {
             if (!opposing && restriction.Groups["hexproof"].Success)
             {

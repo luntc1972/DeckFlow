@@ -290,16 +290,29 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Attempts the pilot's standard Clue activations.</summary>
     internal void UseClues() => UseTokens(GoldfishTokenType.Clue);
 
-    private readonly bool _hasMarthaClueEvasion;
-
-    /// <summary>Attempts a single precombat Clue activation when Martha can improve an attack.</summary>
-    private void UseClueForMartha()
+    /// <summary>Spend one resource before combat when evasion can improve an attack.</summary>
+    private void UseTokenForEvasion()
     {
-        if (_hasMarthaClueEvasion && TokenCount(GoldfishTokenType.Clue) > 0
-            && Board.Any(creature => creature.Creature && !creature.Tapped && Ready(creature))
-            && Board.Any(source => source.Card.Effects.Any(effect => effect.Kind == EffectKind.MarthaClueEvasion)))
+        if (!_models.HasPrecombatEvasion)
         {
-            UseTokens(GoldfishTokenType.Clue, limit: 1, reserve: Policy.TableReserve());
+            return;
+        }
+        foreach (var source in Board)
+        {
+            foreach (var effect in source.Card.Effects)
+            {
+                if (effect.Evasion is not { BeforeCombat: true } grant || !source.IsActive(effect) || source.Removed)
+                {
+                    continue;
+                }
+                var type = effect.Trigger == Trigger.ClueSacrificed ? GoldfishTokenType.Clue : effect.TokenType!.Value;
+                if (TokenCount(type) > 0 && ((source.Creature && Ready(source) && !source.Tapped && !source.TemporaryUnblockable)
+                    || (grant.OptionalAlly && PickEvasionTarget(source) is not null)))
+                {
+                    UseTokens(type, limit: 1, reserve: Policy.TableReserve());
+                    return;
+                }
+            }
         }
     }
 
@@ -319,7 +332,8 @@ internal sealed partial class GoldfishPlayer
 
         bool payoff = Board.Exists(source => !source.Removed && source.Card.Effects.Any(effect =>
             source.IsActive(effect) && (effect.Trigger == Trigger.LifeGained
-                || effect.Trigger == Trigger.TokenSacrificed && effect.TokenType is null or GoldfishTokenType.Food)));
+                || effect.Trigger == Trigger.TokenSacrificed && effect.Evasion is null
+                && effect.TokenType is null or GoldfishTokenType.Food)));
         int needed = (int)Math.Ceiling(Math.Max(0, PodRules.StartingLife - Driver.Life)
             / TokenUses[(int)GoldfishTokenType.Food].ResultAmount);
         // Keep enough activations to recover life. A replenishing reward alone should not

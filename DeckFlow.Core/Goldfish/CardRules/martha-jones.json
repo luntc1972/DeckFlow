@@ -1,0 +1,18 @@
+{
+  "card": "Martha Jones",
+  "note": "Use a Clue before combat to make this creature and up to one ally unblockable.",
+  "abilities": [
+    {
+      "line": "Whenever you sacrifice a Clue, Martha Jones and up to one other target creature can't be blocked this turn.",
+      "requires": "creature",
+      "when": "tokenSacrificed",
+      "tokens": [
+        "clue"
+      ],
+      "kind": "cantBeBlocked",
+      "duration": "untilEndOfTurn",
+      "affected": "sourceAndUpToOneOther",
+      "activateBeforeCombat": true
+    }
+  ]
+}

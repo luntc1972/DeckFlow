@@ -157,13 +157,6 @@ Luxior, Giada's Gift	activation	Equip an available planeswalker and animate it u
 Malakir Rebirth // Malakir Mire	response	Protects a creature against death for the current turn	GoldfishPlayer.Counsel.cs	delayed death return	missing	open	2	-
 March of Wretched Sorrow	policy	Sets X for damage and life gain	GoldfishPlayer.Counsel.cs	X selection	missing	open	3	-
 March of Wretched Sorrow	resolution	Pays X for creature damage and life gain	GoldfishPlayer.Counsel.cs	X damage and life gain	missing	open	-	-
-Martha Jones	resolution	Apply evasion to the Clue trigger target	GoldfishEffects.cs	Temporary combat keyword	TableMarthaJonesTests.cs	open	0	MarthaClueEvasion
-Martha Jones	targeting	Recheck eligibility for evasion on resolution	GoldfishEffects.cs	Target revalidation	TableMarthaJonesTests.cs	open	-	-
-Martha Jones	trigger	Grant evasion on Clue sacrifice	GoldfishOracle.cs	Filtered sacrifice trigger	TableMarthaJonesTests.cs	open	1	text.Equals(MarthaClueEvasion
-Martha Jones	targeting	Block targeting when modeled restrictions interfere	GoldfishPlayer.Events.cs	Target protection checks	TableMarthaJonesTests.cs	open	0	MarthaClueEvasion
-Martha Jones	targeting	Prefer an eligible combat target for Clue evasion	GoldfishPlayer.Events.cs	Timed attack target ranking	TableMarthaJonesTests.cs	open	-	-
-Martha Jones	policy	Spend a Clue before combat for evasion	GoldfishPlayer.Tokens.cs	Precombat resource priorities	TableMarthaJonesTests.cs	open	0	3x MarthaClueEvasion
-Martha Jones	policy	Treat modeled Clue evasion as safe during mill	TableArtifactEngine.cs	Effect relevance during loop	TableArtifactEngineTests.cs	open	0	2x MarthaClueEvasion
 Mind Stone	activation	Can trade itself and one mana for a card	GoldfishPlayer.Spock.cs	sacrifice to draw	missing	open	3	-
 Mind Stone	policy	Uses the draw ability only with a small hand and cards remaining	GoldfishPlayer.Spock.cs	activation heuristic	missing	open	-	-
 Mister Fantastic, Reed Richards	trigger	Bind one event for a simultaneous token entry batch	GoldfishOracle.cs	Token batch trigger	DoctorDrawEngineTests.cs	open	1	Trigger.TokenBatchEntered && text.Equals("you may draw a card."

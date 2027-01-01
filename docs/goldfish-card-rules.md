@@ -112,6 +112,7 @@ Each `line` must match one front-face line, including any quoted grant. Omit rem
 | `selfCountersAdded` | `investigate` | Investigate once per added +1/+1 counter. |
 | `otherPermanentEnters` | `millOpponents` | Each opponent mills one card per entrant. |
 | `tokenSacrificed` | `otherCreatureCounter` | Use `tokens: ["clue"]` and `count` for another creature you control. |
+| `tokenSacrificed` | `cantBeBlocked` | Use `tokens` with one of `"clue"` or `"food"`, `duration: "untilEndOfTurn"`, and `affected` set to `source` or `sourceAndUpToOneOther`. Set `activateBeforeCombat: true` to spend one resource when doing so can help an attacker. See [Martha Jones](../DeckFlow.Core/Goldfish/CardRules/martha-jones.json). |
 | `tokenSacrificed` | `explore` | Use `tokens` with `"clue"`, `"food"` or both. Set `count: 1`. |
 | `continuous` | `tokenGreenMana` or `addFoodToTokenCreation` | Grant tokens a green mana ability or add a Food to each batch of tokens. |
 | `continuous` | `noncreatureTokenPump` | A creature gets +1/+1 per noncreature token. Set `count: 1`. |

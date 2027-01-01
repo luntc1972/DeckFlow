@@ -492,6 +492,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     bool IGoldfishStackHost<Item>.PrepareTrigger(StackFrame<Item> frame, out Item payload)
     {
         payload = frame.Payload;
+        if (payload is { Effect.Evasion.OptionalAlly: true, Source: { } source })
+        {
+            payload = payload with { Subject = _game.Seats[frame.Controller].Player.PickEvasionTarget(source) };
+            return true;
+        }
         if (payload.Rule?.Actions is not [{ Action: GoldfishOperation.GraveyardToTop } action])
         {
             return true;
@@ -575,6 +580,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         else if (item.Effect is { } effect)
         {
+            if (effect.Evasion is not null && item.Subject is { } ally && !player.CanTargetForEvasion(item.Source!, ally))
+            {
+                return StackOutcome.AllTargetsIllegal;
+            }
             GoldfishEffects.ApplyEffect(player, effect, item.Source, item.Amount, item.Caster, item.Subject);
         }
         else if (item.Action is { } action)

@@ -131,9 +131,9 @@ internal sealed partial class GoldfishPlayer
                     }
                 }
 
-                if (effect.Kind == EffectKind.MarthaClueEvasion)
+                if (effect.Evasion is { OptionalAlly: true } && Driver is not TableGame.Seat { Game.StackPilot: not null })
                 {
-                    target = PickMarthaCombatTarget(source);
+                    target = PickEvasionTarget(source);
                 }
 
                 if (effect.Kind != EffectKind.Evolve || GoldfishCounterEngineCards.CanEvolve(this, source, subject))
@@ -421,25 +421,15 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Checks that the chosen ally is still a creature and a legal modeled target.</summary>
-    internal bool CanTargetMarthaAlly(Permanent target) => !target.Removed && target.Creature && Board.Contains(target)
-        && !HasMarthaTargetRestrictions();
+    internal bool CanTargetForEvasion(Permanent source, Permanent target) =>
+        source != target && !target.Removed && target.Creature && Board.Contains(target)
+        && GoldfishCounterEngineCards.CanTargetControlledCreature(this, source, target);
 
-    /// <summary>Detects board text that prevents a safe choice of an optional ally.</summary>
-    private bool HasMarthaTargetRestrictions() =>
-        Board.Any(permanent => !permanent.Removed && (permanent.Card.OracleText.Contains("shroud", StringComparison.OrdinalIgnoreCase)
-            || permanent.Card.OracleText.Contains("protection from blue", StringComparison.OrdinalIgnoreCase)
-            || permanent.Card.OracleText.Contains("protection from everything", StringComparison.OrdinalIgnoreCase)
-            || permanent.Card.OracleText.Contains("can't be the target", StringComparison.OrdinalIgnoreCase)));
-
-    /// <summary>Chooses a ready ally for Martha's temporary unblockable effect.</summary>
-    private Permanent? PickMarthaCombatTarget(Permanent source)
-    {
-        return HasMarthaTargetRestrictions() ? null
-            : Board.Where(candidate => candidate != source && candidate.Creature && !candidate.Removed
-                    && !candidate.Tapped && !candidate.TemporaryUnblockable && Ready(candidate))
-                .OrderByDescending(candidate => GoldfishEffects.Power(this, candidate))
-                .FirstOrDefault();
-    }
+    /// <summary>Prefers a ready attacker for temporary evasion.</summary>
+    internal Permanent? PickEvasionTarget(Permanent source) =>
+        Board.Where(candidate => !candidate.Tapped && !candidate.TemporaryUnblockable && Ready(candidate)
+                && CanTargetForEvasion(source, candidate))
+            .MaxBy(candidate => GoldfishEffects.Power(this, candidate));
 
     /// <summary>Chooses an eligible creature to receive the supported targeted counter.</summary>
     private Permanent? PickCounterTarget(Permanent source, Effect effect)
