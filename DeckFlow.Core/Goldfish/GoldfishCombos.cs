@@ -237,7 +237,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 }
 
                 Cost pieceCost = player.CostToPay(id, out int tax);
-                if (!pieceCost.IsPayable || card.IsLand
+                if (!pieceCost.IsPayable || card.IsLand || !player.TrySelectPlayerTarget(card, out _)
                     || (listedPiece && card.IsCreature && card.HasTapAbility && !card.HasHaste)
                     || (minimumCharge > 0 && EntryCharge(card, pending[..handPieces]) < minimumCharge))
                 {
@@ -287,14 +287,6 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
             }
 
             _lastAttempt = player.Driver.Turn;
-            if (!table)
-            {
-                foreach (int id in pending[..handPieces])
-                {
-                    player.TakeFromOrigin(id);
-                }
-            }
-
             if (player.Driver.ResolveComboPieces(pending[..handPieces], boardPieces, tapPieces[..tapCount])
                 && !player.Driver.Finished)
             {

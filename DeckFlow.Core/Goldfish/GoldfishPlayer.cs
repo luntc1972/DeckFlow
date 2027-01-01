@@ -365,6 +365,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Checks the proposed origin against table rules before paying a cost or casting for free.</summary>
     internal bool MayCast(int id, bool fromTop = false) =>
         (!HasManaModels || CanCastManaModel(id)) && CanCastCounsel(id) && TrySelectSpellTarget(Card(id), out _)
+        && TrySelectPlayerTarget(Card(id), out _)
         && (Card(id).Reanimation is null || Graveyard.Any(i => Card(i).IsCreature))
         && (!Driver.ChecksCastingRestrictions || Driver.MayCastSpell(Card(id), !fromTop && Hand.Contains(id)));
 
@@ -1001,7 +1002,7 @@ internal sealed partial class GoldfishPlayer
             return pilot.Cast(seat, id);
         }
 
-        if (!Driver.ChooseInteraction(spell, ref target, paidSweep))
+        if (!Driver.ChooseInteraction(spell, ref target, paidSweep) || !TrySelectPlayerTarget(spell, out int? playerTarget))
         {
             return false;
         }
@@ -1036,7 +1037,8 @@ internal sealed partial class GoldfishPlayer
             TakeTopForPlay(historicPermission);
         }
 
-        int sweepX = TakeFromOrigin(id, graveyardCost: graveyardCost, modeTarget: modeTarget, reanimation: reanimation);
+        int sweepX = TakeFromOrigin(id, graveyardCost: graveyardCost, modeTarget: modeTarget,
+            reanimation: reanimation, playerTarget: playerTarget);
         if (historicPermission is not null)
         {
             MakeTokens(GoldfishTokenType.Food, 1);
@@ -1055,6 +1057,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         if (Driver.AnswerSpell(stackSpell, id < CommanderCount, target) || !LegalSpellTarget(spell, modeTarget)
+            || !LegalPlayerTarget(spell, playerTarget)
             || !LegalReanimationTarget(spell, reanimation))
         {
             TableGame.FinishAnsweredSpell(this, id);
@@ -1062,15 +1065,19 @@ internal sealed partial class GoldfishPlayer
         }
 
         target.Resolve();
-        Resolve(id, free: free, charge: charge, powerCounters: counters, modeTarget: modeTarget, sweepX: sweepX, reanimation: reanimation);
+        Resolve(id, free: free, charge: charge, powerCounters: counters, modeTarget: modeTarget, sweepX: sweepX,
+            reanimation: reanimation, playerTarget: playerTarget);
         return true;
     }
 
     /// <summary>Removes the spell from its origin and records its cast before any response resolves.</summary>
     internal int TakeFromOrigin(int id, Cost? pending = null, ReadOnlySpan<int> unavailable = default,
-        GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null, int? selectedX = null, GraveyardTarget? reanimation = null)
+        GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null, int? selectedX = null,
+        GraveyardTarget? reanimation = null, int? playerTarget = null)
     {
         int sweepX = selectedX ?? ChooseSweepX(id);
+        // Snapshot before cast triggers or responses can announce another spell. Departed seats still count.
+        int priorCasts = Driver is TableGame.Seat caster ? caster.Game.SpellsCastThisTurn : SpellsCastThisTurn;
         if (graveyardCost is { } cost)
         {
             if (!TakeFromGraveyard(id))
@@ -1110,7 +1117,7 @@ internal sealed partial class GoldfishPlayer
         }
         PaySweepCost(card, sweepX);
         Driver.SpellCast();
-        CastCardModels(id, pending, unavailable, modeTarget, sweepX, reanimation);
+        CastCardModels(id, pending, unavailable, modeTarget, sweepX, reanimation, playerTarget, priorCasts);
         if (_triggers is not null)
         {
             Trigger trigger = card.IsCreature ? Trigger.CreatureCast
@@ -1166,20 +1173,22 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Resolves a spell, including battlefield entry and the applicable native effects.</summary>
     internal void Resolve(int id, bool entersTapped = false, bool free = false, int charge = 0, int powerCounters = 0,
-        Permanent? modeTarget = null, int sweepX = 0, GraveyardTarget? reanimation = null)
+        Permanent? modeTarget = null, int sweepX = 0, GraveyardTarget? reanimation = null, int? playerTarget = null)
     {
         // A search can put several lands onto the battlefield. Let the entire instruction
         // finish before the legacy pilot considers sacrificing any of them.
         bool defer = _models.HasFetchLands && !_deferFetch && Driver is not TableGame.Seat { Game.StackPilot: not null };
         if (!defer)
         {
-            ResolvePlacement(id, entersTapped, free, charge, powerCounters, modeTarget: modeTarget, sweepX: sweepX, reanimation: reanimation);
+            ResolvePlacement(id, entersTapped, free, charge, powerCounters, modeTarget: modeTarget, sweepX: sweepX,
+                reanimation: reanimation, playerTarget: playerTarget);
             return;
         }
         _deferFetch = true;
         try
         {
-            ResolvePlacement(id, entersTapped, free, charge, powerCounters, modeTarget: modeTarget, sweepX: sweepX, reanimation: reanimation);
+            ResolvePlacement(id, entersTapped, free, charge, powerCounters, modeTarget: modeTarget, sweepX: sweepX,
+                reanimation: reanimation, playerTarget: playerTarget);
         }
         finally
         {
@@ -1191,7 +1200,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Places a resolving or directly deployed card and applies its supported entry state and effects.</summary>
     private Permanent? ResolvePlacement(int id, bool entersTapped = false, bool free = false, int charge = 0,
         int powerCounters = 0, bool indestructible = false, bool queueEntryEffects = false, Permanent? modeTarget = null,
-        int sweepX = 0, GraveyardTarget? reanimation = null, Permanent? attachedAura = null)
+        int sweepX = 0, GraveyardTarget? reanimation = null, Permanent? attachedAura = null, int? playerTarget = null)
     {
         GoldfishCard card = Card(id);
         if (!PrepareReanimation(card, ref reanimation))
@@ -1290,6 +1299,7 @@ internal sealed partial class GoldfishPlayer
         {
             Driver.ResolveSweep(card);
         }
+        ResolvePlayerLifeChange(card, playerTarget);
         if (card.Reanimation is { } rule && reanimation is not null)
         {
             ResolveReanimation(rule, permanent, reanimation, entryCount);

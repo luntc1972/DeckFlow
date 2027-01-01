@@ -1,0 +1,12 @@
+{
+  "card": "Tendrils of Agony",
+  "note": "Target one player per spell. Storm copies may choose other legal players.",
+  "storm": {
+    "line": "Storm",
+    "chooseNewTargets": true,
+    "effectLine": "Target player loses 2 life and you gain 2 life.",
+    "effect": "targetPlayerLosesLife",
+    "count": 2,
+    "gain": 2
+  }
+}

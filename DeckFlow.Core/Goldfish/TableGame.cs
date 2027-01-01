@@ -63,6 +63,7 @@ internal sealed partial class TableGame
         /// <summary>Queues opposing reactions to this seat casting a spell.</summary>
         void IGoldfishDriver.SpellCast()
         {
+            _game.SpellsCastThisTurn++;
             if (!_game._hasOpponentCastEvents)
             {
                 return;
@@ -383,6 +384,7 @@ internal sealed partial class TableGame
     /// <summary>Returns the seat at an offset in circular turn order.</summary>
     internal Seat SeatAtOffset(int start, int offset) => Seats[Order[(start + offset) % TableSimulator.SeatCount]];
     internal int Turn { get; private set; }
+    internal int SpellsCastThisTurn { get; private set; }
     internal int Round { get; private set; }
     internal bool Finished { get; private set; }
     internal bool ForcedLoopDraw { get; private set; }
@@ -444,6 +446,7 @@ internal sealed partial class TableGame
 
                 _active = active;
                 Turn++;
+                SpellsCastThisTurn = 0;
                 _queue.BeginTurn();
                 StackPilot?.BeginTurn(position);
                 foreach (Seat seat in Seats)

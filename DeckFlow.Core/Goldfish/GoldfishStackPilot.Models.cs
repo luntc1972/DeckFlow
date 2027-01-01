@@ -266,8 +266,12 @@ internal sealed partial class GoldfishStackPilot
         {
             spell = spell.WithCounterX(counters);
         }
+        if (!seat.Player.TrySelectPlayerTarget(spell, out int? playerTarget))
+        {
+            return false;
+        }
         int sweepX = seat.Player.ChooseSweepX(cardId);
-        var model = new ModelSpell(spell, target, counters, wins, seat.Player.SunburstCharge(spell, free));
+        var model = new ModelSpell(spell, target, counters, wins, seat.Player.SunburstCharge(spell, free), playerTarget);
 
         int Publish()
         {
@@ -287,7 +291,7 @@ internal sealed partial class GoldfishStackPilot
             {
                 seat.Player.TakeTopForPlay(historicPermission);
             }
-            seat.Player.TakeFromOrigin(cardId, remaining, unavailable, graveyardCost, modeTarget, sweepX, reanimation);
+            seat.Player.TakeFromOrigin(cardId, remaining, unavailable, graveyardCost, modeTarget, sweepX, reanimation, playerTarget);
             if (historicPermission is not null)
             {
                 seat.Player.MakeTokens(GoldfishTokenType.Food, 1);

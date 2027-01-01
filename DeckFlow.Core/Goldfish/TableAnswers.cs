@@ -171,6 +171,7 @@ internal sealed partial class TableGame
             if (!ComboIntact(caster, pieces, tapPieces) || !ComboPieceAvailable(player, id)
                 || !player.PrepareReanimation(spell, ref reanimation)
                 || !player.TrySelectSpellTarget(spell, out var modeTarget)
+                || !player.TrySelectPlayerTarget(spell, out int? playerTarget)
                 || !player.Mana.PayForSpell(spell, modeTarget, player.CostToPay(id, out int tax), tax, reserve: remaining,
                     unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(player, id), persistentReserve: false))
             {
@@ -207,9 +208,11 @@ internal sealed partial class TableGame
             }
 
             int charge = player.SunburstCharge(spell);
-            int sweepX = player.TakeFromOrigin(id, remaining, tapPieces, modeTarget: modeTarget, reanimation: reanimation);
+            int sweepX = player.TakeFromOrigin(id, remaining, tapPieces, modeTarget: modeTarget,
+                reanimation: reanimation, playerTarget: playerTarget);
             if (AnswerSpell(caster, player.Mana.ApplyPaidSpellProtection(spell), wins: last)
-                || !player.LegalSpellTarget(spell, modeTarget) || !player.LegalReanimationTarget(spell, reanimation))
+                || !player.LegalSpellTarget(spell, modeTarget) || !player.LegalPlayerTarget(spell, playerTarget)
+                || !player.LegalReanimationTarget(spell, reanimation))
             {
                 FinishAnsweredSpell(player, id);
                 caster.CombosStopped++;
@@ -222,7 +225,8 @@ internal sealed partial class TableGame
                 return false;
             }
 
-            player.Resolve(id, charge: charge, modeTarget: modeTarget, sweepX: sweepX, reanimation: reanimation);
+            player.Resolve(id, charge: charge, modeTarget: modeTarget, sweepX: sweepX,
+                reanimation: reanimation, playerTarget: playerTarget);
             if (spell.IsPermanent && player.Board.Find(permanent => permanent.Id == id) is { } piece)
             {
                 pieces.Add(piece);

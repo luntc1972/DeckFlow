@@ -20,9 +20,9 @@ public sealed class TableProliferateTests
     private static readonly GoldfishCard Plan = Assert.Single(GoldfishCardProfilerTests.Profile(
         GoldfishCardProfilerTests.Card("Contentious Plan", "Sorcery", "Proliferate.\nDraw a card.", "{1}{U}", 2)).Library, card => card.Name == "Contentious Plan");
 
-    /// <summary>Radstorm can resolve its ordinary action while the Storm keyword remains partially read.</summary>
+    /// <summary>Radstorm retains the ordinary proliferate action alongside the storm trigger.</summary>
     [Fact]
-    public void Profile_Radstorm_LeavesStormCopiesUnread()
+    public void Profile_Radstorm_CombinesStormWithOneProliferateEffect()
     {
         GoldfishCard radstorm = Assert.Single(GoldfishCardProfilerTests.Profile(
             GoldfishCardProfilerTests.Card("Radstorm", "Instant",
@@ -31,8 +31,8 @@ public sealed class TableProliferateTests
                 "{3}{U}", 4)).Library, card => card.Name == "Radstorm");
 
         Assert.Equal(EffectKind.Proliferate, Assert.Single(radstorm.Effects).Kind);
-        Assert.Equal(GoldfishCardStatus.Partial, radstorm.ReadingStatus);
-        Assert.Contains(radstorm.Lines, line => line.Text == "Storm" && line.NeedsReading);
+        Assert.Equal(GoldfishCardStatus.Full, radstorm.ReadingStatus);
+        Assert.Contains(radstorm.Lines, line => line.Text == "Storm" && !line.NeedsReading);
     }
 
     /// <summary>The actual printed replacement doubles one proliferate action, preserving poison and counter eligibility.</summary>

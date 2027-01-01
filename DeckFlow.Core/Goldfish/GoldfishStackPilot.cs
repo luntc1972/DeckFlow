@@ -24,9 +24,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     }
 
     // The trigger has no targets of its own. Its copy keeps the original spell's choices even if that spell leaves.
-    internal sealed record PendingCopy(Item Spell);
+    internal sealed record PendingCopy(Item Spell, int Count, int? TargetedSource);
 
-    internal sealed record ModelSpell(GoldfishCard Spell, TableRemoval.Target Target, int Counters, bool Wins, int Charge);
+    internal sealed record ModelSpell(GoldfishCard Spell, TableRemoval.Target Target, int Counters, bool Wins, int Charge,
+        int? PlayerTarget);
 
     private TableGame _game = null!;
     private GoldfishStack<Item> _stack = null!;
@@ -527,7 +528,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         Capture(owner, new Item(source.Id, Source: source, Effect: source.Card.Effects[index], Caster: caster, Amount: amount, Subject: subject));
     }
 
-    internal bool CaptureNextSpellCopy(GoldfishPlayer owner, int cardId, GoldfishCard spell)
+    internal bool CaptureNextSpellCopy(GoldfishPlayer owner, int cardId, GoldfishCard spell, int count)
     {
         int seat = ((TableGame.Seat)owner.Driver).Position;
         for (int i = _stack.Depth - 1; i >= 0; i--)
@@ -535,7 +536,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             var frame = _stack.FrameAt(i);
             if (frame.Controller == seat && frame.Payload.CardId == cardId && !frame.Payload.IsAbility && frame.Payload.CopyOf is null)
             {
-                var copy = new PendingCopy(frame.Payload with { CopyOf = spell });
+                var copy = new PendingCopy(frame.Payload with { CopyOf = spell }, count,
+                    spell.Storm is { ChooseNewTargets: true } ? frame.Id : null);
                 return Capture(owner, new Item(cardId, CopyTrigger: copy));
             }
         }
@@ -623,13 +625,28 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         var item = frame.Payload;
         if (item.CopyTrigger is { } pending)
         {
-            // The delayed trigger puts a copy on the stack without casting it or paying costs again.
-            int copy = _stack.Commit(frame.Controller, pending.Spell);
-            if (copy == 0)
+            // Retain the snapshot even if the original was countered. No casts or costs for copies.
+            int[]? targets = null;
+            if (pending.TargetedSource is int original && pending.Spell.Model is { PlayerTarget: int chosenPlayer } model)
             {
-                return StackOutcome.Stopped;
+                targets = player.ChooseStormTargets(model.Spell, chosenPlayer, pending.Count, _stack.TryGet(original, out _));
             }
-            player.TriggerMagecraft();
+            for (int i = 0; i < pending.Count; i++)
+            {
+                var spellCopy = pending.Spell;
+                if (targets is not null)
+                {
+                    spellCopy = spellCopy with { Model = spellCopy.Model! with { PlayerTarget = targets[i] } };
+                }
+                if (_stack.Commit(frame.Controller, spellCopy) == 0)
+                {
+                    return StackOutcome.Stopped;
+                }
+            }
+            for (int i = 0; i < pending.Count && !player.Driver.Finished; i++)
+            {
+                player.TriggerMagecraft();
+            }
             return StackOutcome.Resolved;
         }
         if (item.EntrySearch is { } search)
@@ -814,6 +831,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             {
                 return StackOutcome.AllTargetsIllegal;
             }
+            if (item.Model is { } announced && !player.LegalPlayerTarget(announced.Spell, announced.PlayerTarget))
+            {
+                return StackOutcome.AllTargetsIllegal;
+            }
             if (item.Model is { Target.IsLegal: false })
             {
                 return StackOutcome.AllTargetsIllegal;
@@ -821,11 +842,13 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             item.Model?.Target.Resolve();
             if (item.CopyOf is { } copy)
             {
-                player.ResolveModeledCopy(item.CardId, copy, item.Subject, item.Amount, item.GraveyardTarget);
+                player.ResolveModeledCopy(item.CardId, copy, item.Subject, item.Amount, item.GraveyardTarget,
+                    item.Model?.PlayerTarget);
                 return StackOutcome.Resolved;
             }
             player.Resolve(item.CardId, free: item.Free, charge: item.Model?.Charge ?? 0,
-                powerCounters: item.Model?.Counters ?? 0, modeTarget: item.Subject, sweepX: item.Amount, reanimation: item.GraveyardTarget);
+                powerCounters: item.Model?.Counters ?? 0, modeTarget: item.Subject, sweepX: item.Amount,
+                reanimation: item.GraveyardTarget, playerTarget: item.Model?.PlayerTarget);
             if (!player.Card(item.CardId).IsPermanent)
             {
                 return StackOutcome.Resolved;

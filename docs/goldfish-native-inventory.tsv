@@ -56,7 +56,6 @@ Oko, Thief of Crowns	activation	Uses +2 to create Food once per turn	GoldfishPla
 Proft's Eidetic Memory	continuous	Removes the cleanup hand limit	GoldfishPlayer.RalModels.cs	hand size	missing	open	3	-
 Proft's Eidetic Memory	trigger	Grants counters for extra draws before combat	GoldfishPlayer.RalModels.cs	combat counters	missing	open	-	-
 Proft's Eidetic Memory	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Radstorm	trigger	Storm copies for previous own casts this turn	GoldfishPlayer.RalModels.cs	storm	missing	open	2	-
 Ral, Leyline Prodigy	activation	Adds loyalty and applies a temporary spell discount	GoldfishPlayer.RalModels.cs	loyalty discount	missing	open	1	-
 Ral, Leyline Prodigy	activation	Deals targeted damage with a conditional draw	GoldfishPlayer.RalModels.cs	loyalty damage	missing	open	-	-
 Ral, Leyline Prodigy	policy	Spends two loyalty only with another blue permanent	GoldfishPlayer.RalModels.cs	loyalty choice	missing	open	-	-
@@ -79,8 +78,6 @@ Stella Lee, Wild Card	activation	Taps to copy an instant or sorcery after three 
 Stella Lee, Wild Card	trigger	Exiles a playable card after the second spell	GoldfishPlayer.RalModels.cs	second spell	missing	open	-	-
 Sylvan Library	policy	Buys up to two extra cards above the pilot's life reserve	GoldfishPlayer.Doctor.cs	draw for life	missing	open	2	-
 Tablet of Discovery	resolution	Play the top card during the turn of entry via temporary exile	GoldfishPlayer.RalModels.cs	temporary top card access	missing	open	2	-
-Tendrils of Agony	resolution	Resolves one targeted drain per storm copy and original	GoldfishPlayer.Counsel.cs	targeted drain	CounselCardModelTests.cs	open	3	-
-Tendrils of Agony	trigger	Counts spells at cast to determine storm copies	GoldfishPlayer.Counsel.cs	storm	missing	open	-	-
 Teshar, Ancestor's Apostle	trigger	Returns a small creature on a historic cast	GoldfishPlayer.Doctor.cs	historic cast return	missing	open	2	-
 The Emperor of Palamecia // The Lord Master of Hell	trigger	Transforms after accumulating three counters	GoldfishPlayer.RalModels.cs	transform	missing	open	1	-
 The Fourth Doctor	trigger	Create Food on use of a historic top-card permission	GoldfishStackPilot.Models.cs	Play permission with linked reward	missing	open	0	MakeTokens(GoldfishTokenType.Food

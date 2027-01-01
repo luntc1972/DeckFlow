@@ -31,7 +31,6 @@ internal sealed partial class GoldfishPlayer
         "Revival // Revenge" => "Uses the six-mana Revenge half and a single life-loss target.",
         "Silence" => "Blocks opposing spell casts for the rest of the turn.",
         "Starscape Cleric" => "Can pay offspring to add a second drain source.",
-        "Tendrils of Agony" => "Resolves one targeted drain per storm copy and original.",
         "The Mind Stone" => "Pays to harness and blinks a nonland permanent at end step.",
         "The Soul Stone" => "Pays and exiles a creature to harness, then reanimates at upkeep.",
         "Cyclonic Rift" => "Table interaction supports single-target and overloaded bounce.",
@@ -115,16 +114,6 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Processes additional costs and the pilot's cast triggers.</summary>
     private void CastCounsel(int id)
     {
-        if (Card(id).Name == "Tendrils of Agony")
-        {
-            // Only spells cast before the original contribute. Countering the original leaves these copies.
-            int prior = SpellsCastThisTurn - 1 + LiveRivals().Sum(s => s.Player.SpellsCastThisTurn);
-            for (int i = 0; i < prior && !Driver.Finished; i++)
-            {
-                Driver.DrainOpponents(true, 2, null);
-                GainLife(2);
-            }
-        }
         if (Card(id).Name == "Diabolic Intent" && Board.Where(p => p.Creature).MinBy(p => p.Card.ManaValue) is { } victim)
         {
             Remove(victim);
@@ -184,10 +173,6 @@ internal sealed partial class GoldfishPlayer
                     Driver.DrainOpponents(true, (int)Math.Ceiling(victim.Life / 2), victim.Position);
                 }
                 GainLife((int)Driver.Life);
-                break;
-            case "Tendrils of Agony":
-                Driver.DrainOpponents(true, 2, null);
-                GainLife(2);
                 break;
             case "Dawn's Truce":
                 LiveRivals().FirstOrDefault()?.Player.Draw(1);

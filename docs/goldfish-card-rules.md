@@ -676,6 +676,12 @@ The restricted stack uses [stack-abilities.json](../DeckFlow.Core/Goldfish/CardR
 
 The separate lines `You have hexproof.` on a permanent and `You gain hexproof until end of turn.` on a spell grant player hexproof. A spell or copy grants protection on resolution. While the grant is pending, opponents can still target the player. The permanent grant ends when the source leaves. Neither grant prevents untargeted effects.
 
+## Storm copies
+
+Use `storm` with `line: "Storm"` and the complete `effectLine`. [Radstorm](../DeckFlow.Core/Goldfish/CardRules/radstorm.json) uses `effect: "proliferate"`. [Tendrils of Agony](../DeckFlow.Core/Goldfish/CardRules/tendrils-of-agony.json) uses `effect: "targetPlayerLosesLife"` with `count`, `gain` and `chooseNewTargets: true`.
+
+The table counts earlier casts this turn by all players. Copies are never casts. The stack pilot puts the storm trigger above the original and makes each copy a separate spell. Countering the original leaves the trigger and copies intact. Each targeted copy checks its own target at resolution. An illegal target prevents both life changes. Solo games count only the casts they simulate. The legacy queue resolves copies synchronously.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

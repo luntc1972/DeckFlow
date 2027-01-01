@@ -156,6 +156,10 @@ public sealed class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} {ActivationKey(priorActivation)} — keep the complete printed ability or disable the card.");
                         }
+                        if (bundled.Storm is { } storm && replacement.Storm != storm)
+                        {
+                            errors.Add($"{replacement.Path} storm — keep the printed keyword and effect or disable the card.");
+                        }
                         if (bundled.VariableSweep is { } sweep && (replacement.VariableSweep is not { } nextSweep
                             || sweep != (nextSweep with { MaxX = sweep.MaxX })))
                         {
@@ -950,6 +954,33 @@ public sealed class GoldfishCardRules
                 SimulationNote = definition.Note,
             };
         }
+        if (definition.Enabled && definition.Storm is { } storm)
+        {
+            if (frontCount != 2 || !storm.Matches(card, frontOracle) || GoldfishRuleOwnership.HasExclusiveModel(card))
+            {
+                if (definition.Local)
+                {
+                    throw new InvalidDataException($"{definition.Path} storm — expected the matching keyword and spell effect.");
+                }
+                return card;
+            }
+            var covered = card.Lines.ToArray();
+            for (int i = 0; i < frontCount; i++)
+            {
+                covered[i] = covered[i] with { Status = GoldfishLineStatus.Read };
+            }
+            // Preserve the ordinary proliferate action. The targeted life change needs a locked player.
+            return card with
+            {
+                Storm = storm,
+                TableInteraction = default,
+                Effects = storm.ChooseNewTargets ? [] : card.Effects,
+                EffectLineIndexes = storm.ChooseNewTargets ? [] : card.EffectLineIndexes,
+                IsModelled = true,
+                Lines = Array.AsReadOnly(covered),
+                SimulationNote = definition.Note,
+            };
+        }
         if (definition.Enabled && definition.VariableSweep is { } sweep)
         {
             if (frontCount != 2 || !sweep.Matches(card, frontOracle) || GoldfishRuleOwnership.HasExclusiveModel(card))
@@ -1558,6 +1589,11 @@ public sealed class GoldfishCardRules
             {
                 string status = UntapLoop(card) is not null ? "bound" : "unmatched";
                 result.Add($"{owner} {status} untapLoop {d.Note}");
+            }
+            if (d.Storm is { } storm)
+            {
+                string status = card.Storm == storm ? "bound" : "unmatched";
+                result.Add($"{owner} {status} storm {storm.EffectLine}");
             }
             if (d.VariableSweep is { } sweep)
             {

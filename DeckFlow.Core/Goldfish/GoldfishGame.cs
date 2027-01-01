@@ -225,6 +225,18 @@ internal sealed class GoldfishGame : IGoldfishDriver
     bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
     {
         var player = _player!;
+        // As at the table, each cast keeps its announced target and chosen X through the response.
+        Span<(int? Target, int X)> choices = stackalloc (int?, int)[pending.Length];
+        for (int i = 0; i < pending.Length; i++)
+        {
+            int id = pending[i];
+            if (Finished || !player.TrySelectPlayerTarget(player.Card(id), out int? target))
+            {
+                return false;
+            }
+            choices[i] = (target, player.TakeFromOrigin(id, playerTarget: target));
+        }
+
         var boardTarget = boardPieces?.Find(piece => !piece.Land);
         int handTarget = -1;
         foreach (int id in pending)
@@ -247,19 +259,27 @@ internal sealed class GoldfishGame : IGoldfishDriver
             }
         }
 
+        bool intact = stopped == RivalAnswer.Blank;
         for (int i = 0; i < pending.Length && !Finished; i++)
         {
             int id = pending[i];
-            if ((stopped == RivalAnswer.Counterspell && i == 0)
-                || (stopped == RivalAnswer.Removal && boardTarget is null && id == handTarget))
+            var choice = choices[i];
+            if ((stopped == RivalAnswer.Counterspell && i == 0) || !player.LegalPlayerTarget(player.Card(id), choice.Target))
             {
+                TableGame.FinishAnsweredSpell(player, id);
+                intact = false;
                 continue;
             }
 
-            player.Resolve(id);
+            player.Resolve(id, sweepX: choice.X, playerTarget: choice.Target);
+            if (stopped == RivalAnswer.Removal && boardTarget is null && id == handTarget
+                && player.Board.Find(piece => piece.Id == id) is { } entering)
+            {
+                player.Remove(entering);
+            }
         }
 
-        return !Finished && stopped == RivalAnswer.Blank;
+        return !Finished && intact;
     }
 
     /// <summary>Records the pilot's victory by completing a modeled combo.</summary>

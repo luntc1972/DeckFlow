@@ -19,6 +19,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         GoldfishLandActivation? LandActivation = null, GoldfishPrintedAbility? LandUpkeep = null, GoldfishSaga? Saga = null,
         ConditionalManaAbility? ConditionalMana = null, GoldfishComboPolicy? ComboPolicy = null,
         GoldfishCastingRestrictions.Rule? CastingRestriction = null, GoldfishTargetProfile? TargetedSpell = null,
+        GoldfishCardStorm? Storm = null,
         GoldfishCardVariableSweep? VariableSweep = null,
         GoldfishCounterDamage? CounterDamage = null,
         GoldfishCardSpellMode? SpellMode = null, TableCounterspell.Rule? Counterspell = null,
@@ -146,6 +147,12 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 Fields(root, "", "card", "note", "untapLoop");
                 return new(path, Text(root, "card", ""), Text(root, "note", ""), true, [], Digest(root), local,
                     UntapLoop: ReadUntapLoop(Get(root, "untapLoop")));
+            }
+            if (Has(root, "storm"))
+            {
+                Fields(root, "", "card", "note", "storm");
+                return new(path, Text(root, "card", ""), Text(root, "note", ""), true, [], Digest(root), local,
+                    Storm: ReadStorm(Get(root, "storm")));
             }
             bool loyalty = Has(root, "loyalty");
             if (Has(root, "variableSweep"))
@@ -870,6 +877,26 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 Error(field, "unknown field");
             }
         }
+    }
+
+    private GoldfishCardStorm ReadStorm(JsonElement item)
+    {
+        const string At = "storm";
+        Text(item, "line", At, "Storm");
+        if (Text(item, "effect", At, "proliferate", "targetPlayerLosesLife") == "proliferate")
+        {
+            Fields(item, At, "line", "effect", "effectLine");
+            return new(Text(item, "effectLine", At, "Proliferate."));
+        }
+
+        Fields(item, At, "line", "effect", "effectLine", "count", "gain", "chooseNewTargets");
+        if (Flag(item, "chooseNewTargets", At) != true)
+        {
+            Error(At + ".chooseNewTargets", "expected true for targeted storm");
+        }
+        int loss = Count(item, "count", At, 100);
+        int gain = Count(item, "gain", At, 100);
+        return new(Text(item, "effectLine", At, $"Target player loses {loss} life and you gain {gain} life."), loss, gain);
     }
 
     private GoldfishCardVariableSweep ReadVariableSweep(JsonElement item, string name)

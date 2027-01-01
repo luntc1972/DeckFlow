@@ -25,7 +25,6 @@ internal sealed partial class GoldfishPlayer
         "Ichormoon Gauntlet" => "Add loyalty or a power counter on noncreature casts.",
         "Luxior, Giada's Gift" => "Equip a planeswalker and give it +1/+1 for each counter on it.",
         "Proft's Eidetic Memory" => "No cleanup limit and beginning-of-combat counters.",
-        "Radstorm" => "Storm copies for previous own casts this turn.",
         Stella => "Playable exile on the second spell for this turn and tap for copies.",
         "Tablet of Discovery" => "Play the top card during the turn of entry via temporary exile.",
         Emperor => "Transform after three counters using printed mana value and drain on attack.",
@@ -55,7 +54,8 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Handles cast events only. Copies cannot count as new casts or consume other delayed copies.</summary>
-    private void CastRal(int id, List<PendingLoyalty>? loyalty, Permanent? modeTarget, int sweepX, GraveyardTarget? reanimation)
+    private void CastRal(int id, List<PendingLoyalty>? loyalty, Permanent? modeTarget, int sweepX,
+        GraveyardTarget? reanimation, int? playerTarget, int priorCasts)
     {
         GoldfishCard card = Card(id);
         TriggerCastEmblems();
@@ -66,7 +66,6 @@ internal sealed partial class GoldfishPlayer
         {
             copies = _delayedCopyTurn == Driver.Turn ? _delayedSpellCopies : 0;
             _delayedSpellCopies = 0;
-            copies += (SpellsCastThisTurn - 1) * (_stormEmblems + (card.Name == "Radstorm" ? 1 : 0));
         }
 
         foreach (var source in Board.ToArray())
@@ -128,30 +127,43 @@ internal sealed partial class GoldfishPlayer
         }
 
         TriggerMagecraft();
-        for (int i = 0; i < copies && !Driver.Finished; i++)
+        int storm = _stormEmblems + (card.Storm is null ? 0 : 1);
+        for (int i = 0; i < copies + storm && !Driver.Finished; i++)
         {
+            // Each instance of storm triggers once. The other copy effects remain separate triggers.
+            bool stormTrigger = i >= copies;
+            int count = stormTrigger ? priorCasts : 1;
             if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } stack })
             {
-                if (!stack.CaptureNextSpellCopy(this, id, card))
+                if (!stack.CaptureNextSpellCopy(this, id, card, count))
                 {
                     break;
                 }
+                continue;
             }
-            else
+
+            int[]? targets = ChooseStormTargets(card, playerTarget, count, originalPending: true);
+            for (int j = count - 1; j >= 0 && !Driver.Finished; j--)
             {
                 TriggerMagecraft();
-                ResolveModeledCopy(id, card, modeTarget, sweepX, reanimation);
+                ResolveModeledCopy(id, card, modeTarget, sweepX, reanimation, targets?[j] ?? playerTarget);
             }
         }
     }
 
-    internal void ResolveModeledCopy(int id, GoldfishCard card, Permanent? modeTarget, int sweepX, GraveyardTarget? reanimation)
+    internal void ResolveModeledCopy(int id, GoldfishCard card, Permanent? modeTarget, int sweepX,
+        GraveyardTarget? reanimation, int? playerTarget = null)
     {
         if (!LegalReanimationTarget(card, reanimation) || !LegalSpellTarget(card, modeTarget))
         {
             return;
         }
         ResolvePlayerHexproof(card);
+        if (card.Storm is { ChooseNewTargets: true })
+        {
+            ResolvePlayerLifeChange(card, playerTarget);
+            return;
+        }
         if (card.Reanimation is { } rule && reanimation is not null)
         {
             ResolveReanimation(rule, null, reanimation, 1);

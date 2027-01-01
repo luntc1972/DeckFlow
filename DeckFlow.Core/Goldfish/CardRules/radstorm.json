@@ -1,0 +1,9 @@
+{
+  "card": "Radstorm",
+  "note": "Proliferate once for this spell and once for each resolving storm copy.",
+  "storm": {
+    "line": "Storm",
+    "effectLine": "Proliferate.",
+    "effect": "proliferate"
+  }
+}

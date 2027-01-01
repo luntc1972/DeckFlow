@@ -34,8 +34,7 @@ public sealed class CounselCardModelTests
                 var player = seat.Player;
                 player.TakeFromOrigin(2);
                 player.TakeFromOrigin(3);
-                player.TakeFromOrigin(1);
-                player.Resolve(1);
+                Assert.True(player.Cast(1, free: true));
                 Assert.Equal(46, seat.Life);
                 Assert.Equal(114, game.Seats.Where(s => s != seat).Sum(s => s.Life));
             });
