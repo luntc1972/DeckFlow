@@ -226,15 +226,6 @@ internal static class GoldfishOracle
                 continue;
             }
 
-            if (cardName == "Enduring Tenacity" && timing == Trigger.LifeGained
-                && text == "target opponent loses that much life.")
-            {
-                effects.Add(new Effect(EffectKind.TargetOpponentLifeLoss, timing, 0) { AmountFromLifeEvent = true });
-                indexes.Add(lineIndex);
-                reads.Add(lineIndex, [(0, text.Length)]);
-                continue;
-            }
-
             if (timing == Trigger.Continuous && IsInstantOrSorceryDiscount(text))
             {
                 effects.Add(new Effect(EffectKind.SpellsCostLess, timing, 1) { SpellFilter = GoldfishSpellFilter.InstantOrSorcery });
@@ -524,6 +515,10 @@ internal static class GoldfishOracle
         int charge = 0;
         for (int lineIndex = 0; lineIndex < lines.Count; lineIndex++)
         {
+            if (rules.OwnsPrintedWording(cardName, lines[lineIndex]))
+            {
+                continue;
+            }
             string ability = ReadTier(lines[lineIndex], spacecraft, ref charge);
 
             if (permanent && (Activation.IsMatch(ability) || TapCreatures.IsMatch(ability) || ArtifactSearch.IsMatch(ability)
@@ -954,7 +949,7 @@ internal static class GoldfishOracle
             return Trigger.CreatureDies;
         }
 
-        // Compound subjects such as “Haliya or another creature” include this source.
+        // Compound subjects that include the source can trigger on the source itself.
         // Only a token template needs the subject to name the source alone.
         if (self && Entry.IsMatch(condition))
         {

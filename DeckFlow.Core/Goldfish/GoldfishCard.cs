@@ -354,7 +354,8 @@ public sealed record GoldfishCard
         Battlefield = 2,
     }
 
-    internal sealed record PrintedCosts(int CreatureCounters, bool SacrificeSelf, int? MaxHand, GoldfishCardFilter? Find);
+    internal sealed record PrintedCosts(int CreatureCounters, bool SacrificeSelf, int? MaxHand, GoldfishCardFilter? Find,
+        int? SacrificeLandAtLife = null);
 
     internal enum RecoveryFilter
     {
@@ -617,6 +618,12 @@ public sealed record GoldfishCard
 
         /// <summary>Deal damage to a targeted player and gain life if the target remains legal.</summary>
         DamageAnyTarget,
+
+        /// <summary>Return the same graveyard object as an enchantment, without its creature type.</summary>
+        ReturnAsEnchantment,
+
+        /// <summary>Lose life and create a Treasure in a single trigger.</summary>
+        LoseLifeAndCreateTreasure,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -748,6 +755,15 @@ public sealed record GoldfishCard
 
         /// <summary>When this card goes to its owner's graveyard from any zone.</summary>
         GraveyardFromAnywhere,
+
+        /// <summary>When this permanent dies as a creature.</summary>
+        DiesAsCreature,
+
+        /// <summary>When a controlled creature or artifact enters, including the source.</summary>
+        CreatureOrArtifactEnters,
+
+        /// <summary>When any player casts their second spell of the turn.</summary>
+        PlayerSecondSpell,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>
@@ -834,6 +850,7 @@ public sealed record GoldfishCard
         internal ManaColor ArtifactTapColor { get; init; }
         internal ManaColor DiscardManaColor { get; init; }
         internal Cost? DiscardManaSeed { get; init; }
+        internal int TriggerLifeLoss { get; init; }
         internal PrintedCosts? PrintedActivation { get; init; }
         internal int ActivationFoodCost { get; init; }
         internal RecoveryFilter RecoveryTarget { get; init; }

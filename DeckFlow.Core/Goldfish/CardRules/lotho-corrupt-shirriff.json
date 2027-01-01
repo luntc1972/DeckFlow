@@ -1,0 +1,14 @@
+{
+  "card": "Lotho, Corrupt Shirriff",
+  "note": "Triggers on each player's second spell of the turn.",
+  "abilities": [
+    {
+      "line": "Whenever a player casts their second spell each turn, you lose 1 life and create a Treasure token.",
+      "requires": "creature",
+      "when": "playerSecondSpell",
+      "kind": "loseLifeAndCreateTreasure",
+      "count": 1,
+      "lifeLoss": 1
+    }
+  ]
+}

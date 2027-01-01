@@ -1,0 +1,21 @@
+{
+  "card": "Haliya, Guided by Light",
+  "note": "Counts creature and artifact entries once each and checks life gained as the end step draw resolves.",
+  "abilities": [
+    {
+      "line": "Whenever Haliya or another creature or artifact you control enters, you gain 1 life.",
+      "requires": "creature",
+      "when": "creatureOrArtifactEnters",
+      "kind": "gainLife",
+      "count": 1
+    },
+    {
+      "line": "At the beginning of your end step, draw a card if you've gained 3 or more life this turn.",
+      "requires": "creature",
+      "when": "endStep",
+      "kind": "draw",
+      "count": 1,
+      "minimumLifeGained": 3
+    }
+  ]
+}

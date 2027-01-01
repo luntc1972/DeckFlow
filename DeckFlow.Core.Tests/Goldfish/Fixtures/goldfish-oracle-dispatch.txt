@@ -35,17 +35,22 @@ GoldfishCardRuleReader.LandActivation.cs	&& line.Contains("artifact", StringComp
 GoldfishCardRuleReader.LandActivation.cs	prefix += ", Sacrifice " + (line.StartsWith(prefix + ", Sacrifice this land: ", StringComparison.Ordinal) ? "this land" : card);
 GoldfishCardRuleReader.LandActivation.cs	|| !line.StartsWith(prefix, StringComparison.Ordinal) || line.Length <= prefix.Length
 GoldfishCardRuleReader.LandActivation.cs	|| line.Contains('\n') || line.Contains('\r') || line != line.Trim())
+GoldfishCardRuleReader.LifePayoffs.cs	&& line == "Whenever you gain life, target opponent loses that much life.")
+GoldfishCardRuleReader.LifePayoffs.cs	const string Tail = " dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment.";
+GoldfishCardRuleReader.LifePayoffs.cs	|| (line != $"When {card}{Tail}" && line != $"When {GoldfishOracle.ShortName(card)}{Tail}" && line != "When this creature" + Tail))
+GoldfishCardRuleReader.LifePayoffs.cs	if (line != $"Whenever {subject}{end}" && line != $"Whenever {card}{end}" && line != "Whenever this creature" + end)
 GoldfishCardRuleReader.Saga.cs	if (line != line.Trim() || line.Contains('\r') || line.Contains('\n'))
 GoldfishCardRuleReader.cs	if (!line.StartsWith("At the beginning of your upkeep, if ", StringComparison.Ordinal)
 GoldfishCardRuleReader.cs	|| line.Contains('\n') || line.Contains('\r') || line != line.Trim())
 GoldfishCardRules.cs	&& raw.All(line => !line.Contains("{T}: Add ", StringComparison.Ordinal)
+GoldfishCardRules.cs	return abilities?.Any(a => a.WordingPrefix is { } prefix && line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) == true;
+GoldfishCounterEngineCards.cs	&& !(ability.AllowQuotedReminder && line.StartsWith(text + " (", StringComparison.Ordinal) && line.EndsWith(')'))))
 GoldfishCounterEngineCards.cs	if (index < 0 || Array.LastIndexOf(lines, text) != index || matched.AsSpan(0, i).Contains(index)
 GoldfishCounterEngineCards.cs	private static bool HasQuotes(string text) => text.Contains('"') || text.Contains('“') || text.Contains('”');
 GoldfishCounterEngineCards.cs	if (grant.Removed || !grant.Card.OracleText.Contains("creatures you control", StringComparison.OrdinalIgnoreCase))
 GoldfishEffects.cs	ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack)
 GoldfishEffects.cs	|| (ability == Trigger.EntersAndUpkeep && trigger == Trigger.TurnStart);
 GoldfishOracle.cs	&& text.TrimStart('•', ' ').Equals("Each player may discard their hand and draw five cards.", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	&& text == "target opponent loses that much life.")
 GoldfishOracle.cs	&& text.Equals("you gain 1 life if this is the first time this ability has resolved this turn. "
 GoldfishOracle.cs	+ "If it's the second time, draw a card. If it's the third time, put a +1/+1 counter on each creature you control.",
 GoldfishOracle.cs	StringComparison.OrdinalIgnoreCase))
@@ -126,11 +131,9 @@ GoldfishOracle.cs	"ten" => 10,
 GoldfishOracle.cs	_ => int.Parse(text, CultureInfo.InvariantCulture),
 GoldfishOracle.cs	};
 GoldfishPlayer.Counsel.cs	if (cost.Symbols.Count > 0 && ControlsCounsel("K'rrik, Son of Yawgmoth"))
-GoldfishPlayer.Counsel.cs	if (ControlsCounsel("Lotho, Corrupt Shirriff"))
 GoldfishPlayer.Counsel.cs	if (ControlsCounsel("Blind Obedience") && Mana.Pay(new Cost { Symbols = [new(ManaColor.White | ManaColor.Black)] }))
 GoldfishPlayer.Counsel.cs	if (Driver.Life > 4 && ControlsCounsel("Black Market Connections"))
 GoldfishPlayer.Counsel.cs	if (_lurrusTurn != Driver.Turn && ControlsCounsel("Lurrus of the Dream-Den"))
-GoldfishPlayer.Counsel.cs	&& ControlsCounsel("Zuran Orb") && Board.Find(p => p.Land && p.Tapped) is { } land)
 GoldfishPlayer.Discard.cs	&& (!ability.ActivationTaps || (!source.Tapped && Ready(source) && !unavailable.Contains(source.Id)));
 GoldfishPlayer.Discard.cs	if (!Board.Contains(source) || !source.Card.Effects.Contains(ability) || !Hand.Contains(id)
 GoldfishPlayer.Doctor.cs	private const string GandalfWhite = "Gandalf the White";

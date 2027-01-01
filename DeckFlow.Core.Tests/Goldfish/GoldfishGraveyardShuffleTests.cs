@@ -441,7 +441,7 @@ public sealed class GoldfishGraveyardShuffleTests
     [Fact]
     public void Die_BatchWithReturningCreature_LeavesReturnedCardOutOfLibrary()
     {
-        var returning = TableTestDecks.Creature("Enduring Tenacity", 4);
+        var returning = Read("Enduring Tenacity", GoldfishLifePayoffTests.Tenacity, Rules(Ulamog), "Enchantment Creature");
         var player = Open(Rules(Ulamog), Read(Ulamog, Printed, Rules(Ulamog)), returning);
         for (int id = 1; id <= 2; id++)
         {

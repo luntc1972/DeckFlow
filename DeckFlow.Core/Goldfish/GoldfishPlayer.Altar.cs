@@ -48,9 +48,20 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Queues Altar mill for another permanent entering under the pilot's control.</summary>
     private bool QueueAltarEntries(Permanent? entrant, int count = 1)
     {
+        bool queued = false;
+        if (_models.HasCreatureOrArtifactEntry && entrant is null or { Creature: true } or { Artifact: true })
+        {
+            // Resource tokens are artifacts. An artifact creature still causes only one event.
+            int entries = Math.Min(count, _triggers?.RemainingTriggers ?? 0);
+            for (int i = 0; i < entries; i++)
+            {
+                QueueTrigger(Trigger.CreatureOrArtifactEnters, entrant);
+                queued = true;
+            }
+        }
         if (!_hasAltarEntryEvents || _manualAltarMillDepth > 0 || count == 0)
         {
-            return false;
+            return queued;
         }
 
         QueueTrigger(Trigger.OtherPermanentEnters, entrant, amount: count, skipSource: entrant);
@@ -60,7 +71,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Queues one Altar entry for each newly created resource token.</summary>
     private bool QueueAltarTokenEntries(ReadOnlySpan<int> counts)
     {
-        if (!_hasAltarEntryEvents || _manualAltarMillDepth > 0)
+        if ((!_hasAltarEntryEvents || _manualAltarMillDepth > 0) && !_models.HasCreatureOrArtifactEntry)
         {
             return false;
         }

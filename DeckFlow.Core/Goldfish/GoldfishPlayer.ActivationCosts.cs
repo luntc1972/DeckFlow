@@ -15,6 +15,21 @@ internal sealed partial class GoldfishPlayer
 
         int needed = effect.PrintedActivation?.CreatureCounters ?? 0;
         GoldfishMana.ReservedPermanents reserved = effect.ActivationTaps ? new(source) : default;
+        Permanent? land = null;
+        if (effect.PrintedActivation?.SacrificeLandAtLife is int threshold)
+        {
+            // Only the choice policy prefers tapped lands. The printed cost is a land sacrifice.
+            if (_lastLandForLifeTurn == Driver.Turn || (Driver.Life > threshold && !CanDrawFromLifeGain(effect.Amount)))
+            {
+                return false;
+            }
+            land = Board.Find(piece => piece.Land && piece.Tapped && !piece.Removed);
+            if (land is null)
+            {
+                return false;
+            }
+            reserved = new(land);
+        }
         List<CounterPayment>? payments = null;
         if (needed > 0)
         {
@@ -69,6 +84,11 @@ internal sealed partial class GoldfishPlayer
                 // Costs are complete. These creatures die together before the next priority window.
                 RemoveCreatures(dying);
             }
+        }
+        if (land is not null)
+        {
+            _lastLandForLifeTurn = Driver.Turn;
+            Remove(land);
         }
         if (effect.PrintedActivation?.SacrificeSelf == true)
         {

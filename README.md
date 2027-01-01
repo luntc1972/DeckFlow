@@ -172,7 +172,9 @@ The [shared stack experiment](docs/goldfish-stack-evaluation.md#s4-priority-and-
 
 Table simulations recognize three-color mana choices when checking whether an opposing land can interfere with a finish. Catalog attempt tracking includes specialized artifact and token combos once the player commits, even if an opponent interrupts them.
 
-The simulator checks Haliya’s life-gain condition, handles Will of the Jeskai’s hand exchange once, and checks other lands for fast lands. Evolving Wilds and Terramorphic Expanse can fetch a tapped basic. Creature sweeps skip creatures already removed during the sweep.
+[Haliya](DeckFlow.Core/Goldfish/CardRules/haliya-guided-by-light.json) counts life gained this turn when the end-step draw resolves. [Lotho](DeckFlow.Core/Goldfish/CardRules/lotho-corrupt-shirriff.json) tracks each player’s second spell separately. [Zuran Orb](DeckFlow.Core/Goldfish/CardRules/zuran-orb.json) sacrifices the land before opponents can respond. [Enduring Tenacity](DeckFlow.Core/Goldfish/CardRules/enduring-tenacity.json) returns as a noncreature enchantment only if the same card is still in the graveyard when the trigger resolves.
+
+The simulator handles Will of the Jeskai’s hand exchange once and checks other lands for fast lands. Evolving Wilds and Terramorphic Expanse can fetch a tapped basic. Creature sweeps skip creatures already removed during the sweep.
 
 The Goldfisher recognizes Transmute on all 14 cards in the tested card set from the printed ability alone. It spends spare main-phase mana to discard the source, find a card with the same mana value and shuffle. See [supported costs and selection order](docs/goldfish-card-rules.md#transmute).
 

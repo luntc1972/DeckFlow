@@ -525,7 +525,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             payload = payload with { Caster = targetSeat };
             return targetSeat.HasValue;
         }
-        if (payload.Effect is { Kind: EffectKind.TargetOpponentLifeLoss, Trigger: Trigger.CardDrawn })
+        if (payload.Effect is { Kind: EffectKind.TargetOpponentLifeLoss, Trigger: Trigger.CardDrawn or Trigger.LifeGained })
         {
             int? targetSeat = _game.OpponentWithHighestThreat(_game.Seats[frame.Controller], requireTargetable: true)?.Position;
             payload = payload with { Caster = targetSeat };
@@ -628,7 +628,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             {
                 return StackOutcome.AllTargetsIllegal;
             }
-            if (effect is { Kind: EffectKind.TargetOpponentLifeLoss, Trigger: Trigger.CardDrawn }
+            if (effect is { Kind: EffectKind.TargetOpponentLifeLoss, Trigger: Trigger.CardDrawn or Trigger.LifeGained }
                 && (item.Caster is not int opponent || !_game.CanShootPlayer(_game.Seats[opponent])))
             {
                 return StackOutcome.AllTargetsIllegal;

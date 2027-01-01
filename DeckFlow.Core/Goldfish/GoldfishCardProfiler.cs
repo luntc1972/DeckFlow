@@ -136,7 +136,7 @@ public static partial class GoldfishCardProfiler
         bool hasXCost = fact.ManaCost?.Contains("{X}", StringComparison.OrdinalIgnoreCase) == true;
         IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities, fact.Name, hasXCost,
             out IReadOnlyList<int> effectLineIndexes, out var reads, cardRules, out int? clauseLine);
-        bool printedAbilitiesBound = GoldfishCounterEngineCards.Read(cardRules.PrintedAbilities(fact.Name),
+        bool printedAbilitiesBound = GoldfishCounterEngineCards.Read(cardRules.ProfileAbilities(fact.Name, frontLines),
             types, frontLines, fact.FrontOracleText, ref effects, ref effectLineIndexes, reads);
         GoldfishWinota.Read(fact.Name, creature, frontLines, ref effects, ref effectLineIndexes, reads);
         bool hasRalReturn = GoldfishRal.Read(card, frontLines, ref effects, ref effectLineIndexes, reads);

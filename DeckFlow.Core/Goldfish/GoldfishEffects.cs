@@ -143,6 +143,16 @@ internal static class GoldfishEffects
         int amount = effect.AmountFromLifeEvent || effect.AmountFromDamage ? eventAmount : fixedAmount;
         switch (effect.Kind)
         {
+            case EffectKind.ReturnAsEnchantment:
+                if (source is not null)
+                {
+                    player.ReturnAsEnchantment(source, eventAmount);
+                }
+                break;
+            case EffectKind.LoseLifeAndCreateTreasure:
+                player.Driver.ChangeLife(-effect.TriggerLifeLoss, checkForLoss: true);
+                player.MakeTokens(GoldfishTokenType.Treasure, amount);
+                break;
             case EffectKind.ShuffleGraveyard:
                 player.ShuffleGraveyard();
                 break;

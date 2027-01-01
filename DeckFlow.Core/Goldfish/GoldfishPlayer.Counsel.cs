@@ -8,7 +8,6 @@ internal sealed partial class GoldfishPlayer
     private int _sweepAmount;
     private int _silencedOn = -1;
     private int _lurrusTurn = -1;
-    private int _orbTurn = -1;
     private int _lastDoomDraw = -1;
     internal bool WonByDoctorDoom { get; private set; }
     private Permanent? _rebirth;
@@ -28,11 +27,8 @@ internal sealed partial class GoldfishPlayer
         "Dawn's Truce" => "Gifts a rival a draw and protects the pilot's battlefield.",
         "Diabolic Intent" => "Sacrifices a creature as an additional cost.",
         "Doctor Doom, Unrivaled" => "Taps for cards and checks the remaining library.",
-        "Enduring Tenacity" => "Drains a target for actual life gained and returns as an enchantment.",
-        "Haliya, Guided by Light" => "Checks total life gained for the end step draw.",
         "K'rrik, Son of Yawgmoth" => "Can pay life for black mana symbols on spells.",
         "Light of Hope" => "Uses the four-life mode.",
-        "Lotho, Corrupt Shirriff" => "Pays life for Treasure on second spells.",
         "Lurrus of the Dream-Den" => "Casts a low-cost permanent from the graveyard once per turn.",
         "Malakir Rebirth // Malakir Mire" => "Protects a creature against death for the current turn.",
         "March of Wretched Sorrow" => "Pays X for creature damage and life gain.",
@@ -45,7 +41,6 @@ internal sealed partial class GoldfishPlayer
         "The Mind Stone" => "Pays to harness and blinks a nonland permanent at end step.",
         "The Soul Stone" => "Pays and exiles a creature to harness, then reanimates at upkeep.",
         "Toxic Deluge" => "Pays life for a creature toughness reduction.",
-        "Zuran Orb" => "Trades a land for life when low or driving a draw engine.",
         "Cyclonic Rift" => "Table interaction supports single-target and overloaded bounce.",
         _ => null,
     };
@@ -96,10 +91,6 @@ internal sealed partial class GoldfishPlayer
     private void OpponentCastCounsel(TableGame.Seat caster, GoldfishCard card, Cost? pending, ReadOnlySpan<int> unavailable)
     {
         GoldfishPlayer rival = caster.Player;
-        if (rival.SpellsCastThisTurn == 2)
-        {
-            TriggerLotho();
-        }
         TriggerOpponentCastRules(rival, "any", pending, unavailable);
         if (card.IsCreature || Driver.Finished)
         {
@@ -127,16 +118,6 @@ internal sealed partial class GoldfishPlayer
         if (!Card(discarded).IsLand)
         {
             GoldfishEffects.CreateToken(this, 1, colors: ManaColor.White, subtypes: ["Human", "Soldier"]);
-        }
-    }
-
-    /// <summary>Resolves the second-spell trigger once for each player.</summary>
-    private void TriggerLotho()
-    {
-        if (ControlsCounsel("Lotho, Corrupt Shirriff"))
-        {
-            Driver.DamageSelf(1);
-            MakeTokens(GoldfishTokenType.Treasure, 1);
         }
     }
 
@@ -169,10 +150,6 @@ internal sealed partial class GoldfishPlayer
         {
             Remove(victim);
         }
-        if (SpellsCastThisTurn == 2)
-        {
-            TriggerLotho();
-        }
         if (ControlsCounsel("Blind Obedience") && Mana.Pay(new Cost { Symbols = [new(ManaColor.White | ManaColor.Black)] }))
         {
             if (Driver.DrainOpponents(false, 1, null) is int lost)
@@ -200,7 +177,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Returns eligible creatures after a death, retaining Tenacity only as an enchantment.</summary>
+    /// <summary>Return a creature protected by a rebirth effect after it dies.</summary>
     private void LeaveCounsel(Permanent permanent)
     {
         if (permanent.Id < CommanderCount || !permanent.Creature)
@@ -210,11 +187,6 @@ internal sealed partial class GoldfishPlayer
         if (permanent == _rebirth && Driver.Turn == _rebirthTurn && TakeFromGraveyard(permanent.Id))
         {
             Resolve(permanent.Id, entersTapped: true);
-        }
-        else if (permanent.Card.Name == "Enduring Tenacity" && TakeFromGraveyard(permanent.Id))
-        {
-            var card = permanent.Card with { IsCreature = false, Types = CardType.Enchantment };
-            Board.Add(new Permanent(card, permanent.Id, Driver.Turn, false, false, 0));
         }
     }
 
@@ -391,13 +363,6 @@ internal sealed partial class GoldfishPlayer
                 Hand.Add(id);
                 Cast(id);
             }
-        }
-        if (_orbTurn != Driver.Turn && (Driver.Life <= 8 || CanDrawFromLifeGain(2))
-            && ControlsCounsel("Zuran Orb") && Board.Find(p => p.Land && p.Tapped) is { } land)
-        {
-            _orbTurn = Driver.Turn;
-            Remove(land);
-            GainLife(2);
         }
         if (_lastDoomDraw != Driver.Turn && (_remaining <= 1 || Driver.Life > 1)
             && Board.Find(p => p.Card.Name == "Doctor Doom, Unrivaled" && !p.Tapped && Ready(p)) is { } doom)

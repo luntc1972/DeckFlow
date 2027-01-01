@@ -14,8 +14,9 @@ internal sealed partial class GoldfishCardRuleReader
             Error(at + ".line", "expected one nonempty, trimmed Oracle line");
         }
 
-        CardType required = Text(item, "requires", at, "artifact", "creature", "artifactCreature", "artifactEquipment", "enchantment") switch
+        CardType required = Text(item, "requires", at, "artifact", "creature", "artifactCreature", "artifactEquipment", "enchantment", "enchantmentCreature") switch
         {
+            "enchantmentCreature" => CardType.Enchantment | CardType.Creature,
             "enchantment" => CardType.Enchantment,
             "artifactEquipment" => CardType.Artifact | CardType.Equipment,
             "artifact" => CardType.Artifact,
@@ -31,6 +32,16 @@ internal sealed partial class GoldfishCardRuleReader
         if (when is "anyCardDiscarded" or "ownCardDiscarded" or "discardBatch" || kind == "opponentsDiscard")
         {
             return DiscardAbility(item, at, card, line, required, when, kind);
+        }
+        if (kind is "targetLosesLifeGained" or "returnAsEnchantment" or "loseLifeAndCreateTreasure"
+            || (kind == "gainLife" && when is "activation" or "creatureOrArtifactEnters")
+            || (kind == "draw" && when == "endStep"))
+        {
+            return LifePayoff(item, at, card, line, required, when, kind);
+        }
+        if ((required & (CardType.Creature | CardType.Enchantment)) == (CardType.Creature | CardType.Enchantment))
+        {
+            Error(at + ".requires", "unsupported enchantment creature ability");
         }
         if (kind is "payGainedLifeToDraw" or "drainOpponents" or "surveilThenDraw" or "drainTargetOpponent")
         {

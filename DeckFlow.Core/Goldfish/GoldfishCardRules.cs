@@ -526,6 +526,27 @@ public sealed class GoldfishCardRules
         _cards.TryGetValue(name, out var definition) && definition.Card == name && definition.Enabled
             && definition.PrintedAbilities is { } abilities ? abilities : [];
 
+    internal bool OwnsPrintedWording(string name, string line)
+    {
+        if (!_cards.TryGetValue(name, out var definition) || definition.Card != name)
+        {
+            return false;
+        }
+        var abilities = definition.Enabled ? definition.PrintedAbilities : Default._cards.GetValueOrDefault(name)?.PrintedAbilities;
+        return abilities?.Any(a => a.WordingPrefix is { } prefix && line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) == true;
+    }
+
+    internal IReadOnlyList<GoldfishPrintedAbility> ProfileAbilities(string name, string[] lines)
+    {
+        var abilities = PrintedAbilities(name);
+        // Preserve sparse, single-line inputs previously handled by the generic parser.
+        if (lines.Length == 1 && abilities.Count > 1 && !_cards[name].Local && abilities.All(a => a.WordingPrefix is not null))
+        {
+            return abilities.Where(a => a.Line == lines[0]).ToArray();
+        }
+        return abilities;
+    }
+
     internal GoldfishLandFetch? LandFetch(GoldfishCard card)
     {
         if (!card.IsLand && !card.HasLandFace)

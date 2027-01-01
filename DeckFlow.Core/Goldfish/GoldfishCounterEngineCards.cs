@@ -38,7 +38,8 @@ internal static class GoldfishCounterEngineCards
             bool quoted = HasQuotes(ability.Line);
             string text = quoted ? GoldfishCardProfiler.RuleLine(ability.Line) : ability.Line;
             if (quoted ? rawLines is null || !rawLines.Contains(ability.Line, StringComparer.Ordinal)
-                : rawLines is not null && rawLines.Any(line => HasQuotes(line) && GoldfishCardProfiler.RuleLine(line) == text))
+                : rawLines is not null && rawLines.Any(line => HasQuotes(line) && GoldfishCardProfiler.RuleLine(line) == text
+                    && !(ability.AllowQuotedReminder && line.StartsWith(text + " (", StringComparison.Ordinal) && line.EndsWith(')'))))
             {
                 return false;
             }

@@ -66,12 +66,16 @@ internal sealed class GoldfishDeckFacts
         HasOpponentCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentCastsSpell));
         HasOpponentDrawEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentDrawsCard));
         HasHistoricCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.HistoricCastOnceEachTurn));
+        HasCreatureOrArtifactEntry = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CreatureOrArtifactEnters));
+        HasSecondSpellEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.PlayerSecondSpell));
+        HasDeathReturn = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ReturnAsEnchantment));
         HasAltarEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherPermanentEnters));
         HasLegendaryCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.LegendarySpellCast));
         HasTokenBatchEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.TokenBatchEntered));
         HasWinotaAttack = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.WinotaAttack));
         HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
         NeedsTriggerQueue = HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents
+            || HasCreatureOrArtifactEntry || HasSecondSpellEvents || HasDeathReturn
             || HasOpponentDrawEvents || HasAltarEntryEvents || HasLegendaryCastEvents || HasTokenBatchEvents || HasCreatureEntryRules
             || Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
@@ -95,7 +99,8 @@ internal sealed class GoldfishDeckFacts
             || card.Effects.Any(effect => effect.Kind is >= EffectKind.DoubleStrike and <= EffectKind.Fabricate));
         HasGraveyardShuffle = Cards.Any(card => card.ShufflesGraveyard);
         HasGraveyardRecovery = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.GraveyardToHand));
-        HasActivatedSacrifice = Cards.Any(card => card.Effects.Any(effect => effect.PrintedActivation?.SacrificeSelf == true));
+        HasActivatedSacrifice = Cards.Any(card => card.Effects.Any(effect =>
+            effect.PrintedActivation is { SacrificeSelf: true } or { SacrificeLandAtLife: not null }));
         HasActivations = Cards.Any(card => card.Effects.Any(effect => effect.ActivationCost is not null));
         BatchDeaths = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.CreatureDies or Trigger.OtherCreatureDies));
         ComboAttempts = GoldfishCombos.BuildAttempts(Cards, deck.Combos, cardRules.ComboPolicy);
@@ -185,6 +190,9 @@ internal sealed class GoldfishDeckFacts
 
     internal bool HasNontokenCreatureEntryEvents { get; }
     internal bool HasHistoricCastEvents { get; }
+    internal bool HasCreatureOrArtifactEntry { get; }
+    internal bool HasSecondSpellEvents { get; }
+    internal bool HasDeathReturn { get; }
     internal bool HasAltarEntryEvents { get; }
     internal bool HasTokenGreenMana { get; }
     internal bool HasArtifactManaGroups { get; }

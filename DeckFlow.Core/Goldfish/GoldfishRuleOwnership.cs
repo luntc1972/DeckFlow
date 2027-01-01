@@ -45,7 +45,7 @@ internal static class GoldfishRuleOwnership
             "Academy Manufactor" or "Antagonist Incorporator" or
             "Chimil, the Inner Sun" or "Dawnsire, Sunstar Dreadnought" or "Dreamtide Whale" or
             "Tezzeret, Cruel Captain" or "Winota, Joiner of Forces" or
-            "Doctor Doom, Unrivaled" or "Enduring Tenacity" or
+            "Doctor Doom, Unrivaled" or
             "Harmonic Prodigy" or "K'Vort-Class Raider" or
             "Proft's Eidetic Memory" or
             "The Eternity Elevator" or "The Lord Master of Hell" or

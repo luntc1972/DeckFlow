@@ -1,0 +1,18 @@
+{
+  "card": "Enduring Tenacity",
+  "note": "A legal target loses as much life as was gained. A creature that dies returns as an enchantment.",
+  "abilities": [
+    {
+      "line": "Whenever you gain life, target opponent loses that much life.",
+      "requires": "enchantmentCreature",
+      "when": "lifeGained",
+      "kind": "targetLosesLifeGained"
+    },
+    {
+      "line": "When Enduring Tenacity dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment.",
+      "requires": "enchantmentCreature",
+      "when": "diesAsCreature",
+      "kind": "returnAsEnchantment"
+    }
+  ]
+}

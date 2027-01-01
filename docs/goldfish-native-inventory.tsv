@@ -9,7 +9,7 @@ Aetherize	ownership	Reserve named interaction model	TableGame.Interactions.cs	Bo
 Aetherize	response	Pay to bounce declared attackers	TableGame.Interactions.cs	Defensive response to attack	missing	open	-	-
 Aetherize	profile	Exclude combat bounce from ordinary removal	TableRemoval.cs	Combat-only spell selection	missing	open	1	-
 Altar of the Brood	trigger	Mill opponents for other permanent entries	GoldfishEffects.cs	Counted opponent mill	TableAltarTests.cs	open	0	case EffectKind.MillOpponents:
-Altar of the Brood	combo	Suppress duplicate mill while replaying combo entries	GoldfishPlayer.Altar.cs	Controlled event replay	TableAltarTests.cs	open	0	if (!_hasAltarEntryEvents || _manualAltarMillDepth > 0)
+Altar of the Brood	combo	Suppress duplicate mill while replaying combo entries	GoldfishPlayer.Altar.cs	Controlled event replay	TableAltarTests.cs	open	0	if ((!_hasAltarEntryEvents || _manualAltarMillDepth > 0) && !_models.HasCreatureOrArtifactEntry)
 Altar of the Brood	trigger	Count other permanents and resource token entries	GoldfishPlayer.Altar.cs	Batched entry events	TableAltarTests.cs	open	-	-
 Altar of the Brood	resolution	Mill each living opponent and track combo source	TableAltar.cs	Opponent mill with event attribution	TableAltarTests.cs	open	0	player.MillFromTop(safe
 Altar of the Brood	combo	Check mill payoff and remaining libraries for artifact loops	TableArtifactEngine.cs	Mill payoff bounds	TableArtifactEngineTests.cs	open	1	HasOracleLine(card, "Whenever another permanent you control enters, each opponent mills a card."
@@ -80,10 +80,6 @@ Dovin's Veto	profile	Allow uncounterable clause on noncreature counter	TableCoun
 Dreamtide Whale	trigger	Proliferates on a second spell	GoldfishPlayer.RalModels.cs	second spell	missing	open	1	-
 Dreamtide Whale	trigger	Tracks time counters through upkeep	GoldfishPlayer.RalModels.cs	vanishing	missing	open	-	-
 Dreamtide Whale	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Enduring Tenacity	trigger	Drain a target opponent by the amount gained	GoldfishOracle.cs	Targeted life event scaling	missing	open	1	text == "target opponent loses that much life."
-Enduring Tenacity	trigger	Drains a target when life is gained	GoldfishPlayer.Counsel.cs	life gain drain	missing	open	2	-
-Enduring Tenacity	trigger	Returns as an enchantment after death	GoldfishPlayer.Counsel.cs	death recursion	missing	open	-	-
-Enduring Tenacity	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Esper Sentinel	profile	Gate stack support on exact text for first noncreature spell tax based on power	GoldfishStackPilot.Payments.cs	Validate compiled trigger and actions	GoldfishStackPaymentTests.cs	open	0	first noncreature spell each turn
 Exotic Orchard	policy	Ignore opponent-dependent mana during loop safety checks	TableRepeatableUntapFinish.cs	Zone and event applicability	TableArtifactEngineTests.cs	open	0	a land an opponent controls could produce
 Exploration Broodship	activation	At eight charge, may sacrifice a land to recast a permanent once per turn	GoldfishPlayer.Spock.cs	charge gated graveyard casting	missing	open	1	-
@@ -104,7 +100,6 @@ Gandalf the White	replacement	Repeats entry triggers for legends and artifacts	G
 Gandalf the White	response	Allows reactive flash	GoldfishPlayer.Doctor.cs	flash permission	missing	open	-	-
 Gandalf the White	profile	Allow a named model on the restricted stack path	GoldfishStackPilot.cs	Scheduling capability check	GoldfishStackEventTests.cs	open	1	-
 Goblin Sharpshooter	combo	Require ready damage outlet for repeatable untaps	TableRepeatableUntapFinish.cs	Repeated damage outlet	TableRepeatableUntapFinishTests.cs	open	1	HasOracleLine(shooter.Card, "{T}: This creature deals 1 damage to any target."
-Haliya, Guided by Light	trigger	Checks total life gained for the end step draw	GoldfishPlayer.Counsel.cs	life gain threshold	HaliyaEndStepRegressionTests.cs	open	1	-
 Harmonic Prodigy	replacement	Additional magecraft triggers from Shamans and other Wizards	GoldfishPlayer.RalModels.cs	trigger multiplier by subtype	GoldfishMagecraftRuleTests.cs	open	2	-
 Harmonic Prodigy	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 High Fae Trickster	response	May cast a permanent in response to an opponent's spell	GoldfishPlayer.Doctor.cs	flash permission	missing	open	2	-
@@ -128,7 +123,6 @@ Lonis, Genetics Expert	combo	Permit alternating investigation and token counter 
 Lonis, Genetics Expert	combo	Require the investigation trigger for the Extruder loop	TableArtifactEngine.cs	Triggered token loop detection	TableArtifactEngineTests.cs	open	1	HasOracleLine(card, "Whenever one or more +1/+1 counters are put on Lonis, investigate that many times."
 Lonis, Genetics Expert	combo	Require the other-creature counter trigger on Clue sacrifice	TableArtifactEngine.cs	Typed sacrifice trigger predicate	TableArtifactEngineTests.cs	open	-	HasOracleLine(card, "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control."
 Lonis, Genetics Expert	combo	Project fresh token batches from doubled counters	TableBillLonis.cs	Counter-scaled resource projection	TableBillLonisTests.cs	open	0	&& combo.CardNames.Contains(LonisName, StringComparer.OrdinalIgnoreCase)
-Lotho, Corrupt Shirriff	trigger	Pays life for Treasure on second spells	GoldfishPlayer.Counsel.cs	second cast per player	missing	open	2	-
 Lurrus of the Dream-Den	continuous	Casts a low-cost permanent from the graveyard once per turn	GoldfishPlayer.Counsel.cs	graveyard casting permission	missing	open	2	-
 Luxior, Giada's Gift	activation	Equip an available planeswalker and animate it using loyalty	GoldfishPlayer.RalModels.cs	equipment animation	missing	open	2	-
 Malakir Rebirth // Malakir Mire	response	Protects a creature against death for the current turn	GoldfishPlayer.Counsel.cs	delayed death return	missing	open	2	-
@@ -325,8 +319,6 @@ Wizard Class	continuous	Removes the cleanup hand limit	GoldfishPlayer.RalModels.
 Wizard Class	trigger	Places power counters for draws after leveling up	GoldfishPlayer.RalModels.cs	draw counters	missing	open	-	-
 Wizard Class	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Zefram Cochrane, Warp Pioneer	continuous	Casts an affordable artifact from the library once per turn	GoldfishPlayer.Spock.cs	library casting permission	missing	open	3	-
-Zuran Orb	activation	Trades a land for life when low or driving a draw engine	GoldfishPlayer.Counsel.cs	sacrifice land for life	missing	open	2	-
-Zuran Orb	policy	Sacrifices a tapped land once per turn when low on life or controlling Niv-Mizzet	GoldfishPlayer.Counsel.cs	activation heuristic	missing	open	-	-
 [shared cycling]	policy	Ignore cycling from hand during loop safety checks	TableRepeatableUntapFinish.cs	Zone and event applicability	TableArtifactEngineTests.cs	open	0	Cycling {2}
 [shared double strike]	profile	Admit standalone double strike under the restricted pilot	GoldfishStackPilot.cs	Combat keyword capability check	GoldfishStackCombatTests.cs	open	0	Double strike" => card.Effects is [var strike]
 [shared first strike]	profile	Admit standalone first strike under the restricted pilot	GoldfishStackPilot.cs	Combat keyword capability check	GoldfishStackCombatTests.cs	open	0	First strike" => card.Effects.Count == 0

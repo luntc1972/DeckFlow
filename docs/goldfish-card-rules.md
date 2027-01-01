@@ -101,6 +101,12 @@ Each `line` must match one front-face line, including any quoted grant. Omit rem
 | `when` | `kind` | Other fields and behavior |
 |---|---|---|
 | `activation` | `drainOpponents` | Set `tap: true`, `count` for each opponent’s life loss and `gain` for the controller’s single life gain (1–100 each). Pay the tap before priority. |
+| `lifeGained` | `targetLosesLifeGained` | Use `requires: "enchantmentCreature"`. The targeted opponent loses the amount gained in this event. |
+| `diesAsCreature` | `returnAsEnchantment` | Use `requires: "enchantmentCreature"`. Return the same card from the graveyard as a noncreature enchantment. |
+| `creatureOrArtifactEnters` | `gainLife` | Use a creature source. Gain `count` (1–100) life for each creature or artifact you control entering, including the source. An artifact creature counts once. |
+| `endStep` | `draw` | Use a creature source and `count: 1`. On resolution check `minimumLifeGained` (1–100) against all life gained that turn. |
+| `playerSecondSpell` | `loseLifeAndCreateTreasure` | Use a creature source. Lose `lifeLoss` (1–100) and create one Treasure (`count: 1`) for each player’s second spell each turn. |
+| `activation` | `gainLife` | Use an artifact source and `sacrifice: "land"`. Gain `count` life. The pilot sacrifices at most one tapped land per turn when life is at or below `lifeAtMost` or to enable a draw. Both numbers take 1–100. |
 | `lifeGained` | `payGainedLifeToDraw` | Use the whole gain from one event. The pilot pays on resolution only if it can stay alive and draw that many cards. |
 | `enters` | `surveilThenDraw` | Surveil `count` (1–10), then draw and lose `lifeLoss` (1–100) for each kept card. The pilot keeps at most one. |
 | `cardDrawn` | `drainTargetOpponent` | Set `minimumGraveyardPermanents` (1–10), `count` for life lost and `gain` for life gained (1–100 each). Check the threshold at draw and resolution. The target stays fixed. |

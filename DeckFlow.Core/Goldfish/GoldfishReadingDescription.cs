@@ -48,6 +48,11 @@ public static class GoldfishReadingDescription
     /// <summary>Describes the modeled action and its amount in plain text.</summary>
     private static string Action(Effect effect, bool estimate = false) => effect.Kind switch
     {
+        EffectKind.Draw when effect.MinimumLifeGained > 0 =>
+            $"you draw {Amount(effect, estimate, effect.Amount == 1 ? "card" : "cards")} if you've gained {effect.MinimumLifeGained} or more life this turn",
+        EffectKind.ReturnAsEnchantment => "return this card as an enchantment",
+        EffectKind.LoseLifeAndCreateTreasure => $"you lose {effect.TriggerLifeLoss} life and create a Treasure token",
+        EffectKind.TargetOpponentLifeLoss when effect.AmountFromLifeEvent => "target opponent loses that much life",
         EffectKind.Draw => $"you draw {Amount(effect, estimate)}",
         EffectKind.LifeGain => $"you gain {Amount(effect, estimate, "life")}",
         EffectKind.LifeLoss => $"you lose {Amount(effect, estimate, "life")}",
@@ -152,6 +157,9 @@ public static class GoldfishReadingDescription
         Trigger.Resolution => "when the spell resolves or the permanent enters",
         Trigger.TurnStart => "at your upkeep",
         Trigger.CombatStart => "at the beginning of combat on your turn",
+        Trigger.CreatureOrArtifactEnters => "when a creature or artifact enters under your control",
+        Trigger.DiesAsCreature => "when it dies as a creature",
+        Trigger.PlayerSecondSpell => "when a player casts their second spell this turn",
         Trigger.EndStep => "at your end step",
         Trigger.SelfAttack => "when this creature attacks",
         Trigger.GraveyardFromAnywhere => "when this card enters your graveyard from anywhere",
@@ -197,6 +205,11 @@ public static class GoldfishReadingDescription
     /// <summary>Describes the cost and tap requirement for an activated effect.</summary>
     private static string Activation(Effect effect)
     {
+        if (effect.PrintedActivation?.SacrificeLandAtLife is not null)
+        {
+            return "when you sacrifice a land";
+        }
+
         if (effect.ActivationForeshadowCost > 0)
         {
             return $"when you remove {effect.ActivationForeshadowCost} foreshadow counters from this enchantment";

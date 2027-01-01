@@ -1,0 +1,15 @@
+{
+  "card": "Zuran Orb",
+  "note": "The pilot trades one tapped land per turn when low on life or enabling a draw from life gained.",
+  "abilities": [
+    {
+      "line": "Sacrifice a land: You gain 2 life.",
+      "requires": "artifact",
+      "when": "activation",
+      "kind": "gainLife",
+      "sacrifice": "land",
+      "count": 2,
+      "lifeAtMost": 8
+    }
+  ]
+}

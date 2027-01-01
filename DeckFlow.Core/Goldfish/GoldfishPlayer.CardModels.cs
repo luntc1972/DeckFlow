@@ -154,6 +154,10 @@ internal sealed partial class GoldfishPlayer
             // With Ral models present, CastRal dispatches both the cast and each spell copy.
             TriggerMagecraft();
         }
+        if (_models.HasSecondSpellEvents && SpellsCastThisTurn == 2)
+        {
+            QueueTrigger(Trigger.PlayerSecondSpell);
+        }
         if (_models.HasCounselModels)
         {
             CastCounsel(id);
@@ -173,6 +177,10 @@ internal sealed partial class GoldfishPlayer
             if (other._models.HasRivalCastRules)
             {
                 other.TriggerCastRules(Card(id), opponent: true);
+            }
+            if (other._models.HasSecondSpellEvents && SpellsCastThisTurn == 2)
+            {
+                other.QueueTrigger(Trigger.PlayerSecondSpell);
             }
             if (other._models.HasRalModels && SpellsCastThisTurn == 2)
             {
@@ -266,6 +274,10 @@ internal sealed partial class GoldfishPlayer
         if (_models.HasCounselModels)
         {
             LeaveCounsel(permanent);
+        }
+        if (_models.HasDeathReturn && permanent.Creature && permanent.Id >= CommanderCount)
+        {
+            QueueDeathReturn(permanent);
         }
     }
 
