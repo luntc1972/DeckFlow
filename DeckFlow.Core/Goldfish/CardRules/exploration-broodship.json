@@ -1,0 +1,16 @@
+{
+  "card": "Exploration Broodship",
+  "note": "At eight charge, may sacrifice a land to recast a permanent once on your turn.",
+  "abilities": [
+    {
+      "line": "Once during each of your turns, you may cast a permanent spell from your graveyard by sacrificing a land in addition to paying its other costs.",
+      "requires": "spacecraft",
+      "when": "yourTurn",
+      "kind": "castFromGraveyard",
+      "minimumCharge": 8,
+      "spell": "permanent",
+      "sacrifice": "land",
+      "limit": 1
+    }
+  ]
+}

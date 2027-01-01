@@ -7,7 +7,6 @@ internal sealed partial class GoldfishPlayer
 {
     private const string Stargazer = "U.S.S. Stargazer, Here and There";
     private const string EnterpriseC = "U.S.S. Enterprise-C, Time-Tossed";
-    private const string Broodship = "Exploration Broodship";
     private const string Resupply = "Federation Resupply";
     private static readonly Cost OneManaForCrew = new() { Generic = 1 };
     private static readonly Cost BeamMeUp = new() { Generic = 3, Symbols = [new Symbol(ManaColor.White)] };
@@ -31,11 +30,8 @@ internal sealed partial class GoldfishPlayer
     {
         "Antagonist Incorporator" => "Pays one for a Borg when an artifact creature deals combat damage.",
         "Dawnsire, Sunstar Dreadnought" => "At ten charge, removes a vulnerable opposing creature or planeswalker on attack.",
-        Broodship => "At eight charge, may sacrifice a land to recast a permanent once per turn.",
         Resupply => "Can pay the graveyard cost and return a creature to reuse the tutor.",
         "Jefferies Tube" => "Can spend three mana and tap to make an attacker unblockable.",
-        "K'Vort-Class Raider" => "Protects itself and creatures on its controller's turn.",
-        "The Eternity Elevator" => "Uses its charge total as mana output at twenty charge.",
         "U.S.S. Defiant, Mirror Migrant" => "Phases itself out until its controller's next turn.",
         "U.S.S. Defiant, Tough Little Ship" => "Destroys an opposing artifact or enchantment on entry.",
         EnterpriseC => "Can exchange the hand for new cards on entry or death.",
@@ -180,18 +176,12 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Applies opposing targeted-removal restrictions during the relevant turns.</summary>
     internal bool SpockProtected(Permanent permanent) =>
-        (permanent.Card.Name == "U.S.S. Defiant, Tough Little Ship" && permanent.Charge >= 5)
-        || (_inOwnTurn && (permanent.Card.Name == "K'Vort-Class Raider"
-            || (permanent.Creature && Board.Exists(static p => p.Card.Name == "K'Vort-Class Raider"))));
-
-    /// <summary>Returns additional mana beyond the Elevator's base three.</summary>
-    internal int SpockMana(Permanent permanent) =>
-        permanent.Card.Name == "The Eternity Elevator" && permanent.Charge >= 20 ? permanent.Charge - 3 : 0;
+        permanent.Card.Name == "U.S.S. Defiant, Tough Little Ship" && permanent.Charge >= 5;
 
     /// <summary>Chooses legal actions in a main phase with payment and tap checks.</summary>
     internal void ActivateSpock()
     {
-        if (!Board.Exists(static p => p.Card.Name is "Jefferies Tube" or "Zefram Cochrane, Warp Pioneer" or Broodship)
+        if (!Board.Exists(static p => p.Card.Name is "Jefferies Tube" or "Zefram Cochrane, Warp Pioneer")
             && !Graveyard.Any(id => Card(id).Name == Resupply))
         {
             return;
@@ -224,9 +214,6 @@ internal sealed partial class GoldfishPlayer
                         Cast(top, fromTop: true);
                     }
                     break;
-                case Broodship when source.Charge >= 8 && source.LastHistoricPlayTurn != Driver.Turn:
-                    RecastWithBroodship(source);
-                    break;
             }
         }
 
@@ -241,33 +228,6 @@ internal sealed partial class GoldfishPlayer
                 Cast(resupply);
                 TakeFromGraveyard(resupply);
             }
-        }
-    }
-
-    /// <summary>Spends a land and the spell's actual mana cost for the stationed Broodship.</summary>
-    private void RecastWithBroodship(Permanent source)
-    {
-        if (Graveyard.Count == 0 || !Board.Exists(static p => p.Land))
-        {
-            return;
-        }
-
-        foreach (int id in Graveyard.ToArray())
-        {
-            var card = Card(id);
-            if (card.IsLand || !card.IsPermanent || !MayCast(id) || !Mana.Pay(CostToPay(id, out int tax), tax))
-            {
-                continue;
-            }
-
-            var land = Board.Find(static p => p.Land && p.Tapped) ?? Board.Find(static p => p.Land);
-            if (land is not null && TakeFromGraveyard(id))
-            {
-                source.LastHistoricPlayTurn = Driver.Turn;
-                Remove(land);
-                Cast(id);
-            }
-            return;
         }
     }
 

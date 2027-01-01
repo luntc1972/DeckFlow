@@ -1,0 +1,14 @@
+{
+  "card": "The Eternity Elevator",
+  "note": "At twenty charge, may tap for one color equal to its charge total.",
+  "abilities": [
+    {
+      "line": "20+ | {T}: Add X mana of any one color, where X is the number of charge counters on The Eternity Elevator.",
+      "requires": "spacecraft",
+      "when": "tap",
+      "kind": "manaEqualToCharge",
+      "minimumCharge": 20,
+      "mana": "oneColor"
+    }
+  ]
+}

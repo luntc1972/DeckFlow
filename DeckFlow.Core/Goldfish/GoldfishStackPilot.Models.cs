@@ -216,7 +216,8 @@ internal sealed partial class GoldfishStackPilot
     // Policy or the combo planner already paid. Keep the chosen mode, X and protection on this spell.
     internal bool CastModel(TableGame.Seat seat, int cardId, GoldfishCard spell, bool free = false,
         TableRemoval.Target target = default, int counters = 0, bool fromTop = false,
-        Permanent? historicPermission = null, Cost? remaining = null, int[]? unavailable = null, bool wins = false)
+        Permanent? historicPermission = null, Cost? remaining = null, int[]? unavailable = null, bool wins = false,
+        GoldfishPlayer.GraveyardCastCost? graveyardCost = null)
     {
         if (counters > 0)
         {
@@ -241,7 +242,7 @@ internal sealed partial class GoldfishStackPilot
             {
                 seat.Player.TakeTopForPlay(historicPermission);
             }
-            seat.Player.TakeFromOrigin(cardId, remaining, unavailable);
+            seat.Player.TakeFromOrigin(cardId, remaining, unavailable, graveyardCost);
             if (historicPermission is not null)
             {
                 seat.Player.MakeTokens(GoldfishTokenType.Food, 1);

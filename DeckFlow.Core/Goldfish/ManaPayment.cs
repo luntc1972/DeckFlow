@@ -136,5 +136,7 @@ internal static class ManaPayment
     }
 
     /// <summary>Ranks mana options by how many requirements they can cover.</summary>
-    private static int Flexibility(Mana source) => BitOperations.PopCount((uint)source.Colors);
+    // Use fixed single-color sources first, but preserve more flexible sources such as Treasure.
+    private static int Flexibility(Mana source) =>
+        source.OneColorOutput ? 2 : BitOperations.PopCount((uint)source.Colors);
 }

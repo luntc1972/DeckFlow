@@ -58,6 +58,20 @@ internal static class GoldfishCounterEngineCards
             {
                 return false;
             }
+            if ((ability.RequiredTypes & CardType.Spacecraft) != 0)
+            {
+                // A separate ability can inherit a previous tier. Check the live tier as well as the printed words.
+                int charge = 0;
+                for (int j = 0; j <= index; j++)
+                {
+                    GoldfishOracle.ReadTier(lines[j], true, ref charge);
+                }
+                if (charge != ability.Effect.MinimumCharge
+                    || !rawOracle.Split('\n', StringSplitOptions.TrimEntries).Contains(ability.Line, StringComparer.Ordinal))
+                {
+                    return false;
+                }
+            }
             matched[i] = index;
         }
 
@@ -75,7 +89,9 @@ internal static class GoldfishCounterEngineCards
         effectLines = [.. effectLines.Concat(matched).Order()];
         foreach (int index in matched)
         {
-            reads[index] = [(0, lines[index].Length)];
+            int length = (types & CardType.Spacecraft) != 0 && GoldfishStation.TryTier(lines[index], out _, out string body)
+                ? body.Length : lines[index].Length;
+            reads[index] = [(0, length)];
         }
         return true;
     }

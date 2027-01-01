@@ -653,6 +653,15 @@ public sealed record GoldfishCard
 
         /// <summary>Prevent countering spells controlled by the permanent's controller.</summary>
         SpellsUncounterable,
+
+        /// <summary>Tap for mana of one color equal to current charge.</summary>
+        ManaEqualToCharge,
+
+        /// <summary>Cast a permanent spell from the graveyard once per turn by sacrificing a land.</summary>
+        CastFromGraveyard,
+
+        /// <summary>Give this source and creatures you control hexproof during your turn.</summary>
+        HexproofDuringYourTurn,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -800,6 +809,7 @@ public sealed record GoldfishCard
     /// <param name="Amount">Number of units available.</param>
     public readonly record struct Mana(ManaColor Colors, int Amount)
     {
+        internal bool OneColorOutput { get; init; }
         internal bool ConsumesCharge { get; init; }
         internal bool LegendaryColorChoice { get; init; }
         internal bool SacrificesLand { get; init; }

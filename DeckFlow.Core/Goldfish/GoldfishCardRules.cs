@@ -333,6 +333,11 @@ public sealed class GoldfishCardRules
         _cards.TryGetValue(name, out var d) && d.Card == name
         && (d.ConditionalMana is not null || (!d.Enabled && Default._cards.GetValueOrDefault(name)?.ConditionalMana is not null));
 
+    internal bool HasChargeOutputDefinition(string name) =>
+        _cards.TryGetValue(name, out var d) && d.Card == name
+        && (d.Enabled ? d : Default._cards.GetValueOrDefault(name))?.PrintedAbilities?
+            .Any(ability => ability.Effect.Kind == GoldfishCard.EffectKind.ManaEqualToCharge) == true;
+
     internal bool HasSagaDefinition(string name) => _cards.TryGetValue(name, out var d) && d.Card == name && d.Saga is not null;
 
     // Preserve the former name-based abilities of hand-built fixtures without Oracle text.

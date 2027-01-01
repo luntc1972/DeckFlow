@@ -90,6 +90,7 @@ internal sealed partial class GoldfishPlayer
         internal int BelladonnaResolutions { get; set; }
         internal bool TemporaryUnblockable { get; set; }
         internal int LastHistoricPlayTurn { get; set; } = -1;
+        internal int LastGraveyardCastTurn { get; set; } = -1;
         internal int TemporaryPower { get; set; }
         internal int? BaseToughness
         {
@@ -945,7 +946,8 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Commits a cast from its permitted origin and resolves it if the table does not stop it.</summary>
     internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false,
-        bool fromTop = false, Permanent? historicPermission = null, int walkingBallistaX = 1)
+        bool fromTop = false, Permanent? historicPermission = null, int walkingBallistaX = 1,
+        GraveyardCastCost? graveyardCost = null)
     {
         free |= PlaysFreeFromExile(id);
         if (Driver.Finished || !MayCast(id, fromTop || historicPermission is not null) || Driver.Life <= GoldfishPolicy.LifeLoss(this, id)
@@ -966,17 +968,21 @@ internal sealed partial class GoldfishPlayer
             return pilot.Cast(seat, id);
         }
 
-        GoldfishCard stackSpell = Mana.ApplyPaidSpellProtection(spell, free);
         if (!Driver.ChooseInteraction(spell, ref target, paidSweep))
         {
             return false;
         }
 
+        if (graveyardCost is { } cost && !Mana.Pay(CostToPay(id, out int tax), tax, sacrifice: cost.Land))
+        {
+            return false;
+        }
+        GoldfishCard stackSpell = Mana.ApplyPaidSpellProtection(spell, free);
         if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } models } caster)
         {
             int powerCounters = !free && TableGame.IsWalkingBallista(spell) ? walkingBallistaX : 0;
             return models.CastModel(caster, id, stackSpell, free, target, powerCounters,
-                fromTop || historicPermission is not null, historicPermission);
+                fromTop || historicPermission is not null, historicPermission, graveyardCost: graveyardCost);
         }
 
         int charge = SunburstCharge(spell, free);
@@ -986,7 +992,7 @@ internal sealed partial class GoldfishPlayer
             TakeTopForPlay(historicPermission);
         }
 
-        TakeFromOrigin(id);
+        TakeFromOrigin(id, graveyardCost: graveyardCost);
         if (historicPermission is not null)
         {
             MakeTokens(GoldfishTokenType.Food, 1);
@@ -1016,8 +1022,18 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Removes the spell from its origin and records its cast before any response resolves.</summary>
-    internal void TakeFromOrigin(int id, Cost? pending = null, ReadOnlySpan<int> unavailable = default)
+    internal void TakeFromOrigin(int id, Cost? pending = null, ReadOnlySpan<int> unavailable = default,
+        GraveyardCastCost? graveyardCost = null)
     {
+        if (graveyardCost is { } cost)
+        {
+            if (!TakeFromGraveyard(id))
+            {
+                throw new InvalidOperationException("Announced spell has already left the graveyard.");
+            }
+            cost.Source.LastGraveyardCastTurn = Driver.Turn;
+            Remove(cost.Land);
+        }
         CardsTakenFromOrigin++;
         GoldfishCard card = Card(id);
         SpellsCastThisTurn++;

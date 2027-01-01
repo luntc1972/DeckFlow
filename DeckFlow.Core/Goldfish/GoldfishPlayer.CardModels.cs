@@ -329,6 +329,10 @@ internal sealed partial class GoldfishPlayer
         {
             ActivateSpock();
         }
+        if (_models.HasGraveyardCasting)
+        {
+            CastFromGraveyard();
+        }
         if (_models.HasRalModels)
         {
             ActivateRal();

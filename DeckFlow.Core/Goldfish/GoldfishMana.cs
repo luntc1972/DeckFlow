@@ -34,6 +34,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     private RitualSources? _conditionalForecast;
     private GoldfishPlayer.Permanent? _additionalSacrifice;
     private bool _hasLegendaryColorChoice;
+    private bool _hasOneColorOutput;
     private bool _paidWithLegendaryMana;
 
     private Dictionary<GoldfishPlayer.Permanent, GoldfishPlayer.Permanent>? _additionalTaps;
@@ -383,7 +384,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         int life = (int)Math.Ceiling(player.Driver.Life) - 1;
         int floatingCount = _floating.Count;
         bool tracksCreatures = player.Hand.Any(id => player.Card(id).Ritual?.SacrificeCreature == true);
-        bool tracksConditions = player.Board.Exists(source =>
+        // Choosing a color for one payment must not bind an untapped source for the next.
+        bool tracksConditions = player.HasChargeOutput || player.Board.Exists(source =>
             source.Card.ConditionalMana is ManaCondition.LegendaryColors or ManaCondition.MinimumArtifacts);
         RitualSources? forecast = _groups is null && !tracksCreatures && !tracksConditions ? null : new(_floating, Treasure);
         if (forecast is null)
@@ -706,6 +708,57 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     private bool CanPay(Cost cost, int tax, Cost? reserve, int life, int manaSources = -1, bool persistentReserve = false,
         int floatingCount = -1)
     {
+        if (_hasOneColorOutput)
+        {
+            // Commit to one color per source before matching individual pips. Leave the chosen
+            // color on the source so any excess mana floats in that same color.
+            ManaColor needed = (NeededColors(cost) | NeededColors(reserve)) & AnyColor;
+            int budget = 256;
+            return ChooseOutput(0, needed == ManaColor.None ? ManaColor.Blue : needed, ref budget,
+                cost, tax, reserve, life, manaSources, persistentReserve, floatingCount);
+        }
+        return CanPaySelected(cost, tax, reserve, life, manaSources, persistentReserve, floatingCount);
+    }
+
+    private bool ChooseOutput(int index, ManaColor needed, ref int budget, Cost cost, int tax, Cost? reserve, int life,
+        int manaSources, bool persistentReserve, int floatingCount)
+    {
+        for (int i = index; i < _sourceCount; i++)
+        {
+            Mana source = _sources[i];
+            if (!source.OneColorOutput)
+            {
+                continue;
+            }
+            // Copies can make this combinatorial. Only consider colors relevant to this payment.
+            Mana basic = _owners[i]!.Card.PermanentMana;
+            for (int bit = 1; bit <= (int)ManaColor.Colorless && budget > 0; bit <<= 1)
+            {
+                var color = (ManaColor)bit;
+                if (color == ManaColor.Colorless ? basic.Amount <= 0 : (color & needed) == 0)
+                {
+                    continue;
+                }
+                budget--;
+                _sources[i] = color == ManaColor.Colorless
+                    ? basic with { ArtifactTapAlternative = source.ArtifactTapAlternative, OneColorOutput = true }
+                    : source with { Colors = color };
+                if (ChooseOutput(i + 1, needed, ref budget, cost, tax, reserve, life, manaSources, persistentReserve, floatingCount))
+                {
+                    // The matcher prefers fixed sources. Any surplus now has a fixed color too.
+                    _sources[i] = _sources[i] with { OneColorOutput = false };
+                    return true;
+                }
+            }
+            _sources[i] = source;
+            return false;
+        }
+        return CanPaySelected(cost, tax, reserve, life, manaSources, persistentReserve, floatingCount);
+    }
+
+    private bool CanPaySelected(Cost cost, int tax, Cost? reserve, int life, int manaSources, bool persistentReserve,
+        int floatingCount)
+    {
         floatingCount = floatingCount < 0 ? _floating.Count : floatingCount;
         SetLegendaryColorChoices(_sources.AsSpan(0, _sourceCount), cost.LegendarySpell);
         return cost.Generic + cost.Symbols.Count + tax <= Total()
@@ -1010,6 +1063,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         _additionalSacrifice = sacrifice;
         _hasDamageMana = false;
         _hasLegendaryColorChoice = false;
+        _hasOneColorOutput = false;
         foreach (Mana mana in forecast?.Floating ?? _floating)
         {
             Add(mana);
@@ -1084,9 +1138,11 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 mana = WithCreatureMana(permanent, unavailable, forecast, canTapTokens, canTapArtifact, reserved);
             }
 
-            if (player.HasSpockModels && player.SpockMana(permanent) is int bonus && bonus > 0)
+            if (player.HasChargeOutput && !permanent.Land && permanent.Charge > 0
+                && GoldfishPlayer.Grants(permanent, EffectKind.ManaEqualToCharge))
             {
-                mana = new Mana(AnyColor, mana.Amount + bonus);
+                mana = new Mana(AnyColor, permanent.Charge) { OneColorOutput = true };
+                _hasOneColorOutput = true;
             }
 
             if (canTapTokens && permanent.Id == -1 && mana.Amount == 0 && _additionalTaps?.ContainsValue(permanent) != true

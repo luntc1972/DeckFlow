@@ -171,6 +171,22 @@ public static partial class GoldfishCardProfiler
         Mana permanentMana = !isLand && permanent && colors != ColorMask.None && OwnTapMana.IsMatch(text)
             ? new Mana(colors, text == fact.OracleText ? fact.ManaAmount : ManaProductionAmount.Parse(text))
             : default;
+        // ProducedMana is the union of every face and tier. A disabled or uncharged
+        // variable mode must not turn an ordinary colorless tap into five-color mana.
+        if (spacecraft && (cardRules.HasChargeOutputDefinition(fact.Name) || frontLines.Any(static line =>
+            (GoldfishStation.TryTier(line, out _, out string tier) ? tier : line).StartsWith("{T}: Add X mana ", StringComparison.Ordinal))))
+        {
+            permanentMana = default;
+            foreach (string line in frontLines)
+            {
+                Match basic = Regex.Match(line, @"^\{T\}: Add (?<pips>(?:\{C\})+)\.$");
+                if (basic.Success)
+                {
+                    permanentMana = new Mana(ColorMask.Colorless, basic.Groups["pips"].Length / 3);
+                    break;
+                }
+            }
+        }
         // ProducedMana combines restricted and unrestricted modes. Bind them only after
         // the printed abilities have passed the ordinary ownership checks.
         if (cardRules.HasConditionalManaDefinition(fact.Name))

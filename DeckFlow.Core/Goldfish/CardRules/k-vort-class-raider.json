@@ -1,0 +1,13 @@
+{
+  "card": "K'Vort-Class Raider",
+  "note": "Protects itself and creatures on your turn.",
+  "abilities": [
+    {
+      "line": "During your turn, this Spacecraft and creatures you control have hexproof.",
+      "requires": "spacecraft",
+      "when": "yourTurn",
+      "kind": "hexproofDuringYourTurn",
+      "appliesTo": "sourceAndCreatures"
+    }
+  ]
+}

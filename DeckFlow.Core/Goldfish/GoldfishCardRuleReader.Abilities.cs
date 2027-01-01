@@ -14,9 +14,10 @@ internal sealed partial class GoldfishCardRuleReader
             Error(at + ".line", "expected one nonempty, trimmed Oracle line");
         }
 
-        CardType required = Text(item, "requires", at, "artifact", "creature", "artifactCreature", "artifactEquipment", "enchantment", "enchantmentCreature") switch
+        CardType required = Text(item, "requires", at, "artifact", "creature", "artifactCreature", "artifactEquipment", "enchantment", "enchantmentCreature", "spacecraft") switch
         {
             "enchantmentCreature" => CardType.Enchantment | CardType.Creature,
+            "spacecraft" => CardType.Artifact | CardType.Spacecraft,
             "enchantment" => CardType.Enchantment,
             "artifactEquipment" => CardType.Artifact | CardType.Equipment,
             "artifact" => CardType.Artifact,
@@ -25,6 +26,10 @@ internal sealed partial class GoldfishCardRuleReader
         };
         string when = Text(item, "when", at);
         string kind = Text(item, "kind", at);
+        if ((required & CardType.Spacecraft) != 0 || kind is "manaEqualToCharge" or "castFromGraveyard" or "hexproofDuringYourTurn")
+        {
+            return SpacecraftAbility(item, at, card, line, required, when, kind);
+        }
         if ((required & CardType.Equipment) != 0 || kind is "equippedHaste" or "equip")
         {
             return EquipmentAbility(item, at, line, required, when, kind);

@@ -6,6 +6,7 @@ GoldfishCardProfiler.Saga.cs	&& !raw.Any(line => line.StartsWith("Read ahead", S
 GoldfishCardProfiler.Saga.cs	&& raw.Count(line => line.Contains(" — ", StringComparison.Ordinal)) == saga.Chapters.Count;
 GoldfishCardProfiler.cs	internal const string TappedEntryLine = "Creatures your opponents control enter tapped.";
 GoldfishCardProfiler.cs	.Where(line => !line.Contains('.') && !line.Contains(':') && line.Length <= 80));
+GoldfishCardProfiler.cs	(GoldfishStation.TryTier(line, out _, out string tier) ? tier : line).StartsWith("{T}: Add X mana ", StringComparison.Ordinal))))
 GoldfishCardProfiler.cs	if (text.Contains("Transmute", StringComparison.Ordinal)
 GoldfishCardProfiler.cs	if (permanent && !isLand && text.Contains(TappedEntryLine, StringComparison.Ordinal))
 GoldfishCardProfiler.cs	if (!line.Text.StartsWith(prefix, StringComparison.Ordinal))
