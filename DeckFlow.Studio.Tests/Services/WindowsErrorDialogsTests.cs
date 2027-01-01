@@ -7,6 +7,7 @@ using DeckFlow.Studio.Services.Agent;
 namespace DeckFlow.Studio.Tests.Services;
 
 /// <summary>Verifies Windows error dialog suppression and its platform guard.</summary>
+[Collection("ProcessErrorModeSerial")]
 public sealed class WindowsErrorDialogsTests
 {
     private const uint SemFailCriticalErrors = 0x0001;
