@@ -113,14 +113,8 @@ internal static class TableRemoval
                 {
                     return;
                 }
-                Permanent[] returned = player.Board.Where(permanent => !permanent.Land).ToArray();
-                foreach (Permanent permanentToReturn in returned)
-                {
-                    player.ReturnToHand(permanentToReturn);
-                }
-
                 caster.SweepersCast++;
-                if (returned.Length > 0)
+                if (player.ReturnNonlandsToHand())
                 {
                     controller.SweepersSuffered++;
                 }

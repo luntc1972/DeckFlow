@@ -45,7 +45,7 @@ public sealed class CounselCardModelTests
     [Fact]
     public void Resolve_Reanimate_ReturnsDiscardedCreatureAndPaysLife()
     {
-        Check(Read("Reanimate", "Sorcery", "Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to its mana value.", "{B}"),
+        Check(Read("Reanimate", "Sorcery", "Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to that card's mana value.", "{B}"),
             (game, seat) =>
             {
                 var player = seat.Player;

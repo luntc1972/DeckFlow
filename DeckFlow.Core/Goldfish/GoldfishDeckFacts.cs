@@ -83,7 +83,8 @@ internal sealed class GoldfishDeckFacts
         HasTokenBatchEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.TokenBatchEntered));
         HasAttackEntries = Cards.Any(card => card.Rules.Any(rule => rule.AttackEntry));
         HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
-        NeedsTriggerQueue = HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents
+        HasReanimation = Cards.Any(card => card.Reanimation is not null);
+        NeedsTriggerQueue = HasReanimation || HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents
             || HasArtifactEntryRules || HasCreatureOrArtifactEntry || HasSecondSpellEvents || HasDeathReturn
             || HasOpponentDrawEvents || HasOtherPermanentEntryEvents || HasLegendaryCastEvents || HasTokenBatchEvents || HasCreatureEntryRules
             || Cards.Any(card => card.Effects.Any(effect =>
@@ -142,6 +143,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasChargeOutput { get; }
     internal bool HasTurnHexproof { get; }
     internal bool HasGraveyardRecovery { get; }
+    internal bool HasReanimation { get; }
     internal bool HasActivatedSacrifice { get; }
     internal bool HasActivations { get; }
     internal bool BatchDeaths { get; }

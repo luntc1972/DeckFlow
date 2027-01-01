@@ -13,6 +13,8 @@ internal sealed partial class GoldfishStackPilot
         DoctorDoom,
         LandFetch,
         Equip,
+        ReturnEnchantedCard,
+        SacrificeEnchantedCreature,
         CombatExile,
     }
 
@@ -36,6 +38,10 @@ internal sealed partial class GoldfishStackPilot
             return id;
         });
     }
+
+    internal void CaptureReanimation(GoldfishPlayer owner, Permanent aura, Permanent? sacrifice = null) =>
+        Capture(owner, new Item(aura.Id, Source: aura, Subject: sacrifice,
+            Ability: sacrifice is null ? ModelAbility.ReturnEnchantedCard : ModelAbility.SacrificeEnchantedCreature));
 
     internal bool ActivateEquip(TableGame.Seat seat, Permanent source, Permanent target, Cost cost, Cost? reserve)
     {
@@ -239,8 +245,13 @@ internal sealed partial class GoldfishStackPilot
     internal bool CastModel(TableGame.Seat seat, int cardId, GoldfishCard spell, bool free = false,
         TableRemoval.Target target = default, int counters = 0, bool fromTop = false,
         Permanent? historicPermission = null, Cost? remaining = null, int[]? unavailable = null, bool wins = false,
-        GoldfishPlayer.GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null)
+        GoldfishPlayer.GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null,
+        GoldfishPlayer.GraveyardTarget? reanimation = null)
     {
+        if (!seat.Player.PrepareReanimation(spell, ref reanimation))
+        {
+            return false;
+        }
         if (spell.SpellMode is not null && (target != default || (modeTarget is null
             ? !seat.Player.TrySelectSpellTarget(spell, out modeTarget) : !seat.Player.LegalSpellTarget(spell, modeTarget))))
         {
@@ -255,7 +266,8 @@ internal sealed partial class GoldfishStackPilot
 
         int Publish()
         {
-            int id = _stack.Commit(seat.Position, new Item(cardId, Free: free, Model: model, Subject: modeTarget, Amount: sweepX));
+            int id = _stack.Commit(seat.Position, new Item(cardId, Free: free, Model: model,
+                Subject: modeTarget, Amount: sweepX, GraveyardTarget: reanimation));
             if (id == 0)
             {
                 return 0;
@@ -270,7 +282,7 @@ internal sealed partial class GoldfishStackPilot
             {
                 seat.Player.TakeTopForPlay(historicPermission);
             }
-            seat.Player.TakeFromOrigin(cardId, remaining, unavailable, graveyardCost, modeTarget, sweepX);
+            seat.Player.TakeFromOrigin(cardId, remaining, unavailable, graveyardCost, modeTarget, sweepX, reanimation);
             if (historicPermission is not null)
             {
                 seat.Player.MakeTokens(GoldfishTokenType.Food, 1);

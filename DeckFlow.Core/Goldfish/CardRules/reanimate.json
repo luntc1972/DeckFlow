@@ -1,0 +1,15 @@
+{
+  "card": "Reanimate",
+  "note": "Choose the highest mana value creature in your graveyard, then lose life equal to its mana value on return.",
+  "reanimation": {
+    "type": "sorcery",
+    "lines": [
+      "Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to that card's mana value."
+    ],
+    "when": "resolve",
+    "target": "creatureCard",
+    "from": "anyGraveyard",
+    "policy": "ownHighestManaValue",
+    "loseLife": "manaValue"
+  }
+}

@@ -732,13 +732,7 @@ internal sealed partial class TableGame
     {
         foreach (Seat opponent in AnsweringSeats(caster))
         {
-            GoldfishPlayer.Permanent[] returned = opponent.Player.Board.Where(permanent => !permanent.Land).ToArray();
-            foreach (GoldfishPlayer.Permanent permanent in returned)
-            {
-                opponent.Player.ReturnToHand(permanent);
-            }
-
-            if (returned.Length > 0)
+            if (opponent.Player.ReturnNonlandsToHand())
             {
                 opponent.SweepersSuffered++;
             }
@@ -885,6 +879,7 @@ internal sealed partial class TableGame
 
         if (exile)
         {
+            seat.Player.DetachDepartingPairs(deaths);
             foreach (GoldfishPlayer.Permanent permanent in deaths)
             {
                 seat.Player.RemoveFromBoard(permanent);

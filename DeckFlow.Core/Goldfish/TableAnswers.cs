@@ -166,8 +166,10 @@ internal sealed partial class TableGame
         {
             int id = pending[i];
             GoldfishCard spell = player.Card(id);
+            GoldfishPlayer.GraveyardTarget? reanimation = null;
             Cost? remaining = RemainingCost(player, pending[(i + 1)..]);
             if (!ComboIntact(caster, pieces, tapPieces) || !ComboPieceAvailable(player, id)
+                || !player.PrepareReanimation(spell, ref reanimation)
                 || !player.TrySelectSpellTarget(spell, out var modeTarget)
                 || !player.Mana.PayForSpell(spell, modeTarget, player.CostToPay(id, out int tax), tax, reserve: remaining,
                     unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(player, id), persistentReserve: false))
@@ -179,7 +181,8 @@ internal sealed partial class TableGame
             if (pilot is not null)
             {
                 if (!pilot.CastModel(caster, id, player.Mana.ApplyPaidSpellProtection(spell),
-                    remaining: remaining, unavailable: tapPieces.ToArray(), wins: last, modeTarget: modeTarget))
+                    remaining: remaining, unavailable: tapPieces.ToArray(), wins: last, modeTarget: modeTarget,
+                    reanimation: reanimation))
                 {
                     if (pilot.RootOutcome is StackOutcome.Countered or StackOutcome.ReturnedToHand)
                     {
@@ -204,9 +207,9 @@ internal sealed partial class TableGame
             }
 
             int charge = player.SunburstCharge(spell);
-            int sweepX = player.TakeFromOrigin(id, remaining, tapPieces, modeTarget: modeTarget);
+            int sweepX = player.TakeFromOrigin(id, remaining, tapPieces, modeTarget: modeTarget, reanimation: reanimation);
             if (AnswerSpell(caster, player.Mana.ApplyPaidSpellProtection(spell), wins: last)
-                || !player.LegalSpellTarget(spell, modeTarget))
+                || !player.LegalSpellTarget(spell, modeTarget) || !player.LegalReanimationTarget(spell, reanimation))
             {
                 FinishAnsweredSpell(player, id);
                 caster.CombosStopped++;
@@ -219,7 +222,7 @@ internal sealed partial class TableGame
                 return false;
             }
 
-            player.Resolve(id, charge: charge, modeTarget: modeTarget, sweepX: sweepX);
+            player.Resolve(id, charge: charge, modeTarget: modeTarget, sweepX: sweepX, reanimation: reanimation);
             if (spell.IsPermanent && player.Board.Find(permanent => permanent.Id == id) is { } piece)
             {
                 pieces.Add(piece);

@@ -78,8 +78,8 @@ internal sealed partial class GoldfishPlayer
             : _animatedFace.Power - _startingPower - ((_transformedFace ?? _frontFace).Power - _frontFace.Power);
         internal int Power
         {
-            get => _power + ScalingBonus + AnimationBonus;
-            set => _power = value - ScalingBonus - AnimationBonus;
+            get => _power + ScalingBonus + AnimationBonus - AuraPenalty;
+            set => _power = value - ScalingBonus - AnimationBonus + AuraPenalty;
         }
         internal int PowerCounters { get; set; }
         internal int ForeshadowCounters { get; set; }
@@ -350,6 +350,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Checks the proposed origin against table rules before paying a cost or casting for free.</summary>
     internal bool MayCast(int id, bool fromTop = false) =>
         (!HasManaModels || CanCastManaModel(id)) && CanCastCounsel(id) && TrySelectSpellTarget(Card(id), out _)
+        && (Card(id).Reanimation is null || Graveyard.Any(i => Card(i).IsCreature))
         && (!Driver.ChecksCastingRestrictions || Driver.MayCastSpell(Card(id), !fromTop && Hand.Contains(id)));
 
     /// <summary>Resolves alternative costs, the chosen X, commander tax, and eligible reductions.</summary>
@@ -984,6 +985,11 @@ internal sealed partial class GoldfishPlayer
         {
             return false;
         }
+        GraveyardTarget? reanimation = null;
+        if (!PrepareReanimation(spell, ref reanimation))
+        {
+            return false;
+        }
         if (graveyardCost is { } cost && !Mana.Pay(CostToPay(id, out int tax), tax, sacrifice: cost.Land))
         {
             return false;
@@ -993,7 +999,8 @@ internal sealed partial class GoldfishPlayer
         {
             int powerCounters = !free && TableGame.IsCounterDamageSource(spell) ? counterX : 0;
             return models.CastModel(caster, id, stackSpell, free, target, powerCounters,
-                fromTop || historicPermission is not null, historicPermission, graveyardCost: graveyardCost, modeTarget: modeTarget);
+                fromTop || historicPermission is not null, historicPermission, graveyardCost: graveyardCost, modeTarget: modeTarget,
+                reanimation: reanimation);
         }
 
         int charge = SunburstCharge(spell, free);
@@ -1003,7 +1010,7 @@ internal sealed partial class GoldfishPlayer
             TakeTopForPlay(historicPermission);
         }
 
-        int sweepX = TakeFromOrigin(id, graveyardCost: graveyardCost, modeTarget: modeTarget);
+        int sweepX = TakeFromOrigin(id, graveyardCost: graveyardCost, modeTarget: modeTarget, reanimation: reanimation);
         if (historicPermission is not null)
         {
             MakeTokens(GoldfishTokenType.Food, 1);
@@ -1021,20 +1028,21 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        if (Driver.AnswerSpell(stackSpell, id < CommanderCount, target) || !LegalSpellTarget(spell, modeTarget))
+        if (Driver.AnswerSpell(stackSpell, id < CommanderCount, target) || !LegalSpellTarget(spell, modeTarget)
+            || !LegalReanimationTarget(spell, reanimation))
         {
             TableGame.FinishAnsweredSpell(this, id);
             return false;
         }
 
         target.Resolve();
-        Resolve(id, free: free, charge: charge, powerCounters: counters, modeTarget: modeTarget, sweepX: sweepX);
+        Resolve(id, free: free, charge: charge, powerCounters: counters, modeTarget: modeTarget, sweepX: sweepX, reanimation: reanimation);
         return true;
     }
 
     /// <summary>Removes the spell from its origin and records its cast before any response resolves.</summary>
     internal int TakeFromOrigin(int id, Cost? pending = null, ReadOnlySpan<int> unavailable = default,
-        GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null, int? selectedX = null)
+        GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null, int? selectedX = null, GraveyardTarget? reanimation = null)
     {
         int sweepX = selectedX ?? ChooseSweepX(id);
         if (graveyardCost is { } cost)
@@ -1076,7 +1084,7 @@ internal sealed partial class GoldfishPlayer
         }
         PaySweepCost(card, sweepX);
         Driver.SpellCast();
-        CastCardModels(id, pending, unavailable, modeTarget, sweepX);
+        CastCardModels(id, pending, unavailable, modeTarget, sweepX, reanimation);
         if (_triggers is not null)
         {
             Trigger trigger = card.IsCreature ? Trigger.CreatureCast
@@ -1131,20 +1139,21 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Resolves a spell, including battlefield entry and the applicable native effects.</summary>
-    internal void Resolve(int id, bool entersTapped = false, bool free = false, int charge = 0, int powerCounters = 0, Permanent? modeTarget = null, int sweepX = 0)
+    internal void Resolve(int id, bool entersTapped = false, bool free = false, int charge = 0, int powerCounters = 0,
+        Permanent? modeTarget = null, int sweepX = 0, GraveyardTarget? reanimation = null)
     {
         // A search can put several lands onto the battlefield. Let the entire instruction
         // finish before the legacy pilot considers sacrificing any of them.
         bool defer = _models.HasFetchLands && !_deferFetch && Driver is not TableGame.Seat { Game.StackPilot: not null };
         if (!defer)
         {
-            ResolvePlacement(id, entersTapped, free, charge, powerCounters, modeTarget: modeTarget, sweepX: sweepX);
+            ResolvePlacement(id, entersTapped, free, charge, powerCounters, modeTarget: modeTarget, sweepX: sweepX, reanimation: reanimation);
             return;
         }
         _deferFetch = true;
         try
         {
-            ResolvePlacement(id, entersTapped, free, charge, powerCounters, modeTarget: modeTarget, sweepX: sweepX);
+            ResolvePlacement(id, entersTapped, free, charge, powerCounters, modeTarget: modeTarget, sweepX: sweepX, reanimation: reanimation);
         }
         finally
         {
@@ -1155,9 +1164,14 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Places a resolving or directly deployed card and applies its supported entry state and effects.</summary>
     private Permanent? ResolvePlacement(int id, bool entersTapped = false, bool free = false, int charge = 0,
-        int powerCounters = 0, bool indestructible = false, bool queueEntryEffects = false, Permanent? modeTarget = null, int sweepX = 0)
+        int powerCounters = 0, bool indestructible = false, bool queueEntryEffects = false, Permanent? modeTarget = null,
+        int sweepX = 0, GraveyardTarget? reanimation = null, Permanent? attachedAura = null)
     {
         GoldfishCard card = Card(id);
+        if (!PrepareReanimation(card, ref reanimation))
+        {
+            return null;
+        }
         Permanent? permanent = null;
         if (card.IsPermanent)
         {
@@ -1168,6 +1182,16 @@ internal sealed partial class GoldfishPlayer
             GoldfishStation.AddEntryCharge(this, permanent, charge);
             GoldfishEffects.AddPowerCounters(this, permanent, powerCounters);
             Board.Add(permanent);
+            if (attachedAura is not null)
+            {
+                attachedAura.EnchantedCard = null;
+                attachedAura.EnchantedCreature = permanent;
+                permanent.AttachedAura = attachedAura;
+            }
+            if (card.Reanimation is { IsAura: true })
+            {
+                permanent.EnchantedCard = reanimation;
+            }
             if (IsCommander(id))
             {
                 CommanderInPlay[id] = true;
@@ -1238,6 +1262,10 @@ internal sealed partial class GoldfishPlayer
         else
         {
             Driver.ResolveSweep(card);
+        }
+        if (card.Reanimation is { } rule && reanimation is not null)
+        {
+            ResolveReanimation(rule, permanent, reanimation, entryCount);
         }
         ResolveCardModels(id, permanent, modeTarget);
         return permanent;
@@ -1470,6 +1498,10 @@ internal sealed partial class GoldfishPlayer
         var host = permanent.EquippedCreature is { AnimatedByCounterEquipment: true } wearer ? wearer : null;
         Board.Remove(permanent);
         permanent.Removed = true;
+        if (_models.HasReanimation)
+        {
+            DetachReanimation(permanent);
+        }
         if (host is { Removed: false, Card.IsPlaneswalker: true, AnimatedByCounterEquipment: false, LoyaltyCounters: <= 0 })
         {
             Remove(host);
@@ -1479,6 +1511,18 @@ internal sealed partial class GoldfishPlayer
             CommanderInPlay[permanent.Id] = false;
             Driver.RecordCommanderRemoval();
         }
+    }
+
+    /// <summary>Return all nonlands together regardless of attachment order.</summary>
+    internal bool ReturnNonlandsToHand()
+    {
+        var returned = Board.Where(permanent => !permanent.Land).ToArray();
+        DetachDepartingPairs(returned);
+        foreach (var permanent in returned)
+        {
+            ReturnToHand(permanent);
+        }
+        return returned.Length > 0;
     }
 
     /// <summary>Removes a battlefield permanent and returns the eligible card to hand.</summary>

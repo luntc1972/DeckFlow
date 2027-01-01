@@ -81,6 +81,7 @@ public sealed record GoldfishCard
 
     internal IReadOnlyList<GoldfishLoyaltyMode> LoyaltyModes { get; init; } = [];
     internal GoldfishCardSpellMode? SpellMode { get; init; }
+    internal GoldfishReanimation? Reanimation { get; init; }
     internal bool IsInstantOrSorcerySpell => !IsPermanent && (Types & (CardType.Instant | CardType.Sorcery)) != 0;
 
     /// <summary>Whether the spell can be cast at instant speed.</summary>

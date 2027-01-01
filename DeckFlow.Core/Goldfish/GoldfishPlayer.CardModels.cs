@@ -127,7 +127,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Processes spell-cast triggers after payment, including reactions from other players.</summary>
-    private void CastCardModels(int id, Cost? pending, ReadOnlySpan<int> unavailable, Permanent? modeTarget, int sweepX)
+    private void CastCardModels(int id, Cost? pending, ReadOnlySpan<int> unavailable, Permanent? modeTarget, int sweepX, GraveyardTarget? reanimation)
     {
         if (_models.HasDoctorModels)
         {
@@ -136,7 +136,7 @@ internal sealed partial class GoldfishPlayer
         var loyalty = _models.HasCastRules ? TriggerCastRules(Card(id), opponent: false) : null;
         if (_models.HasRalModels)
         {
-            CastRal(id, loyalty, modeTarget, sweepX);
+            CastRal(id, loyalty, modeTarget, sweepX, reanimation);
         }
         else if (_models.HasMagecraftRules && Card(id).IsInstantOrSorcerySpell)
         {

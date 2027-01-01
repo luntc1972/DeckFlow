@@ -657,6 +657,13 @@ For a local rule, reuse the complete printed line and single action from the bun
 
 Use `bottomAndDraw` to put cards from hand on the bottom of the library and draw that many plus one. The current policy selects all lands beyond the first in hand, even if the player can choose any cards. Valakut Awakening uses this on the front face.
 
+## Reanimation and Aura attachments
+
+Use `reanimation` with the complete printed `lines`. Each example targets a `creatureCard` from `anyGraveyard`. The `ownHighestManaValue` policy only selects a creature from the pilot’s own graveyard. Goldfish does not model changes in controller. The target is locked in when announced. A card that leaves and returns to the graveyard is a new object.
+
+- [Reanimate](../DeckFlow.Core/Goldfish/CardRules/reanimate.json) uses `type: "sorcery"`, `when: "resolve"` and `loseLife: "manaValue"`.
+- [Animate Dead](../DeckFlow.Core/Goldfish/CardRules/animate-dead.json) uses `type: "aura"` and `when: "selfEnters"`. Its entry trigger returns the creature if the Aura remains in play. `attach`, `reducePower` and `onLeave: "sacrifice"` link the Aura to that creature. The pilot tracks one reanimation Aura per creature.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

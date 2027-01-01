@@ -1,6 +1,4 @@
 card	category	behavior	source	mechanic	test	status	fileLiterals	anchor
-Animate Dead	policy	Requires a creature in the graveyard before casting	GoldfishPlayer.Counsel.cs	graveyard eligibility	missing	open	3	-
-Animate Dead	resolution	Reanimates an eligible creature from the pilot's graveyard	GoldfishPlayer.Counsel.cs	graveyard return	missing	open	-	-
 Antagonist Incorporator	trigger	Pays one for a Borg when an artifact creature deals combat damage	GoldfishPlayer.Spock.cs	artifact creature combat damage	missing	open	2	-
 Antagonist Incorporator	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Belladonna Took	resolution	Reset the ordinal each turn and apply life, draw or team counters	GoldfishEffects.cs	Per-source resolution count	GoldfishWordingTests.cs	open	0	BelladonnaTokenEntry
@@ -70,8 +68,6 @@ Ral, Monsoon Mage	resolution	Exile and return transformed as a new object after 
 Ral, Monsoon Mage	trigger	Flip a coin on an own-turn spell and take damage on a loss	GoldfishRal.cs	Coin flip with conditional outcomes	TableRalTransformTests.cs	open	-	-
 Ral, Monsoon Mage	ownership	Reserves the entire card when its custom back face is available	GoldfishRuleOwnership.cs	face-specific ownership	missing	open	0	card.RalBackFace is not null
 Ral, Monsoon Mage // Ral, Leyline Prodigy	continuous	Discounts spells after transformation	GoldfishPlayer.RalModels.cs	loyalty discount	missing	open	1	-
-Reanimate	policy	Requires a creature in the graveyard before casting	GoldfishPlayer.Counsel.cs	graveyard eligibility	missing	open	4	-
-Reanimate	resolution	Returns a creature from the pilot's graveyard and loses life equal to mana value	GoldfishPlayer.Counsel.cs	graveyard return and mana value loss	CounselCardModelTests.cs	open	-	-
 Revival // Revenge	policy	Chooses the six mana Revenge half	GoldfishPlayer.Counsel.cs	split spell mode	missing	open	3	-
 Revival // Revenge	resolution	Uses the six-mana Revenge half and a single life-loss target	GoldfishPlayer.Counsel.cs	split card life changes	CounselCardModelTests.cs	open	-	-
 Revival // Revenge	policy	Allow casting a nonpermanent combo piece	GoldfishPolicy.cs	Combo piece retention preference	missing	open	1	-

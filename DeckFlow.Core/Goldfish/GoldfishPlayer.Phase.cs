@@ -14,6 +14,10 @@ internal sealed partial class GoldfishPlayer
             return;
         }
         (_phased ??= []).Add(source);
+        if (source.AttachedAura is { } aura)
+        {
+            PhaseOut(aura);
+        }
         foreach (var gear in source.AttachedEquipment)
         {
             PhaseOut(gear);

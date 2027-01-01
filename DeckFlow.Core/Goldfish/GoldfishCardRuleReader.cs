@@ -22,7 +22,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         GoldfishCardVariableSweep? VariableSweep = null,
         GoldfishCounterDamage? CounterDamage = null,
         GoldfishCardSpellMode? SpellMode = null, TableCounterspell.Rule? Counterspell = null,
-        GoldfishLoyaltyMode[]? Loyalty = null, GoldfishUntapLoop? UntapLoop = null);
+        GoldfishLoyaltyMode[]? Loyalty = null, GoldfishUntapLoop? UntapLoop = null,
+        GoldfishReanimation? Reanimation = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -127,6 +128,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 return new(path, Text(root, "card", ""), Text(root, "note", ""), true, [], Digest(root), local,
                     VariableSweep: ReadVariableSweep(Get(root, "variableSweep"), Text(root, "card", "")));
             }
+            bool reanimation = Has(root, "reanimation");
             bool spellMode = Has(root, "spellMode");
             bool activation = Has(root, "activation");
             bool shuffleExile = Has(root, "shuffleExile");
@@ -150,6 +152,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 : counterspell ? ["card", "note", "enabled", "counterspell"]
                 : restriction ? ["card", "note", "enabled", "castingRestriction"]
                 : loyalty ? ["card", "note", "enabled", "loyalty", "rules"]
+                : reanimation ? ["card", "note", "enabled", "reanimation"]
                 : spellMode ? ["card", "note", "enabled", "spellMode"]
                 : saga ? ["card", "note", "enabled", "saga"]
                 : clause || printed ? ["card", "note", "enabled", "clause", "abilities"]
@@ -195,6 +198,10 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             if (clause && !printed)
             {
                 return new(path, card, note, enabled, [], Digest(root), local, Clause: instruction);
+            }
+            if (reanimation)
+            {
+                return new(path, card, note, enabled, [], Digest(root), local, Reanimation: ReadReanimation(Get(root, "reanimation")));
             }
             if (spellMode)
             {

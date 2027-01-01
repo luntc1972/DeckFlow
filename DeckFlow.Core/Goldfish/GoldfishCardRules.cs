@@ -140,6 +140,10 @@ public sealed class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} untapLoop — keep all printed abilities or disable the card.");
                         }
+                        if (bundled.Reanimation is { } returnRule && replacement.Reanimation != returnRule)
+                        {
+                            errors.Add($"{replacement.Path} reanimation — disable the card or preserve its printed instructions.");
+                        }
                         if (bundled.SpellMode is not null && replacement.SpellMode is null)
                         {
                             errors.Add($"{replacement.Path} spellMode — disable the whole card or retain its spell mode.");
@@ -255,6 +259,11 @@ public sealed class GoldfishCardRules
                     && loop.OtherLines.SequenceEqual(template.OtherLines)))
             {
                 errors.Add($"{definition.Path} untapLoop.otherLines — expected exact bundled ancillary lines for this source type.");
+            }
+            if (definition.Local && definition.Reanimation is { } reanimation
+                && !Default._cards.Values.Any(d => d.Reanimation == reanimation))
+            {
+                errors.Add($"{definition.Path} reanimation — expected a bundled combination of printed text and behavior.");
             }
             if (definition.Local && definition.SpellMode is { Action: GoldfishSpellAction.DamageOthersByPower } damage
                 && !Default._cards.Values.Any(d => d.SpellMode is { } shipped && shipped.Action == damage.Action
@@ -978,6 +987,33 @@ public sealed class GoldfishCardRules
                 SimulationNote = definition.Note,
             };
         }
+        if (definition.Enabled && definition.Reanimation is { } reanimation)
+        {
+            if (card.Types != reanimation.Type || frontOracle.Trim().ReplaceLineEndings("\n") != reanimation.Text
+                || GoldfishRuleOwnership.HasExclusiveModel(card) || card.Effects.Count != 0 || card.Search is not null)
+            {
+                if (definition.Local)
+                {
+                    throw new InvalidDataException($"{definition.Path} reanimation — expected the exact spell type and text for {card.Name}.");
+                }
+                return card;
+            }
+            var covered = card.Lines.ToArray();
+            for (int index = 0; index < frontCount; index++)
+            {
+                // The legal policy currently chooses only cards in our own graveyard.
+                covered[index] = covered[index] with { Status = index == 0 ? GoldfishLineStatus.PartlyRead : GoldfishLineStatus.Read };
+            }
+            return card with
+            {
+                Reanimation = reanimation,
+                IsModelled = true,
+                Lines = Array.AsReadOnly(covered),
+                SimulationNote = definition.Note,
+                IsTargetedRemoval = false,
+                TableInteraction = default,
+            };
+        }
         if (definition.Enabled && definition.SpellMode is { } mode)
         {
             if (!card.IsInstantOrSorcerySpell || !card.Types.HasFlag(mode.Type)
@@ -1507,6 +1543,11 @@ public sealed class GoldfishCardRules
             {
                 string status = card.CounterDamage is not null ? "bound" : "unmatched";
                 result.Add($"{owner} {status} counterDamage X symbols={outlet.ManaPerX}");
+            }
+            if (d.Reanimation is { } reanimation)
+            {
+                string status = card.Reanimation == reanimation ? "bound" : "unmatched";
+                result.Add($"{owner} {status} reanimation {d.Note}");
             }
             if (d.SpellMode is { } spellMode)
             {

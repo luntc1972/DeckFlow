@@ -680,6 +680,16 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             }
             return StackOutcome.Resolved;
         }
+        if (item.Ability == ModelAbility.ReturnEnchantedCard)
+        {
+            player.ReturnEnchantedCard(item.Source!);
+            return StackOutcome.Resolved;
+        }
+        if (item.Ability == ModelAbility.SacrificeEnchantedCreature)
+        {
+            player.SacrificeEnchantedCreature(item.Subject!);
+            return StackOutcome.Resolved;
+        }
         if (item.Ability == ModelAbility.Equip)
         {
             return player.ResolveEquip(item.Source!, item.Subject!) ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
@@ -799,6 +809,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         else
         {
+            if (item.Model is { } casting && !player.LegalReanimationTarget(casting.Spell, item.GraveyardTarget))
+            {
+                return StackOutcome.AllTargetsIllegal;
+            }
             if ((item.CopyOf ?? item.Model?.Spell) is { SpellMode: not null } mode && !player.LegalSpellTarget(mode, item.Subject))
             {
                 return StackOutcome.AllTargetsIllegal;
@@ -814,11 +828,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             item.Model?.Target.Resolve();
             if (item.CopyOf is { } copy)
             {
-                player.ResolveModeledCopy(item.CardId, copy, item.Subject, item.Amount);
+                player.ResolveModeledCopy(item.CardId, copy, item.Subject, item.Amount, item.GraveyardTarget);
                 return StackOutcome.Resolved;
             }
             player.Resolve(item.CardId, free: item.Free, charge: item.Model?.Charge ?? 0,
-                powerCounters: item.Model?.Counters ?? 0, modeTarget: item.Subject, sweepX: item.Amount);
+                powerCounters: item.Model?.Counters ?? 0, modeTarget: item.Subject, sweepX: item.Amount, reanimation: item.GraveyardTarget);
             if (!player.Card(item.CardId).IsPermanent)
             {
                 return StackOutcome.Resolved;
@@ -1046,6 +1060,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         bool sacrificed = false;
         foreach (var seat in _game.Seats)
         {
+            if (seat.Loss is null)
+            {
+                sacrificed |= seat.Player.RemoveUnattachedAuras();
+            }
             if (seat.Loss is null && seat.Player.HasLandSagas)
             {
                 sacrificed |= seat.Player.SacrificeCompletedSagas();

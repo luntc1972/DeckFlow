@@ -17,7 +17,6 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Describes card-specific policies independently of generic parser coverage.</summary>
     internal static string? CounselModel(string name) => name switch
     {
-        "Animate Dead" => "Reanimates an eligible creature from the pilot's graveyard.",
         "Beseech the Mirror" => "Finds a card for hand without bargaining.",
         "Black Market Connections" => "Uses the Treasure and draw modes while life permits.",
         "Blind Obedience" => "Taps rival creatures and artifacts and offers extort.",
@@ -29,7 +28,6 @@ internal sealed partial class GoldfishPlayer
         "Lurrus of the Dream-Den" => "Casts a low-cost permanent from the graveyard once per turn.",
         "Malakir Rebirth // Malakir Mire" => "Protects a creature against death for the current turn.",
         "March of Wretched Sorrow" => "Pays X for creature damage and life gain.",
-        "Reanimate" => "Returns a creature from the pilot's graveyard and loses life equal to mana value.",
         "Revival // Revenge" => "Uses the six-mana Revenge half and a single life-loss target.",
         "Silence" => "Blocks opposing spell casts for the rest of the turn.",
         "Starscape Cleric" => "Can pay offspring to add a second drain source.",
@@ -54,7 +52,6 @@ internal sealed partial class GoldfishPlayer
         return !_models.HasCounselModels || Card(id).Name switch
         {
             "Diabolic Intent" => Board.Exists(p => p.Creature),
-            "Animate Dead" or "Reanimate" => Graveyard.Any(i => Card(i).IsCreature),
             _ => true,
         };
     }
@@ -141,24 +138,6 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Chooses an eligible creature from the pilot's own graveyard.</summary>
-    private int ReanimationTarget() => Graveyard.Where(i => Card(i).IsCreature)
-        .OrderByDescending(i => Card(i).ManaValue).FirstOrDefault(-1);
-
-    /// <summary>Returns a tracked creature card exactly once.</summary>
-    private void ReanimateCounsel(bool loseLife)
-    {
-        int id = ReanimationTarget();
-        if (id >= 0 && TakeFromGraveyard(id))
-        {
-            Resolve(id);
-            if (loseLife)
-            {
-                Driver.DamageSelf((int)Card(id).ManaValue);
-            }
-        }
-    }
-
     /// <summary>Return a creature protected by a rebirth effect after it dies.</summary>
     private void LeaveCounsel(Permanent permanent)
     {
@@ -178,10 +157,6 @@ internal sealed partial class GoldfishPlayer
         var spell = Card(id);
         switch (spell.Name)
         {
-            case "Reanimate":
-            case "Animate Dead":
-                ReanimateCounsel(spell.Name == "Reanimate");
-                break;
             case "Beseech the Mirror" when spell.Search is null:
                 var search = CaptureLibrarySearch();
                 if (_remaining > 0)
@@ -253,7 +228,10 @@ internal sealed partial class GoldfishPlayer
     {
         if (_soulStone is { Removed: false })
         {
-            ReanimateCounsel(false);
+            if (ChooseReanimationTarget() is { } target && TakeFromGraveyard(target.CardId))
+            {
+                Resolve(target.CardId);
+            }
         }
     }
 

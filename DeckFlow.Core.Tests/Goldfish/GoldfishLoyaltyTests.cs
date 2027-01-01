@@ -616,6 +616,26 @@ public sealed class GoldfishLoyaltyTests
         Assert.True(ran);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cast_CopiedReanimation_OriginalCannotChooseAReplacement(bool stack)
+    {
+        var spell = GoldfishReanimationTests.Read(false);
+        Play(Read(Conduit, Walker, ConduitText), stack, (player, source) =>
+        {
+            source.LoyaltyCounters = 3;
+            player.ResolveLoyalty(source, source.Card.LoyaltyModes.Single(m => m.Cost == -2), null);
+            player.DiscardCard(3);
+            player.DiscardCard(4);
+            Assert.False(player.Cast(2, free: true));
+            Assert.Equal(3, Assert.Single(player.Board, p => p.Creature).Id);
+            Assert.Equal(37, player.Driver.Life);
+            Assert.Contains(4, player.Graveyard);
+            Assert.Single(player.Graveyard, id => id == 2);
+        }, nextSpell: spell, filler: TableTestDecks.Creature("Body", 2) with { ManaValue = 3 });
+    }
+
     [Fact]
     public void Cast_CopiedProtection_GrantsHexproofWhileOriginalIsPending()
     {
