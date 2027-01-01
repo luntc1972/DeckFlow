@@ -7,10 +7,13 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Whether this deck can react to creature deaths.</summary>
     internal bool ForecastsDeaths => _models.HasForecastDeathEvents || _models.HasForecastDeathTokens;
 
+    internal bool MayForecastCrewExchange => _models.HasEnterpriseC;
+
     /// <summary>Counts the chosen additional-cost sacrifice before the spell resolves.</summary>
-    internal GoldfishCastForecast.Events ForecastSpellSacrifice(GoldfishCard card, bool countDraws, int additionalCasts)
+    internal GoldfishCastForecast.Events ForecastSpellSacrifice(GoldfishCard card, bool countDraws, int additionalCasts,
+        GoldfishCastForecast.CrewExchange? exchange)
     {
-        if (!ForecastsDeaths && _rebirth is null)
+        if (!ForecastsDeaths && _rebirth is null && exchange is null)
         {
             return default;
         }
@@ -21,12 +24,12 @@ internal sealed partial class GoldfishPlayer
             "Culling the Weak" => CullingVictim(),
             _ => null,
         };
-        return victim is null ? default : ForecastSingleDeath(victim, this, additionalCasts, countDraws);
+        return victim is null ? default : ForecastSingleDeath(victim, this, additionalCasts, countDraws, exchange);
     }
 
     /// <summary>Counts deaths caused by a spell resolving outside its ordinary removal interaction.</summary>
     internal GoldfishCastForecast.Events ForecastResolutionDeaths(GoldfishCard card, bool countDraws, int additionalCasts,
-        int walkingBallistaX)
+        int walkingBallistaX, GoldfishCastForecast.CrewExchange? exchange)
     {
         if (TableGame.IsWalkingBallista(card))
         {
@@ -38,10 +41,33 @@ internal sealed partial class GoldfishPlayer
             return default;
         }
 
+        if (card.Name == EnterpriseE)
+        {
+            GoldfishCastForecast.Events sweepEvents = default;
+            foreach (TableGame.Seat seat in caster.Game.Seats)
+            {
+                GoldfishPlayer player = seat.Player;
+                if (seat.Loss is not null || (!player.ForecastsDeaths && player._rebirth is null
+                    && (player != this || exchange is null)))
+                {
+                    continue;
+                }
+
+                // Payment can tap creatures before the ship resolves.
+                var victims = player.TappedCrew(player == this ? Mana.PotentialCreatureManaTaps() : null).ToArray();
+                if (victims.Length > 0)
+                {
+                    sweepEvents += player.ForecastSimultaneousDeaths(victims, this, additionalCasts, countDraws, exchange);
+                }
+            }
+
+            return sweepEvents;
+        }
+
         if (card.Name == Defiant)
         {
             return FindFleetTarget(damage: false) is { } target && target.Permanent.Creature
-                ? target.Owner.ForecastSingleDeath(target.Permanent, this, additionalCasts, countDraws) : default;
+                ? target.Owner.ForecastSingleDeath(target.Permanent, this, additionalCasts, countDraws, exchange) : default;
         }
 
         if (card.Name != "Chandra's Ignition" || RalTarget() is not { } source)
@@ -59,7 +85,8 @@ internal sealed partial class GoldfishPlayer
         foreach (TableGame.Seat seat in caster.Game.Seats)
         {
             GoldfishPlayer player = seat.Player;
-            if (seat.Loss is not null || (!player.ForecastsDeaths && player._rebirth is null))
+            if (seat.Loss is not null || (!player.ForecastsDeaths && player._rebirth is null
+                && (player != this || exchange is null)))
             {
                 continue;
             }
@@ -67,7 +94,7 @@ internal sealed partial class GoldfishPlayer
             var victims = player.IgnitionVictims(source, damage).ToArray();
             if (victims.Length > 0)
             {
-                events += player.ForecastSimultaneousDeaths(victims, this, additionalCasts, countDraws);
+                events += player.ForecastSimultaneousDeaths(victims, this, additionalCasts, countDraws, exchange);
             }
         }
 
@@ -94,12 +121,13 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Counts the reactions to the chosen removal target and its rider.</summary>
     internal GoldfishCastForecast.Events ForecastRemoval(TableGame.Seat caster, TableRemoval.Target target, bool countDraws,
-        int additionalCasts)
+        int additionalCasts, GoldfishCastForecast.CrewExchange? exchange)
     {
         if (target.Controller is not { Loss: null } controller || target.Permanent is not { Removed: false } victim
             || (!caster.Game.HasForecastDeathReactions && !caster.Game.HasForecastLifeGainReactions
                 && !caster.Game.HasAnyPlayerCreatureEntryEvents && !caster.Game.HasForecastRivalEntryReactions
-                && !_models.HasForecastCreatureEntryEvents && !HasTokenBatchEvents && !controller.Player.CanRebirth(victim)))
+                && !_models.HasForecastCreatureEntryEvents && !HasTokenBatchEvents && !controller.Player.CanRebirth(victim)
+                && (exchange is null || controller != caster || victim.Card.Name != EnterpriseC)))
         {
             return default;
         }
@@ -121,7 +149,7 @@ internal sealed partial class GoldfishPlayer
 
         bool destroyed = !TableProtection.IsIndestructible(player, victim);
         var events = victim.Creature && destroyed
-            ? player.ForecastSingleDeath(victim, this, additionalCasts, countDraws) : default;
+            ? player.ForecastSingleDeath(victim, this, additionalCasts, countDraws, exchange) : default;
         if (removal.Rider == "Rapid Hybridization")
         {
             events += player.ForecastTokenBatch(1, additionalCasts, countDraws, pilot: this, excluded: destroyed ? victim : null);
@@ -130,10 +158,19 @@ internal sealed partial class GoldfishPlayer
         return events;
     }
 
+    /// <summary>Counts the pilot's optional Enterprise-C exchange at the time of a non-sweep death.</summary>
+    private GoldfishCastForecast.Events ForecastDeathExchange(Permanent victim, GoldfishPlayer pilot,
+        GoldfishCastForecast.CrewExchange? exchange, int additionalCasts, bool countDraws) =>
+        pilot == this && exchange is { } hand && victim.Card.Name == EnterpriseC
+            ? GoldfishCastForecast.HandExchangeEvents(this, victim.Card, hand.CastId, hand.EarlierDraws,
+                hand.DrawsBefore, additionalCasts, countDraws) : default;
+
     /// <summary>Counts listeners when a single creature dies, including listeners on that creature.</summary>
-    private GoldfishCastForecast.Events ForecastSingleDeath(Permanent victim, GoldfishPlayer pilot, int additionalCasts, bool countDraws)
+    private GoldfishCastForecast.Events ForecastSingleDeath(Permanent victim, GoldfishPlayer pilot, int additionalCasts,
+        bool countDraws, GoldfishCastForecast.CrewExchange? exchange)
     {
-        var events = ForecastRebirth(victim, pilot, additionalCasts, countDraws);
+        var events = ForecastRebirth(victim, pilot, additionalCasts, countDraws)
+            + ForecastDeathExchange(victim, pilot, exchange, additionalCasts, countDraws);
         if (!ForecastsDeaths || _triggers is null)
         {
             return events;
@@ -164,10 +201,18 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Counts simultaneous deaths, excluding each subject from its own other-creature triggers.</summary>
     private GoldfishCastForecast.Events ForecastSimultaneousDeaths(IReadOnlyList<Permanent> victims, GoldfishPlayer pilot,
-        int additionalCasts, bool countDraws)
+        int additionalCasts, bool countDraws, GoldfishCastForecast.CrewExchange? exchange)
     {
         GoldfishCastForecast.Events events = _rebirth is { } rebirth && victims.Contains(rebirth)
             ? ForecastRebirth(rebirth, pilot, additionalCasts, countDraws) : default;
+        if (exchange is not null && pilot == this)
+        {
+            foreach (Permanent victim in victims)
+            {
+                events += ForecastDeathExchange(victim, pilot, exchange, additionalCasts, countDraws);
+            }
+        }
+
         foreach (Permanent source in Board)
         {
             if (source.Removed || !CanQueueFrom(source, Trigger.CreatureDies))

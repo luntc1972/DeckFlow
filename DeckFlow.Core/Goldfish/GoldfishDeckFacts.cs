@@ -18,6 +18,7 @@ internal sealed class GoldfishDeckFacts
             || (card.IsLand && card.LandEntry.Kind != GoldfishLandEntryKind.None)
             || card.Effects.Any(effect => effect.Kind == EffectKind.Surveil || effect.SacrificesSource));
         HasSpockModels = Cards.Any(c => GoldfishPlayer.SpockModel(c.Name) is not null);
+        HasEnterpriseC = Cards.Any(c => c.Name == GoldfishPlayer.EnterpriseC);
         HasDoctorModels = Cards.Any(c => GoldfishPlayer.DoctorModel(c.Name) is not null);
         HasRalModels = HasMagecraftEvents || Cards.Any(c => GoldfishPlayer.RalModel(c.Name) is not null);
         HasOpponentSearchEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentSearches));
@@ -96,9 +97,16 @@ internal sealed class GoldfishDeckFacts
         HasForecastCastTokens = Cards.Any(card => card.Effects.Any(effect => GoldfishPlayer.MakesForecastTokens(effect)
             && effect.Trigger is Trigger.SpellCast or Trigger.InstantOrSorceryCast or Trigger.NoncreatureCast or Trigger.CreatureCast
                 or Trigger.CreatureOrSpacecraftCast or Trigger.HistoricCastOnceEachTurn or Trigger.LegendarySpellCast or Trigger.Magecraft));
+        HasForecastCastTreasure = HasForecastCastTokens && Cards.Any(card => card.Effects.Any(effect =>
+            effect.Kind == EffectKind.Treasure && effect.Trigger is Trigger.SpellCast or Trigger.InstantOrSorceryCast
+                or Trigger.NoncreatureCast or Trigger.CreatureCast or Trigger.CreatureOrSpacecraftCast
+                or Trigger.HistoricCastOnceEachTurn or Trigger.LegendarySpellCast or Trigger.Magecraft));
         HasForecastStellaCopies = Cards.Any(card => card.Name == GoldfishPlayer.Stella);
         HasForecastResearchCraft = Cards.Any(card => card.Name == GoldfishPlayer.ResearchCraft);
-        HasForecastCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => ForecastsOwnLifeDrawOrTokens(effect)
+        HasForecastCommanderLandEntries = HasForecastLandfall && Cards.Any(card => card.Effects.Any(effect =>
+            effect.Trigger == Trigger.CommanderEntersOrAttacks && GoldfishPlayer.ForecastsListenerLands(effect)));
+        HasForecastCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect =>
+            (ForecastsOwnLifeDrawOrTokens(effect) || (HasForecastLandfall && GoldfishPlayer.ForecastsListenerLands(effect)))
             && effect.Trigger is Trigger.CreatureEnters or Trigger.OtherCreatureEnters or Trigger.OtherNontokenCreatureEnters
                 or Trigger.OtherPermanentEnters));
         HasForecastLifeGainReaction = Cards.Any(card => card.Effects.Any(effect =>
@@ -189,6 +197,9 @@ internal sealed class GoldfishDeckFacts
     /// <summary>Whether a card in the deck listens for magecraft.</summary>
     internal bool HasMagecraftEvents { get; }
     internal bool HasSpockModels { get; }
+
+    /// <summary>Whether the deck can put Enterprise-C onto the battlefield.</summary>
+    internal bool HasEnterpriseC { get; }
     internal bool HasDoctorModels { get; }
     internal bool HasRalModels { get; }
     internal bool HasCounselModels { get; }
@@ -269,6 +280,12 @@ internal sealed class GoldfishDeckFacts
 
     /// <summary>Whether this deck can lose life, draw, or make tokens when a land enters.</summary>
     internal bool HasForecastLandfall { get; }
+
+    /// <summary>Whether casting a ritual can make Treasure.</summary>
+    internal bool HasForecastCastTreasure { get; }
+
+    /// <summary>Whether commander entry listeners can place lands that trigger landfall.</summary>
+    internal bool HasForecastCommanderLandEntries { get; }
 
     /// <summary>Whether this deck can drain the pilot when a rival creature enters.</summary>
     internal bool HasForecastRivalEntryReaction { get; }

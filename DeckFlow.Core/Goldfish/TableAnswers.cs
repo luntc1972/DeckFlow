@@ -354,16 +354,17 @@ internal sealed partial class TableGame
         {
             GoldfishCard spell = player.Card(id);
             var removal = spell.TableInteraction;
+            var target = new TableRemoval.Target(owner, permanent, removal, seat);
             if (!spell.Types.HasFlag(CardType.Instant) || removal.Kind != TableRemoval.Kind.Targeted
                 || !removal.Matches(owner, permanent, seat)
                 || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: player.Policy.TableReserve(excluded: id),
-                    effectLife: GoldfishCastForecast.LifeLoss(player, id, removalMode: true)))
+                    effectLife: GoldfishCastForecast.LifeLoss(player, id, target, removalMode: true)))
             {
                 continue;
             }
 
             cast = true;
-            return player.Cast(id, target: new TableRemoval.Target(owner, permanent, removal, seat)) && permanent.Removed;
+            return player.Cast(id, target: target) && permanent.Removed;
         }
 
         return false;

@@ -769,7 +769,8 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Commits a cast from its permitted origin and resolves it if the table does not stop it.</summary>
     internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false,
-        bool fromTop = false, Permanent? historicPermission = null, int walkingBallistaX = 1)
+        bool fromTop = false, Permanent? historicPermission = null, int walkingBallistaX = 1,
+        ReadOnlySpan<int> unavailable = default)
     {
         if (Driver.Finished || !MayCast(id, fromTop || historicPermission is not null)
             || Driver.Life <= GoldfishCastForecast.ResolutionLifeLoss(this, id)
@@ -826,7 +827,7 @@ internal sealed partial class GoldfishPlayer
             TakeFromGraveyard(id);
         }
         bool removalMode = target.Controller is not null;
-        TakeFromOrigin(id, amount, removalMode);
+        TakeFromOrigin(id, amount, removalMode, unavailable: unavailable);
         if (historicPermission is not null)
         {
             MakeTokens(GoldfishTokenType.Food, 1);

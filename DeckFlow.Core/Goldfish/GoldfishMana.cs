@@ -40,6 +40,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
     private readonly Dictionary<string, int> _lastRitualCopies = new(StringComparer.Ordinal);
 
     private GoldfishPlayer.Permanent? _drumCreature;
+    private RitualTaxPayment? _ritualTaxPayment;
     internal int PaidColorCount { get; private set; }
 
     internal int Treasure
@@ -109,8 +110,12 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         // The spell's color count and legendary mana protection still describe its own payment.
         int paidColorCount = PaidColorCount;
         bool paidWithLegendaryMana = _paidWithLegendaryMana;
-        bool paid = Pay(new Cost { Generic = amount }, reserve: pendingCost ?? player.Policy.TableReserve(),
-            unavailable: unavailable, persistentReserve: pendingCost is null);
+        Cost cost = new() { Generic = amount };
+        bool paid = _ritualTaxPayment is { } ritual
+            ? amount <= 0 || (CanPayRitualDrawTax(cost, ritual, unavailable)
+                && Pay(cost, unavailable: unavailable, persistentReserve: false))
+            : Pay(cost, reserve: pendingCost ?? player.Policy.TableReserve(), unavailable: unavailable,
+                persistentReserve: pendingCost is null);
         PaidColorCount = paidColorCount;
         _paidWithLegendaryMana = paidWithLegendaryMana;
         return paid;
@@ -439,22 +444,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             return false;
         }
 
-        for (int i = 0; i < _sourceCount; i++)
-        {
-            _sources[i] = _sources[i] with { Amount = _sources[i].Amount - _spent[i] };
-        }
-
-        // Match real payment order: floating mana, Treasure, then untapped permanents.
-        for (int i = floatingCount + 1; i < _sourceCount; i++)
-        {
-            if (_spent[i] != 0)
-            {
-                InsertForecastFloatingMana(floatingCount++, i, _sources[i]);
-            }
-        }
-
-        Add(default);
-        InsertForecastFloatingMana(floatingCount++, _sourceCount - 1, output);
+        SpendForecastMana(ref floatingCount);
+        AddForecastRitualOutput(output, player.ForecastRitualTreasure(player.Card(id), progress.Count + 1), ref floatingCount);
         next = new RitualProgress(progress.Life - cost.Life - ritual.Loss - pain, floatingCount,
             progress.Count + 1, progress.Draws + ritual.Draws);
         return true;
@@ -498,7 +489,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
                 continue;
             }
 
-            mana += output.Amount;
+            mana += (long)output.Amount + player.ForecastRitualTreasure(card, player.Hand.Count);
             int previous = _lastRitualCopies.TryGetValue(card.Name, out int copy) ? copy : -1;
             _ritualCandidates.Add(new RitualCandidate(id, output, previous));
             _lastRitualCopies[card.Name] = id;
@@ -620,6 +611,35 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         }
     }
 
+    /// <summary>Subtracts a forecast payment and floats unspent mana from the sources it used.</summary>
+    private void SpendForecastMana(ref int floatingCount)
+    {
+        for (int i = 0; i < _sourceCount; i++)
+        {
+            _sources[i] = _sources[i] with { Amount = _sources[i].Amount - _spent[i] };
+        }
+
+        // Match real payment order: floating mana, Treasure, then untapped permanents.
+        for (int i = floatingCount + 1; i < _sourceCount; i++)
+        {
+            if (_spent[i] != 0)
+            {
+                InsertForecastFloatingMana(floatingCount++, i, _sources[i]);
+            }
+        }
+    }
+
+    /// <summary>Adds projected ritual mana and Treasure to the forecast pool.</summary>
+    private void AddForecastRitualOutput(Mana output, int treasure, ref int floatingCount)
+    {
+        Add(default);
+        InsertForecastFloatingMana(floatingCount++, _sourceCount - 1, output);
+        if (treasure > 0)
+        {
+            _sources[floatingCount] = _sources[floatingCount] with { Amount = _sources[floatingCount].Amount + treasure };
+        }
+    }
+
     /// <summary>Moves mana into the forecast's floating pool, where it no longer costs life.</summary>
     private void InsertForecastFloatingMana(int index, int last, Mana mana)
     {
@@ -646,19 +666,70 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
     }
 
     /// <summary>Pays for and casts the selected rituals in their planned order.</summary>
-    internal bool CastRituals(List<int> rituals, ReadOnlySpan<int> unavailable = default, Cost? reserve = null)
+    internal bool CastRituals(List<int> rituals, Cost payoff, int payoffTax = 0, ReadOnlySpan<int> unavailable = default,
+        Cost? reserve = null, int payoffId = -1, int payoffLifeLoss = 0, TableRemoval.Target payoffTarget = default)
     {
-        foreach (int id in rituals)
+        for (int index = 0; index < rituals.Count; index++)
         {
+            int id = rituals[index];
             if (player.Driver.Finished || !player.CanCastManaModel(id) || !Pay(player.CostToPay(id, out int tax), tax, reserve: reserve,
-                unavailable: unavailable, effectLife: GoldfishCastForecast.LifeLoss(player, id))
-                || !player.Cast(id))
+                unavailable: unavailable, effectLife: GoldfishCastForecast.LifeLoss(player, id)))
+            {
+                return false;
+            }
+
+            var life = player.Driver.Life;
+            var target = new RitualTarget(payoff, payoffTax, reserve, player.Driver.KeepsReserveUntapped, life,
+                (int)Math.Ceiling(life) - 1, payoffId, payoffLifeLoss,
+                payoffId >= 0 && TableChosenSweep.IsVariable(player.Card(payoffId)), payoffTarget);
+            _ritualTaxPayment = new RitualTaxPayment(rituals, index, target);
+            try
+            {
+                if (!player.Cast(id, unavailable: unavailable))
+                {
+                    return false;
+                }
+            }
+            finally
+            {
+                _ritualTaxPayment = null;
+            }
+        }
+
+        return true;
+    }
+
+    private readonly record struct RitualTaxPayment(List<int> Rituals, int Current, RitualTarget Target);
+
+    /// <summary>Tests the tax before the ritual resolves, then credits its output for later payments.</summary>
+    private bool CanPayRitualDrawTax(Cost tax, RitualTaxPayment plan, ReadOnlySpan<int> unavailable)
+    {
+        if (!Pay(tax, spend: false, unavailable: unavailable, persistentReserve: false))
+        {
+            return false;
+        }
+
+        double life = player.Driver.Life;
+        int lifeBudget = (int)Math.Ceiling(life) - 1;
+        int floatingCount = _floating.Count;
+        int pain = player.HasManaModels ? TalismanDamage(tax, 0, lifeBudget, _sourceCount, floatingCount) : 0;
+        SpendForecastMana(ref floatingCount);
+        GoldfishCard card = player.Card(plan.Rituals[plan.Current]);
+        // Magecraft has already resolved by the time rivals ask for payment.
+        AddForecastRitualOutput(player.RitualForecast(card), player.ForecastRitualTreasure(card, 0, includeMagecraft: false),
+            ref floatingCount);
+        var target = plan.Target with { StartingLife = life, LifeBudget = lifeBudget };
+        var progress = new RitualProgress(lifeBudget - pain, floatingCount, 0, 0);
+        for (int index = plan.Current + 1; index < plan.Rituals.Count; index++)
+        {
+            int id = plan.Rituals[index];
+            if (!TryApplyRitual(id, player.RitualForecast(player.Card(id)), target, progress, out progress))
             {
                 return false;
             }
         }
 
-        return true;
+        return CanPayAfterRituals(target, default, progress);
     }
 
     /// <summary>Tests a payment using an eligible artifact as an additional source of blue mana.</summary>
@@ -833,6 +904,25 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
     internal bool CanTapLegendaryCreature => player.AfterCombat && player.HasLegendaryCreatureMana
         && player.Board.Exists(source => source.Card.Effects.Any(effect =>
             effect.Kind == EffectKind.LegendaryCreatureMana && source.IsActive(effect)));
+
+    /// <summary>Collects creatures that may still be tapped when the spell is paid for.</summary>
+    internal HashSet<GoldfishPlayer.Permanent> PotentialCreatureManaTaps()
+    {
+        // This can run inside a ritual forecast, so leave the scratch mana pool intact.
+        bool artifactMana = player.HasArtifactBlueMana && player.Board.Exists(source => source.Card.Effects.Any(effect =>
+            effect.Kind == EffectKind.ArtifactBlueMana && source.IsActive(effect)));
+        bool drum = player.HasManaModels && player.Board.Exists(source => source.Card.Name == "Springleaf Drum"
+            && !source.Tapped && player.Ready(source));
+        bool legendaryMana = CanTapLegendaryCreature;
+        bool tokenMana = CanTapTokenMana;
+        return player.Board.Where(creature => creature.Creature && !creature.Tapped
+            && ((artifactMana && creature.Artifact) || drum
+                || (legendaryMana && creature.Card.IsLegendary && creature.Card.SacrificeMana.Amount == 0)
+                || (player.Ready(creature) && ((tokenMana && creature.Id == -1)
+                    || (creature.Land && creature.Card.LandMana.Amount > 0)
+                    || creature.Card.PermanentMana.Amount > 0 || creature.Card.ConditionalMana != ManaCondition.None
+                    || (player.HasSpockModels && player.SpockMana(creature) > 0))))).ToHashSet();
+    }
 
     /// <summary>Identifies an owner that is sacrificed instead of tapped when used for mana.</summary>
     private static bool SacrificesForMana(GoldfishPlayer.Permanent owner) =>

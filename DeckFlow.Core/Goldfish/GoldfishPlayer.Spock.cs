@@ -9,6 +9,7 @@ internal sealed partial class GoldfishPlayer
     private const string Defiant = "U.S.S. Defiant, Tough Little Ship";
     private const string Stargazer = "U.S.S. Stargazer, Here and There";
     internal const string EnterpriseC = "U.S.S. Enterprise-C, Time-Tossed";
+    private const string EnterpriseE = "U.S.S. Enterprise-E, Sovereign";
     private const string CommanderData = "Lieutenant Commander Data";
     private const string Broodship = "Exploration Broodship";
     private const string Resupply = "Federation Resupply";
@@ -54,7 +55,7 @@ internal sealed partial class GoldfishPlayer
         "U.S.S. Defiant, Mirror Migrant" => "Phases itself out until its controller's next turn.",
         Defiant => "Destroys an opposing artifact or enchantment on entry.",
         EnterpriseC => "Can exchange the hand for new cards on entry or death.",
-        "U.S.S. Enterprise-E, Sovereign" => "Destroys tapped creatures without indestructible on entry.",
+        EnterpriseE => "Destroys tapped creatures without indestructible on entry.",
         "U.S.S. Prometheus, Prototype" => "At eight charge, repeats player damage to the other table opponents.",
         Stargazer => "Creates a flying 4/3 attacking token for this combat.",
         ResearchCraft => "Draws and adds charge on artifact casts at three charge. Counts artifacts for power.",
@@ -155,7 +156,7 @@ internal sealed partial class GoldfishPlayer
             case EnterpriseC:
                 ExchangeCrewHand();
                 break;
-            case "U.S.S. Enterprise-E, Sovereign":
+            case EnterpriseE:
                 if (Driver is TableGame.Seat seat)
                 {
                     foreach (var target in seat.Game.Seats)
@@ -222,12 +223,15 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Destroys eligible tapped creatures as one group per controller.</summary>
     private void SweepTappedCrew()
     {
-        var dying = Board.Where(p => p.Creature && p.Tapped && !TableProtection.IsIndestructible(this, p)).ToArray();
+        var dying = TappedCrew().ToArray();
         if (dying.Length > 0)
         {
             RemoveCreatures(dying);
         }
     }
+
+    private IEnumerable<Permanent> TappedCrew(HashSet<Permanent>? manaTaps = null) =>
+        Board.Where(p => p.Creature && (p.Tapped || manaTaps?.Contains(p) == true) && !TableProtection.IsIndestructible(this, p));
 
     /// <summary>Declines Enterprise-C's optional exchange if a combo piece would be lost.</summary>
     private void ExchangeCrewHand()

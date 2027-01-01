@@ -269,7 +269,9 @@ internal sealed class GoldfishPolicy
         GoldfishPlayer.Permanent? historicPermission = _player.HistoricTopSource(best);
         if (rituals is not null)
         {
-            if (!_player.Mana.CastRituals(rituals, reserve: Driver.KeepsReserveUntapped ? SpellReserve(best, reserve) : null)
+            Cost payoff = _player.CostToPay(best, out int payoffTax);
+            if (!_player.Mana.CastRituals(rituals, payoff, payoffTax,
+                reserve: Driver.KeepsReserveUntapped ? SpellReserve(best, reserve) : null, payoffId: best, payoffTarget: target)
                 || Driver.Finished)
             {
                 return ProgressAfterPayment(available);

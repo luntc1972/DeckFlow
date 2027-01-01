@@ -63,13 +63,18 @@ internal sealed partial class GoldfishPlayer
             events += ForecastQueuedEvent(Trigger.OtherPermanentEnters, own: true, additionalCasts, countDraws, swept, excluded);
         }
 
+        if (commander && _models.HasForecastCommanderLandEntries)
+        {
+            events += ForecastQueuedEvent(Trigger.CommanderEntersOrAttacks, own: true, additionalCasts, countDraws, swept, excluded);
+        }
+
         if (entries && card.Name == DoctorSmithy)
         {
             events += (gandalfInPlay ? 2 : 1) * ForecastTokenBatch(1, additionalCasts, countDraws);
         }
         if (entries && card.IsPermanent && card.IsLegendary && (card.Name == DoctorSpot || ControlsDoctorCard(DoctorSpot)))
         {
-            events += ForecastTokenBatch(0, additionalCasts, countDraws);
+            events += (gandalfInPlay ? 2 : 1) * ForecastTokenBatch(0, additionalCasts, countDraws);
         }
 
         if (entries && card.Name == "Starscape Cleric")
@@ -255,9 +260,25 @@ internal sealed partial class GoldfishPlayer
         return loss;
     }
 
-    /// <summary>Counts the Treasure batch made when Lotho charges for the second spell.</summary>
-    internal GoldfishCastForecast.Events ForecastLothoBatch(int additionalCasts, bool countDraws) =>
+    /// <summary>Counts one resource token batch and its entry listeners.</summary>
+    internal GoldfishCastForecast.Events ForecastResourceTokenBatch(int additionalCasts, bool countDraws) =>
         HasTokenBatchEvents || _hasAnyTokenEvents ? ForecastTokenBatch(0, additionalCasts, countDraws) : default;
+
+    /// <summary>Checks whether a listener effect can put lands onto the battlefield.</summary>
+    internal static bool ForecastsListenerLands(Effect effect) => effect.LandFollowup is not null
+        || effect.Kind is EffectKind.LandsFromHand or EffectKind.RevealLands or EffectKind.RevealLandOrDraw or EffectKind.ExilePermanents;
+
+    /// <summary>Estimates how many lands a listener effect can put onto the battlefield.</summary>
+    private int ForecastListenerLands(Permanent source, Effect effect, int additionalCasts)
+    {
+        if (effect.Kind == EffectKind.LandsFromHand || effect.LandFollowup is not null)
+        {
+            return Math.Min(Hand.Count + Library.Length, MaximumEventAmount(source, effect.LandFollowup ?? effect, additionalCasts));
+        }
+
+        int maximum = effect.Kind == EffectKind.RevealLandOrDraw ? 1 : MaximumEventAmount(source, effect, additionalCasts);
+        return Policy.Search.ForecastLands(maximum, basicsOnly: false);
+    }
 
     /// <summary>Counts land follow-ups and potential draws from a cast listener.</summary>
     private void CountCastLandFollowups(Effect effect, Permanent source, int additionalCasts, int repetitions, bool countDraws,

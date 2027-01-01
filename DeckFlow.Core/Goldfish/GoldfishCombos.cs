@@ -302,7 +302,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                     continue;
                 }
 
-                player.Mana.CastRituals(rituals, tapPieces[..tapCount]);
+                player.Mana.CastRituals(rituals, cost, unavailable: tapPieces[..tapCount], payoffLifeLoss: effectLife);
                 return true;
             }
 

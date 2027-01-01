@@ -46,9 +46,17 @@ internal static class GoldfishCastForecast
 
         int additionalCasts = earlierCasts + 1;
         int copies = player.ForecastRalCopies(spell, additionalCasts);
-        bool countDraws = HasDrawDrains(player) || spell.HandExchangeDrawCount > 0
+        bool forecastDeathExchange = player.MayForecastCrewExchange;
+        bool countDraws = HasDrawDrains(player) || spell.HandExchangeDrawCount > 0 || forecastDeathExchange
             || spell.Name == GoldfishPlayer.EnterpriseC || sweptEnterprise is not null;
+        bool historicFromTop = !fromTop && (countDraws || player.HasTokenBatchEvents) && player.HistoricTopSource(id) is not null;
+        int castFromTop = fromTop || historicFromTop ? 1 : 0;
         Events events = CastEvents(player, spell, earlierCasts, copies, countDraws, out int drawsPerMagecraft);
+        if (historicFromTop)
+        {
+            // The top-card permission creates Food during the cast, before placement.
+            events += player.ForecastResourceTokenBatch(additionalCasts, countDraws);
+        }
         if (removal.Kind == TableRemoval.Kind.Sweep && TableChosenSweep.IsVariable(spell)
             && removal.ToughnessLimit is int amount)
         {
@@ -61,21 +69,27 @@ internal static class GoldfishCastForecast
 
         Events modeled = ResolutionEvents(player, spell, commander, removalMode, countDraws, ownCast: true);
         events += copies * modeled;
-        events += player.ForecastSpellSacrifice(spell, countDraws, additionalCasts);
+        // The sacrificed crew exchanges the hand before cast listeners and the spell resolves.
+        CrewExchange? exchange = forecastDeathExchange ? new CrewExchange(id, earlierDraws, 0) : null;
+        events += player.ForecastSpellSacrifice(spell, countDraws, additionalCasts, exchange);
 
         Events placement = player.ForecastPlacement(spell, commander, copies, id, additionalCasts, countDraws, earlierDraws + events.Draws);
         Events resolution = modeled + placement;
-        resolution += player.ForecastResolutionDeaths(spell, countDraws, additionalCasts, walkingBallistaX);
+        if (exchange is { } hand)
+        {
+            exchange = hand with { DrawsBefore = events.Draws + resolution.Draws };
+        }
+
+        resolution += player.ForecastResolutionDeaths(spell, countDraws, additionalCasts, walkingBallistaX, exchange);
         resolution += new Events(player.ForecastGiftDraws(spell), 0);
         resolution += player.ForecastSearchReactions(spell, copies);
         resolution += player.ForecastForcedDiscards(spell, commander, copies, id, additionalCasts,
             countDraws, events.Draws + resolution.Draws);
         if (removalMode && caster is not null)
         {
-            resolution += player.ForecastRemoval(caster, target, countDraws, additionalCasts);
+            resolution += player.ForecastRemoval(caster, target, countDraws, additionalCasts, exchange);
         }
         bool valakutDraws = countDraws && spell.Name == GoldfishPlayer.ValakutAwakening;
-        int castFromTop = countDraws && (fromTop || (id >= 0 && player.HistoricTopSource(id) is not null)) ? 1 : 0;
         int libraryAdjustment = -castFromTop;
         if (valakutDraws)
         {
@@ -96,7 +110,8 @@ internal static class GoldfishCastForecast
             int enteringBelladonnaTokens = placement.TokenEntries > 0
                 && spell.Effects.Any(effect => effect.Kind == EffectKind.BelladonnaTokenEntry) ? placement.TokenEntries : 0;
             return IncludeDrawLoss(player, events + resolution, earlierDraws, additionalCasts: additionalCasts,
-                libraryAdjustment: libraryAdjustment, enteringBelladonnaTokens: enteringBelladonnaTokens);
+                libraryAdjustment: libraryAdjustment, enteringBelladonnaTokens: enteringBelladonnaTokens,
+                enteringCard: spell.IsPermanent ? spell : null, drawsBeforeEntry: events.Draws);
         }
 
         // Fixed sweeps resolve after the spell's modeled draws. Chosen sweeps resolve before placement.
@@ -142,7 +157,7 @@ internal static class GoldfishCastForecast
 
     /// <summary>Budgets the caster's own death reactions to an alternative counterspell cost.</summary>
     internal static int SacrificeLoss(GoldfishPlayer player, GoldfishPlayer.Permanent victim) =>
-        IncludeDrawLoss(player, player.ForecastSacrifice(victim, HasDrawDrains(player)), 0).Loss;
+        IncludeDrawLoss(player, player.ForecastSacrifice(victim, victim.Card.Name == GoldfishPlayer.EnterpriseC || HasDrawDrains(player)), 0).Loss;
 
     /// <summary>Budgets Revenant's payment and draw alongside reactions to its entry, without crediting life gain.</summary>
     internal static int RevenantSurveilLoss(GoldfishPlayer player, Events entryReactions) =>
@@ -177,7 +192,7 @@ internal static class GoldfishCastForecast
         Events events = player.ForecastOwnCast(spell, earlierCasts + 1, copies, countDraws, out drawsPerMagecraft);
         if (player.SpellsCastThisTurn + earlierCasts == 1 && player.ForecastsLotho)
         {
-            events += new Events(1, 0) + player.ForecastLothoBatch(earlierCasts + 1, countDraws);
+            events += new Events(1, 0) + player.ForecastResourceTokenBatch(earlierCasts + 1, countDraws);
         }
 
         if (player.Driver is TableGame.Seat caster && caster.Game.HasForecastCastDrains)
@@ -226,7 +241,7 @@ internal static class GoldfishCastForecast
     /// <summary>Counts one round of draw reactions, limited to the cards available to draw.</summary>
     private static Events IncludeDrawLoss(GoldfishPlayer player, Events events, int earlierDraws,
         TableRemoval.Interaction swept = default, int additionalCasts = 0, int libraryAdjustment = 0, int earlierTokens = 0,
-        bool creditPairedGains = true, int enteringBelladonnaTokens = 0)
+        bool creditPairedGains = true, int enteringBelladonnaTokens = 0, GoldfishCard? enteringCard = null, int drawsBeforeEntry = 0)
     {
         var (belladonnaDraws, pairedGains) = events.TokenEntries > 0
             ? player.ForecastBelladonna(events.TokenEntries, earlierTokens, swept, enteringBelladonnaTokens) : default;
@@ -237,12 +252,13 @@ internal static class GoldfishCastForecast
             return events with { Draws = 0 };
         }
 
-        int loss = DrawLoss(player, draws, earlierDraws, swept, additionalCasts);
+        int loss = DrawLoss(player, draws, earlierDraws, swept, additionalCasts, enteringCard, drawsBeforeEntry);
         if (creditPairedGains && pairedGains > 0)
         {
             // Her gain precedes her draw. It cannot reduce the loss budget for independent effects.
             int otherDraws = Math.Min(events.Draws + belladonnaDraws - pairedGains, available);
-            int otherLoss = otherDraws == 0 ? 0 : DrawLoss(player, otherDraws, earlierDraws, swept, additionalCasts);
+            int otherLoss = otherDraws == 0 ? 0
+                : DrawLoss(player, otherDraws, earlierDraws, swept, additionalCasts, enteringCard, drawsBeforeEntry);
             loss = Math.Max(otherLoss, loss - pairedGains);
         }
 
@@ -251,9 +267,9 @@ internal static class GoldfishCastForecast
 
     /// <summary>Counts own and rival life-loss reactions to the specified draws.</summary>
     private static int DrawLoss(GoldfishPlayer player, int draws, int earlierDraws, TableRemoval.Interaction swept,
-        int additionalCasts)
+        int additionalCasts, GoldfishCard? enteringCard, int drawsBeforeEntry)
     {
-        int loss = player.ForecastOwnDrawLoss(draws, earlierDraws, swept, additionalCasts);
+        int loss = player.ForecastOwnDrawLoss(draws, earlierDraws, swept, additionalCasts, enteringCard, drawsBeforeEntry);
         if (player.Driver is TableGame.Seat caster && caster.Game.HasForecastDrawDrains)
         {
             foreach (TableGame.Seat rival in caster.Game.Seats)
@@ -300,8 +316,11 @@ internal static class GoldfishCastForecast
         return events;
     }
 
+    /// <summary>Records the triggering cast and draw counts for a crew exchange.</summary>
+    internal readonly record struct CrewExchange(int CastId, int EarlierDraws, int DrawsBefore);
+
     /// <summary>Counts the original's hand replacement and the reactions to discarding it.</summary>
-    private static Events HandExchangeEvents(GoldfishPlayer player, GoldfishCard card, int id, int earlierDraws,
+    internal static Events HandExchangeEvents(GoldfishPlayer player, GoldfishCard card, int id, int earlierDraws,
         int drawsBefore, int additionalCasts, bool countDraws, TableRemoval.Interaction swept = default)
     {
         bool crewExchange = card.Name == GoldfishPlayer.EnterpriseC;
