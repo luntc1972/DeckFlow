@@ -784,6 +784,58 @@ internal sealed partial class TableGame
         return enemyVictim && enemyPower >= 2L * ownPower;
     }
 
+    /// <summary>Applies one announced X to the creatures and players present on resolution.</summary>
+    internal void ResolveVariableSweep(Seat caster, GoldfishCard spell, bool damage, int x)
+    {
+        var victims = new List<GoldfishPlayer.Permanent>?[TableSimulator.SeatCount];
+        Span<LifeChange> changes = stackalloc LifeChange[TableSimulator.SeatCount];
+        int count = 0;
+        foreach (int position in Order)
+        {
+            Seat seat = Seats[position];
+            if (seat.Loss is not null)
+            {
+                continue;
+            }
+            var deaths = seat.Player.ApplyCreatureSweep(spell, damage, x, StackPilot);
+            if (deaths is not null)
+            {
+                seat.SweepersSuffered++;
+                if (StackPilot is null)
+                {
+                    victims[position] = deaths;
+                }
+            }
+            if (damage && !seat.ProtectedUntilUntap)
+            {
+                var cause = seat == caster ? TableLossCause.SelfDamage : TableLossCause.Drain;
+                changes[count++] = new LifeChange(position, -x, caster.Position, cause);
+            }
+        }
+
+        caster.SweepersCast++;
+        // In the legacy scheduler all listeners must see the same pre-death battlefield.
+        foreach (int position in Order)
+        {
+            if (victims[position] is { } dying)
+            {
+                Seats[position].Player.QueueCreatureDeaths(dying);
+            }
+        }
+        foreach (int position in Order)
+        {
+            if (victims[position] is { } dying)
+            {
+                Seats[position].Player.PutInGraveyard(dying);
+            }
+        }
+        if (count > 0)
+        {
+            ChangeLife(changes[..count]);
+        }
+        _queue.Resolve();
+    }
+
     /// <summary>Applies the selected sweeper to the relevant table permanents.</summary>
     private void Sweep(Seat caster, TableRemoval.Interaction removal)
     {

@@ -41,6 +41,7 @@ internal sealed class GoldfishDeckFacts
             .ToArray();
         HasDoctorModels = Cards.Any(c => GoldfishPlayer.DoctorModel(c.Name) is not null);
         HasRalModels = Cards.Any(c => c.LoyaltyModes.Count > 0 || GoldfishPlayer.RalModel(c.Name) is not null);
+        HasVariableSweeps = Cards.Any(card => card.VariableSweep is not null);
         HasCounselModels = Cards.Any(c => GoldfishPlayer.CounselModel(c.Name) is not null);
         HasCounterDamage = Cards.Any(TableGame.IsCounterDamageSource);
         HasPrecombatEvasion = Cards.Any(card => card.Effects.Any(effect => effect.Evasion?.BeforeCombat == true));
@@ -178,6 +179,7 @@ internal sealed class GoldfishDeckFacts
     internal IReadOnlyList<string> TransmuteSources { get; }
     internal bool HasDoctorModels { get; }
     internal bool HasRalModels { get; }
+    internal bool HasVariableSweeps { get; }
     internal bool HasCounselModels { get; }
     private readonly int[] _descendThresholds;
     internal bool TracksDescend => _descendThresholds.Length > 0;

@@ -1,0 +1,11 @@
+{
+  "card": "Sickening Dreams",
+  "note": "Discards up to three other cards as an additional cost. Deals that much damage to each creature and player.",
+  "variableSweep": {
+    "costLine": "As an additional cost to cast this spell, discard X cards.",
+    "additionalCost": "discardCards",
+    "effectLine": "Sickening Dreams deals X damage to each creature and each player.",
+    "effect": "damageEachCreatureAndPlayer",
+    "maxX": 3
+  }
+}

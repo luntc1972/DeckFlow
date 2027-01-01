@@ -899,9 +899,10 @@ internal static class TableCombat
         {
             GoldfishEffects.AddPowerCounters(targetPlayer, target.Permanent, -damage);
         }
-        else if (stack is not null && damage > 0)
+        else if (damage > 0)
         {
-            damage = stack.MarkDamage(target.Permanent, damage);
+            damage = stack is null ? (target.Permanent.LegacyDamage += damage)
+                : stack.MarkDamage(target.Permanent, damage);
         }
         return source.DealsLethalDamage(target, damage);
     }

@@ -204,7 +204,7 @@ internal sealed partial class TableGame
             }
 
             int charge = player.SunburstCharge(spell);
-            player.TakeFromOrigin(id, remaining, tapPieces, modeTarget: modeTarget);
+            int sweepX = player.TakeFromOrigin(id, remaining, tapPieces, modeTarget: modeTarget);
             if (AnswerSpell(caster, player.Mana.ApplyPaidSpellProtection(spell), wins: last)
                 || !player.LegalSpellTarget(spell, modeTarget))
             {
@@ -219,7 +219,7 @@ internal sealed partial class TableGame
                 return false;
             }
 
-            player.Resolve(id, charge: charge, modeTarget: modeTarget);
+            player.Resolve(id, charge: charge, modeTarget: modeTarget, sweepX: sweepX);
             if (spell.IsPermanent && player.Board.Find(permanent => permanent.Id == id) is { } piece)
             {
                 pieces.Add(piece);

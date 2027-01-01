@@ -814,11 +814,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             item.Model?.Target.Resolve();
             if (item.CopyOf is { } copy)
             {
-                player.ResolveModeledCopy(item.CardId, copy, item.Subject);
+                player.ResolveModeledCopy(item.CardId, copy, item.Subject, item.Amount);
                 return StackOutcome.Resolved;
             }
             player.Resolve(item.CardId, free: item.Free, charge: item.Model?.Charge ?? 0,
-                powerCounters: item.Model?.Counters ?? 0, modeTarget: item.Subject);
+                powerCounters: item.Model?.Counters ?? 0, modeTarget: item.Subject, sweepX: item.Amount);
             if (!player.Card(item.CardId).IsPermanent)
             {
                 return StackOutcome.Resolved;
@@ -995,6 +995,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     internal int MarkDamage(GoldfishPlayer.Permanent creature, int amount) =>
         _markedDamage[creature] = _markedDamage.GetValueOrDefault(creature) + amount;
 
+    internal int MarkedDamage(GoldfishPlayer.Permanent creature) => _markedDamage.GetValueOrDefault(creature);
+
     internal void ClearDamage() => _markedDamage.Clear();
 
     private bool CheckCreatureDamage()
@@ -1011,7 +1013,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             {
                 // Infect reduces toughness with counters that remain after cleanup.
                 int damage = _markedDamage.GetValueOrDefault(permanent);
-                if (permanent.Creature && (damage > 0 || permanent.PowerCounters < 0)
+                if (permanent.Creature && (damage > 0 || permanent.PowerCounters < 0 || permanent.TemporaryToughness < 0)
                     && TableCombat.HasLethalDamage(seat.Player, permanent, damage))
                 {
                     (dying ??= []).Add(permanent);

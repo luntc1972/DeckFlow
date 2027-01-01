@@ -644,6 +644,13 @@ Use `when: continuous`, `kind: grantTokenMana` and a `color` of `white`, `blue`,
 
 A ready token can use one of its available tap abilities. Multiple grants give it more choices. A Treasure tapped this way cannot also pay by tapping and sacrificing itself. Removing the grant ends access to that mana ability.
 
+## Variable sweep costs
+
+Use `variableSweep` for a sorcery with an additional cost that sets X. Supply both printed lines, `costLine` and `effectLine`. Set `maxX` to the largest amount the pilot will choose. Each cast has its own X. A copy keeps that value without a second payment. Countering the spell leaves the payment in place.
+
+- [Sickening Dreams](../DeckFlow.Core/Goldfish/CardRules/sickening-dreams.json) uses `discardCards` with `damageEachCreatureAndPlayer`. The pilot discards up to three other cards, firing normal discard triggers.
+- [Toxic Deluge](../DeckFlow.Core/Goldfish/CardRules/toxic-deluge.json) uses `payLife` with `weakenAllCreatures`. The pilot pays up to four life and keeps at least one. A locked life total prevents positive payments. The reduction lasts until end of turn and can remove an indestructible creature at zero toughness.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

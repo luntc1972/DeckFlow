@@ -126,7 +126,7 @@ internal sealed partial class GoldfishPlayer
     private bool TracksGraveyard => _models.HasGraveyardCasting || _models.HasDeathReturn || _models.HasGraveyardShuffle || _models.HasGraveyardRecovery || _models.HasActivatedSacrifice
         || HasManaModels || HasCounterDamage || _models.HasLandModels || _tracksDescend
         || _models.TransmuteSources.Count > 0 || _models.HasDoctorModels || _models.HasSpockModels
-        || _models.HasRalModels || _models.HasCounselModels || Driver is TableGame.Seat { Game.StackPilot: not null };
+        || _models.HasRalModels || _models.HasCounselModels || _models.HasVariableSweeps || Driver is TableGame.Seat { Game.StackPilot: not null };
 
     /// <summary>Commanders can trigger the move before the command-zone choice, but never stay in this graveyard.</summary>
     internal void RecordGraveyardCard(int id, bool endOfBatch = true)

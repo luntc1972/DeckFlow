@@ -5,7 +5,6 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Models supported Orzhov interactions, including actual draw, spell and graveyard events.</summary>
 internal sealed partial class GoldfishPlayer
 {
-    private int _sweepAmount;
     private int _silencedOn = -1;
     private int _lurrusTurn = -1;
     private int _lastDoomDraw = -1;
@@ -32,13 +31,11 @@ internal sealed partial class GoldfishPlayer
         "March of Wretched Sorrow" => "Pays X for creature damage and life gain.",
         "Reanimate" => "Returns a creature from the pilot's graveyard and loses life equal to mana value.",
         "Revival // Revenge" => "Uses the six-mana Revenge half and a single life-loss target.",
-        "Sickening Dreams" => "Discards spare cards for symmetric damage.",
         "Silence" => "Blocks opposing spell casts for the rest of the turn.",
         "Starscape Cleric" => "Can pay offspring to add a second drain source.",
         "Tendrils of Agony" => "Resolves one targeted drain per storm copy and original.",
         "The Mind Stone" => "Pays to harness and blinks a nonland permanent at end step.",
         "The Soul Stone" => "Pays and exiles a creature to harness, then reanimates at upkeep.",
-        "Toxic Deluge" => "Pays life for a creature toughness reduction.",
         "Cyclonic Rift" => "Table interaction supports single-target and overloaded bounce.",
         _ => null,
     };
@@ -58,7 +55,6 @@ internal sealed partial class GoldfishPlayer
         {
             "Diabolic Intent" => Board.Exists(p => p.Creature),
             "Animate Dead" or "Reanimate" => Graveyard.Any(i => Card(i).IsCreature),
-            "Sickening Dreams" => Hand.Count > 1,
             _ => true,
         };
     }
@@ -132,18 +128,6 @@ internal sealed partial class GoldfishPlayer
                 GainLife(2);
             }
         }
-        if (Card(id).Name is "Sickening Dreams" or "Toxic Deluge")
-        {
-            _sweepAmount = Card(id).Name == "Sickening Dreams" ? Math.Min(Hand.Count, 3) : Math.Min((int)Driver.Life - 1, 4);
-            if (Card(id).Name == "Sickening Dreams")
-            {
-                DiscardCards(_sweepAmount);
-            }
-            else
-            {
-                Driver.DamageSelf(_sweepAmount);
-            }
-        }
         if (Card(id).Name == "Diabolic Intent" && Board.Where(p => p.Creature).MinBy(p => p.Card.ManaValue) is { } victim)
         {
             Remove(victim);
@@ -194,25 +178,6 @@ internal sealed partial class GoldfishPlayer
         var spell = Card(id);
         switch (spell.Name)
         {
-            case "Toxic Deluge":
-            case "Sickening Dreams":
-                bool damage = spell.Name == "Sickening Dreams";
-                if (damage && _sweepAmount > 0)
-                {
-                    Driver.DrainOpponents(false, _sweepAmount, null);
-                    Driver.DamageSelf(_sweepAmount);
-                }
-                if (Driver is TableGame.Seat self)
-                {
-                    foreach (var seat in self.Game.Seats)
-                    {
-                        var player = seat.Player;
-                        var dying = player.Board.Where(p => p.Creature && (!damage || !TableProtection.IsIndestructible(player, p))
-                            && GoldfishEffects.Toughness(player, p) <= _sweepAmount).ToArray();
-                        player.RemoveCreatures(dying);
-                    }
-                }
-                break;
             case "Reanimate":
             case "Animate Dead":
                 ReanimateCounsel(spell.Name == "Reanimate");

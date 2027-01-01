@@ -1125,6 +1125,11 @@ internal sealed class GoldfishPolicy
     /// <summary>Ranks a spell by its current role, interaction value, or combo priority.</summary>
     internal int Score(int id, GoldfishCard card)
     {
+        if (card.VariableSweep is not null && _player.ChooseSweepX(id) == 0)
+        {
+            return 0;
+        }
+
         if (CanExchangeWithJeskaiWill(id, card) is bool exchange)
         {
             return exchange ? 500 : 0;

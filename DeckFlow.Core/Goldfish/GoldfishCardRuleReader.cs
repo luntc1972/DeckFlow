@@ -19,6 +19,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         GoldfishLandActivation? LandActivation = null, GoldfishPrintedAbility? LandUpkeep = null, GoldfishSaga? Saga = null,
         ConditionalManaAbility? ConditionalMana = null, GoldfishComboPolicy? ComboPolicy = null,
         GoldfishCastingRestrictions.Rule? CastingRestriction = null, GoldfishTargetProfile? TargetedSpell = null,
+        GoldfishCardVariableSweep? VariableSweep = null,
         GoldfishCounterDamage? CounterDamage = null,
         GoldfishCardSpellMode? SpellMode = null, TableCounterspell.Rule? Counterspell = null,
         GoldfishLoyaltyMode[]? Loyalty = null, GoldfishUntapLoop? UntapLoop = null);
@@ -120,6 +121,12 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     UntapLoop: ReadUntapLoop(Get(root, "untapLoop")));
             }
             bool loyalty = Has(root, "loyalty");
+            if (Has(root, "variableSweep"))
+            {
+                Fields(root, "", "card", "note", "variableSweep");
+                return new(path, Text(root, "card", ""), Text(root, "note", ""), true, [], Digest(root), local,
+                    VariableSweep: ReadVariableSweep(Get(root, "variableSweep"), Text(root, "card", "")));
+            }
             bool spellMode = Has(root, "spellMode");
             bool activation = Has(root, "activation");
             bool shuffleExile = Has(root, "shuffleExile");
@@ -817,6 +824,23 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 Error(field, "unknown field");
             }
         }
+    }
+
+    private GoldfishCardVariableSweep ReadVariableSweep(JsonElement item, string name)
+    {
+        const string At = "variableSweep";
+        Fields(item, At, "costLine", "additionalCost", "effectLine", "effect", "maxX");
+        var cost = TypedChoice<GoldfishVariableCost>(item, "additionalCost", At,
+            [GoldfishVariableCost.DiscardCards, GoldfishVariableCost.PayLife]);
+        var effect = TypedChoice<GoldfishSweepEffect>(item, "effect", At,
+            [GoldfishSweepEffect.DamageEachCreatureAndPlayer, GoldfishSweepEffect.WeakenAllCreatures]);
+        string costLine = Text(item, "costLine", At, cost == GoldfishVariableCost.PayLife
+            ? "As an additional cost to cast this spell, pay X life."
+            : "As an additional cost to cast this spell, discard X cards.");
+        string effectLine = Text(item, "effectLine", At, effect == GoldfishSweepEffect.WeakenAllCreatures
+            ? "All creatures get -X/-X until end of turn."
+            : $"{name} deals X damage to each creature and each player.");
+        return new(costLine, effectLine, cost, effect, Count(item, "maxX", At, 100));
     }
 
     private T[] Items<T>(JsonElement obj, string key, string at, Func<JsonElement, string, T> parse)

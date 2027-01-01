@@ -98,6 +98,7 @@ internal sealed partial class GoldfishPlayer
             init => _startingToughness = value;
         }
         internal int StartingPower => _animatedFace?.Power ?? _startingPower;
+        internal int LegacyDamage { get; set; }
         internal int TemporaryToughness { get; set; }
         internal bool TemporaryIndestructible { get; set; }
         internal bool TemporaryTrample { get; set; }
@@ -144,6 +145,7 @@ internal sealed partial class GoldfishPlayer
         {
             TemporaryPower = 0;
             TemporaryToughness = 0;
+            LegacyDamage = 0;
             TemporaryIndestructible = false;
             TemporaryTrample = false;
             TemporaryDoubleStrike = false;
@@ -1001,7 +1003,7 @@ internal sealed partial class GoldfishPlayer
             TakeTopForPlay(historicPermission);
         }
 
-        TakeFromOrigin(id, graveyardCost: graveyardCost, modeTarget: modeTarget);
+        int sweepX = TakeFromOrigin(id, graveyardCost: graveyardCost, modeTarget: modeTarget);
         if (historicPermission is not null)
         {
             MakeTokens(GoldfishTokenType.Food, 1);
@@ -1026,14 +1028,15 @@ internal sealed partial class GoldfishPlayer
         }
 
         target.Resolve();
-        Resolve(id, free: free, charge: charge, powerCounters: counters, modeTarget: modeTarget);
+        Resolve(id, free: free, charge: charge, powerCounters: counters, modeTarget: modeTarget, sweepX: sweepX);
         return true;
     }
 
     /// <summary>Removes the spell from its origin and records its cast before any response resolves.</summary>
-    internal void TakeFromOrigin(int id, Cost? pending = null, ReadOnlySpan<int> unavailable = default,
-        GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null)
+    internal int TakeFromOrigin(int id, Cost? pending = null, ReadOnlySpan<int> unavailable = default,
+        GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null, int? selectedX = null)
     {
+        int sweepX = selectedX ?? ChooseSweepX(id);
         if (graveyardCost is { } cost)
         {
             if (!TakeFromGraveyard(id))
@@ -1071,8 +1074,9 @@ internal sealed partial class GoldfishPlayer
         {
             PayManaModelCost(id);
         }
+        PaySweepCost(card, sweepX);
         Driver.SpellCast();
-        CastCardModels(id, pending, unavailable, modeTarget);
+        CastCardModels(id, pending, unavailable, modeTarget, sweepX);
         if (_triggers is not null)
         {
             Trigger trigger = card.IsCreature ? Trigger.CreatureCast
@@ -1094,7 +1098,7 @@ internal sealed partial class GoldfishPlayer
                 Fire(Trigger.HistoricCastOnceEachTurn);
             }
 
-            return;
+            return sweepX;
         }
 
         Fire(Trigger.SpellCast);
@@ -1107,6 +1111,7 @@ internal sealed partial class GoldfishPlayer
         {
             Fire(Trigger.NoncreatureCast);
         }
+        return sweepX;
     }
 
     /// <summary>Evaluates an approximate effect from the current state and its random stream.</summary>
@@ -1126,20 +1131,20 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Resolves a spell, including battlefield entry and the applicable native effects.</summary>
-    internal void Resolve(int id, bool entersTapped = false, bool free = false, int charge = 0, int powerCounters = 0, Permanent? modeTarget = null)
+    internal void Resolve(int id, bool entersTapped = false, bool free = false, int charge = 0, int powerCounters = 0, Permanent? modeTarget = null, int sweepX = 0)
     {
         // A search can put several lands onto the battlefield. Let the entire instruction
         // finish before the legacy pilot considers sacrificing any of them.
         bool defer = _models.HasFetchLands && !_deferFetch && Driver is not TableGame.Seat { Game.StackPilot: not null };
         if (!defer)
         {
-            ResolvePlacement(id, entersTapped, free, charge, powerCounters, modeTarget: modeTarget);
+            ResolvePlacement(id, entersTapped, free, charge, powerCounters, modeTarget: modeTarget, sweepX: sweepX);
             return;
         }
         _deferFetch = true;
         try
         {
-            ResolvePlacement(id, entersTapped, free, charge, powerCounters, modeTarget: modeTarget);
+            ResolvePlacement(id, entersTapped, free, charge, powerCounters, modeTarget: modeTarget, sweepX: sweepX);
         }
         finally
         {
@@ -1150,7 +1155,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Places a resolving or directly deployed card and applies its supported entry state and effects.</summary>
     private Permanent? ResolvePlacement(int id, bool entersTapped = false, bool free = false, int charge = 0,
-        int powerCounters = 0, bool indestructible = false, bool queueEntryEffects = false, Permanent? modeTarget = null)
+        int powerCounters = 0, bool indestructible = false, bool queueEntryEffects = false, Permanent? modeTarget = null, int sweepX = 0)
     {
         GoldfishCard card = Card(id);
         Permanent? permanent = null;
@@ -1226,7 +1231,11 @@ internal sealed partial class GoldfishPlayer
             CommanderEnteredOrAttacked(permanent, entryCount);
         }
 
-        if (card.Name is not ("Sickening Dreams" or "Toxic Deluge"))
+        if (card.VariableSweep is not null)
+        {
+            ResolveVariableSweep(card, sweepX);
+        }
+        else
         {
             Driver.ResolveSweep(card);
         }

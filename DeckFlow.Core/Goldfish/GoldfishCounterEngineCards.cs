@@ -11,7 +11,7 @@ internal static class GoldfishCounterEngineCards
         @"^(?<other>other )?creatures you control (?:have (?<keywords>[^.\n]+)|(?<keywords>can't be the targets? of [^.\n]+))\.?(?:[ \t]*\([^\n]*\))?\r?$",
         RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private static readonly Regex CounterTargetRestriction = new(
-        @"(?:^|\n|,\s*)(?:shroud\b|(?:(?<hexproof>hexproof)\b|protection(?= from ))(?: from (?<quality>[^,.\n(]+)(?:,\s*(?:and )?from (?<quality>[^,.\n(]+))*)?)"
+        @"(?:^|\n|,\s*)(?:shroud\b|(?:(?<hexproof>hexproof)\b|(?<protection>protection)(?= from ))(?: from (?<quality>[^,.\n(]+)(?:,\s*(?:and )?from (?<quality>[^,.\n(]+))*)?)"
         + @"|can't be the targets? of (?:spells or abilities(?! your opponents control)|(?<nongreen>nongreen spells or abilities from nongreen sources))",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -129,7 +129,7 @@ internal static class GoldfishCounterEngineCards
     internal static bool CanTargetForCounter(Permanent source, Permanent target) =>
         CanTarget(new AbilitySource(source.Card, source.Creature, source.Artifact), target, opposing: false);
 
-    private readonly record struct AbilitySource(GoldfishCard Card, bool Creature, bool Artifact);
+    private readonly record struct AbilitySource(GoldfishCard Card, bool Creature, bool Artifact, bool SpellDamage = false);
 
     internal static bool CanTargetFromHand(GoldfishCard source, Permanent target, bool opposing) =>
         CanTarget(new AbilitySource(source, source.IsCreature, source.Types.HasFlag(CardType.Artifact)), target, opposing);
@@ -141,6 +141,18 @@ internal static class GoldfishCounterEngineCards
         {
             return false;
         }
+        return AllowsCreatureGrants(player, origin, target);
+    }
+
+    internal static bool CanReceiveSpellDamage(GoldfishPlayer player, GoldfishCard spell, Permanent target)
+    {
+        var origin = new AbilitySource(spell, false, false, SpellDamage: true);
+        return AllowsInteraction(origin, target.Card.OracleText, opposing: false)
+            && AllowsCreatureGrants(player, origin, target);
+    }
+
+    private static bool AllowsCreatureGrants(GoldfishPlayer player, AbilitySource origin, Permanent target)
+    {
         foreach (var grant in player.Board)
         {
             if (grant.Removed || !grant.Card.OracleText.Contains("creatures you control", StringComparison.OrdinalIgnoreCase))
@@ -150,7 +162,7 @@ internal static class GoldfishCounterEngineCards
             foreach (Match match in CreatureRestrictionGrant.Matches(grant.Card.OracleText))
             {
                 if ((grant != target || !match.Groups["other"].Success)
-                    && !AllowsTargeting(origin, match.Groups["keywords"].Value
+                    && !AllowsInteraction(origin, match.Groups["keywords"].Value
                         .Replace(" and shroud", ", shroud", StringComparison.OrdinalIgnoreCase)
                         .Replace(" and protection from ", ", protection from ", StringComparison.OrdinalIgnoreCase), opposing: false))
                 {
@@ -167,13 +179,18 @@ internal static class GoldfishCounterEngineCards
         {
             return false;
         }
-        return AllowsTargeting(source, target.Card.OracleText, opposing);
+        return AllowsInteraction(source, target.Card.OracleText, opposing);
     }
 
-    private static bool AllowsTargeting(AbilitySource source, string text, bool opposing)
+    private static bool AllowsInteraction(AbilitySource source, string text, bool opposing)
     {
         foreach (Match restriction in CounterTargetRestriction.Matches(text))
         {
+            // Untargeted damage ignores shroud, hexproof and other targeting restrictions.
+            if (source.SpellDamage && !restriction.Groups["protection"].Success)
+            {
+                continue;
+            }
             if (!opposing && restriction.Groups["hexproof"].Success)
             {
                 continue;
@@ -224,8 +241,14 @@ internal static class GoldfishCounterEngineCards
             "all colors" or "each color" => colors != ManaColor.None,
             "monocolored" => System.Numerics.BitOperations.PopCount((uint)colors) == 1,
             "multicolored" => System.Numerics.BitOperations.PopCount((uint)colors) > 1,
-            "spells" => false,
-            _ when quality.EndsWith(" spells", StringComparison.Ordinal) => false,
+            "everything" => true,
+            "spells" => source.SpellDamage,
+            "colored" or "spells that are one or more colors" when source.SpellDamage => colors != ManaColor.None,
+            "enchantments" when source.SpellDamage => source.Card.Types.HasFlag(CardType.Enchantment),
+            "instants" or "instant spells" when source.SpellDamage => source.Card.Types.HasFlag(CardType.Instant),
+            "sorceries" or "sorcery spells" when source.SpellDamage => source.Card.Types.HasFlag(CardType.Sorcery),
+            _ when quality.EndsWith(" spells", StringComparison.Ordinal) =>
+                source.SpellDamage && ProtectedFrom(source, quality[..^7]),
             "creatures" => source.Creature,
             "artifacts" => source.Artifact,
             "lands" => source.Card.IsLand,
@@ -235,7 +258,8 @@ internal static class GoldfishCounterEngineCards
                 && int.TryParse(quality.AsSpan(ManaValue.Length..^OrGreater.Length), out int minimum) => source.Card.ManaValue >= minimum,
             _ when quality.EndsWith('s') && !quality.Contains(' ') && source.Card.CreatureSubtypes.Count > 0 =>
                 source.Card.CreatureSubtypes.Any(subtype => MatchesPlural(subtype, quality)),
-            _ => true,
+            // Unknown qualities still block targeting, but cannot establish damage prevention.
+            _ => !source.SpellDamage,
         };
     }
 

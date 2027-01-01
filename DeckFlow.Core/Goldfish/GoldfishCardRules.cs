@@ -134,6 +134,11 @@ public sealed class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} {ActivationKey(priorActivation)} — keep the complete printed ability or disable the card.");
                         }
+                        if (bundled.VariableSweep is { } sweep && (replacement.VariableSweep is not { } nextSweep
+                            || sweep != (nextSweep with { MaxX = sweep.MaxX })))
+                        {
+                            errors.Add($"{replacement.Path} variableSweep — keep the printed additional cost and effect or disable the card.");
+                        }
                         if (bundled.CounterDamage is not null && replacement.CounterDamage != bundled.CounterDamage)
                         {
                             errors.Add($"{replacement.Path} counterDamage — keep the counter costs or disable the card.");
@@ -900,6 +905,34 @@ public sealed class GoldfishCardRules
                 SimulationNote = definition.Note,
             };
         }
+        if (definition.Enabled && definition.VariableSweep is { } sweep)
+        {
+            if (frontCount != 2 || !sweep.Matches(card, frontOracle) || GoldfishRuleOwnership.HasExclusiveModel(card))
+            {
+                if (definition.Local)
+                {
+                    throw new InvalidDataException($"{definition.Path} variableSweep — expected a matching spell, cost, and effect.");
+                }
+                return card;
+            }
+            var covered = card.Lines.ToArray();
+            for (int i = 0; i < frontCount; i++)
+            {
+                covered[i] = covered[i] with { Status = GoldfishLineStatus.Read };
+            }
+            // These two complete instructions replace any approximation of the same text.
+            return card with
+            {
+                VariableSweep = sweep,
+                TableInteraction = default,
+                Effects = [],
+                EffectLineIndexes = [],
+                IsSweeper = true,
+                IsModelled = true,
+                Lines = Array.AsReadOnly(covered),
+                SimulationNote = definition.Note,
+            };
+        }
         if (definition.Enabled && definition.CounterDamage is { } outlet)
         {
             if (!outlet.Matches(card, printedCost, out bool canGrow) || GoldfishRuleOwnership.HasExclusiveModel(card))
@@ -1450,6 +1483,11 @@ public sealed class GoldfishCardRules
             {
                 string status = UntapLoop(card) is not null ? "bound" : "unmatched";
                 result.Add($"{owner} {status} untapLoop {d.Note}");
+            }
+            if (d.VariableSweep is { } sweep)
+            {
+                string status = card.VariableSweep == sweep ? "bound" : "unmatched";
+                result.Add($"{owner} {status} variableSweep {sweep.Cost} {sweep.Effect} maxX={sweep.MaxX}");
             }
             if (d.CounterDamage is { } outlet)
             {

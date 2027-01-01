@@ -58,7 +58,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Handles cast events only. Copies cannot count as new casts or consume other delayed copies.</summary>
-    private void CastRal(int id, List<PendingLoyalty>? loyalty, Permanent? modeTarget)
+    private void CastRal(int id, List<PendingLoyalty>? loyalty, Permanent? modeTarget, int sweepX)
     {
         GoldfishCard card = Card(id);
         TriggerCastEmblems();
@@ -143,13 +143,18 @@ internal sealed partial class GoldfishPlayer
             else
             {
                 TriggerMagecraft();
-                ResolveModeledCopy(id, card, modeTarget);
+                ResolveModeledCopy(id, card, modeTarget, sweepX);
             }
         }
     }
 
-    internal void ResolveModeledCopy(int id, GoldfishCard card, Permanent? modeTarget)
+    internal void ResolveModeledCopy(int id, GoldfishCard card, Permanent? modeTarget, int sweepX)
     {
+        if (card.VariableSweep is not null)
+        {
+            ResolveVariableSweep(card, sweepX);
+            return;
+        }
         if (card.SpellMode is not null)
         {
             ResolveSpellMode(card, modeTarget);
