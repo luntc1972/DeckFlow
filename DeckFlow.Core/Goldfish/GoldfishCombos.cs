@@ -7,28 +7,25 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
 {
     /// <summary>Describes a candidate line and its required pieces.</summary>
     internal sealed record Attempt(GoldfishCombo Combo, IReadOnlyList<string> CardNames, string? Payoff, int MinimumCharge,
-        bool UsesArtifactEngine = false, bool UsesBillLonis = false, bool UsesTookVending = false, bool UsesNativeResolution = false);
+        bool UsesArtifactEngine = false, bool UsesBillLonis = false, bool UsesTookVending = false, bool ResolveIndividually = false);
 
     private readonly IReadOnlyList<Attempt> _attempts = attempts;
     private int _lastAttempt;
     private readonly List<Symbol> _symbols = new(12);
 
     /// <summary>Prepares the combinations that the pilot can attempt.</summary>
-    internal static IReadOnlyList<Attempt> BuildAttempts(IReadOnlyList<GoldfishCard> cards, IReadOnlyList<GoldfishCombo> combos)
+    internal static IReadOnlyList<Attempt> BuildAttempts(IReadOnlyList<GoldfishCard> cards, IReadOnlyList<GoldfishCombo> combos,
+        GoldfishComboPolicy? policy = null)
     {
+        policy ??= GoldfishCardRules.Default.ComboPolicy;
         var attempts = new List<Attempt>();
         foreach (GoldfishCombo combo in combos)
         {
             int pieceCount = combo.CardNames.Count;
-            // These lines have finite outputs. Resolve the actual draws and life changes to check lethality.
-            if (pieceCount == 2 && ((combo.CardNames.Contains("Niv-Mizzet, Ghost Counsel", StringComparer.OrdinalIgnoreCase)
-                && (combo.CardNames.Contains("Starving Revenant", StringComparer.OrdinalIgnoreCase)
-                    || combo.CardNames.Contains("Sheoldred, the Apocalypse", StringComparer.OrdinalIgnoreCase)))
-                || (combo.CardNames.Contains("Enduring Tenacity", StringComparer.OrdinalIgnoreCase)
-                    && combo.CardNames.Contains("Revival // Revenge", StringComparer.OrdinalIgnoreCase))))
+            if (policy.RequiresIndividualResolution(combo.CardNames))
             {
                 // Preserve search and discard priorities while resolving the cards through their own triggers.
-                attempts.Add(new Attempt(combo, combo.CardNames, null, 0, UsesNativeResolution: true));
+                attempts.Add(new Attempt(combo, combo.CardNames, null, 0, ResolveIndividually: true));
                 continue;
             }
 
@@ -57,11 +54,18 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
 
     /// <summary>Adds lines eligible for consideration in multiplayer games.</summary>
     internal static IReadOnlyList<Attempt> AddTableAttempts(IReadOnlyList<Attempt> attempts, IReadOnlyList<GoldfishCard> cards,
-        IReadOnlyList<GoldfishCombo> combos)
+        IReadOnlyList<GoldfishCombo> combos,
+        GoldfishComboPolicy? policy = null)
     {
+        policy ??= GoldfishCardRules.Default.ComboPolicy;
         List<Attempt>? tableAttempts = null;
         foreach (GoldfishCombo combo in combos)
         {
+            if (policy.RequiresIndividualResolution(combo.CardNames))
+            {
+                continue;
+            }
+
             foreach (string payoff in TableGame.BillLonisPayoffs(combo, cards))
             {
                 tableAttempts ??= new List<Attempt>(attempts);
@@ -184,7 +188,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         List<GoldfishPlayer.Permanent>? boardPieces = null;
         foreach (Attempt combo in _attempts)
         {
-            if (combo.UsesNativeResolution)
+            if (combo.ResolveIndividually)
             {
                 continue;
             }

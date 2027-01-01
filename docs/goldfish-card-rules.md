@@ -251,6 +251,12 @@ Use `castSpell` for spells that were cast, including spells later countered. Ord
 
 For timing, source eligibility and the ordering of simultaneous triggers, see [the design decision](decisions/0014-goldfish-source-counters.md).
 
+## Combos that resolve one effect at a time
+
+[The combo policy](../DeckFlow.Core/Goldfish/CardRules/combo-resolution.json) lists combinations whose actual draws, payments and triggers determine whether they win. The pilot still prioritizes finding and keeping the pieces. A catalog win label alone cannot end the game for a listed combination.
+
+To add one, append an object with a `pieces` array of two to four distinct names to the bundled `resolveIndividually` list. Matching uses the exact set, ignoring case and order. Local overrides can disable an ability but cannot remove this safeguard. The rules hash includes the policy.
+
 ## Spell triggers
 
 Use `castOrCopyInstantOrSorcery` for your own instants and sorceries. Each modeled copy triggers the rule independently, even though it does not increase the turn’s cast count. Veyran and Harmonic Prodigy can multiply qualifying triggers. [Archmage Emeritus](../DeckFlow.Core/Goldfish/CardRules/archmage-emeritus.json) draws a card. [Storm-Kiln Artist](../DeckFlow.Core/Goldfish/CardRules/storm-kiln-artist.json) uses the following rule to create a Treasure.

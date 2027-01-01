@@ -17,7 +17,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         GoldfishPrintedAbility? Activation = null,
         GoldfishLandChannel? LandChannel = null,
         GoldfishLandActivation? LandActivation = null, GoldfishPrintedAbility? LandUpkeep = null, GoldfishSaga? Saga = null,
-        ConditionalManaAbility? ConditionalMana = null);
+        ConditionalManaAbility? ConditionalMana = null, GoldfishComboPolicy? ComboPolicy = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -41,6 +41,28 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             }
 
             // Only bundled templates may apply across names. A local override always selects one card.
+            if (!local && Has(root, "resolveIndividually"))
+            {
+                Fields(root, "", "resolveIndividually", "note");
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var combos = Items(root, "resolveIndividually", "", (item, at) =>
+                {
+                    Fields(item, at, "pieces");
+                    var names = Items(item, "pieces", at, (name, field) => Choice(name, field, []));
+                    if (names.Length is < 2 or > 4 || names.Any(name => name != name.Trim() || name.Any(char.IsControl))
+                        || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length)
+                    {
+                        Error(at + ".pieces", "expected two to four distinct card names without outer whitespace or controls");
+                    }
+                    Array.Sort(names, StringComparer.OrdinalIgnoreCase);
+                    if (!seen.Add(string.Join('\n', names)))
+                    {
+                        Error(at + ".pieces", "duplicate combination regardless of piece order");
+                    }
+                    return names;
+                });
+                return new(path, "", Text(root, "note", ""), true, [], Digest(root), false, ComboPolicy: new(combos));
+            }
             if (!local && Has(root, "landText"))
             {
                 Fields(root, "", "landText", "note", "landFetch");

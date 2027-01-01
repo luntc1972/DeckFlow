@@ -9,6 +9,7 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>An immutable selection of printed card rules, pinned when the command starts.</summary>
 public sealed class GoldfishCardRules
 {
+    private readonly Definition _comboPolicy;
     private readonly Dictionary<string, Definition> _cards;
     private readonly Dictionary<string, Definition> _fetchTemplates;
     private readonly Dictionary<string, ArtifactManaGrant> _artifactManaTemplates;
@@ -16,8 +17,9 @@ public sealed class GoldfishCardRules
     private readonly GoldfishScalingTokenTemplates _scalingTemplates;
 
     private GoldfishCardRules(Dictionary<string, Definition> cards, Dictionary<string, Definition> fetchTemplates,
-        GoldfishScalingTokenTemplates scalingTemplates)
+        GoldfishScalingTokenTemplates scalingTemplates, Definition comboPolicy)
     {
+        _comboPolicy = comboPolicy;
         _scalingTemplates = scalingTemplates;
         _cards = cards;
         _fetchTemplates = fetchTemplates;
@@ -31,7 +33,7 @@ public sealed class GoldfishCardRules
         var ordered = cards.Values.OrderBy(d => d.Card, StringComparer.Ordinal).ToArray();
         LocalCardNames = Array.AsReadOnly(ordered.Where(d => d.Local).Select(d => d.Card).ToArray());
         // Unnamed documents sort before named ones. Use the matching text to order multiple templates.
-        string digests = GoldfishRuleOwnership.PrefixDigest
+        string digests = GoldfishRuleOwnership.PrefixDigest + comboPolicy.Digest
             + string.Concat(fetchTemplates.Values.OrderBy(d => d.LandText, StringComparer.Ordinal).Select(d => d.Digest))
             + string.Concat(ordered.Select(d => d.Digest));
         Hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(digests)));
@@ -61,8 +63,11 @@ public sealed class GoldfishCardRules
     private static string ActivationKey(GoldfishPrintedAbility ability) =>
         ability.Effect.Kind == GoldfishCard.EffectKind.ShuffleExile ? "shuffleExile" : "activation";
 
+    internal GoldfishComboPolicy ComboPolicy => _comboPolicy.ComboPolicy!;
+
     private static GoldfishCardRules Read(string? folder)
     {
+        Definition? comboPolicy = folder is null ? null : Default._comboPolicy;
         var cards = new Dictionary<string, Definition>(StringComparer.OrdinalIgnoreCase);
         var templates = folder is null ? new Dictionary<string, Definition>(StringComparer.OrdinalIgnoreCase) : Default._fetchTemplates;
         var errors = new List<string>();
@@ -188,11 +193,21 @@ public sealed class GoldfishCardRules
             throw new InvalidDataException(string.Join(Environment.NewLine, errors));
         }
 
-        return new GoldfishCardRules(cards, templates, scalingTemplates);
+        return new GoldfishCardRules(cards, templates, scalingTemplates,
+            comboPolicy ?? throw new InvalidDataException("Missing bundled combo resolution policy."));
 
         void Add(string path, Stream stream)
         {
             var definition = new GoldfishCardRuleReader(path, errors).Read(stream, folder is not null);
+            if (definition?.ComboPolicy is not null)
+            {
+                if (comboPolicy is not null)
+                {
+                    errors.Add($"{path} resolveIndividually — duplicate combo policy in {comboPolicy.Path}.");
+                }
+                comboPolicy = definition;
+                return;
+            }
             if (definition?.LandText is { } text)
             {
                 if (!templates.TryAdd(text, definition))

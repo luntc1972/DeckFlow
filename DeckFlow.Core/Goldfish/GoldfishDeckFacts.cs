@@ -98,8 +98,8 @@ internal sealed class GoldfishDeckFacts
         HasActivatedSacrifice = Cards.Any(card => card.Effects.Any(effect => effect.PrintedActivation?.SacrificeSelf == true));
         HasActivations = Cards.Any(card => card.Effects.Any(effect => effect.ActivationCost is not null));
         BatchDeaths = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.CreatureDies or Trigger.OtherCreatureDies));
-        ComboAttempts = GoldfishCombos.BuildAttempts(Cards, deck.Combos);
-        TableComboAttempts = GoldfishCombos.AddTableAttempts(ComboAttempts, Cards, deck.Combos);
+        ComboAttempts = GoldfishCombos.BuildAttempts(Cards, deck.Combos, cardRules.ComboPolicy);
+        TableComboAttempts = GoldfishCombos.AddTableAttempts(ComboAttempts, Cards, deck.Combos, cardRules.ComboPolicy);
     }
 
     internal GoldfishCardRules CardRules { get; }

@@ -1,0 +1,8 @@
+{
+  "note": "Keep these combinations in search and discard priorities. Only their actual effects can win the game.",
+  "resolveIndividually": [
+    { "pieces": ["Niv-Mizzet, Ghost Counsel", "Starving Revenant"] },
+    { "pieces": ["Niv-Mizzet, Ghost Counsel", "Sheoldred, the Apocalypse"] },
+    { "pieces": ["Enduring Tenacity", "Revival // Revenge"] }
+  ]
+}

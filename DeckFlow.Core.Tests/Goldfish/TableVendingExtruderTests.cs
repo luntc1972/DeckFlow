@@ -45,6 +45,10 @@ public sealed class TableVendingExtruderTests
         GoldfishCombos.Attempt attempt = Assert.Single(GoldfishCombos.AddTableAttempts([], cards, [combo]));
         Assert.True(attempt.UsesArtifactEngine);
         Assert.Equal("Walking Ballista", attempt.Payoff);
+
+        var policy = new GoldfishComboPolicy([combo.CardNames.ToArray()]);
+        var individual = GoldfishCombos.BuildAttempts(cards, [combo], policy);
+        Assert.True(Assert.Single(GoldfishCombos.AddTableAttempts(individual, cards, [combo], policy)).ResolveIndividually);
     }
 
     /// <summary>Verifies that the Ballista line requires seed Food, a live payoff, and an available Extruder.</summary>
