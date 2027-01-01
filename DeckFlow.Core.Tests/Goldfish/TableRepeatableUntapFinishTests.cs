@@ -109,17 +109,264 @@ public sealed class TableRepeatableUntapFinishTests
         Assert.Null(game.Winner);
     }
 
+    private const string AlternateReset = """
+        {"card":"Relay","note":"Reset a tapped creature and the source.","untapLoop":{
+          "requires":"artifact","abilities":[
+            {"line":"{RESET}: Untap this artifact.","action":"untap","target":"self","cost":"{RESET}"},
+            {"line":"{COST}, {T}: Untap target creature.","action":"untap","target":"creature","cost":"{COST}, {T}"}
+          ]}}
+        """;
+
+    [Theory]
+    [InlineData(1, 2, true, false)]
+    [InlineData(1, 2, true, true)]
+    [InlineData(2, 2, false, false)]
+    [InlineData(2, 2, false, true)]
+    [InlineData(1, 4, false, false)]
+    public void Run_AlternateReset_RequiresStrictlyPositiveManaPerCycle(int reset, int untap, bool wins, bool stack)
+    {
+        var rules = GoldfishMerchantTests.LocalRules(AlternateReset.Replace("RESET", reset.ToString()).Replace("COST", untap.ToString()));
+        var game = Game(true, rules: rules, stack: stack);
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            // Three creatures and a Forest yield exactly four mana per cycle.
+            SetBoard(seat, game.Turn, "not enough mana");
+            Replace(seat, 24, card => card with
+            {
+                Name = "Relay",
+                OracleText = "{RESET}: Untap this artifact.\n{COST}, {T}: Untap target creature."
+                    .Replace("RESET", reset.ToString()).Replace("COST", untap.ToString()),
+            });
+            seat.Player.Policy.CheckBoardCombo();
+            Assert.Equal(wins, game.WonByRepeatableUntapFinish);
+            seat.Player.Board.Clear();
+        });
+        Assert.Equal(wins, game.Winner is not null);
+    }
+
+    [Theory]
+    [InlineData("Gaea's Cradle")]
+    [InlineData("Staff of Domination")]
+    [InlineData("Argothian Elder")]
+    [InlineData("Goblin Sharpshooter")]
+    public void Run_DisabledAbility_DeclinesProofEvenWithCorrectNameAndText(string name)
+    {
+        var rules = GoldfishMerchantTests.LocalRules($$"""{"card":"{{name}}","enabled":false}""");
+        CheckDeclined(Game(true, rules: rules), (_, _) => { });
+    }
+
+    [Theory]
+    [InlineData("protected rival")]
+    [InlineData("same creature twice")]
+    [InlineData("untap limit")]
+    [InlineData("duplicate line")]
+    [InlineData("inactive charge")]
+    [InlineData("activation lock")]
+    [InlineData("life reaction")]
+    [InlineData("stale ability")]
+    [InlineData("unrecognized land")]
+    [InlineData("unresolved rider")]
+    public void Run_IncompleteProof_DeclinesWithoutConsumingPieces(string problem)
+    {
+        CheckDeclined(Game(true), (seat, game) =>
+        {
+            switch (problem)
+            {
+                case "protected rival":
+                    game.Seats[2].ProtectedUntilUntap = true;
+                    break;
+                case "same creature twice":
+                    Replace(seat, 21, card => card, newId: 20);
+                    break;
+                case "untap limit":
+                    Replace(seat, 20, card => card with { OracleText = card.OracleText + "\nActivate only once each turn." });
+                    break;
+                case "duplicate line":
+                    Replace(seat, 20, card => card with { OracleText = card.OracleText + "\n" + card.OracleText });
+                    break;
+                case "inactive charge":
+                    Replace(seat, 20, card => card with
+                    {
+                        Lines = [new GoldfishOracleLine(card.OracleText, GoldfishLineStatus.Read) { MinimumCharge = 4 }],
+                    });
+                    break;
+                case "activation lock":
+                    Add(game.Seats[1], new GoldfishCard
+                    {
+                        Name = "Suppression",
+                        IsPermanent = true,
+                        CastingRestrictions = [new("Lock", GoldfishCastingRestrictions.Kind.OpponentsDuringYourTurn,
+                            ActivationTypes: CardType.Artifact)],
+                    }, 81);
+                    break;
+                case "life reaction":
+                    Add(game.Seats[1], new GoldfishCard
+                    {
+                        Name = "Interference",
+                        IsPermanent = true,
+                        Effects = [new Effect(EffectKind.LifeGain, Trigger.OpponentLifeLost, 3)],
+                    }, 81);
+                    break;
+                case "stale ability":
+                    Replace(seat, 24, card => card with { OracleText = card.OracleText.Replace("{3}", "{1}") });
+                    break;
+                case "unrecognized land":
+                    Replace(seat, 25, card => card with { Name = "Unpriced land" });
+                    break;
+                case "unresolved rider":
+                    Add(game.Seats[1], new GoldfishCard
+                    {
+                        Name = "Unresolved land",
+                        IsLand = true,
+                        OracleText = "Cycling {2} ({2}, Discard this card: Draw a card.)\n{T}: Tap target creature.",
+                    }, 41);
+                    break;
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(4, false)]
+    [InlineData(5, false)]
+    [InlineData(6, true)]
+    public void Run_PaidSingleLandUntap_RequiresOneLandWithPositiveNetOutput(int creatures, bool wins)
+    {
+        const string line = "{1}, {T}: Untap target land.";
+        var rules = GoldfishMerchantTests.LocalRules("""
+            {"card":"Channeler","note":"Untap a single target.","untapLoop":{"requires":"creature","abilities":[
+              {"line":"{1}, {T}: Untap target land.","action":"untap","target":"land","count":1,"cost":"{1}, {T}"}
+            ]}}
+            """);
+        var game = Game(true, rules: rules);
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            SetBoard(seat, game.Turn, "legal");
+            Replace(seat, 20, card => card with { Name = "Channeler", OracleText = line });
+            for (int i = 4; i < creatures; i++)
+            {
+                Add(seat, Creature("Creature token", ""), i + 30);
+            }
+            seat.Player.Policy.CheckBoardCombo();
+            Assert.Equal(wins, game.WonByRepeatableUntapFinish);
+            seat.Player.Board.Clear();
+        });
+    }
+
+    [Fact]
+    public void Run_AlternateCreatureCountingLand_UsesLiveCreatureCount()
+    {
+        var rules = GoldfishMerchantTests.LocalRules("""
+            {"card":"Garden","note":"Count creatures.","untapLoop":{"requires":"land","abilities":[
+              {"line":"{T}: Add {U} for each creature you control.","action":"addMana","color":"blue","per":"creature","cost":"{T}"}
+            ]}}
+            """);
+        var game = Game(true, rules: rules);
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            SetBoard(seat, game.Turn, "legal");
+            Replace(seat, 25, card => card with { Name = "Garden", OracleText = "{T}: Add {U} for each creature you control." });
+            seat.Player.Policy.CheckBoardCombo();
+            Assert.True(game.WonByRepeatableUntapFinish);
+        });
+    }
+
+    [Fact]
+    public void Profile_LoopOnlyAbilities_KeepOrdinaryCardSelectionUnchanged()
+    {
+        const string name = "Staff of Domination";
+        var source = Profile(Card(name, "Artifact",
+            "{1}: Untap this artifact.\n{3}, {T}: Untap target creature.",
+            "{3}", 3)).Library.First(card => card.Name == name);
+
+        Assert.All(source.Lines, line => Assert.Equal(GoldfishLineStatus.PartlyRead, line.Status));
+        Assert.False(source.IsModelled);
+    }
+
+    [Fact]
+    public void StartOwnTurn_DamageSourceWithPrintedUntapRestriction_RemainsTapped()
+    {
+        const string name = "Goblin Sharpshooter";
+        var source = Profile(Card(name, "Creature — Goblin",
+            "This creature doesn't untap during your untap step.\nWhenever a creature dies, untap this creature.\n{T}: This creature deals 1 damage to any target.",
+            "{2}{R}", 3) with
+        { Power = "1", Toughness = "1" }).Library.First(card => card.Name == name);
+        var game = Game(true);
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            var creature = Add(seat, source, 21);
+            creature.Tapped = true;
+            seat.Player.EndTurnState();
+            seat.Player.StartOwnTurn();
+            Assert.True(creature.Tapped);
+        });
+    }
+
+    [Theory]
+    [InlineData("untap", "destroy")]
+    [InlineData("target creature", "target land")]
+    [InlineData("Untap this artifact", "Untap this creature")]
+    [InlineData("{COST}, {T}", "{U}, {T}")]
+    [InlineData("creature\",\"cost", "land\",\"cost")]
+    public void Read_MismatchedOrUnsupportedCostAndAction_RejectsShortcut(string old, string replacement)
+    {
+        string invalid = AlternateReset.Replace(old, replacement).Replace("RESET", "1").Replace("COST", "3");
+        Assert.Throws<InvalidDataException>(() => GoldfishMerchantTests.LocalRules(invalid));
+    }
+
+    private static void CheckDeclined(TableGame game, Action<TableGame.Seat, TableGame> change)
+    {
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            SetBoard(seat, game.Turn, "legal");
+            change(seat, game);
+            seat.Player.Policy.CheckBoardCombo();
+            Assert.False(game.WonByRepeatableUntapFinish);
+            Assert.All(seat.Player.Board, piece => Assert.False(piece.Tapped));
+            seat.Player.Board.Clear();
+        });
+        Assert.Null(game.Winner);
+    }
+
+    private static void Replace(TableGame.Seat seat, int id, Func<GoldfishCard, GoldfishCard> update, int? newId = null)
+    {
+        var board = seat.Player.Board;
+        var source = Assert.Single(board, piece => piece.Id == id);
+        board.Remove(source);
+        Add(seat, update(source.Card), newId ?? id);
+    }
+
     /// <summary>Creates a deterministic table with a deck containing the proposed repeatable finish.</summary>
-    private static TableGame Game(bool enabled, GoldfishCard? removal = null)
+    private static TableGame Game(bool enabled, GoldfishCard? removal = null, GoldfishCardRules? rules = null, bool stack = false)
     {
         GoldfishDeck[] decks = TableTestDecks.Create();
+        decks[0] = decks[0] with { CardRules = rules ?? GoldfishCardRules.Default };
         if (removal is not null)
         {
             decks[1] = Deck([Blank], [removal, Land]);
         }
 
         return new TableGame(decks, 7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true },
-            enableRepeatableUntapFinish: enabled);
+            enableRepeatableUntapFinish: enabled, stackPilot: stack ? new GoldfishStackPilot { UseCardModels = true } : null);
     }
 
     /// <summary>Installs the fixture pieces, lands, and answers for the finish attempt.</summary>

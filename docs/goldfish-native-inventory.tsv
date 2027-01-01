@@ -3,7 +3,6 @@ Animate Dead	policy	Requires a creature in the graveyard before casting	Goldfish
 Animate Dead	resolution	Reanimates an eligible creature from the pilot's graveyard	GoldfishPlayer.Counsel.cs	graveyard return	missing	open	-	-
 Antagonist Incorporator	trigger	Pays one for a Borg when an artifact creature deals combat damage	GoldfishPlayer.Spock.cs	artifact creature combat damage	missing	open	2	-
 Antagonist Incorporator	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Argothian Elder	combo	Require a ready source and two lands generating at least five mana	TableRepeatableUntapFinish.cs	Repeatable land untap	TableRepeatableUntapFinishTests.cs	open	1	HasOracleLine(elder.Card, "{T}: Untap two target lands."
 Belladonna Took	resolution	Reset the ordinal each turn and apply life, draw or team counters	GoldfishEffects.cs	Per-source resolution count	GoldfishWordingTests.cs	open	0	BelladonnaTokenEntry
 Belladonna Took	trigger	Select the first three token outcomes by resolution count this turn	GoldfishOracle.cs	Per-source ordinal trigger	GoldfishWordingTests.cs	open	2	text.Equals("you gain 1 life if this is the first time this ability has resolved this turn. "
 Beseech the Mirror	resolution	Finds a card for hand without bargaining	GoldfishPlayer.Counsel.cs	library search	GoldfishOpponentObservationTests.cs	open	2	-
@@ -43,13 +42,10 @@ Dreamtide Whale	trigger	Proliferates on a second spell	GoldfishPlayer.RalModels.
 Dreamtide Whale	trigger	Tracks time counters through upkeep	GoldfishPlayer.RalModels.cs	vanishing	missing	open	-	-
 Dreamtide Whale	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Esper Sentinel	profile	Gate stack support on exact text for first noncreature spell tax based on power	GoldfishStackPilot.Payments.cs	Validate compiled trigger and actions	GoldfishStackPaymentTests.cs	open	0	first noncreature spell each turn
-Exotic Orchard	policy	Ignore opponent-dependent mana during loop safety checks	TableRepeatableUntapFinish.cs	Zone and event applicability	TableArtifactEngineTests.cs	open	0	a land an opponent controls could produce
 Extruder	targeting	Prefer a counter-based investigator when sacrificing for a counter	GoldfishPolicy.cs	Synergy target selection	TableVendingExtruderTests.cs	open	0	SacrificeArtifactForCounter
 Federation Resupply	activation	Can pay the graveyard cost and return a creature to reuse the tutor	GoldfishPlayer.Spock.cs	graveyard recast cost	missing	open	1	-
 Finale of Devastation	resolution	Pays X from spare mana to recruit a creature, with the team bonus at ten	GoldfishPlayer.Doctor.cs	X creature search and team bonus	missing	open	2	-
-Gaea's Cradle	combo	Use creature count for land production in the loop proof	TableRepeatableUntapFinish.cs	Board-scaled mana	TableRepeatableUntapFinishTests.cs	open	1	-
 Galvanic Iteration	resolution	Copy the next instant or sorcery this turn	GoldfishPlayer.RalModels.cs	delayed spell copy	RalCardModelTests.cs	open	2	-
-Goblin Sharpshooter	combo	Require ready damage outlet for repeatable untaps	TableRepeatableUntapFinish.cs	Repeated damage outlet	TableRepeatableUntapFinishTests.cs	open	1	HasOracleLine(shooter.Card, "{T}: This creature deals 1 damage to any target."
 Harmonic Prodigy	replacement	Additional magecraft triggers from Shamans and other Wizards	GoldfishPlayer.RalModels.cs	trigger multiplier by subtype	GoldfishMagecraftRuleTests.cs	open	2	-
 Harmonic Prodigy	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Ichormoon Gauntlet	trigger	Add loyalty or a power counter on noncreature casts	GoldfishPlayer.RalModels.cs	noncreature cast counters	GoldfishSourceCounterTests.cs	open	2	-
@@ -93,14 +89,11 @@ Rosie Cotton of South Lane	policy	Choose a different recipient to stop repeating
 Sensei's Divining Top	activation	Exchanges itself for a draw	GoldfishPlayer.Doctor.cs	library exchange	missing	open	1	-
 Sensei's Divining Top	activation	Orders the best of the top three first	GoldfishPlayer.Doctor.cs	library ordering	missing	open	-	-
 Seven of Nine, Unassimilated	trigger	Draws and conditionally discards based on differently named lands	GoldfishPlayer.Doctor.cs	land name check	missing	open	1	-
-Shore Leave Planet	policy	Exempt unusable land copy activation during mill	TableArtifactEngine.cs	Activation feasibility during loop	TableArtifactEngineTests.cs	open	0	This land becomes a copy of target creature
 Sickening Dreams	activation	Discards spare cards on cast	GoldfishPlayer.Counsel.cs	discard cost	missing	open	7	-
 Sickening Dreams	resolution	Discards spare cards for symmetric damage	GoldfishPlayer.Counsel.cs	discard count damage	missing	open	-	-
 Sickening Dreams	ownership	Suppress the generic sweep before resolving the special model	GoldfishPlayer.cs	Exclusive sweep ownership	missing	open	1	-
 Silence	resolution	Blocks opposing spell casts for the rest of the turn	GoldfishPlayer.Counsel.cs	temporary casting restriction	TableCastingRestrictionsTests.cs	open	2	-
 Spot, Felis catus	trigger	Creates Food for nontoken legendary entries, including itself	GoldfishPlayer.Doctor.cs	legendary entry Food	DoctorCardModelTests.cs	open	1	-
-Staff of Domination	combo	Require a ready Staff with the one-mana reset ability	TableRepeatableUntapFinish.cs	Untap activation and reset cost	TableRepeatableUntapFinishTests.cs	open	1	HasOracleLine(staff.Card, "{1}: Untap this artifact."
-Staff of Domination	combo	Require the three-mana tap ability to untap a creature	TableRepeatableUntapFinish.cs	Targeted untap cost	TableRepeatableUntapFinishTests.cs	open	-	HasOracleLine(staff.Card, "{3}, {T}: Untap target creature."
 Starscape Cleric	activation	Can pay offspring to add a second drain source	GoldfishPlayer.Counsel.cs	offspring cost	missing	open	2	-
 Stella Lee, Wild Card	activation	Taps to copy an instant or sorcery after three casts	GoldfishPlayer.RalModels.cs	copy	missing	open	1	-
 Stella Lee, Wild Card	trigger	Exiles a playable card after the second spell	GoldfishPlayer.RalModels.cs	second spell	missing	open	-	-
@@ -149,13 +142,10 @@ Wizard Class	continuous	Removes the cleanup hand limit	GoldfishPlayer.RalModels.
 Wizard Class	trigger	Places power counters for draws after leveling up	GoldfishPlayer.RalModels.cs	draw counters	missing	open	-	-
 Wizard Class	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Zefram Cochrane, Warp Pioneer	continuous	Casts an affordable artifact from the library once per turn	GoldfishPlayer.Spock.cs	library casting permission	missing	open	3	-
-[shared cycling]	policy	Ignore cycling from hand during loop safety checks	TableRepeatableUntapFinish.cs	Zone and event applicability	TableArtifactEngineTests.cs	open	0	Cycling {2}
 [shared double strike]	profile	Admit standalone double strike under the restricted pilot	GoldfishStackPilot.cs	Combat keyword capability check	GoldfishStackCombatTests.cs	open	0	Double strike" => card.Effects is [var strike]
 [shared first strike]	profile	Admit standalone first strike under the restricted pilot	GoldfishStackPilot.cs	Combat keyword capability check	GoldfishStackCombatTests.cs	open	0	First strike" => card.Effects.Count == 0
 [shared flash]	profile	Allow a standalone Flash line next to compiled entry triggers	GoldfishStackPilot.Events.cs	Compiled timing permissions	GoldfishStackEventTests.cs	open	0	line == "Flash"
 [shared infect]	profile	Admit a single continuous infect effect on the restricted creature path	GoldfishStackPilot.cs	Combat capability check	GoldfishStackCombatTests.cs	open	0	new Effect(EffectKind.Infect, Trigger.Continuous, 1)
 [shared instant and sorcery discount]	continuous	Recognize a fixed discount of one for instants and sorceries	GoldfishOracle.cs	Filtered cost reduction	TableSpellCastPayoffTests.cs	open	0	Instant and sorcery spells you cast cost {1} less to cast
-[shared land entry]	policy	Ignore entry checks based on the opponent count during loop safety checks	TableRepeatableUntapFinish.cs	Zone and event applicability	TableArtifactEngineTests.cs	open	0	unless you have two or more opponents
-[shared land life gain]	policy	Ignore life gain after land entry during loop safety checks	TableRepeatableUntapFinish.cs	Zone and event applicability	TableArtifactEngineTests.cs	open	0	When this land enters, you gain 1 life.
 [shared player hexproof]	profile	Recognize permanent and turn-limited protection spells before resolution	GoldfishStackPilot.cs	Pending player protection	TableWalkingBallistaTests.cs	open	0	spell.IsPermanent ? "You have hexproof." : "You gain hexproof until end of turn."
 [shared station flying]	profile	Allow station thresholds and flying beside compiled event rules	GoldfishStackPilot.Events.cs	Active station abilities	GoldfishStackStationTests.cs	open	0	line.EndsWith("+ | Flying"

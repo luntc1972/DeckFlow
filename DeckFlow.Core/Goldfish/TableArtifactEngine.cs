@@ -229,7 +229,7 @@ internal sealed partial class TableGame
         }
 
         return piece.Card.IsLand && piece.Tapped
-            && line is "{4}{U}: This land becomes a copy of target creature you control until end of turn, except it isn't legendary and it's a Robot artifact in addition to its other types."
+            && GoldfishCardRules.Default.ComboPolicy.IsDormantDuringMill(line)
             && !controller.Board.Exists(other => other.Creature && !other.Removed)
             && controller.Mana.Available == 0;
     }

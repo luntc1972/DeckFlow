@@ -1,0 +1,16 @@
+{
+  "card": "Argothian Elder",
+  "note": "Can untap two lands in the experimental repeatable untap finish.",
+  "untapLoop": {
+    "requires": "creature",
+    "abilities": [
+      {
+        "line": "{T}: Untap two target lands.",
+        "action": "untap",
+        "target": "land",
+        "count": 2,
+        "cost": "{T}"
+      }
+    ]
+  }
+}

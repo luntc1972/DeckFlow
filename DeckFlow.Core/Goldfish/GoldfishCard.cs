@@ -41,6 +41,7 @@ public sealed record GoldfishCard
 
     internal GoldfishLandActivation? LandActivation { get; init; }
     internal GoldfishLandChannel? LandChannel { get; init; }
+    internal bool SkipsNormalUntap { get; init; }
     internal bool ChargeMana { get; init; }
     internal ManaColor DamageManaColors { get; init; }
     internal ManaCondition ConditionalMana { get; init; }

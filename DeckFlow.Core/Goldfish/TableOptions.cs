@@ -12,6 +12,6 @@ public sealed record TableOptions
     /// <summary>Analyze opposing cards in additional games.</summary>
     public bool Threats { get; init; }
 
-    /// <summary>Try the board-only Argothian Elder, Staff of Domination and Goblin Sharpshooter finish in experimental table runs.</summary>
+    /// <summary>Try the board-only repeatable untap and damage finish in experimental table runs.</summary>
     public bool EnableRepeatableUntapFinish { get; init; }
 }

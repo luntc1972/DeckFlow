@@ -49,6 +49,12 @@ GoldfishCardRuleReader.Loyalty.cs	if (!line.Contains($": Draw {Cards(count)}. Th
 GoldfishCardRuleReader.Loyalty.cs	if (!line.Contains(": Surveil 1.", StringComparison.Ordinal))
 GoldfishCardRuleReader.Saga.cs	if (line != line.Trim() || line.Contains('\r') || line.Contains('\n'))
 GoldfishCardRuleReader.SpellMode.cs	|| lines.Skip(1).Any(line => !line.StartsWith("• ", StringComparison.Ordinal))
+GoldfishCardRuleReader.UntapLoop.cs	&& line.Contains("target creature you control", StringComparison.Ordinal),
+GoldfishCardRuleReader.UntapLoop.cs	"entry" => line.StartsWith("This land enters ", StringComparison.Ordinal)
+GoldfishCardRuleReader.UntapLoop.cs	|| line.StartsWith("When this land enters, ", StringComparison.Ordinal),
+GoldfishCardRuleReader.UntapLoop.cs	"fromHand" => line.StartsWith("Cycling ", StringComparison.Ordinal),
+GoldfishCardRuleReader.UntapLoop.cs	_ => line.StartsWith("{T}: Add ", StringComparison.Ordinal),
+GoldfishCardRuleReader.UntapLoop.cs	};
 GoldfishCardRuleReader.cs	if (!line.StartsWith("At the beginning of your upkeep, if ", StringComparison.Ordinal)
 GoldfishCardRuleReader.cs	|| line.Contains('\n') || line.Contains('\r') || line != line.Trim())
 GoldfishCardRules.cs	&& raw.All(line => !line.Contains("{T}: Add ", StringComparison.Ordinal)
@@ -182,7 +188,6 @@ GoldfishStation.cs	};
 Swaps/InteractionReader.cs	private const string Count = @"(?:(?:up to )?(?:one|two|three|four|five|X) |any number of )?";
 Swaps/InteractionReader.cs	overload |= clause.StartsWith("Overload ", StringComparison.OrdinalIgnoreCase);
 Swaps/InteractionReader.cs	&& !clause.Contains("only as a sorcery", StringComparison.OrdinalIgnoreCase);
-TableArtifactEngine.cs	&& line is "{4}{U}: This land becomes a copy of target creature you control until end of turn, except it isn't legendary and it's a Robot artifact in addition to its other types."
 TableCounterDamage.cs	&& !target.Player.Board.Exists(piece => !piece.Removed && HasOracleLine(piece.Card, "You have hexproof."));
 TableCounterspell.cs	if (text == Line)
 TableCounterspell.cs	return text.StartsWith(Line + "\n• ", StringComparison.Ordinal)
@@ -194,12 +199,4 @@ TableCounterspell.cs	|| line.StartsWith(card.Name + " can't be countered", Strin
 TableRemoval.cs	private const string RiftOracle = "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U}";
 TableRemoval.cs	if (spell && text.Trim().Replace('’', '\'').ReplaceLineEndings("\n").Equals(RiftOracle, StringComparison.OrdinalIgnoreCase))
 TableRemoval.cs	case "Untimely Malfunction" when text.Contains("Destroy target artifact", StringComparison.OrdinalIgnoreCase):
-TableRepeatableUntapFinish.cs	|| !HasOracleLine(elder.Card, "{T}: Untap two target lands.")
-TableRepeatableUntapFinish.cs	|| !HasOracleLine(staff.Card, "{1}: Untap this artifact.")
-TableRepeatableUntapFinish.cs	|| !HasOracleLine(staff.Card, "{3}, {T}: Untap target creature.")
-TableRepeatableUntapFinish.cs	|| !HasOracleLine(shooter.Card, "{T}: This creature deals 1 damage to any target.")
 TableRepeatableUntapFinish.cs	card.OracleText.Split('\n', StringSplitOptions.TrimEntries).Contains(line, StringComparer.Ordinal);
-TableRepeatableUntapFinish.cs	line is "{T}: Add one mana of any color that a land an opponent controls could produce."
-TableRepeatableUntapFinish.cs	or "This land enters tapped unless you have two or more opponents."
-TableRepeatableUntapFinish.cs	or "When this land enters, you gain 1 life."
-TableRepeatableUntapFinish.cs	or "Cycling {2} ({2}, Discard this card: Draw a card.)";

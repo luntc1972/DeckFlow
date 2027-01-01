@@ -618,6 +618,16 @@ Combine a `loyalty` array and an independent `rules` array on the same planeswal
 
 Use `require` to indicate a preference for a mode with a library match, a creature on the battlefield or an instant or sorcery in hand. Tezzeret’s untap uses a union of artifact and creature targets and `counterIf` to test for both types on resolution. His emblem remains outside this model.
 
+## Repeatable untap finishes
+
+Use `untapLoop` to supply a printed ability to the table’s repeatable mana and damage check. Each entry in `abilities` gives a complete printed line, its action and cost. The check needs all three of the following capabilities.
+
+1. A creature untaps a stated number of distinct lands. [Argothian Elder](../DeckFlow.Core/Goldfish/CardRules/argothian-elder.json) requires two. A land such as [Gaea’s Cradle](../DeckFlow.Core/Goldfish/CardRules/gaeas-cradle.json) can supply mana based on the live creature count.
+2. An artifact can untap both itself and a creature. [Staff of Domination](../DeckFlow.Core/Goldfish/CardRules/staff-of-domination.json) spends one mana to reset itself and three to untap a creature.
+3. A separate creature can tap to deal damage to a legal player target. [Goblin Sharpshooter](../DeckFlow.Core/Goldfish/CardRules/goblin-sharpshooter.json) also uses `skipsUntap` to skip its normal untap.
+
+The lands must produce **more** mana than the cycle spends. The pilot checks the board again after opponents respond. This shortcut does not play each activation separately. `otherLines` preserves printed text without granting those abilities. The Sharpshooter’s death trigger and the remaining Staff modes are outside this check. The bundled `settledLandAbilities` list in [combo-resolution.json](../DeckFlow.Core/Goldfish/CardRules/combo-resolution.json) identifies printed land instructions that cannot interfere with the repeat. The separate `millWithoutManaOrCreatures` condition only exempts a land instruction during the mill check when its activation is unavailable.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

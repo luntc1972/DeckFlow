@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
+using Loop = DeckFlow.Core.Goldfish.GoldfishUntapLoop.Operation;
 using Permanent = DeckFlow.Core.Goldfish.GoldfishPlayer.Permanent;
 
 namespace DeckFlow.Core.Goldfish;
@@ -7,8 +8,6 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Validates and executes the proven repeatable untap finish supported by the table simulator.</summary>
 internal sealed partial class TableGame
 {
-    private const int RepeatableUntapMana = 5;
-
     private static readonly Regex UnrestrictedLandMana = new(
         @"^\{T\}: Add (?<mana>\{[WUBRGC]\})+\.$", RegexOptions.CultureInvariant);
 
@@ -59,7 +58,8 @@ internal sealed partial class TableGame
             tapPieces[index] = pieces[index].Id;
         }
 
-        if (ResolveComboPieces(caster, [], pieces, tapPieces) && FindRepeatableUntapPieces(caster) is not null)
+        if (ResolveComboPieces(caster, [], pieces, tapPieces)
+            && pieces.All(caster.Player.Board.Contains) && FindRepeatableUntapPieces(caster) is not null)
         {
             WinByCombo(caster);
             WonByRepeatableUntapFinish = Winner == caster;
@@ -72,68 +72,87 @@ internal sealed partial class TableGame
     private List<Permanent>? FindRepeatableUntapPieces(Seat caster)
     {
         GoldfishPlayer player = caster.Player;
-        Permanent? elder = FindReadyPiece(player, "Argothian Elder");
-        Permanent? staff = FindReadyPiece(player, "Staff of Domination");
-        Permanent? shooter = FindReadyPiece(player, "Goblin Sharpshooter");
-        if (elder is not { Creature: true } || staff is not { Land: false, Creature: false }
-            || !staff.Card.Types.HasFlag(CardType.Artifact) || shooter is not { Creature: true }
-            || !HasOracleLine(elder.Card, "{T}: Untap two target lands.")
-            || !HasOracleLine(staff.Card, "{1}: Untap this artifact.")
-            || !HasOracleLine(staff.Card, "{3}, {T}: Untap target creature.")
-            || !HasOracleLine(shooter.Card, "{T}: This creature deals 1 damage to any target.")
-            || Seats.Any(seat => seat.Loss is null && (seat.Player.Board.Any(piece => HasUnresolvedFinishEffect(piece, seat != caster))
-                || seat != caster && seat.Player.Hand.Any(id => HasUnresolvedFinishResponse(seat.Player.Card(id))))))
+        Permanent? untapper = null;
+        Permanent? resetter = null;
+        Permanent? shooter = null;
+        foreach (var piece in player.Board)
+        {
+            if (piece.Removed || piece.Tapped || piece.Land || piece.Id < 0 || !player.Ready(piece)
+                || player.UntapLoop(piece.Card) is not { } abilities)
+            {
+                continue;
+            }
+            if (piece.Creature && abilities.Find(Loop.UntapLands) is not null)
+            {
+                untapper ??= piece;
+            }
+            if (piece.Creature && abilities.Find(Loop.Damage) is not null && piece != untapper)
+            {
+                shooter ??= piece;
+            }
+            if (!piece.Creature && piece.Artifact && abilities.Find(Loop.UntapSelf) is not null
+                && abilities.Find(Loop.UntapCreature) is not null)
+            {
+                resetter ??= piece;
+            }
+        }
+
+        if (untapper is null || shooter is null || resetter is null || untapper.Id == shooter.Id
+            || untapper.Id == resetter.Id || shooter.Id == resetter.Id
+            || !GoldfishCounterEngineCards.CanTargetControlledCreature(player, resetter, untapper)
+            || !GoldfishCounterEngineCards.CanTargetControlledCreature(player, resetter, shooter)
+            || Seats.Any(seat => seat.Loss is null && (seat.Player.Board.Any(piece =>
+                HasUnresolvedFinishEffect(piece, seat != caster) || !piece.Removed
+                && piece.Card.Effects.Any(effect => effect.Trigger == Trigger.OpponentLifeLost && piece.IsActive(effect)))
+                || seat != caster && (!CanShootPlayer(seat) || seat.Player.Hand.Any(id => HasUnresolvedFinishResponse(seat.Player.Card(id)))))))
         {
             return null;
         }
 
-        Permanent? most = null;
-        Permanent? second = null;
-        int mostMana = 0;
-        int secondMana = 0;
+        var untap = player.UntapLoop(untapper.Card)!.Find(Loop.UntapLands)!;
+        var resets = player.UntapLoop(resetter.Card)!;
+        int cost = untap.Generic + resets.Find(Loop.UntapSelf)!.Generic + resets.Find(Loop.UntapCreature)!.Generic;
+        var lands = new List<(Permanent Source, int Mana)>(untap.Count);
         int creatures = player.Board.Count(permanent => !permanent.Removed && permanent.Creature);
         foreach (Permanent land in player.Board)
         {
-            if (!land.Land || land.Removed || land.Tapped || land.Id < 0 || !player.Ready(land))
+            if (land.Removed || land.Tapped || !land.Land || land.Id < 0 || !player.Ready(land)
+                || land.Id == untapper.Id || land.Id == resetter.Id || land.Id == shooter.Id
+                || !GoldfishCounterEngineCards.CanTargetForCounter(untapper, land)
+                || lands.Any(entry => entry.Source.Id == land.Id))
             {
                 continue;
             }
 
-            int mana = RepeatableLandMana(land.Card, creatures);
-            if (mana > mostMana)
+            int mana = player.UntapLoop(land.Card)?.Find(Loop.ManaPerCreature) is { } scaling
+                ? scaling.Count * creatures : RepeatableLandMana(land.Card);
+            int index = 0;
+            while (index < lands.Count && lands[index].Mana >= mana)
             {
-                second = most;
-                secondMana = mostMana;
-                most = land;
-                mostMana = mana;
+                index++;
             }
-            else if (mana > secondMana)
+            if (mana > 0 && index < untap.Count)
             {
-                second = land;
-                secondMana = mana;
+                if (lands.Count == untap.Count)
+                {
+                    lands.RemoveAt(lands.Count - 1);
+                }
+                lands.Insert(index, (land, mana));
             }
         }
 
-        // The Elder and Staff reset costs four generic mana. A fifth makes progress toward each ping.
-        return most is not null && second is not null && most.Id != second.Id
-            && mostMana + secondMana >= RepeatableUntapMana
-            ? [elder, staff, shooter, most, second]
-            : null;
+        // Each iteration must restore every source and bank mana. Any finite generic cost per shot
+        // and reset is then payable, and each shot deals a positive amount to a legal opponent.
+        if (lands.Count != untap.Count || lands.Sum(entry => entry.Mana) <= cost)
+        {
+            return null;
+        }
+        return [untapper, resetter, shooter, .. lands.Select(entry => entry.Source)];
     }
 
-    /// <summary>Finds an eligible untapped piece that can pay its required activation cost.</summary>
-    private static Permanent? FindReadyPiece(GoldfishPlayer player, string name) =>
-        player.Board.Find(permanent => !permanent.Removed && !permanent.Tapped && permanent.Id >= 0
-            && permanent.Card.Name == name && player.Ready(permanent));
-
     /// <summary>Determines the land's available mana for funding repeat activations.</summary>
-    private static int RepeatableLandMana(GoldfishCard card, int creatures)
+    private static int RepeatableLandMana(GoldfishCard card)
     {
-        if (card.Name == "Gaea's Cradle" && card.OracleText.Trim() == "{T}: Add {G} for each creature you control.")
-        {
-            return creatures;
-        }
-
         string text = card.OracleText.Trim();
         if (card.IsBasicLand && card.LandMana is { Amount: 1, Colors: not ManaColor.None })
         {
@@ -165,7 +184,8 @@ internal sealed partial class TableGame
         }
 
         GoldfishCard card = permanent.Card;
-        if ((card.Types & (CardType.Aura | CardType.Equipment)) != CardType.None)
+        if (card.CastingRestrictions.Any(rule => rule.ActivationTypes != CardType.None)
+            || (card.Types & (CardType.Aura | CardType.Equipment)) != CardType.None)
         {
             return true;
         }
@@ -196,8 +216,5 @@ internal sealed partial class TableGame
 
     // Entry effects have already happened. Cycling is available from hand only.
     private static bool IsSafeLandAbilityOnBattlefield(ReadOnlySpan<char> line) =>
-        line is "{T}: Add one mana of any color that a land an opponent controls could produce."
-            or "This land enters tapped unless you have two or more opponents."
-            or "When this land enters, you gain 1 life."
-            or "Cycling {2} ({2}, Discard this card: Draw a card.)";
+        GoldfishCardRules.Default.ComboPolicy.IsSettledLandAbility(line);
 }

@@ -1,5 +1,12 @@
 {
   "note": "Keep these combinations in search and discard priorities. Only their actual effects can win the game. Replay bounded loops only with a verified payoff.",
+  "settledLandAbilities": [
+    { "when": "manaOnly", "line": "{T}: Add one mana of any color that a land an opponent controls could produce." },
+    { "when": "entry", "line": "This land enters tapped unless you have two or more opponents." },
+    { "when": "entry", "line": "When this land enters, you gain 1 life." },
+    { "when": "fromHand", "line": "Cycling {2} ({2}, Discard this card: Draw a card.)" },
+    { "when": "millWithoutManaOrCreatures", "line": "{4}{U}: This land becomes a copy of target creature you control until end of turn, except it isn't legendary and it's a Robot artifact in addition to its other types." }
+  ],
   "boundedLoops": [
     {"activate": "doubleCreatureCounters", "fuel": "treasure", "pieces": ["Bristly Bill, Spine Sower", "Lonis, Genetics Expert", "Academy Manufactor"]},
     {"activate": "doubleCreatureCounters", "fuel": "tokenMana", "pieces": ["Bristly Bill, Spine Sower", "Lonis, Genetics Expert", "Jaheira, Friend of the Forest"]},

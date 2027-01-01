@@ -210,6 +210,9 @@ public sealed class TableArtifactEngineTests
     [InlineData("clear", true, true)]
     [InlineData("clear", false, true)]
     [InlineData("copy target", true, false)]
+    [InlineData("copy mana", true, false)]
+    [InlineData("copy untapped", true, false)]
+    [InlineData("copy stale", true, false)]
     [InlineData("extra activation", true, false)]
     [InlineData("reshuffler", true, false)]
     public void CheckBoardCombo_AltarWithEvasionAndCopyLand_RequiresSafeMill(string scenario, bool useStack, bool allowed)
@@ -223,6 +226,7 @@ public sealed class TableArtifactEngineTests
             IsBasicLand = false,
             OracleText = "This land enters tapped.\n{T}: Add {U}.\n"
                 + "{4}{U}: This land becomes a copy of target creature you control until end of turn, except it isn't legendary and it's a Robot artifact in addition to its other types."
+                + (scenario == "copy stale" ? " Draw a card." : "")
                 + (scenario == "extra activation" ? "\n{0}: Destroy target artifact." : ""),
         };
         TableGame game = CreateGame(Altar, reshuffler: scenario == "reshuffler",
@@ -241,7 +245,11 @@ public sealed class TableArtifactEngineTests
             var witness = Add(player, martha, 4);
             player.Clues = 1;
             var defender = game.Seats[1].Player;
-            Add(defender, shore, 1).Tapped = true;
+            Add(defender, shore, 1).Tapped = scenario != "copy untapped";
+            if (scenario == "copy mana")
+            {
+                defender.Mana.Float(new Mana(ManaColor.Blue, 5));
+            }
             if (scenario == "copy target")
             {
                 Add(defender, Lonis, 2);

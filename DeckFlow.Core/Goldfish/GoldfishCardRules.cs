@@ -75,6 +75,10 @@ public sealed class GoldfishCardRules
     private static string ActivationKey(GoldfishPrintedAbility ability) =>
         ability.Effect.Kind == GoldfishCard.EffectKind.ShuffleExile ? "shuffleExile" : "activation";
 
+    internal GoldfishUntapLoop? UntapLoop(GoldfishCard card) =>
+        _cards.TryGetValue(card.Name, out var d) && d.Card == card.Name && d.Enabled
+            && d.UntapLoop is { } loop && loop.Matches(card) && !GoldfishRuleOwnership.HasExclusiveModel(card) ? loop : null;
+
     internal GoldfishComboPolicy ComboPolicy => _comboPolicy.ComboPolicy!;
 
     private static GoldfishCardRules Read(string? folder)
@@ -116,6 +120,12 @@ public sealed class GoldfishCardRules
 
                     if (replacement.Enabled)
                     {
+                        if (bundled.UntapLoop is { } oldLoop && (replacement.UntapLoop is not { } nextLoop
+                            || oldLoop.Requires != nextLoop.Requires || oldLoop.SkipsUntap != nextLoop.SkipsUntap
+                            || !oldLoop.Abilities.SequenceEqual(nextLoop.Abilities)))
+                        {
+                            errors.Add($"{replacement.Path} untapLoop — keep all printed abilities or disable the card.");
+                        }
                         if (bundled.SpellMode is not null && replacement.SpellMode is null)
                         {
                             errors.Add($"{replacement.Path} spellMode — disable the whole card or retain its spell mode.");
@@ -221,6 +231,12 @@ public sealed class GoldfishCardRules
         var targetTexts = new HashSet<string>(StringComparer.Ordinal);
         foreach (var definition in cards.Values)
         {
+            if (definition.Local && definition.UntapLoop is { OtherLines.Length: > 0 } loop
+                && !Default._cards.Values.Any(d => d.UntapLoop is { } template && loop.Requires == template.Requires
+                    && loop.OtherLines.SequenceEqual(template.OtherLines)))
+            {
+                errors.Add($"{definition.Path} untapLoop.otherLines — expected exact bundled ancillary lines for this source type.");
+            }
             if (definition.Local && definition.SpellMode is { Action: GoldfishSpellAction.DamageOthersByPower } damage
                 && !Default._cards.Values.Any(d => d.SpellMode is { } shipped && shipped.Action == damage.Action
                     && shipped.Lines.SequenceEqual(damage.Lines)))
@@ -850,6 +866,40 @@ public sealed class GoldfishCardRules
         {
             return card;
         }
+        if (definition.Enabled && definition.UntapLoop is { } loop)
+        {
+            if (!loop.Matches(card) || GoldfishRuleOwnership.HasExclusiveModel(card))
+            {
+                if (definition.Local)
+                {
+                    throw new InvalidDataException($"{definition.Path} untapLoop — expected matching abilities and source type.");
+                }
+                return card;
+            }
+            var covered = card.Lines.ToArray();
+            bool skip = false;
+            for (int i = 0; i < frontCount; i++)
+            {
+                string line = covered[i].Text;
+                if (line == loop.SkipsUntap)
+                {
+                    skip = true;
+                    covered[i] = covered[i] with { Status = GoldfishLineStatus.Read };
+                }
+                else if (loop.Abilities.Any(ability => line == ability.Line))
+                {
+                    // Only the complete verified loop is automated.
+                    covered[i] = covered[i] with { Status = GoldfishLineStatus.PartlyRead };
+                }
+            }
+            return card with
+            {
+                SkipsNormalUntap = skip,
+                IsModelled = card.IsModelled || skip,
+                Lines = Array.AsReadOnly(covered),
+                SimulationNote = definition.Note,
+            };
+        }
         if (definition.Enabled && definition.CounterDamage is { } outlet)
         {
             if (!outlet.Matches(card, printedCost, out bool canGrow) || GoldfishRuleOwnership.HasExclusiveModel(card))
@@ -1395,6 +1445,11 @@ public sealed class GoldfishCardRules
             {
                 string status = TableCounterspell.Response(card) == counter ? "bound" : "unmatched";
                 result.Add($"{owner} {status} counterspell {d.Note}");
+            }
+            if (d.UntapLoop is not null)
+            {
+                string status = UntapLoop(card) is not null ? "bound" : "unmatched";
+                result.Add($"{owner} {status} untapLoop {d.Note}");
             }
             if (d.CounterDamage is { } outlet)
             {

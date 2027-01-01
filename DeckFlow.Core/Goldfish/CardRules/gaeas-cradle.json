@@ -1,0 +1,16 @@
+{
+  "card": "Gaea's Cradle",
+  "note": "Counts one green mana per creature in the experimental repeatable untap finish.",
+  "untapLoop": {
+    "requires": "land",
+    "abilities": [
+      {
+        "line": "{T}: Add {G} for each creature you control.",
+        "action": "addMana",
+        "color": "green",
+        "per": "creature",
+        "cost": "{T}"
+      }
+    ]
+  }
+}

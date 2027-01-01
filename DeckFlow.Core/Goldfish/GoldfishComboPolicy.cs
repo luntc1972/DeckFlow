@@ -1,8 +1,22 @@
 namespace DeckFlow.Core.Goldfish;
 
 /// <summary>Prevents catalog shortcuts from bypassing the actual effects of listed combinations.</summary>
-internal sealed class GoldfishComboPolicy(string[][] combinations, GoldfishComboPolicy.Loop[]? loops = null)
+internal sealed class GoldfishComboPolicy(string[][] combinations, GoldfishComboPolicy.Loop[]? loops = null,
+    GoldfishComboPolicy.SettledLandAbility[]? settled = null)
 {
+    internal sealed record SettledLandAbility(string Line, bool RequiresIdleBoard);
+
+    private readonly HashSet<string> _settled = (settled ?? []).Where(entry => !entry.RequiresIdleBoard)
+        .Select(entry => entry.Line).ToHashSet(StringComparer.Ordinal);
+    private readonly HashSet<string> _dormant = (settled ?? []).Where(entry => entry.RequiresIdleBoard)
+        .Select(entry => entry.Line).ToHashSet(StringComparer.Ordinal);
+
+    internal bool IsSettledLandAbility(ReadOnlySpan<char> line) =>
+        _settled.GetAlternateLookup<ReadOnlySpan<char>>().Contains(line);
+
+    internal bool IsDormantDuringMill(ReadOnlySpan<char> line) =>
+        _dormant.GetAlternateLookup<ReadOnlySpan<char>>().Contains(line);
+
     internal sealed record Loop(string[] Pieces, GoldfishCard.EffectKind Activate, bool UseTreasures, int FoodCost)
     {
         internal bool Accepts(int index, GoldfishCard card) =>

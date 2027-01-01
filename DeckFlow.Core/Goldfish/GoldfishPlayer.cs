@@ -453,6 +453,8 @@ internal sealed partial class GoldfishPlayer
     internal bool HasArtifactTapMana { get; }
     internal bool AfterCombat { get; private set; }
 
+    internal GoldfishUntapLoop? UntapLoop(GoldfishCard card) => _models.CardRules.UntapLoop(card);
+
     /// <summary>Checks whether the permanent can act through summoning sickness.</summary>
     internal bool Ready(Permanent permanent) => !permanent.Creature || ReadyAsCreature(permanent);
 
@@ -550,7 +552,10 @@ internal sealed partial class GoldfishPlayer
         _ralInstantSorceryCasts = 0;
         foreach (Permanent permanent in Board)
         {
-            permanent.Tapped = false;
+            if (!permanent.Card.SkipsNormalUntap)
+            {
+                permanent.Tapped = false;
+            }
             permanent.SetFace(null);
         }
 

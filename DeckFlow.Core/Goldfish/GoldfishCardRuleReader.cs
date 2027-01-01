@@ -21,7 +21,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         GoldfishCastingRestrictions.Rule? CastingRestriction = null, GoldfishTargetProfile? TargetedSpell = null,
         GoldfishCounterDamage? CounterDamage = null,
         GoldfishCardSpellMode? SpellMode = null, TableCounterspell.Rule? Counterspell = null,
-        GoldfishLoyaltyMode[]? Loyalty = null);
+        GoldfishLoyaltyMode[]? Loyalty = null, GoldfishUntapLoop? UntapLoop = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -47,7 +47,12 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             // Only bundled templates may apply across names. A local override always selects one card.
             if (!local && Has(root, "resolveIndividually"))
             {
-                Fields(root, "", "resolveIndividually", "boundedLoops", "note");
+                Fields(root, "", "resolveIndividually", "boundedLoops", "settledLandAbilities", "note");
+                var settled = !Has(root, "settledLandAbilities") ? [] : Items(root, "settledLandAbilities", "", SettledLandAbility);
+                if (settled.Select(entry => entry.Line).Distinct(StringComparer.Ordinal).Count() != settled.Length)
+                {
+                    Error("settledLandAbilities", "expected distinct land instructions");
+                }
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 string[] Pieces(JsonElement item, string at)
                 {
@@ -88,7 +93,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     }
                     return new GoldfishComboPolicy.Loop(names, action, treasure, foodCost);
                 });
-                return new(path, "", Text(root, "note", ""), true, [], Digest(root), false, ComboPolicy: new(combos, loops));
+                return new(path, "", Text(root, "note", ""), true, [], Digest(root), false, ComboPolicy: new(combos, loops, settled));
             }
             if (!local && Has(root, "landText"))
             {
@@ -97,6 +102,12 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     LandFetch: LandFetch(Get(root, "landFetch")), LandText: Text(root, "landText", ""));
             }
 
+            if (Has(root, "untapLoop"))
+            {
+                Fields(root, "", "card", "note", "untapLoop");
+                return new(path, Text(root, "card", ""), Text(root, "note", ""), true, [], Digest(root), local,
+                    UntapLoop: ReadUntapLoop(Get(root, "untapLoop")));
+            }
             bool loyalty = Has(root, "loyalty");
             bool spellMode = Has(root, "spellMode");
             bool activation = Has(root, "activation");

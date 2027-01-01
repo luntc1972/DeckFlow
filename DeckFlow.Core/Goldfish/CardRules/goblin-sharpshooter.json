@@ -1,0 +1,20 @@
+{
+  "card": "Goblin Sharpshooter",
+  "note": "Can deal damage in the experimental repeatable untap finish. Skips normal untap when printed. Creature death reactions are not simulated.",
+  "untapLoop": {
+    "requires": "creature",
+    "abilities": [
+      {
+        "line": "{T}: This creature deals 1 damage to any target.",
+        "action": "damage",
+        "target": "any",
+        "amount": 1,
+        "cost": "{T}"
+      }
+    ],
+    "skipsUntap": "This creature doesn't untap during your untap step.",
+    "otherLines": [
+      "Whenever a creature dies, untap this creature."
+    ]
+  }
+}

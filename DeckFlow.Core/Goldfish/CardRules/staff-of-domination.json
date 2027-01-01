@@ -1,0 +1,26 @@
+{
+  "card": "Staff of Domination",
+  "note": "Can pay to untap itself and a creature in the experimental repeatable untap finish.",
+  "untapLoop": {
+    "requires": "artifact",
+    "abilities": [
+      {
+        "line": "{1}: Untap this artifact.",
+        "action": "untap",
+        "target": "self",
+        "cost": "{1}"
+      },
+      {
+        "line": "{3}, {T}: Untap target creature.",
+        "action": "untap",
+        "target": "creature",
+        "cost": "{3}, {T}"
+      }
+    ],
+    "otherLines": [
+      "{2}, {T}: You gain 1 life.",
+      "{4}, {T}: Tap target creature.",
+      "{5}, {T}: Draw a card."
+    ]
+  }
+}
