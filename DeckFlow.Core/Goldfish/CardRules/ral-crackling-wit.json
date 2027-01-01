@@ -1,6 +1,6 @@
 {
   "card": "Ral, Crackling Wit",
-  "note": "Gains loyalty when its controller casts a noncreature spell.",
+  "note": "Gains loyalty on noncreature casts. Choose an Otter, draw and discard, or a storm emblem.",
   "rules": [
     {
       "line": "Whenever you cast a noncreature spell, put a loyalty counter on Ral.",
@@ -15,6 +15,33 @@
           "count": 1
         }
       ]
+    }
+  ],
+  "loyalty": [
+    {
+      "line": "-10: Draw three cards. You get an emblem with \"Instant and sorcery spells you cast have storm.\"",
+      "cost": -10,
+      "action": "drawAndGrantStorm",
+      "count": 3
+    },
+    {
+      "line": "-3: Draw three cards, then discard two cards.",
+      "cost": -3,
+      "action": "drawDiscard",
+      "count": 3,
+      "discard": 2,
+      "keepLoyalty": 1,
+      "maxHand": 3
+    },
+    {
+      "line": "+1: Create a 1/1 blue and red Otter creature token with prowess.",
+      "cost": 1,
+      "action": "createProwessToken",
+      "power": 1,
+      "toughness": 1,
+      "color": "blue",
+      "secondColor": "red",
+      "subtype": "Otter"
     }
   ]
 }

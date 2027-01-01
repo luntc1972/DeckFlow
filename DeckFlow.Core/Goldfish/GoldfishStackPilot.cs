@@ -15,7 +15,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         GoldfishPlayer.Permanent? Subject = null, ModelAbility Ability = ModelAbility.None,
         GoldfishPlayer.LandActivationChoice? LandActivation = null,
         GoldfishPlayer.GraveyardTarget? GraveyardTarget = null, GoldfishPlayer.ChannelChoice? Channel = null,
-        GoldfishSagaChapter? Chapter = null, GoldfishSearch.EntryTrigger? EntrySearch = null)
+        GoldfishSagaChapter? Chapter = null, GoldfishSearch.EntryTrigger? EntrySearch = null,
+        GoldfishLoyaltyMode? Loyalty = null)
     {
         // Channel and graveyard triggers lack a battlefield source. Neither moves a second card on completion.
         internal bool IsAbility => Source is not null || Effect is not null || Station is not null || Ability != ModelAbility.None || Channel is not null;
@@ -97,7 +98,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
                     continue;
                 }
                 previous = card;
-                if (!Supports(card) || card.LandActivation is not null || card.LandChannel is not null || deck.CardRules.LandFetch(card) is not null)
+                if (!Supports(card) || card.LoyaltyModes.Count > 0 || card.LandActivation is not null || card.LandChannel is not null || deck.CardRules.LandFetch(card) is not null)
                 {
                     throw new NotSupportedException($"The stack pilot cannot schedule {card.Name}.");
                 }
@@ -628,6 +629,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
                 return StackOutcome.AllTargetsIllegal;
             }
             _game.ResolveCounterDamage(frame.Controller, target);
+            return StackOutcome.Resolved;
+        }
+        if (item.Loyalty is { } loyalty)
+        {
+            player.ResolveLoyalty(loyalty);
             return StackOutcome.Resolved;
         }
         if (item.Channel is { } channel)

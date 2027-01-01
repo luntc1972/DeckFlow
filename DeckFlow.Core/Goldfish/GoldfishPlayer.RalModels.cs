@@ -6,9 +6,6 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed partial class GoldfishPlayer
 {
     private const string StormConduit = "Ral, Storm Conduit";
-    private const string CracklingWit = "Ral, Crackling Wit";
-    private const string ChandraChill = "Chandra, Chill of Compliance";
-    private const string ChandraTorch = "Chandra, Torch of Defiance";
     private const string JaceStrategist = "Jace, Arcane Strategist";
     private const string JaceTheorist = "The Theorist, Jace Beleren";
     private const string Emperor = "The Emperor of Palamecia // The Lord Master of Hell";
@@ -19,9 +16,6 @@ internal sealed partial class GoldfishPlayer
 
     private int _ralCopies;
     private int _ralSpellTurn = -1;
-    private int _ralStormEmblems;
-    private int _ralDrawEmblems;
-    private int _ralDamageEmblems;
     private int _ralDiscountUntil;
     private Dictionary<Permanent, int>? _ralUsed;
     private Dictionary<Permanent, int>? _ralLevels;
@@ -31,7 +25,6 @@ internal sealed partial class GoldfishPlayer
     {
         "Ral, Monsoon Mage // Ral, Leyline Prodigy" => "Transformed loyalty discount and targeted damage with conditional draw.",
         Tezzeret => "Artifact loyalty, artifact search and untap.",
-        ChandraChill => "Surveil into hand or cast-triggered draw emblem.",
         Whale => "Time counters and second-spell proliferation.",
         "Galvanic Iteration" => "Copy the next instant or sorcery this turn.",
         "Harmonic Prodigy" => "Additional magecraft triggers from Shamans and other Wizards.",
@@ -40,7 +33,6 @@ internal sealed partial class GoldfishPlayer
         "Luxior, Giada's Gift" => "Equip a planeswalker and give it +1/+1 for each counter on it.",
         "Proft's Eidetic Memory" => "No cleanup limit and beginning-of-combat counters.",
         "Radstorm" => "Storm copies for previous own casts this turn.",
-        CracklingWit => "Otter, draw and storm emblem.",
         StormConduit => "Targeted damage on casts and copies, scry or copy the next spell.",
         Stella => "Playable exile on the second spell for this turn and tap for copies.",
         "Tablet of Discovery" => "Play the top card during the turn of entry via temporary exile.",
@@ -50,7 +42,6 @@ internal sealed partial class GoldfishPlayer
         "Valakut Awakening // Valakut Stoneforge" => "Bottom spare lands and draw replacements plus one.",
         Veyran => "Temporary growth and additional modeled magecraft triggers.",
         "Vivi Ornitier" => "Produce blue or red mana once per own turn.",
-        ChandraTorch => "Mana mode and spell damage emblem.",
         "Will of the Jeskai" => "Optional hand exchange for five cards.",
         "Wizard Class" => "No cleanup limit, paid class levels, draw and power counters.",
         _ => null,
@@ -78,15 +69,7 @@ internal sealed partial class GoldfishPlayer
     private void CastRal(int id, List<PendingLoyalty>? loyalty, Permanent? modeTarget)
     {
         GoldfishCard card = Card(id);
-        if (_ralDrawEmblems > 0)
-        {
-            Draw(_ralDrawEmblems);
-        }
-
-        if (_ralDamageEmblems > 0)
-        {
-            Driver.DrainOpponents(true, _ralDamageEmblems * 5, null);
-        }
+        TriggerCastEmblems();
 
         bool spell = card.IsInstantOrSorcerySpell;
         int copies = 0;
@@ -94,7 +77,7 @@ internal sealed partial class GoldfishPlayer
         {
             copies = _ralSpellTurn == Driver.Turn ? _ralCopies : 0;
             _ralCopies = 0;
-            copies += (SpellsCastThisTurn - 1) * (_ralStormEmblems + (card.Name == "Radstorm" ? 1 : 0));
+            copies += (SpellsCastThisTurn - 1) * (_stormEmblems + (card.Name == "Radstorm" ? 1 : 0));
         }
 
         foreach (var source in Board.ToArray())
@@ -396,6 +379,11 @@ internal sealed partial class GoldfishPlayer
                 continue;
             }
 
+            if (p.Card.LoyaltyModes.Count > 0)
+            {
+                TryActivateLoyalty(p);
+                continue;
+            }
             if (_ralUsed?.GetValueOrDefault(p, -1) == Driver.Turn)
             {
                 continue;
@@ -420,34 +408,6 @@ internal sealed partial class GoldfishPlayer
                     }
 
                     p.AttachTo(equipped, animateWithCounters: true);
-                    break;
-                case ChandraTorch:
-                    if (p.LoyaltyCounters >= 7)
-                    {
-                        p.LoyaltyCounters -= 7;
-                        _ralDamageEmblems++;
-                    }
-                    else
-                    {
-                        p.LoyaltyCounters++;
-                        Mana.Float(new Mana(ManaColor.Red, 2));
-                    }
-                    break;
-                case ChandraChill:
-                    if (p.LoyaltyCounters >= 6)
-                    {
-                        p.LoyaltyCounters -= 6;
-                        _ralDrawEmblems++;
-                    }
-                    else
-                    {
-                        p.LoyaltyCounters++;
-                        if (TopCard >= 0 && !Card(TopCard).IsCreature && !Card(TopCard).IsLand)
-                        {
-                            Hand.Add(TopCard);
-                            RemoveTop();
-                        }
-                    }
                     break;
                 case JaceStrategist:
                     p.LoyaltyCounters++;
@@ -484,25 +444,6 @@ internal sealed partial class GoldfishPlayer
                             RemoveTop();
                             BottomRalCard(top);
                         }
-                    }
-                    break;
-                case CracklingWit:
-                    if (p.LoyaltyCounters >= 10)
-                    {
-                        p.LoyaltyCounters -= 10;
-                        Draw(3);
-                        _ralStormEmblems++;
-                    }
-                    else if (p.LoyaltyCounters > 3 && Hand.Count <= 3)
-                    {
-                        p.LoyaltyCounters -= 3;
-                        Draw(3);
-                        DiscardCards(2);
-                    }
-                    else
-                    {
-                        p.LoyaltyCounters++;
-                        GoldfishEffects.CreateToken(this, 1, subtypes: ["Otter"], colors: ManaColor.Blue | ManaColor.Red);
                     }
                     break;
                 case "Ral, Leyline Prodigy":

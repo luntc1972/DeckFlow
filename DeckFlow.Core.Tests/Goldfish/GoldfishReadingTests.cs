@@ -56,6 +56,50 @@ public sealed class GoldfishReadingTests
         Assert.Same(original, applied.Deck);
     }
 
+    [Theory]
+    [InlineData("-3: Draw three cards, then discard two cards.")]
+    [InlineData("−3: Draw three cards, then discard two cards.")]
+    [InlineData("−X: Draw X cards.")]
+    [InlineData("-X: Draw X cards.")]
+    public void Apply_DisabledLoyalty_CannotSubstituteCostlessReading(string line)
+    {
+        const string Name = "Ral, Crackling Wit";
+        var rules = GoldfishMerchantTests.LocalRules("""{"card":"Ral, Crackling Wit","enabled":false}""");
+        var card = Card(Name, "Legendary Planeswalker — Ral", line, "{2}{U}{R}", 4);
+        var entries = new DeckFlow.Core.Manabase.DeckCardEntry[]
+        {
+            new() { Card = card, Quantity = 1, IsCommander = true },
+            new() { Card = Card("Island", "Basic Land — Island", ""), Quantity = 60 },
+        };
+        var deck = GoldfishCardProfiler.Profile(entries, cardRules: rules);
+        var applied = Apply(deck, Reading(Name, line, "effects", DrawEffect));
+        Assert.Empty(applied.AppliedReadings);
+        Assert.Contains("loyalty", Assert.Single(applied.Warnings));
+        Assert.Same(deck, applied.Deck);
+    }
+
+    [Fact]
+    public void Apply_TransformingCreature_CannotReadBackFaceLoyaltyAsFreeEffect()
+    {
+        const string Name = "Apprentice // Teacher";
+        const string Line = "+1: Draw a card.";
+        var card = Card(Name, "Creature // Planeswalker", "", "{U}", 1) with
+        {
+            Layout = "transform",
+            CardFaces =
+            [
+                new() { Name = "Apprentice", TypeLine = "Creature", OracleText = "Flying", Power = "1" },
+                new() { Name = "Teacher", TypeLine = "Planeswalker", OracleText = Line, Loyalty = "3" },
+            ],
+        };
+        var deck = Profile(card);
+        Assert.False(Find(deck, Name).IsPlaneswalker);
+        Assert.Contains(Find(deck, Name).Lines, line => line.Text == Line && line.NeedsReading);
+        var applied = Apply(deck, Reading(Name, Line, "effects", DrawEffect));
+        Assert.Empty(applied.AppliedReadings);
+        Assert.Contains("loyalty", Assert.Single(applied.Warnings));
+    }
+
     /// <summary>Protects native mana permissions when applying a supplied reading.</summary>
     [Fact]
     public void ReadingCannotRemoveManaPermissionsOnTheLine()

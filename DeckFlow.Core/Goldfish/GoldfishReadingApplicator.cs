@@ -30,6 +30,13 @@ public static class GoldfishReadingApplicator
             bool matched = false;
             foreach (GoldfishCard profile in profiles[reading.Card])
             {
+                // A creature front face can have a planeswalker ability on its reverse.
+                if (GoldfishLoyaltyMode.IsCostLine(line))
+                {
+                    warnings.Add($"{profile.Name}: skipped saved reading for \"{reading.Line}\" because it requires a loyalty activation.");
+                    continue;
+                }
+
                 if (GoldfishRuleOwnership.OwnsNativeLine(profile, ruleLine))
                 {
                     warnings.Add($"{profile.Name}: skipped saved reading for \"{reading.Line}\" because a native ability owns this line.");

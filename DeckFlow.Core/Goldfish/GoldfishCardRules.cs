@@ -140,6 +140,11 @@ public sealed class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} castingRestriction — keep the printed restriction or disable the card.");
                         }
+                        if (bundled.Loyalty is { } modes
+                            && modes.Any(old => replacement.Loyalty?.Any(next => next.Line == old.Line) != true))
+                        {
+                            errors.Add($"{replacement.Path} loyalty — disable the whole card or retain every loyalty ability.");
+                        }
                         if (bundled.PrintedAbilities is { } printed
                             && printed.Any(old => replacement.PrintedAbilities?.Any(next => next.Line == old.Line) != true))
                         {
@@ -236,6 +241,18 @@ public sealed class GoldfishCardRules
                 if (folder is null && !targetTexts.Add(target.Text))
                 {
                     errors.Add($"{definition.Path} targetedSpell — duplicate shared text.");
+                }
+            }
+            if (definition.Local && definition.Loyalty is { } loyalty)
+            {
+                foreach (var mode in loyalty.Where(m => m.Kind == GoldfishLoyaltyMode.Action.SurveilToHand))
+                {
+                    string body = mode.Line[(mode.Line.IndexOf(':') + 1)..];
+                    if (!Default._cards.Values.Any(d => d.Loyalty?.Any(m => m.Kind == mode.Kind
+                        && m.Line[(m.Line.IndexOf(':') + 1)..] == body) == true))
+                    {
+                        errors.Add($"{definition.Path} loyalty — expected an exact bundled surveil instruction.");
+                    }
                 }
             }
             if (definition.CastingRestriction is { } restriction)
@@ -385,7 +402,8 @@ public sealed class GoldfishCardRules
     internal GoldfishCard BindSparseRules(GoldfishCard card)
     {
         if (card.OracleText.Length != 0 || card.Lines.Count != 0 || card.Rules.Count != 0
-            || !_cards.TryGetValue(card.Name, out var definition) || definition.Card != card.Name)
+            || !_cards.TryGetValue(card.Name, out var definition) || definition.Card != card.Name
+            || definition.Loyalty is not null)
         {
             return card;
         }
@@ -1098,6 +1116,37 @@ public sealed class GoldfishCardRules
         bool emittedEffect = false;
         var lines = card.Lines.ToArray();
         var baseline = card.WithoutNewRemoval?.FrontLines.ToArray();
+        if (definition.Loyalty is { } modes)
+        {
+            var choices = new List<GoldfishLoyaltyMode>();
+            string[] raw = frontOracle.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            foreach (var candidate in modes)
+            {
+                int[] matching = Enumerable.Range(0, raw.Length)
+                    .Where(i => GoldfishLoyaltyMode.Normalize(raw[i]) == candidate.Line).ToArray();
+                if (card.IsPlaneswalker && !card.IsLand && !GoldfishRuleOwnership.HasExclusiveModel(card)
+                    && matching is [int index] && index < frontCount
+                    && GoldfishCardProfiler.RuleLine(raw[index]) == GoldfishCardProfiler.RuleLine(lines[index].Text)
+                    && lines[index].Status == GoldfishLineStatus.Unread && !card.EffectLineIndexes.Contains(index))
+                {
+                    choices.Add(candidate with { LineIndex = index });
+                    lines[index] = lines[index] with { Status = GoldfishLineStatus.Read };
+                    if (baseline is not null)
+                    {
+                        baseline[index] = lines[index];
+                    }
+                }
+                else if (definition.Local)
+                {
+                    throw new InvalidDataException($"{definition.Path} loyalty — expected an unclaimed printed planeswalker ability: {candidate.Line}");
+                }
+            }
+            if (choices.Count > 0)
+            {
+                card = card with { LoyaltyModes = choices.AsReadOnly() };
+                emittedEffect = true;
+            }
+        }
         if (definition.Activation is { } activated)
         {
             int[] matches = Enumerable.Range(0, frontCount)
@@ -1169,6 +1218,10 @@ public sealed class GoldfishCardRules
 
             int index = matches[0];
             var line = lines[index];
+            if (GoldfishLoyaltyMode.IsCostLine(rule.Line))
+            {
+                throw Invalid("use a loyalty ability for a signed loyalty cost");
+            }
             if (rule.When == GoldfishRuleEvent.SpellResolution)
             {
                 if (!card.IsInstantOrSorcerySpell)
@@ -1305,6 +1358,14 @@ public sealed class GoldfishCardRules
                 continue;
             }
 
+            if (d.Loyalty is { } loyalty)
+            {
+                foreach (var mode in loyalty)
+                {
+                    string status = card.LoyaltyModes.Any(m => m.Line == mode.Line) ? "bound" : "unmatched";
+                    result.Add($"{owner} loyalty {status} {mode.Line}");
+                }
+            }
             if (d.TargetedSpell is { } target)
             {
                 string status = card.TypedTarget == target ? "bound" : "unmatched";

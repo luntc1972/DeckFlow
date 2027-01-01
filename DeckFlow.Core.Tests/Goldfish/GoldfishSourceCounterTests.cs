@@ -151,21 +151,34 @@ public sealed class GoldfishSourceCounterTests
         Assert.Equal(disabled ? 40 : 41, owner.Driver.Life);
     }
 
+    [Fact]
+    public void Load_OverrideKeepsOnlyCastTrigger_RequiresBundledLoyaltyLines()
+    {
+        var error = Assert.Throws<InvalidDataException>(() => LocalRules($$"""
+            {"card":"Ral, Crackling Wit","note":"Only the cast trigger.","rules":[
+              {"line":"{{RalText}}","when":"castSpell","spell":{"types":["artifact"]},
+               "do":[{"action":"addSourceCounters","counter":"loyalty","count":1}]}]}
+            """));
+        Assert.Contains("loyalty", error.Message);
+    }
+
     [Theory]
-    [InlineData("Ral, Crackling Wit", "Legendary Planeswalker — Ral", "+1: Create a 1/1 blue and red Otter creature token with prowess.")]
-    [InlineData("Ral, Crackling Wit", "Legendary Planeswalker — Ral", "-3: Draw three cards, then discard two cards.")]
-    public void Profile_LocalOverrideClaimingNativeActivation_RejectsLine(string name, string type, string activation)
+    [InlineData("Ral, Visiting Mage", "Legendary Planeswalker — Ral", "+1: Create a 1/1 blue and red Otter creature token with prowess.")]
+    [InlineData("Ral, Visiting Mage", "Legendary Planeswalker — Ral", "-3: Draw three cards, then discard two cards.")]
+    [InlineData("Ral, Visiting Mage", "Legendary Planeswalker — Ral", "-X: Draw X cards.")]
+    [InlineData("Ral, Visiting Mage", "Legendary Planeswalker — Ral", "−X: Draw X cards.")]
+    public void Profile_LocalOverrideClaimingLoyaltyActivation_RejectsLine(string name, string type, string activation)
     {
         const string trigger = RalText;
         var rules = LocalRules($$"""
-            {"card":"{{name}}","note":"Cannot take a native ability.","rules":[
+            {"card":"{{name}}","note":"Cannot claim a loyalty action.","rules":[
               {"line":"{{trigger}}","when":"enters","do":[{"action":"draw","count":1,"choice":"required"}]},
               {"line":"{{activation}}","when":"enters","do":[{"action":"draw","count":1,"choice":"required"}]}]}
             """);
 
         var error = Assert.Throws<InvalidDataException>(() => Read(name, type, $"{trigger}\n{activation}", rules));
         Assert.Contains("rules[1].line", error.Message);
-        Assert.Contains("native", error.Message);
+        Assert.Contains("loyalty", error.Message);
     }
 
     [Fact]

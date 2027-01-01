@@ -39,7 +39,7 @@ internal sealed class GoldfishDeckFacts
             .Distinct(StringComparer.Ordinal)
             .ToArray();
         HasDoctorModels = Cards.Any(c => GoldfishPlayer.DoctorModel(c.Name) is not null);
-        HasRalModels = Cards.Any(c => GoldfishPlayer.RalModel(c.Name) is not null);
+        HasRalModels = Cards.Any(c => c.LoyaltyModes.Count > 0 || GoldfishPlayer.RalModel(c.Name) is not null);
         HasCounselModels = Cards.Any(c => GoldfishPlayer.CounselModel(c.Name) is not null);
         HasCounterDamage = Cards.Any(TableGame.IsCounterDamageSource);
         HasPrecombatEvasion = Cards.Any(card => card.Effects.Any(effect => effect.Evasion?.BeforeCombat == true));

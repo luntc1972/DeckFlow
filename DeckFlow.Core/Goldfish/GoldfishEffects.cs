@@ -13,10 +13,10 @@ internal static class GoldfishEffects
     /// <summary>Creates a creature token and announces its entry unless a batch will announce it.</summary>
     internal static GoldfishPlayer.Permanent CreateToken(GoldfishPlayer player, int power, bool evasive = false,
         bool attacking = false, IReadOnlyList<string>? subtypes = null, int? toughness = null,
-        ManaColor colors = ManaColor.None, bool inBatch = false)
+        ManaColor colors = ManaColor.None, bool inBatch = false, bool prowess = false)
     {
         var additions = inBatch ? default : player.CreatureBatchAdditions();
-        GoldfishPlayer.Permanent token = AddCreatureToken(player, power, evasive, attacking, subtypes, toughness, colors);
+        GoldfishPlayer.Permanent token = AddCreatureToken(player, power, evasive, attacking, subtypes, toughness, colors, prowess);
         if (!inBatch)
         {
             player.CreatureTokenEntered(token, additions);
@@ -27,9 +27,13 @@ internal static class GoldfishEffects
 
     /// <summary>Places a creature token on the battlefield with its initial characteristics.</summary>
     private static GoldfishPlayer.Permanent AddCreatureToken(GoldfishPlayer player, int power, bool evasive,
-        bool attacking, IReadOnlyList<string>? subtypes, int? toughness, ManaColor colors)
+        bool attacking, IReadOnlyList<string>? subtypes, int? toughness, ManaColor colors, bool prowess = false)
     {
         GoldfishCard card = evasive ? EvasiveToken : Token;
+        if (prowess)
+        {
+            card = card with { Effects = [new Effect(EffectKind.Prowess, Trigger.NoncreatureCast, 1)] };
+        }
         if (subtypes is { Count: > 0 })
         {
             card = card with { CreatureSubtypes = subtypes };

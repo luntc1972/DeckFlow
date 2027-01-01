@@ -1,0 +1,17 @@
+{
+  "card": "Chandra, Chill of Compliance",
+  "note": "Surveil into hand or cast-triggered draw emblem.",
+  "loyalty": [
+    {
+      "line": "-6: You get an emblem with \"Whenever you cast a spell, draw a card.\"",
+      "cost": -6,
+      "action": "grantDrawOnCast",
+      "count": 1
+    },
+    {
+      "line": "+1: Surveil 1. If you put a noncreature, nonland card into your graveyard this way, put that card into your hand.",
+      "cost": 1,
+      "action": "surveilToHand"
+    }
+  ]
+}

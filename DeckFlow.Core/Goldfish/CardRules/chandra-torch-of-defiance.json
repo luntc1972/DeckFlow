@@ -1,0 +1,19 @@
+{
+  "card": "Chandra, Torch of Defiance",
+  "note": "Mana mode and spell damage emblem.",
+  "loyalty": [
+    {
+      "line": "-7: You get an emblem with \"Whenever you cast a spell, this emblem deals 5 damage to any target.\"",
+      "cost": -7,
+      "action": "grantDamageOnCast",
+      "count": 5
+    },
+    {
+      "line": "+1: Add {R}{R}.",
+      "cost": 1,
+      "action": "addMana",
+      "count": 2,
+      "color": "red"
+    }
+  ]
+}

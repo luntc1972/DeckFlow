@@ -10,28 +10,13 @@ namespace DeckFlow.Core.Tests.Goldfish;
 public sealed class GoldfishNativePrefixTests
 {
     [Fact]
-    public void EmbeddedPrefixes_EachEntry_ProtectsItsNativeLinesOnly()
+    public void EmbeddedPrefixes_AfterLoyaltyMigration_NoNativeReservationsRemain()
     {
         using var stream = typeof(GoldfishCardRules).Assembly.GetManifestResourceStream("DeckFlow.Core.Goldfish.NativeLinePrefixes.json");
         Assert.NotNull(stream);
         using var document = JsonDocument.Parse(stream);
         var cards = document.RootElement.EnumerateObject().ToArray();
-        Assert.NotEmpty(cards);
-        foreach (var entry in cards)
-        {
-            var card = Blank with { Name = entry.Name };
-            Assert.NotNull(GoldfishPlayer.ModelFor(card.Name));
-            Assert.False(GoldfishRuleOwnership.HasExclusiveModel(card));
-            Assert.False(GoldfishRuleOwnership.OwnsNativeLine(card, "When this creature enters, draw a card."));
-            var prefixes = entry.Value.EnumerateArray().Select(value => value.GetString()).ToArray();
-            Assert.NotEmpty(prefixes);
-            foreach (string? prefix in prefixes)
-            {
-                Assert.False(string.IsNullOrWhiteSpace(prefix));
-                Assert.True(GoldfishRuleOwnership.OwnsNativeLine(card, prefix + " additional text"));
-                Assert.False(GoldfishRuleOwnership.OwnsNativeLine(Blank, prefix));
-            }
-        }
+        Assert.Empty(cards);
     }
 
     [Fact]
@@ -60,8 +45,9 @@ public sealed class GoldfishNativePrefixTests
     [InlineData("Ral, Crackling Wit", "−3:")]
     [InlineData("Ral, Crackling Wit", "-10:")]
     [InlineData("Ral, Crackling Wit", "−10:")]
-    public void OwnsNativeLine_PreviousReservation_StillProtected(string card, string line)
+    public void OwnsNativeLine_PreviousReservation_NowOwnedByLoyaltyRules(string card, string line)
     {
-        Assert.True(GoldfishRuleOwnership.OwnsNativeLine(Blank with { Name = card }, line));
+        Assert.False(GoldfishRuleOwnership.OwnsNativeLine(Blank with { Name = card }, line));
+        Assert.False(GoldfishRuleOwnership.HasExclusiveModel(Blank with { Name = card }));
     }
 }

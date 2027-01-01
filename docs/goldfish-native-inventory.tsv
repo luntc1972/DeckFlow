@@ -22,10 +22,6 @@ Casal, Lurkwood Pathfinder	ownership	Reserves the entire card when its custom ba
 Casal, Pathbreaker Owlbear	trigger	Give other legendary creatures +2/+2 and trample after transformation	GoldfishCasal.cs	Temporary filtered team bonus	TableCasalTrampleTests.cs	open	1	-
 Chain of Smog	policy	Chooses self to fuel Descend or discards from a rival	GoldfishPlayer.Counsel.cs	discard outlet	missing	open	2	-
 Chain of Smog	targeting	Can target self to fuel Descend or discard from a rival	GoldfishPlayer.Counsel.cs	self or opponent discard	missing	open	-	-
-Chandra, Chill of Compliance	activation	Spends loyalty for a spell draw emblem	GoldfishPlayer.RalModels.cs	draw emblem	missing	open	1	-
-Chandra, Chill of Compliance	activation	Surveils and puts a card into hand	GoldfishPlayer.RalModels.cs	loyalty surveil	missing	open	-	-
-Chandra, Torch of Defiance	activation	Spends seven loyalty to grant a damage emblem	GoldfishPlayer.RalModels.cs	damage emblem	missing	open	1	-
-Chandra, Torch of Defiance	mana	Adds loyalty for two red mana	GoldfishPlayer.RalModels.cs	loyalty mana	missing	open	-	-
 City of Death	trigger	Copies an available non-Saga resource or scaled artifact token in chapters II–VI	GoldfishPlayer.Doctor.cs	saga token copy	missing	open	2	-
 Cyberdrive Awakener	continuous	Check other sources for artifact creature flying	GoldfishEffects.cs	Filtered keyword grant	CyberdriveAwakenerTests.cs	open	0	2x GrantArtifactFlying
 Cyberdrive Awakener	resolution	Animate noncreature artifacts as 4/4 until turn end	GoldfishEffects.cs	Temporary type and stat replacement	CyberdriveAwakenerTests.cs	open	-	-
@@ -80,10 +76,6 @@ Proft's Eidetic Memory	continuous	Removes the cleanup hand limit	GoldfishPlayer.
 Proft's Eidetic Memory	trigger	Grants counters for extra draws before combat	GoldfishPlayer.RalModels.cs	combat counters	missing	open	-	-
 Proft's Eidetic Memory	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Radstorm	trigger	Storm copies for previous own casts this turn	GoldfishPlayer.RalModels.cs	storm	missing	open	2	-
-Ral, Crackling Wit	activation	Creates an Otter for one loyalty gained	GoldfishPlayer.RalModels.cs	loyalty token	missing	open	1	-
-Ral, Crackling Wit	activation	Spends ten loyalty to draw three and grant storm	GoldfishPlayer.RalModels.cs	storm emblem	missing	open	-	-
-Ral, Crackling Wit	activation	Spends three loyalty to draw three and discard two	GoldfishPlayer.RalModels.cs	loyalty hand exchange	missing	open	-	-
-Ral, Crackling Wit	policy	Prefers a storm emblem then hand exchange with a small hand	GoldfishPlayer.RalModels.cs	loyalty choice	missing	open	-	-
 Ral, Leyline Prodigy	activation	Adds loyalty and applies a temporary spell discount	GoldfishPlayer.RalModels.cs	loyalty discount	missing	open	1	-
 Ral, Leyline Prodigy	activation	Deals targeted damage with a conditional draw	GoldfishPlayer.RalModels.cs	loyalty damage	missing	open	-	-
 Ral, Leyline Prodigy	policy	Spends two loyalty only with another blue permanent	GoldfishPlayer.RalModels.cs	loyalty choice	missing	open	-	-

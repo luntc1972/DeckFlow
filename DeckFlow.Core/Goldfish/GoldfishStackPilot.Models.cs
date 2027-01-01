@@ -16,6 +16,26 @@ internal sealed partial class GoldfishStackPilot
         CombatExile,
     }
 
+    internal void CaptureCastEmblem(GoldfishPlayer owner, Effect effect) =>
+        Capture(owner, new Item(-1, Effect: effect));
+
+    internal bool ActivateLoyalty(TableGame.Seat seat, Permanent source, GoldfishLoyaltyMode mode)
+    {
+        if (!CanActivateAtDecision(seat) || !seat.Player.CanPayLoyalty(source, mode))
+        {
+            return false;
+        }
+        return AdvanceRoot(() =>
+        {
+            int id = _stack.Commit(seat.Position, new Item(source.Id, Source: source, Loyalty: mode));
+            if (id != 0)
+            {
+                seat.Player.PayLoyalty(source, mode);
+            }
+            return id;
+        });
+    }
+
     internal bool ActivateEquip(TableGame.Seat seat, Permanent source, Permanent target, Cost cost, Cost? reserve)
     {
         if (!CanActivateAtDecision(seat) || !seat.Player.Mana.Pay(cost, spend: false, reserve: reserve))

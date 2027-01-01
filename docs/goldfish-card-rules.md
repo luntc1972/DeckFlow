@@ -41,7 +41,7 @@ The pilot chooses to search. Both types must match the same card. An artifact th
 ## Which lines qualify?
 
 - Use an exact card name and copy the front-face Oracle line. For scaling tokens on entry, copy the entire printed line including quoted abilities and reminder text. For other actions, the profiler strips reminder text when matching. Escape any double quotes inside a JSON string as `\"`. Match one wholly unread line. A protection instant can also match a line the solo simulator already recognizes as an answer. Its solo answer flags remain available even if the table rule is disabled. The profiler supplies the current Station threshold even when the number is on a preceding line.
-- The [selection and proliferate handoff](#operation-reference) is the one supported replacement of a generic spell effect. Other rules cannot replace a generic effect, a native ability, a special search or a land-ramp action. Ral, Crackling Wit reserves its loyalty abilities. Its cast trigger comes from JSON. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
+- The [selection and proliferate handoff](#operation-reference) is the one supported replacement of a generic spell effect. Other rules cannot replace a generic effect, a native ability, a special search or a land-ramp action. Ral, Crackling Wit combines its JSON cast trigger with a separate list of loyalty abilities. Other card-specific native models still reserve the whole card. Preserve distinct saved readings. A conflicting local definition is an input error. Use the file and field path in the diagnostic to locate the problem.
 - Set a short `note` describing the supported behavior. A covered line does not mean all of the card’s abilities work. Genesis Device’s activated sacrifice ability remains outside these rules.
 - The optional folder accepts top-level JSON files, one file per card, up to 64 KiB per file. A replacement of a bundled card must cover its bundled lines. To turn the card’s rules off entirely use `{"card":"The Seriema","enabled":false}`. Removing that file restores the embedded selection on the next invocation.
 - `--no-ai-cards` controls saved readings separately. `--ai-cards` imports and saves readings. `--card-rules` selects local files for the current command.
@@ -597,6 +597,14 @@ Use `kind: "replaceTokens"` with `when: "continuous"`. A lower `order` applies f
 
 For `chooseResource`, list `choices` in priority order with an unconditional last choice. [The Third Doctor](../DeckFlow.Core/Goldfish/CardRules/the-third-doctor.json) uses `minMana`, `maxLife` and `emptyHand`. A choice creates the indicated `token` and the normal replacements apply.
 
+## Loyalty abilities
+
+The `loyalty` array orders the pilot’s preferred choices. Each entry gives a printed `line`, signed `cost`, and `action`. The engine pays loyalty before opening priority. A legal activation remains on the stack if the source leaves. Use `maxHand` and `keepLoyalty` to limit when the pilot chooses a particular mode. An override must keep every bundled loyalty line or disable the whole card. Saved readings cannot replace a loyalty cost.
+
+- [Ral, Crackling Wit](../DeckFlow.Core/Goldfish/CardRules/ral-crackling-wit.json) prefers `drawAndGrantStorm`. It chooses `drawDiscard` with a small hand and sufficient loyalty, then falls back to `createProwessToken`. Storm counts earlier spells cast by the controller within the simulator’s existing copy limits.
+- [Chandra, Torch of Defiance](../DeckFlow.Core/Goldfish/CardRules/chandra-torch-of-defiance.json) supports `grantDamageOnCast` and `addMana`. The policy targets opponents with the damage emblem.
+- [Chandra, Chill of Compliance](../DeckFlow.Core/Goldfish/CardRules/chandra-chill-of-compliance.json) supports `grantDrawOnCast` and `surveilToHand`. The latter puts a qualifying card into the graveyard before moving it to hand.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.
@@ -629,7 +637,7 @@ The table checks each live permanent’s `castingRestriction` when a player trie
 
 The five Medallions use the shipped `spellsCostLess` effect. Set `spells` to `white`, `blue`, `black`, `red` or `green` to match the spell’s color. Each matching permanent reduces only the generic part of the cost. See [Sapphire Medallion](../DeckFlow.Core/Goldfish/CardRules/sapphire-medallion.json).
 
-For a partial migration, remove the old C# handler for the migrated line. Add the exact card name and the prefixes of abilities that C# still handles to [NativeLinePrefixes.json](../DeckFlow.Core/Goldfish/NativeLinePrefixes.json). Include alternate printed forms where needed, such as the two minus signs on loyalty abilities. A prefix must identify only the ability being retained. Test the default, an override and disabled rules. Once the last native handler is gone, remove the reservation.
+Remove the old C# handler when migrating a line. Check the bundled rule, an override and a disabled rule. No card currently reserves individual lines for native execution. The empty reservation file remains as a migration check until the remaining whole-card handlers are retired.
 
 The prefix file ships with Core and contributes to the rules hash. It stays in effect for every local selection. Only a build can change these reservations. Adding a rule for an unclaimed card still works through the local folder alone.
 

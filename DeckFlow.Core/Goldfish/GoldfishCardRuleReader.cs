@@ -20,7 +20,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         ConditionalManaAbility? ConditionalMana = null, GoldfishComboPolicy? ComboPolicy = null,
         GoldfishCastingRestrictions.Rule? CastingRestriction = null, GoldfishTargetProfile? TargetedSpell = null,
         GoldfishCounterDamage? CounterDamage = null,
-        GoldfishCardSpellMode? SpellMode = null, TableCounterspell.Rule? Counterspell = null);
+        GoldfishCardSpellMode? SpellMode = null, TableCounterspell.Rule? Counterspell = null,
+        GoldfishLoyaltyMode[]? Loyalty = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -96,6 +97,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     LandFetch: LandFetch(Get(root, "landFetch")), LandText: Text(root, "landText", ""));
             }
 
+            bool loyalty = Has(root, "loyalty");
             bool spellMode = Has(root, "spellMode");
             bool activation = Has(root, "activation");
             bool shuffleExile = Has(root, "shuffleExile");
@@ -118,6 +120,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 : targetedSpell ? ["card", "note", "enabled", "targetedSpell"]
                 : counterspell ? ["card", "note", "enabled", "counterspell"]
                 : restriction ? ["card", "note", "enabled", "castingRestriction"]
+                : loyalty ? ["card", "note", "enabled", "loyalty", "rules"]
                 : spellMode ? ["card", "note", "enabled", "spellMode"]
                 : saga ? ["card", "note", "enabled", "saga"]
                 : clause || printed ? ["card", "note", "enabled", "clause", "abilities"]
@@ -238,9 +241,20 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             var grant = artifactMana ? ReadArtifactMana(Get(root, "artifactMana"), local) : null;
             var activated = activation ? PrintedActivation(Get(root, "activation"), card)
                 : shuffleExile ? ShuffleExile(Get(root, "shuffleExile")) : null;
-            GoldfishCardRule[] rules = (enabled && grant is null && activated is null) || Has(root, "rules")
+            var modes = loyalty ? Items(root, "loyalty", "", LoyaltyMode) : null;
+            GoldfishCardRule[] rules = (enabled && !loyalty && grant is null && activated is null) || Has(root, "rules")
                 ? Items(root, "rules", "", (item, at) => Rule(item, at, card)) : [];
             var lines = new HashSet<string>(StringComparer.Ordinal);
+            if (modes is not null)
+            {
+                foreach (var mode in modes)
+                {
+                    if (!lines.Add(mode.Line))
+                    {
+                        Error("loyalty", "duplicate printed loyalty ability");
+                    }
+                }
+            }
             if (grant is not null)
             {
                 lines.Add(grant.Line);
@@ -257,7 +271,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 }
             }
 
-            return new(path, card, note, enabled, rules, Digest(root), local, ArtifactMana: grant, Activation: activated);
+            return new(path, card, note, enabled, rules, Digest(root), local, ArtifactMana: grant, Activation: activated, Loyalty: modes);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
         {
