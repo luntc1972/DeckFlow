@@ -226,6 +226,10 @@ internal static class GoldfishEffects
                 break;
             case EffectKind.InvestigateFromCounters:
                 player.Investigate(eventAmount);
+                if (source is not null && eventAmount > 0)
+                {
+                    player.CheckMandatoryInvestigation(source);
+                }
                 break;
             case EffectKind.Investigate:
                 player.Investigate(amount);

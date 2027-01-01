@@ -1,6 +1,6 @@
 # 0016 · Resolve Goldfish spells and abilities on a shared stack
 
-**Proposed on 2026-12-30 against T14, `81bfdb346`.** The internal scripted table pilot covers S0–S2, selected S3 effects and initial S4 support for ordinary turns, paid casts, counterspells and stationing. The default simulator still uses the trigger queue. [Review and verification](../goldfish-stack-evaluation.md#s4-catalog-commitments) identify the remaining S4 work. S5 adoption is deferred.
+**Proposed on 2026-12-30 against T14, `81bfdb346`.** The internal scripted table pilot covers S0–S2, selected S3 effects and initial S4 support for ordinary turns, paid casts, counterspells and stationing. The default simulator still uses the trigger queue. [Review and verification](../goldfish-stack-evaluation.md#s4-token-and-counter-loops) identify the remaining S4 work. S5 adoption is deferred.
 
 ## Decision
 

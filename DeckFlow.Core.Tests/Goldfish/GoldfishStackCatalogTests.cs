@@ -169,6 +169,117 @@ public sealed class GoldfishStackCatalogTests
         });
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false, "Shroud")]
+    [InlineData(true, false, "Lifelink, protection from mana value 3 or greater")]
+    [InlineData(false, false, "This creature can't be the target of nongreen spells or abilities from nongreen sources.")]
+    [InlineData(false, false, "Protection from white")]
+    [InlineData(true, true, "Protection from black", 7)]
+    [InlineData(false, true, "Protection from green", 7)]
+    [InlineData(true, true, "Hexproof", 7)]
+    [InlineData(true, true, "Hexproof (This creature can't be the target of spells or abilities your opponents control.)", 7)]
+    [InlineData(true, false, null, null, "Guard", true)]
+    [InlineData(false, true, "", 7, "Walking Ballista")]
+    [InlineData(true, true, "", 7, "Walking Ballista")]
+    public void Run_RosieAndLonis_RepeatsThenTargetsAnotherCreatureOrDraws(
+        bool stack, bool exit, string? ability = null, int? goal = null, string guardName = "Guard", bool gainLife = false)
+    {
+        var lonis = Body("Lonis, Genetics Expert", 1, 0) with
+        {
+            Effects = [new Effect(EffectKind.InvestigateFromCounters, Trigger.SelfCountersAdded, 0)],
+        };
+        var rosie = Body("Rosie Cotton of South Lane", 1, 0) with
+        {
+            Effects = [new Effect(EffectKind.OtherCreatureCounter, Trigger.AnyTokenMade, 1)],
+        };
+        var decks = Create();
+        var guard = Body(guardName, 2, 0) with { OracleText = ability ?? "" };
+        decks[0] = Deck([Blank], [lonis, rosie, guard]);
+        var pilot = stack ? new GoldfishStackPilot { UseCardModels = true } : null;
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true, InvestigationCounterGoal = goal }, stackPilot: pilot);
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            var player = seat.Player;
+            for (int id = 1; id <= (exit || ability is not null ? 3 : 2); id++)
+            {
+                Assert.True(player.Hand.Remove(id));
+                player.Resolve(id);
+            }
+
+            if (gainLife)
+            {
+                var reward = Blank with { Effects = [new Effect(EffectKind.LifeGain, Trigger.AnyTokenMade, 1)] };
+                player.Board.Add(new GoldfishPlayer.Permanent(reward, 4, 1, false, false, 0));
+            }
+
+            player.MakeTokens(GoldfishTokenType.Food, 1);
+            pilot?.PassMainPhase(false);
+            Assert.Null(pilot?.StopReason);
+            Assert.Equal(!exit, game.Finished);
+            if (exit)
+            {
+                Assert.Equal(goal ?? 256, player.Board.Single(p => p.Id == 1).PowerCounters);
+                Assert.Equal(goal ?? 256, player.Clues);
+                Assert.Equal(1, player.Board.Single(p => p.Id == 3).PowerCounters);
+            }
+        });
+
+        Assert.True(game.Usable);
+        Assert.Equal(!exit, game.ForcedLoopDraw);
+        if (!exit)
+        {
+            Assert.Equal(1, game.Turn);
+            Assert.Null(game.Winner);
+            Assert.All(game.Seats, seat => Assert.Null(seat.Loss));
+        }
+    }
+
+    [Fact]
+    public void Activate_LargeInvestigationWithTokenCounters_DoesNotDoubleAgain()
+    {
+        var decks = Create();
+        decks[0] = Deck([Blank],
+        [
+            Body("Investigator", 1, 0) with { Effects = [new Effect(EffectKind.InvestigateFromCounters, Trigger.SelfCountersAdded, 0)] },
+            Island,
+            Body("Gardener", 1, 0) with { Effects = [new Effect(EffectKind.OtherCreatureCounter, Trigger.AnyTokenMade, 1)] },
+            Body("Doubler", 1, 0) with
+            {
+                Effects = [new Effect(EffectKind.DoubleCreatureCounters, Trigger.Continuous, 1) { ActivationCost = new Cost { Generic = 1 } }],
+            },
+        ]);
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: new GoldfishStackPilot { UseCardModels = true });
+        game.Run(default, seat =>
+        {
+            if (game.Turn == 1)
+            {
+                seat.Player.EnterLand(2);
+                foreach (int id in new[] { 1, 3, 4 })
+                {
+                    Assert.True(seat.Player.Hand.Remove(id));
+                    seat.Player.Resolve(id);
+                }
+
+                var investigator = seat.Player.Board.Single(p => p.Id == 1);
+                investigator.PowerCounters = 256;
+                seat.Player.Board.Single(p => p.Id == 4).PowerCounters = 1;
+                seat.Player.Policy.Activate();
+                Assert.Equal(256, investigator.PowerCounters);
+            }
+        });
+    }
+
     [Fact]
     public void Run_TokenCountersWithInvestigate_PicksLegalTargetThatBreaksTheLoop()
     {

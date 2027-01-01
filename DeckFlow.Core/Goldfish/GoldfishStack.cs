@@ -60,6 +60,7 @@ internal sealed class GoldfishStack<T> where T : struct
     private readonly List<Placement> _placements = [];
     private int _activeIndex;
     private int _triggers;
+    internal int RemainingTriggers => _triggerLimit - _triggers;
     private int _actions;
     private int _checks;
     private int _causeId;

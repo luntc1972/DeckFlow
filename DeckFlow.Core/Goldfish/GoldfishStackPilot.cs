@@ -37,6 +37,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     internal Action<int>? BeforePriority { get; init; }
     internal int ActionLimit { get; init; } = GoldfishStack<Item>.DefaultActionLimit;
     internal int TriggerLimit { get; init; } = GoldfishTriggerQueue.Limit;
+    internal int RemainingTriggers => _stack.RemainingTriggers;
     internal int UnusedAnswers => _answers.Count + (_targetResponses?.Count ?? 0);
     internal int LegacyDispatchAttempts { get; private set; }
     internal string? StopReason => _stack?.StopReason;

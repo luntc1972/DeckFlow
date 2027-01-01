@@ -24,6 +24,11 @@ internal static class GoldfishCounterEngineCards
     private const string LonisInvestigate = "Whenever one or more +1/+1 counters are put on Lonis, investigate that many times.";
     private const string LonisClue = "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.";
 
+    // Rosie is a white creature. Hexproof and protection from unrelated colors allow her ability.
+    private static readonly Regex RosieTargetProtection = new(
+        @"(?:^|\n|,\s*)(?:shroud\b|protection from (?:[^\n.]*\bfrom )?(?:white|creatures|everything|all colors|halflings|peasants|legendary creatures|monocolored|mana value [123] or greater)\b)|can't be the target of (?:spells or abilities(?! your opponents control)|nongreen spells or abilities from nongreen sources)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static readonly Regex UnresolvedTargetProtection = new(
         @"(?:^|\n|,\s*)(?:shroud|protection from)\b|can't be the target of spells or abilities",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -187,5 +192,7 @@ internal static class GoldfishCounterEngineCards
 
     /// <summary>Checks whether the permanent can receive the modeled power counter.</summary>
     internal static bool CanTargetForCounter(Permanent source, Permanent target) =>
-        source.Card.Name is not (LonisName or BillName or ExtruderName) || !UnresolvedTargetProtection.IsMatch(target.Card.OracleText);
+        source.Card.Name == "Rosie Cotton of South Lane"
+            ? !RosieTargetProtection.IsMatch(target.Card.OracleText)
+            : source.Card.Name is not (LonisName or BillName or ExtruderName) || !UnresolvedTargetProtection.IsMatch(target.Card.OracleText);
 }

@@ -37,6 +37,7 @@ public static class TableSimulator
         var totals = decks.Select(_ => new SeatTotals()).ToArray();
         var rounds = new int[PodRules.TurnLimit + 1];
         int noResult = 0;
+        int forcedLoopDraws = 0;
         foreach (TableGame game in PlayGames(decks, options, cancellationToken))
         {
             rounds[game.Round]++;
@@ -74,6 +75,10 @@ public static class TableSimulator
             else
             {
                 noResult++;
+                if (game.ForcedLoopDraw)
+                {
+                    forcedLoopDraws++;
+                }
             }
 
             foreach (TableGame.Seat seat in game.Seats)
@@ -163,6 +168,7 @@ public static class TableSimulator
         return new TableReport(options.Games, Array.AsReadOnly(results), (double)noResult / options.Games,
             GoldfishStatistics.Quantile(rounds, options.Games, .5))
         {
+            ForcedLoopDrawShare = (double)forcedLoopDraws / options.Games,
             CardRulesHash = decks[0].CardRules.Hash,
             CardRulesDetails = decks.SelectMany(deck => deck.CardRules.Describe(deck)).Distinct().ToArray(),
             Seed = options.Seed,

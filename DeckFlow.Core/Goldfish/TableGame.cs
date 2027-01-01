@@ -371,6 +371,17 @@ internal sealed partial class TableGame
     internal int Turn { get; private set; }
     internal int Round { get; private set; }
     internal bool Finished { get; private set; }
+    internal bool ForcedLoopDraw { get; private set; }
+
+    internal void DrawForMandatoryLoop()
+    {
+        if (!Finished)
+        {
+            ForcedLoopDraw = true;
+            Finished = true;
+        }
+    }
+
     internal Seat? Winner { get; private set; }
     internal bool WonByWalkingBallista { get; private set; }
     internal bool WonByRepeatableUntapFinish { get; private set; }

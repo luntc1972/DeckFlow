@@ -4,6 +4,8 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Specifies deterministic choices for a scripted simulation.</summary>
 internal sealed record GoldfishScript
 {
+    /// <summary>Desired counter total before redirecting a repeatable investigation to another creature.</summary>
+    internal int? InvestigationCounterGoal { get; init; }
     internal bool KeepDeckOrder { get; init; }
     internal bool KeepOpeningHand { get; init; }
     internal int PlayerSeat { get; init; }

@@ -22,6 +22,9 @@ public sealed record TableReport(int Games, IReadOnlyList<SeatResult> Seats, dou
     /// <summary>Seed used for the table run.</summary>
     public int Seed { get; init; }
 
+    /// <summary>Share of all games drawn by a mandatory loop, included in NoResultShare.</summary>
+    public double ForcedLoopDrawShare { get; init; }
+
     /// <summary>Threat analysis in seat order, when requested.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TableThreatSeat>? Threats { get; init; }

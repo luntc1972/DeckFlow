@@ -66,6 +66,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     private int _used;
 
     internal bool HasRoom => _used < Limit;
+    internal int RemainingTriggers => stackPilot?.RemainingTriggers ?? Limit - _used;
     internal bool IsResolving => _path >= 0;
 
     /// <summary>Charges a table reaction directly without displacing an already reserved cast trigger.</summary>
@@ -101,8 +102,8 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
         return true;
     }
 
-    /// <summary>Each supported Niv draw cycle consumes a library card. Only the direct pair can repeat.</summary>
-    private bool IsRevenantDrawCycle(int path, GoldfishPlayer.Permanent source, int index)
+    /// <summary>Allows direct pairs with a modeled exit or a mandatory loop draw.</summary>
+    private bool IsSupportedCycle(int path, GoldfishPlayer.Permanent source, int index)
     {
         Entry parent = _paths[_path];
         if (index < 0 || parent.EffectIndex < 0 || parent.Parent != path || parent.Controller != _paths[path].Controller)
@@ -112,6 +113,12 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
 
         var previous = parent.Source.Card.Effects[parent.EffectIndex];
         var current = source.Card.Effects[index];
+        if (shared && ((GoldfishPlayer.IsTokenCounter(previous) && GoldfishPlayer.IsCounterInvestigation(current))
+            || (GoldfishPlayer.IsTokenCounter(current) && GoldfishPlayer.IsCounterInvestigation(previous))))
+        {
+            return true;
+        }
+
         bool previousDrain = previous.RequiresDescendEight || (parent.Source.Card.Name == "Sheoldred, the Apocalypse"
             && previous.Trigger == GoldfishCard.Trigger.CardDrawn && previous.Kind == GoldfishCard.EffectKind.LifeGain);
         bool currentDrain = current.RequiresDescendEight || (source.Card.Name == "Sheoldred, the Apocalypse"
@@ -141,7 +148,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             Entry ancestor = _paths[path];
             if (source == ancestor.Source && index == ancestor.EffectIndex)
             {
-                if (IsRevenantDrawCycle(path, source, index))
+                if (IsSupportedCycle(path, source, index))
                 {
                     break;
                 }

@@ -805,6 +805,15 @@ internal sealed class GoldfishPolicy
     // growing creature already hits for a full life total. Ballista can divide its damage.
     private bool ShouldDoubleCounters(TableGame.Seat seat)
     {
+        // Doubling a large investigator creates a separate token trigger for each counter.
+        if (_player.Board.Exists(piece => !piece.Removed && piece.Creature && piece.PowerCounters >= PodRules.StartingLife
+                && GoldfishPlayer.InvestigatesFromCounters(piece))
+            && _player.Board.Exists(piece => !piece.Removed && piece.Card.Effects.Any(effect =>
+                GoldfishPlayer.IsTokenCounter(effect) && piece.IsActive(effect))))
+        {
+            return false;
+        }
+
         // If the damage is already funded, adding counters cannot remove a targeting restriction.
         if (_player.HasWalkingBallista && TableGame.FindBallistaWithDamage(seat) is not null)
         {

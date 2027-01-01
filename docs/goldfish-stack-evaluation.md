@@ -434,3 +434,24 @@ Extruder can also start with Blood, Food or Treasure, including tapped tokens. T
 Each engine now commits once in 5,000 games. In game 3999 the Fourth Doctor and Sarah Jane Smith won through Lonis, Extruder and Altar of the Brood in round 8 on turn 28. They previously won by combat in round 9 on turn 29. The other 4,999 records in each engine matched the preceding checkpoint. Each engine reproduced its own log byte for byte on a second run. No game stopped on a budget or fell back to legacy dispatch.
 
 The Release Goldfish filter passed 2,017 tests. The changed-lines format gate and independent static review passed. The narrow change affects both schedulers. One commitment provides little evidence about broader combo accuracy. The pilot remains opt-in with 1,400 winner differences.
+
+## S4 token and counter loops
+
+When Rosie Cotton of South Lane can put the next counter only on Lonis, Genetics Expert, each investigation creates another compulsory counter. Both table schedulers now record a mandatory loop draw once the investigation resolves with no legal exit and no other modeled trigger that might end the loop. Milling alone does not make an opponent lose. The table report includes these draws in the no-winner share and reports them separately in `ForcedLoopDrawShare`.
+
+With another legal target, the simulation can repeatedly choose Lonis and then redirect the final counter. Walking Ballista is the preferred exit. The internal script can set `InvestigationCounterGoal`. The default target is 256 counters, or 40 with additional token listeners. The policy exits earlier for multiple-token replacements, counter multipliers or a low trigger budget. The model still resolves individual events. Target protection checks cover selected Oracle wording.
+
+### Four-seed replay
+
+Each row covers 5,000 pilot games. Repeated logs matched byte for byte. A trigger-limit stop is incomplete and is excluded from the mandatory draw count.
+
+| Seed | Previous stops | Current stops | Mandatory draws | Catalog commitments |
+| --- | ---: | ---: | ---: | ---: |
+| 12271 | 0 | 0 | 0 | 1 |
+| 24767 | 6 | 3 | 2 | 0 |
+| 49157 | 3 | 2 | 1 | 0 |
+| 98711 | 2 | 1 | 1 | 0 |
+
+Before the loop change, 697 games across the three additional seeds reached a check with all specialized pieces present. Of those, 642 reached an effect check that flagged possible interference. No game was blocked solely by friendly Manufactor, Took or Bilbo replacements. The four confirmed forced loops now end as draws. Six large token chains remain incomplete.
+
+At seed 12271 game 3999 still records the Altar finish in both engines. Compared with the preceding checkpoint, 40 pilot and 39 default games changed winner. The Release Goldfish filter passed 2,033 tests and the changed-lines gate passed. Keep S5 on hold. Review identified a possible missed Ballista kill when the pilot declines further counter doubling with a large Lonis and Rosie. Test whether the remaining trigger budget can support that line before relaxing the policy.

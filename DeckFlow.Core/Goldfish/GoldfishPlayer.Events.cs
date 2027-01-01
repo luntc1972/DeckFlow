@@ -122,7 +122,7 @@ internal sealed partial class GoldfishPlayer
                 Permanent? target = subject;
                 if (effect.Kind is EffectKind.OtherCreatureCounter or EffectKind.TargetCreatureCounter)
                 {
-                    target = PickCounterTarget(source, another: effect.Kind == EffectKind.OtherCreatureCounter);
+                    target = PickCounterTarget(source, effect);
                     if (target is null)
                     {
                         continue;
@@ -425,12 +425,12 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Chooses an eligible creature to receive the supported targeted counter.</summary>
-    private Permanent? PickCounterTarget(Permanent source, bool another)
+    private Permanent? PickCounterTarget(Permanent source, Effect effect)
     {
+        bool another = effect.Kind == EffectKind.OtherCreatureCounter;
+        bool tokenTrigger = Driver is TableGame.Seat && IsTokenCounter(effect);
         Permanent? target = null;
         Permanent? recurring = null;
-        bool tokenTrigger = another && Driver is TableGame.Seat { Game.StackPilot.UseCardModels: true }
-            && source.Card.Effects.Any(effect => effect is { Kind: EffectKind.OtherCreatureCounter, Trigger: Trigger.AnyTokenMade });
         foreach (Permanent candidate in _investigationSnapshot?.CounterTargets ?? Board)
         {
             if ((another && candidate == source) || !candidate.Creature || candidate.Removed
@@ -439,8 +439,8 @@ internal sealed partial class GoldfishPlayer
                 continue;
             }
 
-            // A counter that creates another Clue repeats the token trigger. Prefer a legal exit.
-            if (tokenTrigger && candidate.Card.Effects.Any(effect => effect.Kind == EffectKind.InvestigateFromCounters))
+            // Separate the repeatable target from the creature that ends the sequence.
+            if (tokenTrigger && InvestigatesFromCounters(candidate))
             {
                 recurring ??= candidate;
                 continue;
@@ -452,16 +452,88 @@ internal sealed partial class GoldfishPlayer
 
             if (candidate.Card.Name == "Walking Ballista" && another)
             {
-                return candidate;
-            }
+                if (!tokenTrigger)
+                {
+                    return candidate;
+                }
 
-            if (target is null || candidate.Power > target.Power)
+                // Prefer Ballista for the final counter, after choosing the number of repetitions.
+                target = candidate;
+            }
+            else if (target is null || (candidate.Power > target.Power && (!tokenTrigger || target.Card.Name != "Walking Ballista")))
             {
                 target = candidate;
             }
         }
 
-        return target ?? recurring;
+        if (recurring is not null && (target is null || ShouldRepeatInvestigation(recurring)))
+        {
+            return recurring;
+        }
+
+        return target;
+    }
+
+    internal static bool IsTokenCounter(Effect effect) =>
+        effect is { Kind: EffectKind.OtherCreatureCounter, Trigger: Trigger.AnyTokenMade, Amount: > 0, TokenType: null };
+
+    internal static bool IsCounterInvestigation(Effect effect) =>
+        effect is { Kind: EffectKind.InvestigateFromCounters, Trigger: Trigger.SelfCountersAdded };
+
+    internal static bool InvestigatesFromCounters(Permanent creature) =>
+        creature.Card.Effects.Any(effect => IsCounterInvestigation(effect) && creature.IsActive(effect));
+
+    private bool ShouldRepeatInvestigation(Permanent investigator)
+    {
+        // Resolve each iteration for priority and token listeners. Prefer an immediate exit
+        // when the next counter can fan out into several investigations or token events.
+        // With extra triggers, aim for lethal power against a starting opponent and leave
+        // room for the other abilities that still have to resolve this turn.
+        bool extraTriggers = Board.Exists(piece => !piece.Removed && piece.Card.Effects.Any(effect =>
+            effect.Trigger is Trigger.OtherPermanentEnters or Trigger.TokenBatchEntered or Trigger.TokenMade
+            || (effect.Trigger == Trigger.AnyTokenMade && !IsTokenCounter(effect))));
+        int goal = _script?.InvestigationCounterGoal ?? (extraTriggers ? PodRules.StartingLife : 256);
+        return investigator.PowerCounters < goal && _triggers is { RemainingTriggers: > 32 }
+            && CounterAmount(investigator.Card, 1) == 1 && TookFoodReplacementCount == 0
+            && CountManufactorReplacements() == 0;
+    }
+
+    internal void CheckMandatoryInvestigation(Permanent investigator)
+    {
+        if (Driver is not TableGame.Seat seat || Driver.Finished || investigator.Removed
+            || !investigator.Creature || !Board.Contains(investigator) || !InvestigatesFromCounters(investigator))
+        {
+            return;
+        }
+
+        // Another mandatory token payoff may end the game before the next repetition.
+        // Milling alone does not cause a loss until the next attempted draw.
+        if (Board.Exists(piece => !piece.Removed && piece.Card.Effects.Any(effect =>
+            piece.IsActive(effect) && (effect.Trigger is Trigger.TokenMade or Trigger.AnyTokenMade
+                or Trigger.TokenBatchEntered or Trigger.OtherPermanentEnters)
+            && !IsTokenCounter(effect) && effect.Kind != EffectKind.MillOpponents
+            && (effect.Kind != EffectKind.LifeGain || Board.Exists(listener => !listener.Removed
+                && listener.Card.Effects.Any(payoff => payoff.Trigger == Trigger.LifeGained && listener.IsActive(payoff)))))))
+        {
+            return;
+        }
+
+        foreach (var source in Board)
+        {
+            if (source == investigator || source.Removed
+                || !source.Card.Effects.Any(effect => IsTokenCounter(effect) && source.IsActive(effect))
+                || !GoldfishCounterEngineCards.CanTargetForCounter(source, investigator))
+            {
+                continue;
+            }
+
+            if (!Board.Exists(other => other != source && other.Creature && !other.Removed
+                && GoldfishCounterEngineCards.CanTargetForCounter(source, other) && !InvestigatesFromCounters(other)))
+            {
+                seat.Game.DrawForMandatoryLoop();
+                return;
+            }
+        }
     }
 
     /// <summary>Publishes a creature entry and resolves the queued listeners.</summary>
