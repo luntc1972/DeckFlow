@@ -736,6 +736,12 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Moves cards from the top of the library to hand and queues the applicable draw events.</summary>
     internal void Draw(int count, bool opening = false, int lifeLoss = 0)
     {
+        // A seat can leave during a draw batch. Opponents still observe cards drawn before that loss.
+        if (Driver is TableGame.Seat { Loss: not null })
+        {
+            return;
+        }
+
         int drawn = 0;
         for (int i = 0; i < count; i++)
         {
@@ -805,13 +811,15 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    private bool LandsEnterUntapped => _hasUntappedLands && Board.Exists(source => !source.Removed && source.Card.Effects.Any(effect =>
+        effect.Kind == EffectKind.UntappedLands && source.IsActive(effect)));
+
     /// <summary>Puts a land on the battlefield with its entry tap state and fires landfall.</summary>
     internal void EnterLand(int id, bool forceTapped = false)
     {
         GoldfishCard card = Card(id);
         bool tapped = forceTapped || LandEntersTapped(card);
-        if (tapped && _hasUntappedLands && Board.Exists(source => source.Card.Effects.Any(effect =>
-            effect.Kind == EffectKind.UntappedLands && source.IsActive(effect))))
+        if (tapped && LandsEnterUntapped)
         {
             tapped = false;
         }

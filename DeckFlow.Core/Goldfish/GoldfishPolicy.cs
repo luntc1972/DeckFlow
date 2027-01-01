@@ -697,6 +697,11 @@ internal sealed class GoldfishPolicy
                         break;
                     }
 
+                    if (effect.Kind == EffectKind.Proliferate && !_player.WouldProliferateChangeAnything())
+                    {
+                        break;
+                    }
+
                     if (effect.Kind == EffectKind.SacrificeFoodForDraw)
                     {
                         if (_player.TopCard < 0 || !_player.TryPayTookFood(3))

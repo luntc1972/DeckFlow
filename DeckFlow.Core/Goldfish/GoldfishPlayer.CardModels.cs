@@ -112,7 +112,7 @@ internal sealed partial class GoldfishPlayer
         {
             do
             {
-                if (_models.HasRalModels)
+                if (_models.HasRalModels && Driver is not TableGame.Seat { Loss: not null })
                 {
                     DrawRal(count);
                 }
@@ -135,8 +135,9 @@ internal sealed partial class GoldfishPlayer
                 {
                     break;
                 }
+                // Nested cards already drawn belong to the remaining observers even if the drawer lost.
                 (count, reactions) = next;
-            } while (!Driver.Finished);
+            } while (Driver is TableGame.Seat seat ? !seat.Game.Finished : !Driver.Finished);
         }
         finally
         {

@@ -247,6 +247,96 @@ public sealed class GoldfishOpponentObservationTests
         Assert.Equal(0, owner.Player.TokenCount(GoldfishTokenType.Treasure));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Draw_EliminatedSeat_DoesNotEmitNewDrawEvents(bool stack)
+    {
+        var decks = Create();
+        decks[1] = Deck([Blank], [Splendor]);
+        var pilot = stack ? new GoldfishStackPilot { UseCardModels = true } : null;
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default, _ =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            var drawer = game.Seats[2];
+            var observer = game.Seats[1];
+            Deploy(observer, 1);
+            drawer.Loss = new TableLoss(TableLossCause.Drain, 0, 1);
+
+            drawer.Player.Draw(2);
+            pilot?.FinishModelAction();
+
+            Assert.Equal(0, observer.Player.TokenCount(GoldfishTokenType.Treasure));
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Draw_NestedDrawBeforeLibraryLoss_TriggersOpposingSecondDrawOnce(bool stack)
+    {
+        var wizard = Blank with { Name = "Wizard Class", IsPermanent = true };
+        var listener = Creature("Counter listener", 2) with
+        {
+            Effects = [new GoldfishCard.Effect(GoldfishCard.EffectKind.Draw, GoldfishCard.Trigger.SelfCountersAdded, 2)],
+        };
+        var decks = Create();
+        decks[0] = Deck([Blank], [wizard, listener, .. Enumerable.Repeat(TableAnswerTestDecks.Island, 8)]);
+        decks[1] = Deck([Blank], [Splendor]);
+        var pilot = stack ? new GoldfishStackPilot { UseCardModels = true } : null;
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        var drawer = game.Seats[0];
+        var player = drawer.Player;
+        game.Run(default, _ =>
+        {
+            if (game.Turn == 1)
+            {
+                Deploy(drawer, 1);
+                for (int id = 3; id <= 10; id++)
+                {
+                    player.EnterLand(id);
+                }
+                player.Policy.Activate();
+                Assert.Equal(0, player.Mana.Available);
+                return;
+            }
+            if (game.Turn != 2)
+            {
+                return;
+            }
+
+            Deploy(drawer, 2);
+            Deploy(game.Seats[1], 1);
+            player.MillFromTop(player.Library.Length - 2);
+            int before = player.Hand.Count;
+
+            player.Draw(1);
+            pilot?.FinishModelAction();
+
+            Assert.Equal(TableLossCause.EmptyLibrary, drawer.Loss?.Cause);
+            Assert.Equal(before + 2, player.Hand.Count);
+            var body = Assert.Single(player.Board, piece => piece.Id == 2);
+            if (!stack)
+            {
+                // The legacy queue had already eliminated the drawer before the nested dispatch.
+                Assert.Equal(1, body.PowerCounters);
+            }
+
+            int counters = body.PowerCounters;
+            player.Draw(1);
+            pilot?.FinishModelAction();
+            Assert.Equal(counters, body.PowerCounters);
+            Assert.Equal(1, game.Seats[1].Player.TokenCount(GoldfishTokenType.Treasure));
+        });
+    }
+
     private static GoldfishCardRules LocalRules(params string[] files)
     {
         var folder = Directory.CreateTempSubdirectory();

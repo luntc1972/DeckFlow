@@ -91,7 +91,7 @@ internal sealed partial class GoldfishPlayer
     internal void EnterLandModel(Permanent land)
     {
         int payment = LandEntryLife(land.Card.Name);
-        if (!land.Tapped && payment > 0 && Driver.Life > payment && !_hasUntappedLands)
+        if (!land.Tapped && payment > 0 && Driver.Life > payment && !LandsEnterUntapped)
         {
             Driver.ChangeLife(-payment, checkForLoss: true);
         }
@@ -250,8 +250,7 @@ internal sealed partial class GoldfishPlayer
                     && PayLandAbility(land, 1, ManaColor.Blue):
                     ReturnLandTarget(c => c.Types.HasFlag(CardType.Artifact));
                     break;
-                case "Karn's Bastion" when Board.Exists(p => p.PowerCounters + p.LoyaltyCounters + p.Charge > 0)
-                    && PayLandAbility(land, 4):
+                case "Karn's Bastion" when WouldProliferateChangeAnything() && PayLandAbility(land, 4):
                     Proliferate();
                     break;
                 case "The Shire":

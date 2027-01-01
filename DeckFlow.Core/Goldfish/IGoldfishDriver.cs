@@ -6,6 +6,7 @@ internal interface IGoldfishDriver
     int Turn { get; }
     int OwnTurns { get; }
     int LivingOpponents { get; }
+    bool HasPoisonedOpponent { get; }
     double Life { get; }
     bool Finished { get; }
     bool ShouldHoldAnswers { get; }

@@ -111,6 +111,7 @@ internal sealed partial class TableGame
         }
 
         int IGoldfishDriver.LivingOpponents => _game.Seats.Count(seat => seat != this && seat.Loss is null);
+        bool IGoldfishDriver.HasPoisonedOpponent => _game.Seats.Any(seat => seat != this && seat.Loss is null && seat.Poison > 0);
         int IGoldfishDriver.Turn => _game.Turn;
         double IGoldfishDriver.Life => Life;
         bool IGoldfishDriver.Finished => Loss is not null || _game.Finished;

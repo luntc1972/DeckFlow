@@ -47,6 +47,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
     internal GoldfishRival[] Rivals { get; }
     int IGoldfishDriver.OwnTurns => _ownTurns;
     int IGoldfishDriver.LivingOpponents => HasActiveOpponents ? Rivals.Count(rival => rival.Alive) : 0;
+    bool IGoldfishDriver.HasPoisonedOpponent => Rivals.Any(rival => rival.Alive && rival.Poison > 0);
 
     private bool HasActiveOpponents => Rivals[0].Profile is not null;
     internal GoldfishPlayer? Player => _player;
