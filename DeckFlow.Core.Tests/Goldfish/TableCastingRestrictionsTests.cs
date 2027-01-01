@@ -289,6 +289,46 @@ public sealed class TableCastingRestrictionsTests
         });
     }
 
+    /// <summary>Culling can fund both combo pieces after sacrificing Eidolon.</summary>
+    [Fact]
+    public void CheckCombo_CullingLiftsOwnEidolon_WinsWithBothPieces()
+    {
+        var first = Read("First piece", "Artifact", "", "{B}", 1);
+        var second = Read("Second piece", "Artifact", "", "{B}", 1);
+        var decks = TableTestDecks.Create();
+        decks[2] = Deck([Blank], [first, Swamp, second, Culling, Eidolon()],
+            new GoldfishCombo([first.Name, second.Name]));
+        var game = new TableGame(decks, 7, 0, [2, 0, 3, 1],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true });
+
+        game.Run(default, caster =>
+        {
+            if (caster != game.Seats[2] || game.Turn != 1)
+            {
+                return;
+            }
+
+            GoldfishPlayer player = caster.Player;
+            PrepareMana(player, 1);
+            player.Resolve(5);
+            PrepareHand(player, 1, 3, 4);
+
+            player.Policy.CheckCombo();
+
+            Assert.Equal(1, player.SpellsCastThisTurn);
+
+            player.Policy.CheckCombo();
+
+            Assert.Same(caster, game.Winner);
+            Assert.Equal(TableLossCause.Combo, game.WinCause);
+            Assert.Equal(3, player.SpellsCastThisTurn);
+            Assert.Empty(player.Hand);
+            Assert.Equal(new[] { 1, 2, 3 },
+                player.Board.Where(permanent => !permanent.Removed).Select(permanent => permanent.Id).OrderBy(id => id));
+            Assert.True(Assert.Single(player.Board, permanent => permanent.Id == 2).Tapped);
+        });
+    }
+
     /// <summary>Culling removes its controller's casting restriction before the payoff is cast.</summary>
     [Theory]
     [InlineData(false)]
@@ -418,6 +458,91 @@ public sealed class TableCastingRestrictionsTests
                 Assert.Equal(new[] { 1, 3 }, player.Hand.ToArray());
                 Assert.Contains(player.Board, permanent => permanent.Id == 4 && !permanent.Removed);
             }
+        });
+    }
+
+    /// <summary>Culling's victim leaves a Spirit for Diabolic Intent to sacrifice.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CastNext_CullingVictimLeavesToken_CastsDiabolicIntentToo(bool eidolonInRivalDeck)
+    {
+        var intent = Read("Diabolic Intent", "Sorcery", "As an additional cost to cast this spell, sacrifice a creature.\n"
+            + "Search your library for a card, put that card into your hand, then shuffle.", "{1}{B}", 2);
+        var oligarch = Read("Imperious Oligarch", "Creature — Human Cleric",
+            "Vigilance\nAfterlife 1 (When this creature dies, create a 1/1 white and black Spirit creature token with flying.)",
+            "{W}{B}", 2) with
+        {
+            Power = 2,
+            Toughness = 1
+        };
+        var tutorTarget = RitualPayoff();
+        RunTable([intent, Swamp, Culling, oligarch, .. Enumerable.Repeat(tutorTarget, 5)], 1, (_, caster) =>
+        {
+            GoldfishPlayer player = caster.Player;
+            player.Resolve(4);
+            PrepareHand(player, 1, 3);
+
+            player.Policy.CastNext();
+
+            Assert.Equal(2, player.SpellsCastThisTurn);
+            Assert.Equal(tutorTarget.Name, player.Card(Assert.Single(player.Hand)).Name);
+            var swamp = Assert.Single(player.Board, permanent => !permanent.Removed);
+            Assert.Equal(2, swamp.Id);
+            Assert.True(swamp.Tapped);
+        }, eidolonInRivalDeck ? Eidolon() : null);
+    }
+
+    /// <summary>Only creature tokens from a death listener can pay Diabolic Intent's sacrifice cost.</summary>
+    [Theory]
+    [InlineData("1/1 black Zombie creature", EffectKind.Tokens, 2)]
+    [InlineData("Treasure", EffectKind.Treasure, 0)]
+    public void CastNext_CullingDeathListener_RequiresCreatureTokenForDiabolicIntent(
+        string token, EffectKind expectedKind, int expectedCasts)
+    {
+        var intent = Read("Diabolic Intent", "Sorcery", "As an additional cost to cast this spell, sacrifice a creature.\n"
+            + "Search your library for a card, put that card into your hand, then shuffle.", "{1}{B}", 2);
+        var victim = TableTestDecks.Creature("Plain victim", 1);
+        var listener = Read("Death listener", "Enchantment",
+            $"Whenever a creature you control dies, create a {token} token.", "{B}", 1);
+        Assert.Contains(listener.Effects, effect => effect.Kind == expectedKind && effect.Trigger == Trigger.CreatureDies);
+
+        RunTable([intent, Swamp, Culling, victim, listener, .. Enumerable.Repeat(RitualPayoff(), 5)], 1, (_, caster) =>
+        {
+            GoldfishPlayer player = caster.Player;
+            player.Resolve(4);
+            player.Resolve(5);
+            PrepareHand(player, 1, 3);
+
+            player.Policy.CastNext();
+
+            Assert.Equal(expectedCasts, player.SpellsCastThisTurn);
+        });
+    }
+
+    /// <summary>Culling removes Eidolon so Dark Ritual and the payoff can follow.</summary>
+    [Fact]
+    public void CastNext_CullingAndDarkRitualUnderOwnEidolon_CastsCullingFirst()
+    {
+        var payoff = RitualPayoff() with
+        {
+            CastingCost = new Cost { Generic = 6 },
+            ManaValue = 6,
+        };
+        RunTable([payoff, Swamp, Ritual, Culling, Eidolon()], 1, (_, caster) =>
+        {
+            GoldfishPlayer player = caster.Player;
+            player.Resolve(5);
+            PrepareHand(player, 1, 3, 4);
+
+            player.Policy.CastNext();
+
+            Assert.Equal(3, player.SpellsCastThisTurn);
+            Assert.Empty(player.Hand);
+            var swamp = Assert.Single(player.Board, permanent => permanent.Id == 2 && !permanent.Removed);
+            Assert.True(swamp.Tapped);
+            Assert.DoesNotContain(player.Board, permanent => permanent.Id == 5 && !permanent.Removed);
+            Assert.Single(player.Board, permanent => permanent.Id == 1 && !permanent.Removed);
         });
     }
 

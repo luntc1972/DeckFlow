@@ -749,12 +749,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
             {
                 plan.Add(candidate.Id);
                 var (ritualsAllowed, payoffAllowed) = MayCastRitualPlan(plan, target.Excluded, pending, next);
-                // Another Culling can lift a payoff restriction, but cannot legalize an earlier ritual.
-                if (ritualsAllowed
-                    && ((payoffAllowed && CanPayAfterRituals(target, pending, next))
-                        || ((payoffAllowed || (_trackRitualVictims && player.Driver.ChecksCastingRestrictions))
-                            && remaining > 1 && stepsLeft > 0 && SearchRituals(target, pending, unavailable, next, plan,
-                                SaveRitualBranch(next.Count), remaining - 1, ref stepsLeft))))
+                if (ritualsAllowed && payoffAllowed
+                    && (CanPayAfterRituals(target, pending, next)
+                        || (remaining > 1 && stepsLeft > 0 && SearchRituals(target, pending, unavailable, next, plan,
+                            SaveRitualBranch(next.Count), remaining - 1, ref stepsLeft))))
                 {
                     return true;
                 }

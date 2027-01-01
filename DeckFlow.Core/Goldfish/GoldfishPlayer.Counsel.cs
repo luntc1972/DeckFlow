@@ -106,7 +106,7 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        return false;
+        return !sacrificed.IsEmpty && ForecastsCreatureTokenFromSacrifices(sacrificed);
     }
 
     /// <summary>Whether an active K'rrik can substitute life for black mana.</summary>

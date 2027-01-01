@@ -163,6 +163,33 @@ internal sealed partial class GoldfishPlayer
             ? GoldfishCastForecast.HandExchangeEvents(this, victim.Card, hand.CastId, hand.EarlierDraws,
                 hand.DrawsBefore, additionalCasts, countDraws) : default;
 
+    /// <summary>Checks whether a planned sacrifice leaves a creature token under this player's control.</summary>
+    private bool ForecastsCreatureTokenFromSacrifices(ReadOnlySpan<Permanent> victims)
+    {
+        for (int index = 0; index < victims.Length; index++)
+        {
+            Permanent victim = victims[index];
+            foreach (Permanent source in Board)
+            {
+                if (source.Removed || WasSacrificed(source, victims[..index]) || !CanQueueFrom(source, Trigger.CreatureDies))
+                {
+                    continue;
+                }
+
+                foreach (Effect effect in source.Card.Effects)
+                {
+                    if (effect.Amount > 0 && effect.Kind is (EffectKind.Afterlife or EffectKind.Tokens)
+                        && MatchesQueuedEffect(source, effect, Trigger.CreatureDies, victim))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Counts listeners when a single creature dies, including listeners on that creature.</summary>
     private GoldfishCastForecast.Events ForecastSingleDeath(Permanent victim, GoldfishPlayer pilot, int additionalCasts,
         bool countDraws, GoldfishCastForecast.CrewExchange? exchange)
