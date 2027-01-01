@@ -212,7 +212,7 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
     {
         using var run = CreateRun();
         var page = await RenderRunAsync(run);
-        await ProposalButton(page).ClickAsync(new MouseEventArgs());
+        await page.InvokeAsync(() => ProposalButton(page).ClickAsync(new MouseEventArgs()));
         var invocations = _runner.Invocations.Count;
 
         StoreProposal(run);
@@ -261,7 +261,7 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
     {
         using var run = CreateRun();
         var page = await RenderRunAsync(run);
-        await ProposalButton(page).ClickAsync(new MouseEventArgs());
+        await page.InvokeAsync(() => ProposalButton(page).ClickAsync(new MouseEventArgs()));
         await TickAsync(page);
         var failedRead = _stateReads + 3;
         _beforeStateRead = (_, read) =>
@@ -846,7 +846,7 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         Assert.Equal("Chat", page.Find("#workbench-stage-heading").TextContent);
         Assert.Equal("New", ProposalButton(page).QuerySelector(".badge")?.TextContent);
         Assert.Equal("1 new proposal.", NewProposalNotice(page));
-        await ProposalButton(page).ClickAsync(new MouseEventArgs());
+        await page.InvokeAsync(() => ProposalButton(page).ClickAsync(new MouseEventArgs()));
         Assert.Equal(arrival.Id, page.FindComponent<ProposalCard>().Instance.Proposal.PreviewId);
         AssertNoMarkers(page);
         Assert.Null(NewProposalNotice(page));
@@ -858,7 +858,7 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
     {
         using var run = CreateRun();
         using var page = await RenderRunAsync(run);
-        await ProposalButton(page).ClickAsync(new MouseEventArgs());
+        await page.InvokeAsync(() => ProposalButton(page).ClickAsync(new MouseEventArgs()));
         var arrival = StoreProposal(run);
         await TickAsync(page);
 
@@ -1117,7 +1117,7 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
             AssertRunChangedNotice(page);
         }
 
-        await ProposalButton(page).ClickAsync(new MouseEventArgs());
+        await page.InvokeAsync(() => ProposalButton(page).ClickAsync(new MouseEventArgs()));
         AssertRunChangedNotice(page);
 
         await page.InvokeAsync(() =>
@@ -1454,7 +1454,7 @@ public sealed class AgentWorkbenchFeedTests : BunitContext
         Assert.Equal("Chat", page.Find("#workbench-stage-heading").TextContent);
         AssertFeedControls();
 
-        await ProposalButton(page).ClickAsync(new MouseEventArgs());
+        await page.InvokeAsync(() => ProposalButton(page).ClickAsync(new MouseEventArgs()));
         Assert.Equal("Proposal review", page.Find("#workbench-stage-heading").TextContent);
         AssertFeedControls();
 
