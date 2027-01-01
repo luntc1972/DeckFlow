@@ -771,6 +771,9 @@ public sealed record GoldfishCard
         /// <summary>Whether a team pump applies only to other creatures.</summary>
         public bool ExcludesSource { get; init; }
 
+        /// <summary>Creature subtype required by a team pump, if any.</summary>
+        internal string? CreatureType { get; init; }
+
         /// <summary>Whether lands put onto the battlefield by this effect enter tapped.</summary>
         public bool LandsEnterTapped { get; init; }
 

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
@@ -258,6 +259,7 @@ public static class GoldfishReadingReader
         int power = kind == EffectKind.Tokens ? Number(fields, "power", GoldfishApproximation.AmountCap, path) : 0;
         bool untilEndOfTurn = false;
         bool excludesSource = false;
+        string? creatureType = null;
         if (kind == EffectKind.TeamPump)
         {
             untilEndOfTurn = Text(fields, "duration", path) switch
@@ -267,6 +269,14 @@ public static class GoldfishReadingReader
                 _ => throw Invalid(path + ".duration", "expected until end of turn or lasting"),
             };
             excludesSource = Boolean(fields, "excludesSource", path);
+            if (shipped)
+            {
+                creatureType = Text(fields, "creatureType", path);
+                if (!Regex.IsMatch(creatureType, @"\A\p{Lu}\p{L}*(?:['’-]\p{L}+)*\z"))
+                {
+                    throw Invalid(path + ".creatureType", "expected one creature type starting with a capital letter");
+                }
+            }
         }
 
         bool reducer = kind == EffectKind.SpellsCostLess;
@@ -318,6 +328,7 @@ public static class GoldfishReadingReader
             ActivationCost = cost,
             ActivationTaps = taps,
             ExcludesSource = excludesSource,
+            CreatureType = creatureType,
         };
     }
 

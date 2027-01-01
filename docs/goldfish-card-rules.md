@@ -46,6 +46,27 @@ The pilot chooses to search. Both types must match the same card. An artifact th
 - The optional folder accepts top-level JSON files, one file per card, up to 64 KiB per file. A replacement of a bundled card must cover its bundled lines. To turn the card’s rules off entirely use `{"card":"The Seriema","enabled":false}`. Removing that file restores the embedded selection on the next invocation.
 - `--no-ai-cards` controls saved readings separately. `--ai-cards` imports and saves readings. `--card-rules` selects local files for the current command.
 
+## Embedded creature bonuses
+
+To add another continuous bonus for a single creature type, add a JSON file under `DeckFlow.Core/Goldfish/CardRules/` and rebuild. The project embeds every JSON file in that directory. Use the exact card name and one otherwise unread Oracle line. For example, `imperious-perfect.json` contains
+
+```json
+[
+  {
+    "card": "Imperious Perfect",
+    "line": "Other Elves you control get +1/+1.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "teamPump", "trigger": "continuous", "amount": 1, "duration": "lasting", "excludesSource": true, "creatureType": "Elf"}
+    ]
+  }
+]
+```
+
+Use the singular subtype from the type line, such as `Elf` for “Elves”. The amount adds equally to power and toughness. Set `excludesSource` to true for “other”. Two Imperious Perfects each boost the other. Removing one ends only its own bonus. The simulator checks the creature’s recorded subtypes and recognizes changeling.
+
+This one-entry array is for embedded files. The local `--card-rules` folder still uses the object format above. Run the `GoldfishShippedRulesTests` cases when adding a card and check that the one-deck report changes only where expected.
+
 ## Transmute
 
 No JSON file is needed. The simulator recognizes one standalone front-face line after removing reminder text. It supports `Transmute {1}{U}{U}`, `Transmute {1}{U}{B}` and `Transmute {1}{B}{B}`. A card name alone does not grant the ability. Other costs, duplicate Transmute lines and abilities that require Station counters are outside this model.

@@ -73,7 +73,7 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
 
         var when = (effect.Kind, effect.Trigger) switch
         {
-            (EffectKind.SpellsCostLess, Trigger.Continuous) => GoldfishRuleEvent.Continuous,
+            (EffectKind.SpellsCostLess or EffectKind.TeamPump, Trigger.Continuous) => GoldfishRuleEvent.Continuous,
             (EffectKind.Food, Trigger.Resolution) => GoldfishRuleEvent.Enters,
             _ => throw new FormatException("Unsupported shipped effect or trigger."),
         };

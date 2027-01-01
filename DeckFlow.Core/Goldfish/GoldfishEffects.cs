@@ -538,5 +538,7 @@ internal static class GoldfishEffects
     /// <summary>Checks whether the permanent is among the targets of the modeled pump.</summary>
     private static bool PumpApplies(Effect effect, GoldfishPlayer.Permanent creature, GoldfishPlayer.Permanent? source) =>
         (!effect.ExcludesSource || creature != source)
-        && (!effect.SpacecraftOnly || (creature.Creature && creature.Card.Types.HasFlag(CardType.Spacecraft)));
+        && (!effect.SpacecraftOnly || (creature.Creature && creature.Card.Types.HasFlag(CardType.Spacecraft)))
+        && (effect.CreatureType is not { } creatureType
+            || (creature.Creature && GoldfishWinota.IsCreatureType(creature.Card, creatureType)));
 }

@@ -74,10 +74,91 @@ public sealed class GoldfishShippedRulesTests
         });
     }
 
-    [Fact]
-    public void Read_ExactEmbeddedDiscount_RemainsUnavailableToLocalAndPublicReaders()
+    [Theory]
+    [InlineData("Corsair Captain", "Pirate", "Other Pirates you control get +1/+1.", 1, false)]
+    [InlineData("Corsair Captain", "Pirate", "Other Pirates you control get +1/+1.", 1, true)]
+    [InlineData("Imperious Perfect", "Elf", "Other Elves you control get +1/+1.", 1, false)]
+    [InlineData("Imperious Perfect", "Elf", "Other Elves you control get +1/+1.", 1, true)]
+    [InlineData("Legion Lieutenant", "Vampire", "Other Vampires you control get +1/+1.", 1, false)]
+    [InlineData("Legion Lieutenant", "Vampire", "Other Vampires you control get +1/+1.", 1, true)]
+    [InlineData("Crucible of Fire", "Dragon", "Dragon creatures you control get +3/+3.", 3, false)]
+    [InlineData("Crucible of Fire", "Dragon", "Dragon creatures you control get +3/+3.", 3, true)]
+    public void Resolve_TypedPump_AffectsMatchingCreaturesOnlyWhileSourceRemains(string name, string subtype, string line, int amount, bool stack)
     {
-        const string file = "foundry-inspector.json";
+        bool captain = name == "Corsair Captain";
+        bool enchantment = name == "Crucible of Fire";
+        string type = enchantment ? "Enchantment" : $"Creature — {subtype}";
+        string text = captain ? $"When this creature enters, create a Treasure token.\n{line}" : line;
+        bool perfect = name == "Imperious Perfect";
+        if (perfect)
+        {
+            text += "\n{G}, {T}: Create a 1/1 green Elf Warrior creature token.";
+        }
+        var deck = Profile(Card(name, type, text, "{2}", 2));
+        var source = deck.Library.Single(c => c.Name == name) with { Power = 2, Toughness = 2 };
+        var pump = Assert.Single(source.Effects, effect => effect.Kind == EffectKind.TeamPump);
+        Assert.Equal(!enchantment, pump.ExcludesSource);
+        Assert.All(source.Lines, detail => Assert.Equal(GoldfishLineStatus.Read, detail.Status));
+
+        var matching = TableAnswerTestDecks.Body("Matching", 2, 2) with { CreatureSubtypes = [subtype], Toughness = 3 };
+        var other = matching with { Name = "Other", CreatureSubtypes = ["Human"] };
+        var changeling = other with { Name = "Shapeshifter", OracleText = "Changeling" };
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [source, matching, other, changeling, perfect ? source : Blank]);
+        bool checkedBoard = false;
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true },
+            stackPilot: stack ? new GoldfishStackPilot { UseCardModels = true } : null);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            var player = active.Player;
+            for (int id = 1; id <= 4; id++)
+            {
+                player.Hand.Remove(id);
+                player.Resolve(id);
+            }
+
+            Assert.Equal(captain ? 1 : 0, player.ResourceTokenCount(GoldfishTokenType.Treasure));
+            var lord = player.Board.Single(p => p.Card.Name == name);
+            var target = player.Board.Single(p => p.Card.Name == matching.Name);
+            Assert.Equal(2, GoldfishEffects.Power(player, lord));
+            Assert.Equal(2 + amount, GoldfishEffects.Power(player, target));
+            Assert.Equal(3 + amount, GoldfishEffects.Toughness(player, target));
+            Assert.Equal(2, GoldfishEffects.Power(player, player.Board.Single(p => p.Card.Name == other.Name)));
+            Assert.Equal(2 + amount, GoldfishEffects.Power(player, player.Board.Single(p => p.Card.Name == changeling.Name)));
+            if (perfect)
+            {
+                player.Hand.Remove(5);
+                player.Resolve(5);
+                var second = player.Board.Single(p => p.Id == 5);
+                Assert.Equal(3, GoldfishEffects.Power(player, lord));
+                Assert.Equal(3, GoldfishEffects.Power(player, second));
+                var tokenEffect = Assert.Single(source.Effects, effect => effect.Kind == EffectKind.Tokens);
+                GoldfishEffects.ApplyEffect(player, tokenEffect, lord);
+                var elf = player.Board.Single(p => p.Card.CreatureSubtypes.Contains("Warrior"));
+                Assert.Equal(3, GoldfishEffects.Power(player, elf));
+                player.Remove(second);
+                Assert.Equal(2, GoldfishEffects.Power(player, elf));
+            }
+
+            player.Remove(lord);
+            Assert.Equal(2, GoldfishEffects.Power(player, target));
+            Assert.Equal(3, GoldfishEffects.Toughness(player, target));
+            checkedBoard = true;
+        });
+        Assert.True(checkedBoard);
+    }
+
+    [Theory]
+    [InlineData("foundry-inspector.json")]
+    [InlineData("imperious-perfect.json")]
+    public void Read_ExactEmbeddedEffect_RemainsUnavailableToLocalAndPublicReaders(string file)
+    {
         using var stream = typeof(GoldfishCardRules).Assembly.GetManifestResourceStream("DeckFlow.Core.Goldfish.CardRules." + file)!;
         using var reader = new StreamReader(stream);
         var result = GoldfishReadingReader.Read(reader.ReadToEnd());
@@ -88,6 +169,28 @@ public sealed class GoldfishShippedRulesTests
         var errors = new List<string>();
         new GoldfishCardRuleReader(file, errors).Read(stream, local: true);
         Assert.NotEmpty(errors);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("elf")]
+    [InlineData("Elf Warrior")]
+    public void Read_InvalidEmbeddedPumpSubtype_RejectsReading(string? subtype)
+    {
+        const string file = "imperious-perfect.json";
+        using var original = typeof(GoldfishCardRules).Assembly.GetManifestResourceStream("DeckFlow.Core.Goldfish.CardRules." + file)!;
+        var json = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+        var effect = json[0]!["effects"]![0]!.AsObject();
+        effect.Remove("creatureType");
+        if (subtype is not null)
+        {
+            effect["creatureType"] = subtype;
+        }
+
+        using var stream = new MemoryStream(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(json));
+        var errors = new List<string>();
+        Assert.Null(new GoldfishCardRuleReader(file, errors).Read(stream, local: false));
+        Assert.Contains("creatureType", Assert.Single(errors));
     }
 
     [Fact]

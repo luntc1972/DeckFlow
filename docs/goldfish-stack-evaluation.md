@@ -475,3 +475,9 @@ Four files overlap existing pilot rules and seven have named handlers. The remai
 ### Replays
 
 All 20,000 pilot games across seeds 12271, 24767, 49157 and 98711 finished, including four mandatory draws. The default ran 5,000 games at 12271. Each run repeated byte for byte. At the shared seed, the pilot changed 31 winners and the default changed two relative to the preceding checkpoint. The engines differed on 1,402 winners or winner statuses. Game 3999 remained the only catalog commitment per engine. The Release Goldfish filter passed 2,094 tests and changed-lines formatting passed. Keep S5 on hold pending broader accuracy evidence.
+
+### Creature type bonuses
+
+Four more embedded files match `5261dcdf0` byte for byte. Corsair Captain, Imperious Perfect and Legion Lieutenant give other Pirates, Elves and Vampires respectively +1/+1. Crucible of Fire gives Dragons +3/+3. The shared power and toughness calculation checks active sources, the creature’s recorded subtypes and changeling. See [embedded creature bonuses](goldfish-card-rules.md#embedded-creature-bonuses) for the JSON format.
+
+This brings the imported total to 11 of 37 files. Four already have pilot definitions, seven have native handlers and 15 still need support. The four new cards are absent from the replay decks. Tests resolve the cards directly in tables configured with and without the stack pilot. They check a separate Treasure trigger, two copies of Imperious Perfect, an Elf Warrior token and removal of a bonus source. They do not cover casting these cards through the stack. Only the rules digest changed in the stored one-deck report. This adds card coverage without changing the decision to hold S5.
