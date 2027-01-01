@@ -295,6 +295,44 @@ public sealed class TableChosenSweepTests
         Assert.True(verified);
     }
 
+    [Theory]
+    [InlineData(Deluge)]
+    [InlineData(Dreams)]
+    [InlineData(Crux)]
+    public void Run_ChosenSweep_OmitsCardFromUnreadList(string name)
+    {
+        GoldfishDeck[] decks = Create();
+        decks[0] = Deck([Blank], [Sweep(name), Land]);
+
+        var seat = TableSimulator.Run(decks, new TableOptions { Games = 100, Seed = 7 }).Seats[0];
+
+        Assert.DoesNotContain(name, seat.UnmodelledCards);
+    }
+
+    [Theory]
+    [InlineData(Deluge)]
+    [InlineData(Dreams)]
+    [InlineData(Crux)]
+    public void FromDeck_ChosenSweep_ReportsSupportedInteraction(string name)
+    {
+        var explanation = TableDeckExplanation.FromDeck(Deck([Blank], [Sweep(name)]));
+
+        Assert.True(Assert.Single(explanation.InteractionCards, card => card.Name == name).Supported);
+    }
+
+    [Fact]
+    public void Run_UnsupportedTargeting_ReportsUnreadAndUnsupportedInteraction()
+    {
+        var spell = Profile(Card("Fixture removal", "Instant", "Destroy target tapped creature.", "{1}{B}", 2)).Library[0];
+        GoldfishDeck[] decks = Create();
+        decks[0] = Deck([Blank], [spell, Land]);
+
+        var seat = TableSimulator.Run(decks, new TableOptions { Games = 100, Seed = 7 }).Seats[0];
+
+        Assert.Contains(spell.Name, seat.UnmodelledCards);
+        Assert.False(Assert.Single(seat.Explanation!.InteractionCards, card => card.Name == spell.Name).Supported);
+    }
+
     /// <summary>Provides white, blue, red and black sources for the test spells.</summary>
     private static GoldfishCard[] ManaLands =>
     [

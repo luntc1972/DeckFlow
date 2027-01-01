@@ -6,13 +6,34 @@ namespace DeckFlow.Core.Goldfish;
 internal static class TableChosenSweep
 {
     /// <summary>Checks whether the spell needs a selected sweep mode.</summary>
-    internal static bool IsSpecial(GoldfishCard card) => IsVariable(card) || IsCrux(card);
+    internal static bool IsSpecial(GoldfishCard card) => GetKind(card) != SweepKind.None;
 
     /// <summary>Checks whether the spell sweeps either Dragons or other creatures.</summary>
-    internal static bool IsCrux(GoldfishCard card) => card.Name == "Crux of Fate";
+    internal static bool IsCrux(GoldfishCard card) => GetKind(card) == SweepKind.DragonChoice;
 
     /// <summary>Checks whether the spell pays a chosen amount as an additional cost.</summary>
-    internal static bool IsVariable(GoldfishCard card) => card.Name is "Toxic Deluge" or "Sickening Dreams";
+    internal static bool IsVariable(GoldfishCard card) => GetKind(card) is SweepKind.LifePayment or SweepKind.Discard;
+
+    /// <summary>Describes the additional cost or choice and the resulting sweep.</summary>
+    internal static string? Describe(GoldfishCard card) => GetKind(card) switch
+    {
+        SweepKind.DragonChoice => "destroy all Dragon creatures or all non-Dragon creatures",
+        SweepKind.LifePayment => "pay X life to give all creatures -X/-X until end of turn",
+        SweepKind.Discard => "discard X cards to deal X damage to each creature and each player",
+        _ => null,
+    };
+
+    /// <summary>Identifies the special sweep by its cost or choice.</summary>
+    private static SweepKind GetKind(GoldfishCard card) => card.Name switch
+    {
+        "Crux of Fate" => SweepKind.DragonChoice,
+        "Toxic Deluge" => SweepKind.LifePayment,
+        "Sickening Dreams" => SweepKind.Discard,
+        _ => SweepKind.None,
+    };
+
+    /// <summary>Distinguishes the special sweep effects.</summary>
+    private enum SweepKind { None, DragonChoice, LifePayment, Discard }
 
     /// <summary>Chooses a sweep using the same board test as fixed sweepers.</summary>
     internal static TableRemoval.Target Choose(TableGame.Seat caster, GoldfishCard card)
@@ -74,7 +95,7 @@ internal static class TableChosenSweep
             return default;
         }
 
-        bool dreams = card.Name == "Sickening Dreams";
+        bool dreams = GetKind(card) == SweepKind.Discard;
         int cap = dreams ? 3 : 4;
         // Abstract rivals have no creature sizes, so only a full sweep can clear their boards.
         int minimum = caster is null ? cap : 1;

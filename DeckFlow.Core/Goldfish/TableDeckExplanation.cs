@@ -95,7 +95,7 @@ public sealed record TableDeckExplanation(
             return new(card.Name, "counterspell", TableCounterspell.IsSupported(card));
         }
 
-        string? role = card.TableInteraction.Kind switch
+        string? role = TableChosenSweep.Describe(card) ?? (card.TableInteraction.Kind switch
         {
             TableRemoval.Kind.Targeted => "targeted removal",
             TableRemoval.Kind.Sweep => "board clear",
@@ -107,7 +107,7 @@ public sealed record TableDeckExplanation(
             _ when card.OracleText.Split(['.', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
                 .Any(GoldfishAnswerWording.IsRemoval) => "targeted removal",
             _ => null,
-        };
-        return role is null ? null : new(card.Name, role, card.TableInteraction.IsSupported);
+        });
+        return role is null ? null : new(card.Name, role, TableRemoval.SupportsInteraction(card));
     }
 }

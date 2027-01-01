@@ -38,6 +38,10 @@ internal static class TableRemoval
 
     internal enum Kind { None, Unsupported, Targeted, Sweep, PlayerBounce, OpponentsBounce }
 
+    /// <summary>Checks whether the table simulator supports the card's removal effect.</summary>
+    internal static bool SupportsInteraction(GoldfishCard card) =>
+        card.TableInteraction.IsSupported || TableChosenSweep.IsSpecial(card);
+
     [Flags]
     internal enum Victims { None = 0, Creature = 1, Artifact = 2, Enchantment = 4, Planeswalker = 8, Land = 16, Nonland = 32, Any = 64 }
 

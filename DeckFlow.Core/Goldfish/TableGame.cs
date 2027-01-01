@@ -248,7 +248,7 @@ internal sealed partial class TableGame
 
         /// <summary>Reports whether this table driver supports the card's interaction.</summary>
         bool IGoldfishDriver.SupportsInteraction(GoldfishCard card) =>
-            card.TableInteraction.IsSupported || TableChosenSweep.IsSpecial(card);
+            TableRemoval.SupportsInteraction(card);
         /// <summary>Checks whether the card is playable for this seat in the current state.</summary>
         bool IGoldfishDriver.CanPlay(GoldfishCard card) =>
             card.TableInteraction.Fallback != TableRemoval.Modal.None || TableChosenSweep.IsSpecial(card)

@@ -19,7 +19,7 @@ internal sealed class TableRecordedGames
 
     /// <summary>Captures the outcome and tracked card observations for a completed game.</summary>
     internal static TableRecordedGames Record(IReadOnlyList<GoldfishDeck> decks, bool[][] eligible, int seed,
-        int firstGame, int gameCount, int workers, CancellationToken cancellationToken)
+        int firstGame, int gameCount, int workers, bool enableRepeatableUntapFinish, CancellationToken cancellationToken)
     {
         byte[][] chunks = TableGameRunner.Run(firstGame, gameCount, workers, cancellationToken, (start, count, token) =>
         {
@@ -42,7 +42,7 @@ internal sealed class TableRecordedGames
                     nextBySeat[seat] = offset + 1 + seat * CardsPerSeat;
                 }
 
-                var game = new TableGame(decks, seed, start + row);
+                var game = new TableGame(decks, seed, start + row, enableRepeatableUntapFinish: enableRepeatableUntapFinish);
                 game.Run(token, recordEarly: RecordCard);
                 rows[offset] = (byte)((game.Winner?.Position ?? -1) + 1);
             }
