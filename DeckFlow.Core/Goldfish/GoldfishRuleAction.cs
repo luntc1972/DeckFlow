@@ -15,6 +15,7 @@ internal enum GoldfishOperation
     Recruit,
     GrantIndestructible,
     AddPowerPerArtifact,
+    ShippedEffect,
 }
 
 internal enum GoldfishSourceCounter

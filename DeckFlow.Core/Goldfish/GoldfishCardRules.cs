@@ -214,6 +214,7 @@ public sealed class GoldfishCardRules
         }
 
         var rules = new List<GoldfishCardRule>();
+        bool emittedEffect = false;
         var lines = card.Lines.ToArray();
         var baseline = card.WithoutNewRemoval?.FrontLines.ToArray();
         for (int i = 0; i < definition.Rules.Length; i++)
@@ -286,7 +287,21 @@ public sealed class GoldfishCardRules
                 throw Invalid("existing generic effect, search or land-ramp owner, or line is not wholly unread");
             }
 
-            rules.Add(rule with { MinimumCharge = line.MinimumCharge });
+            if (rule.Actions[0] is { Action: GoldfishOperation.ShippedEffect, Effect: { } effect })
+            {
+                // Keep a single runtime owner. The existing cost and resolution paths read Effects.
+                card = card with
+                {
+                    Effects = [.. card.Effects, effect with { MinimumCharge = line.MinimumCharge }],
+                    EffectLineIndexes = [.. card.EffectLineIndexes, index],
+                };
+                emittedEffect = true;
+            }
+            else
+            {
+                rules.Add(rule with { MinimumCharge = line.MinimumCharge });
+            }
+
             string text = token ? rule.Line : line.Text;
             lines[index] = line with { Text = text, Status = GoldfishLineStatus.Read };
             if (baseline is not null)
@@ -298,7 +313,7 @@ public sealed class GoldfishCardRules
                 new($"{definition.Path} rules[{i}].line — {card.Name}: {why} (\"{rule.Line}\").");
         }
 
-        return rules.Count == 0 ? card : card with
+        return rules.Count == 0 && !emittedEffect ? card : card with
         {
             IsModelled = true,
             SimulationNote = card.SimulationNote is { } note ? $"{note} {definition.Note}" : definition.Note,
@@ -340,6 +355,17 @@ public sealed class GoldfishCardRules
             foreach (var rule in d.Rules)
             {
                 var bound = card.Rules.FirstOrDefault(r => r.Line == rule.Line);
+                if (rule.Actions[0].Action == GoldfishOperation.ShippedEffect)
+                {
+                    foreach (int index in card.EffectLineIndexes)
+                    {
+                        if (index >= 0 && GoldfishReadingReader.NormalizeLine(card.Lines[index].Text) == rule.Line)
+                        {
+                            bound = rule with { MinimumCharge = card.Lines[index].MinimumCharge };
+                            break;
+                        }
+                    }
+                }
                 string modes = rule.When is GoldfishRuleEvent.OpponentCastsSpell
                     or GoldfishRuleEvent.OpponentSearchesLibrary or GoldfishRuleEvent.OpponentDrawsSecondCard
                     || (rule.When == GoldfishRuleEvent.CastSpell && rule.Controller == "opponent") ? "table only" : "solo and table";

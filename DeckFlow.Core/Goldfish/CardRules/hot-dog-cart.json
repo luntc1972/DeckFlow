@@ -1,0 +1,10 @@
+[
+  {
+    "card": "Hot Dog Cart",
+    "line": "When this artifact enters, create a Food token.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "food", "trigger": "resolution", "amount": 1}
+    ]
+  }
+]

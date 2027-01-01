@@ -1,0 +1,10 @@
+[
+  {
+    "card": "Foundry Inspector",
+    "line": "Artifact spells you cast cost {1} less to cast.",
+    "outcome": "effects",
+    "effects": [
+      {"kind": "spellsCostLess", "trigger": "continuous", "amount": 1, "spells": "artifact"}
+    ]
+  }
+]

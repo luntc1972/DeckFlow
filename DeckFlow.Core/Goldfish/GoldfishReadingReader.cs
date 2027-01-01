@@ -131,7 +131,7 @@ public static class GoldfishReadingReader
     }
 
     /// <summary>Parses and validates a single Oracle-line reading and its declared outcome.</summary>
-    private static GoldfishReading ReadEntry(JsonElement entry, string path, int entryIndex)
+    internal static GoldfishReading ReadEntry(JsonElement entry, string path, int entryIndex, bool shipped = false)
     {
         var fields = Fields(entry, path);
         string card = Text(fields, "card", path).Trim();
@@ -159,7 +159,7 @@ public static class GoldfishReadingReader
 
             foreach (JsonElement effect in array.EnumerateArray())
             {
-                effects.Add(ReadEffect(effect, $"{effectsPath}[{effects.Count}]", approximate));
+                effects.Add(ReadEffect(effect, $"{effectsPath}[{effects.Count}]", approximate, shipped));
             }
         }
 
@@ -203,7 +203,7 @@ public static class GoldfishReadingReader
     }
 
     /// <summary>Parses an effect and validates its trigger, options, and limits.</summary>
-    private static Effect ReadEffect(JsonElement entry, string path, bool approximate)
+    private static Effect ReadEffect(JsonElement entry, string path, bool approximate, bool shipped)
     {
         var fields = Fields(entry, path);
         string triggerName = Text(fields, "trigger", path);
@@ -213,7 +213,8 @@ public static class GoldfishReadingReader
         }
 
         string kindName = Text(fields, "kind", path);
-        if (!EffectKinds.TryGetValue(kindName, out var kindEntry) || (kindEntry.ApproximateOnly && !approximate))
+        if (!EffectKinds.TryGetValue(kindName, out var kindEntry)
+            || (kindEntry.ApproximateOnly && !approximate && !(shipped && kindEntry.Kind is EffectKind.Food or EffectKind.SpellsCostLess)))
         {
             throw Invalid(path + ".kind", "unknown effect kind");
         }

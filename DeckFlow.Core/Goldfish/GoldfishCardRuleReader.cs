@@ -27,6 +27,11 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
             int start = bytes.AsSpan(0, length).StartsWith(Encoding.UTF8.Preamble) ? 3 : 0;
             using var document = JsonDocument.Parse(bytes.AsMemory(start, length - start), new() { MaxDepth = 16 });
             JsonElement root = document.RootElement;
+            if (!local && root.ValueKind == JsonValueKind.Array)
+            {
+                return ReadShipped(root);
+            }
+
             Fields(root, "", "card", "note", "enabled", "rules");
             string card = Text(root, "card", "");
             bool enabled = Flag(root, "enabled", "") ?? true;
@@ -41,19 +46,51 @@ internal sealed class GoldfishCardRuleReader(string path, List<string> errors)
                 }
             }
 
-            using var buffer = new MemoryStream();
-            using (var writer = new Utf8JsonWriter(buffer))
-            {
-                WriteCanonical(root, writer);
-            }
-
-            return new(path, card, note, enabled, rules, Convert.ToHexString(SHA256.HashData(buffer.ToArray())), local);
+            return new(path, card, note, enabled, rules, Digest(root), local);
         }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
         {
             errors.Add($"{path} — invalid JSON: {ex.Message}");
             return null;
         }
+    }
+
+    // Embedded reading arrays are compiler inputs only. Do not extend the public or local reading contract.
+    private Definition ReadShipped(JsonElement root)
+    {
+        if (root.GetArrayLength() != 1)
+        {
+            throw new FormatException("Expected exactly one shipped reading.");
+        }
+
+        var reading = GoldfishReadingReader.ReadEntry(root[0], "$[0]", 0, shipped: true);
+        string line = GoldfishCardProfiler.RuleLine(reading.Line);
+        if (reading.Outcome != GoldfishReadingOutcome.Effects || line.Length == 0 || reading.Card.Length == 0
+            || reading.Effects is not [var effect])
+        {
+            throw new FormatException("Expected one exact effect for a named card and printed line.");
+        }
+
+        var when = (effect.Kind, effect.Trigger) switch
+        {
+            (EffectKind.SpellsCostLess, Trigger.Continuous) => GoldfishRuleEvent.Continuous,
+            (EffectKind.Food, Trigger.Resolution) => GoldfishRuleEvent.Enters,
+            _ => throw new FormatException("Unsupported shipped effect or trigger."),
+        };
+        var action = new GoldfishRuleAction(GoldfishOperation.ShippedEffect) { Effect = effect };
+        var rule = new GoldfishCardRule(line, when, null, [action]);
+        return new(path, reading.Card, reading.Line, true, [rule], Digest(root), false);
+    }
+
+    private static string Digest(JsonElement root)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            WriteCanonical(root, writer);
+        }
+
+        return Convert.ToHexString(SHA256.HashData(buffer.ToArray()));
     }
 
     private GoldfishCardRule Rule(JsonElement element, string at)
