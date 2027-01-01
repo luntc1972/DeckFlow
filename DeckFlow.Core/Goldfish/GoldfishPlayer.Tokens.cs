@@ -347,7 +347,7 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        bool queued = QueueAltarTokenEntries(counts);
+        bool queued = QueueResourceEntries(counts);
         bool created = false;
         for (int index = 0; index < counts.Length; index++)
         {

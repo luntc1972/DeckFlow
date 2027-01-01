@@ -57,7 +57,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Creates Clues for the requested investigations and applies their creation events.</summary>
     internal void Investigate(int count)
     {
-        if (count <= 1 || (!_hasAnyTokenEvents && !_hasTokenEvents && !_hasAltarEntryEvents && !HasTokenBatchEvents
+        if (count <= 1 || (!_hasAnyTokenEvents && !_hasTokenEvents && !_hasOtherPermanentEntryEvents && !HasTokenBatchEvents
             && TookFoodReplacementCount == 0))
         {
             MakeTokens(GoldfishTokenType.Clue, count);

@@ -16,8 +16,8 @@ internal interface IGoldfishDriver
 
     /// <summary>Records a loss when the player attempts to draw from an empty library.</summary>
     void EmptyLibrary();
-    /// <summary>Mills opponents for the eligible permanent entries seen by Altar of the Brood.</summary>
-    void MillAltarOpponents(int count) { }
+    /// <summary>Mills opponents for the eligible permanent entries under your control.</summary>
+    void MillOpponents(int count) { }
 
     /// <summary>Routes the player's discard event to the appropriate triggered abilities.</summary>
     void CardsDiscarded(GoldfishPlayer player, int count) => player.QueueDiscardTriggers(count, own: true);

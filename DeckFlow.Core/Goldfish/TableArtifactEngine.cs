@@ -10,7 +10,6 @@ internal sealed partial class TableGame
     private const string LonisName = "Lonis, Genetics Expert";
     private const string ExtruderName = "Extruder";
     private const string ManufactorName = "Academy Manufactor";
-    private const string AltarName = "Altar of the Brood";
 
     private static readonly Regex UnresolvedMill = new(
         @"\b(?:graveyard from (?:anywhere|[^.\n]*library)|would be put into [^.\n]*graveyard|is milled|are milled)\b",
@@ -32,9 +31,9 @@ internal sealed partial class TableGame
             yield return payoff;
         }
 
-        if (cards.Any(IsMillAltar))
+        foreach (string payoff in EntryMillPayoffs(cards))
         {
-            yield return AltarName;
+            yield return payoff;
         }
     }
 
@@ -47,9 +46,15 @@ internal sealed partial class TableGame
     private static bool IsExtruder(GoldfishCard card) => card.Name == ExtruderName && card.IsCreature
         && card.Types.HasFlag(CardType.Artifact) && HasOracleLine(card, "Sacrifice an artifact: Put a +1/+1 counter on target creature.");
 
-    /// <summary>Identifies Altar of the Brood by its artifact type and exact milling ability.</summary>
-    private static bool IsMillAltar(GoldfishCard card) => card.Name == AltarName && card.Types.HasFlag(CardType.Artifact)
-        && HasOracleLine(card, "Whenever another permanent you control enters, each opponent mills a card.");
+    // The finite shortcut budgets one card per permanent. Other mill rates need a different bound.
+    private static bool IsEntryMill(GoldfishCard card) => card.IsPermanent && card.Effects.Any(effect => effect is
+    { Trigger: Trigger.OtherPermanentEnters, Kind: EffectKind.MillOpponents, Amount: 1, MinimumCharge: 0 });
+
+    private static IEnumerable<string> EntryMillPayoffs(IReadOnlyList<GoldfishCard> cards) =>
+        cards.Where(IsEntryMill).Select(card => card.Name).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    private static Permanent? FindEntryMill(GoldfishPlayer player, string name) =>
+        player.Board.Find(piece => !piece.Removed && piece.Card.Name == name && IsEntryMill(piece.Card));
 
     /// <summary>Requires a live Extruder that entered this turn or survived after paying Echo.</summary>
     private bool IsUsableExtruder(Permanent piece) => piece.Creature && !piece.Removed && IsExtruder(piece.Card)
@@ -67,9 +72,9 @@ internal sealed partial class TableGame
 
         Permanent? lonis = player.Board.Find(piece => piece.Creature && !piece.Removed && IsLonis(piece.Card));
         Permanent? extruder = player.Board.Find(IsUsableExtruder);
-        bool mill = payoff == AltarName;
-        Permanent? converter = mill ? player.Board.Find(piece => !piece.Removed && IsMillAltar(piece.Card))
-            : FindCounterPayoff(player, payoff);
+        var millSource = FindEntryMill(player, payoff);
+        bool mill = millSource is not null;
+        Permanent? converter = millSource ?? FindCounterPayoff(player, payoff);
         if (lonis is null || extruder is null || converter is null || ExtruderSeed(player) is not { } seed)
         {
             return false;
@@ -112,7 +117,7 @@ internal sealed partial class TableGame
             }
         }
 
-        using var altarMill = player.ReplayAltarMill(mill);
+        using var entryMill = player.ReplayEntryMill(mill);
         // A paid activation must still resolve if its sacrifice triggers emptied the last library.
         int iterations = mill ? Math.Max(1, RemainingOpponentCards(caster)) : required + (seed == GoldfishTokenType.Clue ? 0 : 1);
         for (int i = 0; i < iterations && !Finished && caster.Loss is null; i++)
@@ -133,7 +138,7 @@ internal sealed partial class TableGame
             int made = player.CounterAmount(lonis.Card, 1);
             GoldfishEffects.AddPowerCounters(player, lonis, 1, notify: false);
             player.MakeTokens(GoldfishTokenType.Clue, made);
-            // The first investigation still resolves if Altar left during the sacrifice triggers.
+            // The first investigation still resolves if the mill source left during the sacrifice triggers.
             if (mill && player.Board.Contains(converter))
             {
                 foreach (Seat opponent in Seats)
@@ -209,9 +214,21 @@ internal sealed partial class TableGame
     /// <summary>Checks whether the modeled loop can safely empty the opposing libraries.</summary>
     private bool CanMillTable(Seat caster, Permanent? modeledReplacement = null)
     {
-        if (caster.Player.Board.Count(piece => !piece.Removed && IsMillAltar(piece.Card)) > 1)
+        int triggers = 0;
+        foreach (var source in caster.Player.Board)
         {
-            return false;
+            if (source.Removed)
+            {
+                continue;
+            }
+            foreach (var effect in source.Card.Effects)
+            {
+                if (effect is { Kind: EffectKind.MillOpponents, Trigger: Trigger.OtherPermanentEnters }
+                    && source.IsActive(effect) && ++triggers > 1)
+                {
+                    return false;
+                }
+            }
         }
 
         bool anyCards = false;

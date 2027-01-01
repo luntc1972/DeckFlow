@@ -111,12 +111,13 @@ public sealed class TableVendingExtruderTests
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public void CheckBoardCombo_VendingAltar_WaitsForActualDrawAndRejectsReshuffle(bool reshuffler, bool useStack)
+    [InlineData(false, true, true)]
+    public void CheckBoardCombo_VendingAltar_WaitsForActualDrawAndRejectsReshuffle(bool reshuffler, bool useStack, bool rename = false)
     {
         GoldfishCard[] other = reshuffler ? Enumerable.Repeat(TestCard("Ulamog", "Creature",
             "When Ulamog is put into a graveyard from anywhere, its owner shuffles their graveyard into their library.", "{11}", 11), 10).ToArray() : [];
         var pilot = useStack ? new GoldfishStackPilot { UseCardModels = true } : null;
-        TableGame game = Setup(Altar, other, pilot);
+        TableGame game = Setup(rename ? Altar with { Name = "Mill Stone" } : Altar, other, pilot);
         game.Run(default, active =>
         {
             if (game.Turn != 1)

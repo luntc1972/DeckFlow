@@ -505,6 +505,12 @@ An instant or sorcery can use `ritual` in place of `rules`. Specify one mana col
 
 Disabling a bundled ritual removes its additional cost and its mana output, including any output inferred from its printed text.
 
+## Milling on entry
+
+[Altar of the Brood](../DeckFlow.Core/Goldfish/CardRules/altar-of-the-brood.json) uses `when: "otherPermanentEnters"` with `kind: "millOpponents"`. The entering permanent must be under your control. The source ignores its own entry. Each other permanent, including each token, mills each opponent for one card.
+
+The finite combo planner checks for the bound entry ability. A local rule with another name can qualify. Disabling the rule removes both the entry effect and eligibility for this finish. The planner skips the shortcut when multiple active triggers would change the number of cards milled.
+
 ## Damage from counters
 
 [Walking Ballista](../DeckFlow.Core/Goldfish/CardRules/walking-ballista.json) uses `counterDamage`. For an artifact creature with the same entry and damage text, a local file can change how many X symbols and how much mana the abilities require.

@@ -47,6 +47,7 @@ public sealed class TableBillLonisTests
         IsPermanent = true,
         Types = CardType.Artifact,
         OracleText = "Whenever another permanent you control enters, each opponent mills a card.",
+        Effects = [new Effect(EffectKind.MillOpponents, Trigger.OtherPermanentEnters, 1)],
     };
 
     private static readonly GoldfishCard Forest = Land with
@@ -100,9 +101,11 @@ public sealed class TableBillLonisTests
     [InlineData(true, false)]
     [InlineData(false, false)]
     [InlineData(true, true)]
-    public void CheckBoardCombo_BillLonisAltar_DeclinesReshuffleAndWaitsForADraw(bool manufactor, bool reshuffler)
+    [InlineData(true, false, true)]
+    public void CheckBoardCombo_BillLonisAltar_DeclinesReshuffleAndWaitsForADraw(bool manufactor, bool reshuffler, bool rename = false)
     {
-        TableGame game = CreateGame(manufactor, Altar, 2, 3, reshuffler: reshuffler);
+        var source = rename ? Altar with { Name = "Mill Stone" } : Altar;
+        TableGame game = CreateGame(manufactor, source, 2, 3, reshuffler: reshuffler);
         game.Run(default, active =>
         {
             if (game.Turn != 1)

@@ -163,8 +163,8 @@ internal sealed partial class TableGame
                 byCombo: Player.MillComboSource is not null);
         }
 
-        /// <summary>Mills living opposing seats for eligible Altar of the Brood triggers.</summary>
-        void IGoldfishDriver.MillAltarOpponents(int count) => _game.MillAltarOpponents(this, count);
+        /// <summary>Mills living opposing seats for eligible entry triggers.</summary>
+        void IGoldfishDriver.MillOpponents(int count) => _game.MillOpponents(this, count);
         /// <summary>Applies single-target or table-wide life loss for this seat's drain effect.</summary>
         int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount, int? casterPosition) =>
             _game.Drain(this, singleTarget, amount, casterPosition);

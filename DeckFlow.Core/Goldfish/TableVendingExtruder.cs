@@ -41,9 +41,9 @@ internal sealed partial class TableGame
         Permanent? vending = player.Board.Find(piece => !piece.Removed && IsNativeVendingMachine(piece.Card));
         Permanent? manufactor = player.Board.Find(piece => !piece.Removed && IsNativeManufactor(piece.Card));
         Permanent? extruder = player.Board.Find(IsUsableExtruder);
-        bool mill = payoff == AltarName;
-        Permanent? converter = mill ? player.Board.Find(piece => !piece.Removed && IsMillAltar(piece.Card))
-            : FindCounterPayoff(player, payoff);
+        var millSource = FindEntryMill(player, payoff);
+        bool mill = millSource is not null;
+        Permanent? converter = millSource ?? FindCounterPayoff(player, payoff);
         if (vending is null || manufactor is null || extruder is null || converter is null)
         {
             return false;
@@ -62,7 +62,7 @@ internal sealed partial class TableGame
         int iterations = mill ? (RemainingOpponentCards(caster) + 2) / 3 : required - converter.PowerCounters;
         List<Permanent> pieces = [vending, manufactor, extruder, converter];
         Permanent target = mill ? extruder : converter;
-        using var altarMill = player.ReplayAltarMill(mill, stackTokens: StackPilot is { UseCardModels: true });
+        using var entryMill = player.ReplayEntryMill(mill, stackTokens: StackPilot is { UseCardModels: true });
         for (int iteration = 0; iteration < iterations && _queue.HasRoom; iteration++)
         {
             if (Finished || caster.Loss is not null || pieces.Any(piece => piece.Removed)
@@ -91,7 +91,7 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Sacrifices one Food and resolves the resulting tokens before applying Extruder's counter.</summary>
-    private bool TryVendingExtruderActivation(Seat caster, Permanent target, Permanent? altar)
+    private bool TryVendingExtruderActivation(Seat caster, Permanent target, Permanent? millSource)
     {
         GoldfishPlayer player = caster.Player;
         int food = player.ResourceTokenCount(GoldfishTokenType.Food);
@@ -112,7 +112,7 @@ internal sealed partial class TableGame
         bool produced = player.ResourceTokenCount(GoldfishTokenType.Food) == food
             && player.ResourceTokenCount(GoldfishTokenType.Clue) == clues + 1
             && player.ResourceTokenCount(GoldfishTokenType.Treasure) == treasure + 1;
-        if (produced && altar is { Removed: false } && !player.StackAltarCombo)
+        if (produced && millSource is { Removed: false } && !player.StackEntryMill)
         {
             foreach (Seat opponent in Seats)
             {

@@ -1,6 +1,6 @@
 namespace DeckFlow.Core.Goldfish;
 
-/// <summary>Implements ordinary Altar of the Brood milling in the table simulation.</summary>
+/// <summary>Implements triggered milling in the table simulation.</summary>
 internal sealed partial class TableGame
 {
     // Ordinary milling can resolve a modeled shuffle. The combo shortcut must still
@@ -42,7 +42,7 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Mills each living opponent up to the requested count or the first unresolved graveyard effect.</summary>
-    private void MillAltarOpponents(Seat caster, int count)
+    private void MillOpponents(Seat caster, int count)
     {
         // A battlefield replacement can alter milling regardless of which player controls it.
         if (Seats.Any(seat => seat.Loss is null && seat.Player.Board.Any(piece =>
@@ -69,7 +69,7 @@ internal sealed partial class TableGame
 
             if (safe > 0)
             {
-                player.MillFromTop(safe, caster.Player.StackAltarCombo ? caster.Position : null);
+                player.MillFromTop(safe, caster.Player.StackEntryMill ? caster.Position : null);
             }
         }
     }

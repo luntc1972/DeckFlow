@@ -8,14 +8,6 @@ Academy Manufactor	replacement	Require exact replacement creating three resource
 Aetherize	ownership	Reserve named interaction model	TableGame.Interactions.cs	Bounce attacking creatures	missing	open	2	-
 Aetherize	response	Pay to bounce declared attackers	TableGame.Interactions.cs	Defensive response to attack	missing	open	-	-
 Aetherize	profile	Exclude combat bounce from ordinary removal	TableRemoval.cs	Combat-only spell selection	missing	open	1	-
-Altar of the Brood	trigger	Mill opponents for other permanent entries	GoldfishEffects.cs	Counted opponent mill	TableAltarTests.cs	open	0	case EffectKind.MillOpponents:
-Altar of the Brood	combo	Suppress duplicate mill while replaying combo entries	GoldfishPlayer.Altar.cs	Controlled event replay	TableAltarTests.cs	open	0	if ((!_hasAltarEntryEvents || _manualAltarMillDepth > 0) && !_models.HasCreatureOrArtifactEntry)
-Altar of the Brood	trigger	Count other permanents and resource token entries	GoldfishPlayer.Altar.cs	Batched entry events	TableAltarTests.cs	open	-	-
-Altar of the Brood	resolution	Mill each living opponent and track combo source	TableAltar.cs	Opponent mill with event attribution	TableAltarTests.cs	open	0	player.MillFromTop(safe
-Altar of the Brood	combo	Check mill payoff and remaining libraries for artifact loops	TableArtifactEngine.cs	Mill payoff bounds	TableArtifactEngineTests.cs	open	1	HasOracleLine(card, "Whenever another permanent you control enters, each opponent mills a card."
-Altar of the Brood	combo	Compute required doublings for opponent library depletion	TableBillLonis.cs	Bounded mill payoff	TableBillLonisTests.cs	open	0	using var altarMill = player.ReplayAltarMill(mill);
-Altar of the Brood	combo	Compute draws needed for entry-based mill	TableTookVending.cs	Bounded mill payoff	TableTookVendingTests.cs	open	0	if (generated && mill && !player.StackAltarCombo)
-Altar of the Brood	combo	Bound activations by permanent entries required	TableVendingExtruder.cs	Bounded mill payoff	TableVendingExtruderTests.cs	open	0	if (produced && altar is { Removed: false } && !player.StackAltarCombo)
 Animate Dead	policy	Requires a creature in the graveyard before casting	GoldfishPlayer.Counsel.cs	graveyard eligibility	missing	open	3	-
 Animate Dead	resolution	Reanimates an eligible creature from the pilot's graveyard	GoldfishPlayer.Counsel.cs	graveyard return	missing	open	-	-
 Antagonist Incorporator	trigger	Pays one for a Borg when an artifact creature deals combat damage	GoldfishPlayer.Spock.cs	artifact creature combat damage	missing	open	2	-

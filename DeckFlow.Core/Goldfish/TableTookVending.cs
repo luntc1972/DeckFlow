@@ -32,9 +32,9 @@ internal sealed partial class TableGame
             }
         }
 
-        if (cards.Any(IsMillAltar))
+        foreach (string payoff in EntryMillPayoffs(cards))
         {
-            yield return AltarName;
+            yield return payoff;
         }
     }
 
@@ -62,10 +62,10 @@ internal sealed partial class TableGame
 
         Permanent? took = player.Board.Find(piece => !piece.Removed && piece.Creature && IsTook(piece.Card));
         Permanent? vending = player.Board.Find(piece => !piece.Removed && IsNativeVendingMachine(piece.Card));
-        bool mill = payoff == AltarName;
+        var millSource = FindEntryMill(player, payoff);
+        bool mill = millSource is not null;
         Permanent? counterSource = mill ? null : player.Board.Find(piece => !piece.Removed && piece.Creature && IsTokenCounterSource(piece.Card));
-        Permanent? converter = mill ? player.Board.Find(piece => !piece.Removed && IsMillAltar(piece.Card))
-            : FindCounterPayoff(player, payoff);
+        Permanent? converter = millSource ?? FindCounterPayoff(player, payoff);
         if (took is null || vending is null || converter is null || (!mill && counterSource is null))
         {
             return false;
@@ -90,7 +90,7 @@ internal sealed partial class TableGame
             return true;
         }
 
-        using var altarMill = player.ReplayAltarMill(mill, stackTokens: StackPilot is { UseCardModels: true });
+        using var entryMill = player.ReplayEntryMill(mill, stackTokens: StackPilot is { UseCardModels: true });
         var previous = player.PreferredCounterTarget;
         player.PreferredCounterTarget = mill ? previous : converter;
         try
@@ -157,7 +157,7 @@ internal sealed partial class TableGame
 
         bool generated = player.ResourceTokenCount(GoldfishTokenType.Food) == food
             && player.ResourceTokenCount(GoldfishTokenType.Treasure) == treasures + TookFoodCost;
-        if (generated && mill && !player.StackAltarCombo)
+        if (generated && mill && !player.StackEntryMill)
         {
             foreach (Seat seat in Seats)
             {

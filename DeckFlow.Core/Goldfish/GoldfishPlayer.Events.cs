@@ -711,7 +711,7 @@ internal sealed partial class GoldfishPlayer
 
     private void QueueNativeCreatureEntered(Permanent permanent, bool isToken)
     {
-        QueueAltarEntries(permanent);
+        QueuePermanentEntries(permanent);
         QueueTrigger(Trigger.CreatureEnters, permanent);
         if (!isToken && _hasNontokenCreatureEntryEvents)
         {

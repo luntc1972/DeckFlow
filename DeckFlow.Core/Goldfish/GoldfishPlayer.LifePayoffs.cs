@@ -53,6 +53,6 @@ internal sealed partial class GoldfishPlayer
         var enchantment = new Permanent(card, source.Id, Driver.Turn, false, false, 0);
         Board.Add(enchantment);
         EnterCardModels(enchantment);
-        QueueAltarEntries(enchantment);
+        QueuePermanentEntries(enchantment);
     }
 }

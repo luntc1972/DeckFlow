@@ -35,6 +35,7 @@ public sealed class TableArtifactEngineTests
         IsPermanent = true,
         Types = CardType.Artifact,
         OracleText = "Whenever another permanent you control enters, each opponent mills a card.",
+        Effects = [new Effect(EffectKind.MillOpponents, Trigger.OtherPermanentEnters, 1)],
     };
 
     private static readonly GoldfishCard Ballista = new()
@@ -108,9 +109,18 @@ public sealed class TableArtifactEngineTests
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]
-    public void CheckBoardCombo_LonisExtruderAltar_MillsOnlyWhenSafe(bool reshuffler, bool refill)
+    [InlineData(false, false, true)]
+    [InlineData(false, false, true, true)]
+    public void CheckBoardCombo_LonisExtruderAltar_MillsOnlyWhenSafe(bool reshuffler, bool refill, bool rename = false,
+        bool doubleTrigger = false)
     {
-        TableGame game = CreateGame(Altar, reshuffler);
+        var source = rename ? Altar with { Name = "Mill Stone" } : Altar;
+        if (doubleTrigger)
+        {
+            source = source with { Effects = [.. source.Effects, .. source.Effects] };
+        }
+        bool supported = !reshuffler && !doubleTrigger;
+        TableGame game = CreateGame(source, reshuffler);
         game.Run(default, active =>
         {
             if (game.Turn != 1)
@@ -120,15 +130,15 @@ public sealed class TableArtifactEngineTests
 
             Add(active.Player, Lonis, 1);
             Add(active.Player, Extruder, 2);
-            Add(active.Player, Altar, 3);
+            Add(active.Player, source, 3);
             active.Player.SetTokenCount(GoldfishTokenType.Clue, 1);
             var opponents = game.Seats.Where(seat => seat != active).ToArray();
             int[] before = opponents.Select(seat => seat.Player.Library.Length).ToArray();
             active.Player.Policy.CheckBoardCombo();
             Assert.All(opponents, seat => Assert.Null(seat.Loss));
             Assert.Equal(1, active.Player.TokenCount(GoldfishTokenType.Clue));
-            Assert.Equal(reshuffler ? before : new int[3], opponents.Select(seat => seat.Player.Library.Length));
-            if (!reshuffler)
+            Assert.Equal(supported ? new int[3] : before, opponents.Select(seat => seat.Player.Library.Length));
+            if (supported)
             {
                 if (refill)
                 {
@@ -146,7 +156,7 @@ public sealed class TableArtifactEngineTests
             }
         });
 
-        if (!reshuffler)
+        if (supported)
         {
             Assert.Equal(TableLossCause.Combo, game.WinCause);
         }
@@ -187,9 +197,11 @@ public sealed class TableArtifactEngineTests
                 opponent.Life = 4;
             }
 
-            int iterations = mill ? opponents.Max(s => s.Player.Library.Length) : 11;
             player.MakeTokens(seed, 1, tapped: true);
             player.Clues = hasClue ? 1 : 0;
+            // The seed itself entered while the mill ability was live.
+            game.StackPilot?.FinishModelAction();
+            int iterations = mill ? opponents.Max(s => s.Player.Library.Length) : 11;
             player.Policy.CheckBoardCombo();
 
             Assert.Equal(1, active.FirstCatalogComboAttemptTurn);
@@ -265,7 +277,7 @@ public sealed class TableArtifactEngineTests
     public void CheckBoardCombo_SeedPaymentInterrupted_ResolvesPaidInvestigation(bool emptyLibraries)
     {
         var reward = new Effect(EffectKind.Food, Trigger.TokenSacrificed, 1) { TokenType = GoldfishTokenType.Treasure };
-        var altar = Altar with { Effects = [reward] };
+        var altar = Altar with { Effects = [.. Altar.Effects, reward] };
         GoldfishPlayer? player = null;
         GoldfishPlayer.Permanent? target = null;
         TableGame game = null!;

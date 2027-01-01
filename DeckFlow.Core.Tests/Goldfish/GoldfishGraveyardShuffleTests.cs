@@ -423,7 +423,7 @@ public sealed class GoldfishGraveyardShuffleTests
                 player.PutOnTop(1);
             }
             int before = player.Library.Length;
-            void Mill() => active.Player.Driver.MillAltarOpponents(1);
+            void Mill() => active.Player.Driver.MillOpponents(1);
             if (pilot is null)
             {
                 Mill();

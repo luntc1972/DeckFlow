@@ -182,7 +182,6 @@ Swaps/InteractionReader.cs	&& !clause.Contains("only as a sorcery", StringCompar
 TableArtifactEngine.cs	&& HasOracleLine(card, "Whenever one or more +1/+1 counters are put on Lonis, investigate that many times.")
 TableArtifactEngine.cs	&& HasOracleLine(card, "Whenever you sacrifice a Clue, put a +1/+1 counter on another target creature you control.");
 TableArtifactEngine.cs	&& card.Types.HasFlag(CardType.Artifact) && HasOracleLine(card, "Sacrifice an artifact: Put a +1/+1 counter on target creature.");
-TableArtifactEngine.cs	&& HasOracleLine(card, "Whenever another permanent you control enters, each opponent mills a card.");
 TableArtifactEngine.cs	&& line is "{4}{U}: This land becomes a copy of target creature you control until end of turn, except it isn't legendary and it's a Robot artifact in addition to its other types."
 TableBillLonis.cs	private const string JaheiraName = "Jaheira, Friend of the Forest";
 TableBillLonis.cs	&& HasOracleLine(card, "{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.");

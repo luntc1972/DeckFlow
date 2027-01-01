@@ -217,7 +217,7 @@ internal sealed partial class GoldfishPlayer
         _hasArtifactTokenReplacement = facts.HasArtifactTokenReplacement;
         _hasAnyTokenEvents = facts.HasAnyTokenEvents;
         _hasHistoricCastEvents = facts.HasHistoricCastEvents;
-        _hasAltarEntryEvents = facts.HasAltarEntryEvents;
+        _hasOtherPermanentEntryEvents = facts.HasOtherPermanentEntryEvents;
         HasTokenGreenMana = facts.HasTokenGreenMana;
         _hasTookFoodReplacement = facts.HasTookFoodReplacement;
         _hasFirstTapUntap = facts.HasFirstTapUntap;
@@ -941,7 +941,7 @@ internal sealed partial class GoldfishPlayer
         Board.Add(land);
         int entryCount = EntryTriggerCount(land);
         EnterCardModels(land);
-        QueueAltarEntries(land);
+        QueuePermanentEntries(land);
         Fire(Trigger.Landfall, entryCount);
         OfferLandFetch(land);
     }
@@ -1183,7 +1183,7 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        if (permanent is { Creature: false } && QueueAltarEntries(permanent))
+        if (permanent is { Creature: false } && QueuePermanentEntries(permanent))
         {
             ResolveTriggers();
         }

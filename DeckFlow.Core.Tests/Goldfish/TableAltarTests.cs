@@ -51,7 +51,7 @@ public sealed class TableAltarTests
             GoldfishEffects.CreateToken(player, 1);
 
             Assert.Equal(2, player.ResourceTokenCount(GoldfishTokenType.Treasure));
-            using (player.ReplayAltarMill(mill: true))
+            using (player.ReplayEntryMill(mill: true))
             {
                 player.MakeTokens(GoldfishTokenType.Food, 1);
             }

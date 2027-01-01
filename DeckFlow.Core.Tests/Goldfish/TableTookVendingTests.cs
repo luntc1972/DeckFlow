@@ -23,6 +23,34 @@ public sealed class TableTookVendingTests
     private static readonly GoldfishCard Ulamog = Read("Ulamog, the Infinite Gyre", "Legendary Creature — Eldrazi",
         "When Ulamog is put into a graveyard from anywhere, its owner shuffles their graveyard into their library.", "{11}");
 
+    [Theory]
+    [InlineData("Altar of the Brood", true)]
+    [InlineData("Grinding Stone", false)]
+    public void TookVendingPayoffs_MillOnlyFromBoundRule_UsesActualSourceName(string name, bool disabled)
+    {
+        const string text = "Whenever another permanent you control enters, each opponent mills a card.";
+        var rules = GoldfishMerchantTests.LocalRules(disabled
+            ? """{"card":"Altar of the Brood","enabled":false}"""
+            : """
+              {"card":"Grinding Stone","note":"Mill on another permanent entering.",
+               "abilities":[{"line":"Whenever another permanent you control enters, each opponent mills a card.",
+               "requires":"artifact","when":"otherPermanentEnters","kind":"millOpponents"}]}
+              """);
+        var (_, cards) = GoldfishCardProfiler.ProfileCards(
+            [new DeckFlow.Core.Manabase.DeckCardEntry { Card = Card(name, "Artifact", text, "{1}", 1), Quantity = 1 }], rules);
+        var source = Assert.Single(cards);
+        var combo = new GoldfishCombo([Took.Name, Vending.Name], GoldfishComboResult.CardDraw);
+        var payoffs = TableGame.TookVendingPayoffs(combo, [Took, Vending, source, source]);
+        if (disabled)
+        {
+            Assert.Empty(payoffs);
+        }
+        else
+        {
+            Assert.Equal(name, Assert.Single(payoffs));
+        }
+    }
+
     /// <summary>Two complete activations produce twelve Rosie triggers and require two legal draws.</summary>
     [Theory]
     [InlineData(3, 2, true, true, true)]
@@ -95,9 +123,13 @@ public sealed class TableTookVendingTests
     [InlineData(12, 2, false, true)]
     [InlineData(13, 2, false, false)]
     [InlineData(12, 2, true, false)]
-    public void CheckBoardCombo_TookVendingAltar_HonorsMillBounds(int library, int draws, bool reshuffler, bool mills)
+    [InlineData(12, 2, false, true, true, false)]
+    [InlineData(12, 2, false, true, true, true)]
+    public void CheckBoardCombo_TookVendingAltar_HonorsMillBounds(int library, int draws, bool reshuffler, bool mills,
+        bool rename = false, bool stack = false)
     {
-        TableGame game = CreateGame(Altar, reshuffler);
+        var millSource = rename ? Altar with { Name = "Second mill source" } : Altar;
+        TableGame game = CreateGame(millSource, reshuffler, pilot: stack ? new GoldfishStackPilot { UseCardModels = true } : null);
         game.Run(default, caster =>
         {
             if (game.Turn != 1)
@@ -108,7 +140,7 @@ public sealed class TableTookVendingTests
             GoldfishPlayer player = caster.Player;
             Add(player, Took, 1);
             Add(player, Vending, 2);
-            Add(player, Altar, 3);
+            Add(player, millSource, 3);
             player.MillFromTop(player.Library.Length - draws);
             AddTappedFoods(player, 3);
             var opponents = game.Seats.Where(seat => seat != caster).ToArray();
@@ -130,6 +162,7 @@ public sealed class TableTookVendingTests
             if (mills)
             {
                 opponents[0].Player.Draw(1);
+                game.StackPilot?.FinishModelAction();
                 Assert.Equal(TableLossCause.EmptyLibrary, opponents[0].Loss?.Cause);
             }
         });

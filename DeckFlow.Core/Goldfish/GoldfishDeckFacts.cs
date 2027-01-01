@@ -71,14 +71,14 @@ internal sealed class GoldfishDeckFacts
         HasCreatureOrArtifactEntry = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CreatureOrArtifactEnters));
         HasSecondSpellEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.PlayerSecondSpell));
         HasDeathReturn = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ReturnAsEnchantment));
-        HasAltarEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherPermanentEnters));
+        HasOtherPermanentEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherPermanentEnters));
         HasLegendaryCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.LegendarySpellCast));
         HasTokenBatchEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.TokenBatchEntered));
         HasWinotaAttack = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.WinotaAttack));
         HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
         NeedsTriggerQueue = HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents
             || HasCreatureOrArtifactEntry || HasSecondSpellEvents || HasDeathReturn
-            || HasOpponentDrawEvents || HasAltarEntryEvents || HasLegendaryCastEvents || HasTokenBatchEvents || HasCreatureEntryRules
+            || HasOpponentDrawEvents || HasOtherPermanentEntryEvents || HasLegendaryCastEvents || HasTokenBatchEvents || HasCreatureEntryRules
             || Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
                 or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge or Trigger.SelfCountersAdded
@@ -203,7 +203,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasCreatureOrArtifactEntry { get; }
     internal bool HasSecondSpellEvents { get; }
     internal bool HasDeathReturn { get; }
-    internal bool HasAltarEntryEvents { get; }
+    internal bool HasOtherPermanentEntryEvents { get; }
     internal bool HasTokenGreenMana { get; }
     internal bool HasArtifactManaGroups { get; }
     internal bool HasTookFoodReplacement { get; }

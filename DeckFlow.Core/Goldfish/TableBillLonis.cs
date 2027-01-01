@@ -41,9 +41,9 @@ internal sealed partial class TableGame
             yield return payoff;
         }
 
-        if (cards.Any(IsMillAltar))
+        foreach (string payoff in EntryMillPayoffs(cards))
         {
-            yield return AltarName;
+            yield return payoff;
         }
     }
 
@@ -71,12 +71,12 @@ internal sealed partial class TableGame
 
         GoldfishPlayer player = caster.Player;
         bool manufactor = UsesManufactor(combo);
-        bool mill = payoff == AltarName;
+        var millSource = FindEntryMill(player, payoff);
+        bool mill = millSource is not null;
         Permanent? bill = player.Board.Find(piece => !piece.Removed && piece.Creature && IsBill(piece.Card));
         Permanent? lonis = player.Board.Find(piece => !piece.Removed && piece.Creature && IsLonis(piece.Card));
         Permanent? fuel = player.Board.Find(piece => !piece.Removed && piece.Creature && IsBillFuel(piece.Card, manufactor));
-        Permanent? converter = mill ? player.Board.Find(piece => !piece.Removed && IsMillAltar(piece.Card))
-            : FindCounterPayoff(player, payoff);
+        Permanent? converter = millSource ?? FindCounterPayoff(player, payoff);
         if (bill is null || lonis is null || fuel is null || converter is null)
         {
             return false;
@@ -100,7 +100,7 @@ internal sealed partial class TableGame
         }
 
         bool nativeJaheira = !manufactor && fuel.Card.Effects.Any(effect => effect.Kind == EffectKind.TokenGreenMana);
-        using var altarMill = player.ReplayAltarMill(mill);
+        using var entryMill = player.ReplayEntryMill(mill);
         for (int round = 0; round < rounds; round++)
         {
             if (round > 0 && manufactor)

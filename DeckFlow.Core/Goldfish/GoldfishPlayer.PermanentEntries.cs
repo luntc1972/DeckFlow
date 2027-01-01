@@ -2,51 +2,51 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
-/// <summary>Tracks Altar of the Brood entries and supports bounded replay of their mill effects.</summary>
+/// <summary>Tracks permanent entries and supports bounded replay of their mill effects.</summary>
 internal sealed partial class GoldfishPlayer
 {
-    private readonly bool _hasAltarEntryEvents;
-    private int _manualAltarMillDepth;
-    internal bool StackAltarCombo { get; private set; }
+    private readonly bool _hasOtherPermanentEntryEvents;
+    private int _manualEntryMillDepth;
+    internal bool StackEntryMill { get; private set; }
 
-    /// <summary>Tracks native or manually simulated Altar entries during a combo.</summary>
-    internal readonly struct AltarMillScope : IDisposable
+    /// <summary>Tracks triggered or manually simulated entries during a combo.</summary>
+    internal readonly struct EntryMillScope : IDisposable
     {
         private readonly GoldfishPlayer? _player;
         private readonly bool _previous;
 
-        /// <summary>Captures the player whose Altar entries are being replayed.</summary>
-        internal AltarMillScope(GoldfishPlayer player, bool stackTokens)
+        /// <summary>Captures the player whose permanent entries are being replayed.</summary>
+        internal EntryMillScope(GoldfishPlayer player, bool stackTokens)
         {
             _player = player;
-            _previous = player.StackAltarCombo;
-            player.StackAltarCombo = stackTokens;
+            _previous = player.StackEntryMill;
+            player.StackEntryMill = stackTokens;
             if (!stackTokens)
             {
-                player._manualAltarMillDepth++;
+                player._manualEntryMillDepth++;
             }
         }
 
-        /// <summary>Resume ordinary Altar entry events after the shortcut.</summary>
+        /// <summary>Resume ordinary entry events after the shortcut.</summary>
         public void Dispose()
         {
             if (_player is not null)
             {
-                if (!_player.StackAltarCombo)
+                if (!_player.StackEntryMill)
                 {
-                    _player._manualAltarMillDepth--;
+                    _player._manualEntryMillDepth--;
                 }
-                _player.StackAltarCombo = _previous;
+                _player.StackEntryMill = _previous;
             }
         }
     }
 
     /// <summary>Use actual entry triggers for token effects on the stack and manual accounting for shortcuts.</summary>
-    internal AltarMillScope ReplayAltarMill(bool mill, bool stackTokens = false) =>
-        mill && _hasAltarEntryEvents ? new AltarMillScope(this, stackTokens) : default;
+    internal EntryMillScope ReplayEntryMill(bool mill, bool stackTokens = false) =>
+        mill && _hasOtherPermanentEntryEvents ? new EntryMillScope(this, stackTokens) : default;
 
-    /// <summary>Queues Altar mill for another permanent entering under the pilot's control.</summary>
-    private bool QueueAltarEntries(Permanent? entrant, int count = 1)
+    /// <summary>Queues opponent mill for another permanent entering under the pilot's control.</summary>
+    private bool QueuePermanentEntries(Permanent? entrant, int count = 1)
     {
         // Creature batches already queue once per trigger in QueueCreatureEntered.
         // Scale only individual noncreature entries and batches of pooled artifacts here.
@@ -66,7 +66,7 @@ internal sealed partial class GoldfishPlayer
                 queued = true;
             }
         }
-        if (!_hasAltarEntryEvents || _manualAltarMillDepth > 0 || count == 0)
+        if (!_hasOtherPermanentEntryEvents || _manualEntryMillDepth > 0 || count == 0)
         {
             return queued;
         }
@@ -75,10 +75,10 @@ internal sealed partial class GoldfishPlayer
         return true;
     }
 
-    /// <summary>Queues one Altar entry for each newly created resource token.</summary>
-    private bool QueueAltarTokenEntries(ReadOnlySpan<int> counts)
+    /// <summary>Queues one entry trigger for each newly created resource token.</summary>
+    private bool QueueResourceEntries(ReadOnlySpan<int> counts)
     {
-        if ((!_hasAltarEntryEvents || _manualAltarMillDepth > 0) && !_models.HasCreatureOrArtifactEntry)
+        if ((!_hasOtherPermanentEntryEvents || _manualEntryMillDepth > 0) && !_models.HasCreatureOrArtifactEntry)
         {
             return false;
         }
@@ -89,6 +89,6 @@ internal sealed partial class GoldfishPlayer
             total += count;
         }
 
-        return QueueAltarEntries(null, (int)Math.Min(total, int.MaxValue));
+        return QueuePermanentEntries(null, (int)Math.Min(total, int.MaxValue));
     }
 }

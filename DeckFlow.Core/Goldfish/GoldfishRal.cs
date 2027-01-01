@@ -93,7 +93,7 @@ internal sealed partial class GoldfishPlayer
         };
         Board.Add(returned);
         int entryCount = EntryTriggerCount(returned);
-        if (QueueAltarEntries(returned))
+        if (QueuePermanentEntries(returned))
         {
             ResolveTriggers();
         }
