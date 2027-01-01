@@ -79,7 +79,8 @@ internal static class AgentSwapTestPreflight
             "is on the keep list");
 
         var approvedNames = spec.Mode == AgentMode.Tune && spec.Pool.Mode == AgentPoolMode.ApprovedList
-            ? spec.Pool.Entries.Select(entry => catalog.Names[entry.CardId]).Distinct(StringComparer.OrdinalIgnoreCase)
+            ? spec.Pool.Entries.Select(entry => catalog.Names.GetValueOrDefault(entry.CardId)).OfType<string>()
+                .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToLookup(CardNormalizer.Normalize, NameComparer)
             : null;
         var incoming = swaps.Select(swap => swap.In).Distinct(StringComparer.Ordinal).ToDictionary(name => name, name =>
@@ -179,8 +180,7 @@ internal static class AgentSwapTestPreflight
     private static bool SameName(string first, string second) => NameComparer.Equals(FullKey(first), FullKey(second));
 
     private static string FullKey(string name) => string.Join(" // ",
-        name.Replace(" / ", "//", StringComparison.Ordinal).Split("//", StringSplitOptions.TrimEntries)
-            .Select(CardNormalizer.Normalize));
+        CardNormalizer.SplitNameFaces(name, CardNormalizer.EqualsIgnoringAccents).Select(CardNormalizer.Normalize));
 
     private static string? RepeatedName(IReadOnlyList<CardSwap[]> variants, Func<CardSwap, string> nameFor, Func<string, string> officialName,
         Func<string, bool> isKnownNonbasic)

@@ -37,6 +37,15 @@ public static partial class CardNormalizer
         return normalized.Trim();
     }
 
+    /// <summary>Splits a card name into its ordered faces, collapsing an equivalent pair.</summary>
+    public static string[] SplitNameFaces(string name, Func<string, string, bool> facesEqual)
+    {
+        var faces = name.Replace(" / ", "//", StringComparison.Ordinal).Split("//", StringSplitOptions.TrimEntries);
+
+        // Scryfall repeats the face on some printings.
+        return faces.Length == 2 && facesEqual(faces[0], faces[1]) ? [faces[0]] : faces;
+    }
+
     [GeneratedRegex(@"\s+", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
     private static partial Regex MultiSpaceRegex();
 

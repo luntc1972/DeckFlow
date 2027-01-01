@@ -238,11 +238,11 @@ Run `agent observe <runId> <revisionId> swap-test --input <file>` to compare the
 }
 ```
 
-Supply 1 to 20 variants with one or more swaps each. The run supplies the observed deck version, the keep list, the bracket, seed 1, and any saved card readings. The keep list covers locked cards and required package cards in that version. The test uses bracket 4 when the run has no bracket.
+Supply 1 to 20 variants with one or more swaps each. The run supplies the observed deck version, the keep list, the bracket, and any saved card readings. The seed is 1 unless you pass `--seed`. The keep list covers locked cards and required package cards in that version. The test uses bracket 4 when the run has no bracket.
 
 Swap tests require a Tune or Analyze run, bracket 3 to 5, and `CardName` permission for both Scryfall and Commander Spellbook. Tune runs with an original-only pool cannot test swaps. Missing, unreadable, or invalid input files and unsupported runs are refused before a charge.
 
-The test also refuses invalid swaps before a charge. Each removal must name a card in the deck that is neither a commander nor on the keep list. A card cannot replace itself. When stored types identify nonbasic cards, a variant cannot remove or add the same one twice or add one already in the deck. In an approved-list Tune run, each incoming card must be in the approved pool. Variants with the same swap pairs and counts are duplicates in any order.
+The test also refuses invalid swaps before a charge. Each removal must name one card in the deck that is neither a commander nor on the keep list. A name that matches several cards is refused, and a variant cannot remove more copies than the deck has. A card cannot replace itself. When stored types identify nonbasic cards, a variant cannot remove or add the same one twice or add one already in the deck. In an approved-list Tune run, each incoming card must be in the approved pool. Variants with the same swap pairs and counts are duplicates in any order.
 
 A test costs one observation and can make up to eight online requests. A failure during preparation or simulation still costs that observation. For example, an unresolved name, an incoming card with illegal or unknown Commander legality in Tune, or a request beyond the limit can cause the test to fail. An unchanged test returns its stored answer when one is available and still costs one observation.
 

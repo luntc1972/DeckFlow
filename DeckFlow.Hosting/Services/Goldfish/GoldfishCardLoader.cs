@@ -147,25 +147,34 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
     /// <summary>Matches complete names face by face and optionally accepts aliases for single-face requests.</summary>
     internal static bool MatchesRequestedName(string requestedName, string candidateName, bool allowProviderAlias = false)
     {
-        if (!requestedName.Contains("//", StringComparison.Ordinal) && !requestedName.Contains(" / ", StringComparison.Ordinal))
+        static bool HasFaceSeparator(string name) =>
+            name.Contains("//", StringComparison.Ordinal) || name.Contains(" / ", StringComparison.Ordinal);
+
+        if (!HasFaceSeparator(requestedName))
         {
             // Scryfall can return the official card for an alternate printing name.
-            return allowProviderAlias || CardNormalizer.EqualsIgnoringAccents(requestedName, candidateName);
+            if (allowProviderAlias || CardNormalizer.EqualsIgnoringAccents(requestedName, candidateName))
+            {
+                return true;
+            }
+
+            if (!HasFaceSeparator(candidateName))
+            {
+                return false;
+            }
         }
 
-        // CardNormalizer compares front faces, so compare each face separately for a complete name.
-        var requestedFaces = SplitFaces(requestedName);
-        var candidateFaces = SplitFaces(candidateName);
         static string FaceKey(string face) =>
             CardNormalizer.Normalize(AccentFold.Fold(face)).Replace(" ", string.Empty, StringComparison.Ordinal);
 
-        return requestedFaces.Length == candidateFaces.Length
-            && requestedFaces.Select(FaceKey).SequenceEqual(candidateFaces.Select(FaceKey));
-    }
+        static bool FacesMatch(string requested, string candidate) =>
+            CardNormalizer.EqualsIgnoringAccents(FaceKey(requested), FaceKey(candidate));
 
-    /// <summary>Splits both supported double-faced card name separators and trims each face.</summary>
-    private static string[] SplitFaces(string name) =>
-        name.Replace(" / ", "//", StringComparison.Ordinal).Split("//", StringSplitOptions.TrimEntries);
+        var requestedFaces = CardNormalizer.SplitNameFaces(requestedName, FacesMatch);
+        var candidateFaces = CardNormalizer.SplitNameFaces(candidateName, FacesMatch);
+        return requestedFaces.Length == candidateFaces.Length
+            && requestedFaces.Zip(candidateFaces, FacesMatch).All(match => match);
+    }
 
     /// <summary>Checks the deck section without treating differences in capitalization as different boards.</summary>
     private static bool IsBoard(DeckEntry entry, string board) =>

@@ -105,6 +105,37 @@ public sealed class GoldfishSwapServiceTests
         Assert.Empty(result.Current.SkippedCombos);
     }
 
+    [Fact]
+    public async Task PrepareAsync_RepeatedFaceDeckNameWithSingleFaceInCollection_CountsComboWithoutWarning()
+    {
+        var fixture = new Fixture
+        {
+            TwoFacedDeckName = "Candidate // Candidate",
+            Combos = WinsWith("Candidate", "Anchor"),
+        };
+
+        var prepared = await fixture.PrepareAsync("Pièce", "Other");
+
+        Assert.Contains(prepared.Current.Deck.Library, card => card.Name == "Candidate");
+        Assert.Single(prepared.Current.Deck.Combos);
+        Assert.Empty(prepared.Current.SkippedCombos);
+        Assert.Empty(prepared.Warnings);
+        Assert.Empty(fixture.FallbackRequests);
+    }
+
+    [Fact]
+    public async Task PrepareAsync_RepeatedFaceCommanderWithSingleFaceInCollection_LoadsDeck()
+    {
+        var fixture = new Fixture { CommanderName = "Commander // Commander" };
+
+        var prepared = await fixture.PrepareAsync("Pièce", "Candidate");
+
+        Assert.Single(prepared.Variants);
+        var commander = Assert.Single(Assert.Single(fixture.ComboRequests), entry => entry.Board == "commander");
+        Assert.Equal("Commander", commander.Name);
+        Assert.Empty(fixture.FallbackRequests);
+    }
+
     /// <summary>Checks that an incoming piece can complete a combo.</summary>
     [Fact]
     public async Task AddingAPieceCompletesACombo()
@@ -397,6 +428,33 @@ public sealed class GoldfishSwapServiceTests
         Assert.Equal<string>(["Other", "Candidate"], result.IllegalIncoming);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PrepareAsync_RepeatedFaceIncomingWithSingleFaceProviderAnswer_PreparesSwap(bool useFallback)
+    {
+        const string requested = "Candidate // Candidate";
+        var fixture = new Fixture
+        {
+            FallbackRequestName = requested,
+            FallbackCard = useFallback ? Fixture.Card("Candidate") : null,
+        };
+
+        var prepared = await fixture.PrepareAsync("Pièce", requested);
+
+        var variant = Assert.Single(prepared.Variants);
+        Assert.Equal("Candidate", Assert.Single(variant.Swaps).In);
+        Assert.Contains(variant.Deck.Library, card => card.Name == "Candidate");
+        if (useFallback)
+        {
+            Assert.Equal(requested, Assert.Single(fixture.FallbackRequests));
+        }
+        else
+        {
+            Assert.Empty(fixture.FallbackRequests);
+        }
+    }
+
     /// <summary>Checks that an exact full name in fallback wins over a sibling returned by the collection lookup.</summary>
     [Theory]
     [InlineData("Front // Alternate")]
@@ -419,15 +477,37 @@ public sealed class GoldfishSwapServiceTests
         Assert.Contains(variant.Deck.Library, card => card.Name == "Front // Alternate");
     }
 
-    /// <summary>Rejects a full-name request when the provider returns a different card with the same front.</summary>
-    [Fact]
-    public async Task PrepareAsync_ProviderReturnsSiblingForIncomingCompleteName_RejectsSwap()
+    [Theory]
+    [InlineData("Ætherblade Agent // Gitaxian Mindstinger", "Aetherblade Agent // Gitaxian Mindstinger")]
+    [InlineData("Aetherblade Agent // Gitaxian Mindstinger", "Ætherblade Agent // Gitaxian Mindstinger")]
+    [InlineData("Firstface // Back Face", "First Face // Back Face")]
+    public async Task PrepareAsync_EquivalentCompleteNameFromFallback_PreparesSwap(string requested, string providerName)
     {
-        const string requested = "Unlisted // Requested";
         var fixture = new Fixture
         {
             FallbackRequestName = requested,
-            FallbackCard = Fixture.Card("Unlisted // Other"),
+            FallbackCard = Fixture.Card(providerName),
+        };
+
+        var prepared = await fixture.PrepareAsync("Pièce", requested);
+
+        var variant = Assert.Single(prepared.Variants);
+        Assert.Equal(providerName, Assert.Single(variant.Swaps).In);
+        Assert.Equal(requested, Assert.Single(fixture.FallbackRequests));
+    }
+
+    /// <summary>Rejects a full-name request when the provider answer does not match all its faces.</summary>
+    [Theory]
+    [InlineData("Unlisted // Requested", "Unlisted // Other")]
+    [InlineData("Unlisted // Requested", "Unlisted")]
+    [InlineData("Unlisted // Unlisted", "Other")]
+    public async Task PrepareAsync_ProviderReturnsMismatchedIncomingCompleteName_RejectsSwap(
+        string requested, string providerName)
+    {
+        var fixture = new Fixture
+        {
+            FallbackRequestName = requested,
+            FallbackCard = Fixture.Card(providerName),
         };
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.PrepareAsync("Pièce", requested));
@@ -533,6 +613,7 @@ public sealed class GoldfishSwapServiceTests
         public CommanderSpellbookResult? Combos { get; init; } = new([], []);
         public int BasicCopies { get; init; } = IslandCount;
         public bool IncludeUnknown { get; init; }
+        public string CommanderName { get; init; } = "Commander";
         public string? TwoFacedDeckName { get; init; }
         public string? DeckFallbackName { get; init; }
         public string? FallbackRequestName { get; init; }
@@ -557,7 +638,7 @@ public sealed class GoldfishSwapServiceTests
             UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
             CancellationToken cancellationToken = default)
         {
-            List<DeckEntry> entries = [Entry("Commander", board: "commander"), Entry("Island", BasicCopies), Entry("Pièce"), Entry("Anchor")];
+            List<DeckEntry> entries = [Entry(CommanderName, board: "commander"), Entry("Island", BasicCopies), Entry("Pièce"), Entry("Anchor")];
             if (BasicCopies < IslandCount)
             {
                 entries.Add(Entry("Mountain", IslandCount - BasicCopies));

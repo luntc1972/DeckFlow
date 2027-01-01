@@ -30,6 +30,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - Goldfish no longer hangs when a Talisman would have to pay for a ritual at 1 life or less. A one-deck turn also goes on after a payment uses up the creature or life the spell needed.
 - Goldfish plays four cards correctly: Seachrome Coast enters untapped early, Will of the Jeskai is held until its hand exchange can happen, Haliya, Guided by Light draws only after 3 life gained that turn, and a board sweep with U.S.S. Enterprise-E no longer crashes.
 - Goldfish reads from a land's own text whether it enters tapped, instead of from a list of names. This changes 83 more cards: 71 lands that always entered tapped, and 12 modal cards whose land face entered untapped without paying 3 life.
+
 ### Unreleased — Cut Lab card rulings
 
 - Save, list, and remove card role corrections with `tool ruling-save`, `tool ruling-list`, and `tool ruling-remove`. Use `tool cutlab --deck-name` to apply a deck's rulings and see which took effect. Suggestions for every deck wait for the owner to promote them. The rulings folder requires a full local path, with no `..` part and not a network path.

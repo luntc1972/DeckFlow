@@ -49,10 +49,12 @@ public sealed class AgentSwapTestPreflightTests
     [InlineData("""{"swaps":[{"out":"Cut","in":null}]}""", "Every swap needs a card out and a card in.")]
     [InlineData("""{"swaps":[{"out":" ","in":"Incoming"}]}""", "Every swap needs a card out and a card in.")]
     [InlineData("""{"swaps":[{"out":"Cut","in":" "}]}""", "Every swap needs a card out and a card in.")]
+    [InlineData("""{"swaps":[{"out":"Étude / Wrong Face","in":"Incoming"}]}""", "'Étude / Wrong Face' is not in the deck.")]
     [InlineData("""{"swaps":[{"out":" Missing ","in":"Incoming"}]}""", "'Missing' is not in the deck.")]
     [InlineData("""{"swaps":[{"out":"Commander","in":"Incoming"}]}""", "'Commander' is a commander.")]
     [InlineData("""{"swaps":[{"out":"Locked","in":"Incoming"}]}""", "'Locked' is on the keep list.")]
     [InlineData("""{"swaps":[{"out":"Package","in":"Incoming"}]}""", "'Package' is on the keep list.")]
+    [InlineData("""{"swaps":[{"out":"Cut","in":"Cut // Cut"}]}""", "'Cut' is swapped for itself.")]
     [InlineData("""{"swaps":[{"out":"Cut","in":" cUt "}]}""", "'Cut' is swapped for itself.")]
     [InlineData("""{"swaps":[{"out":"Cut","in":"Incoming"},{"out":" cUt ","in":"Other"}]}""", "'cUt' is removed twice in one variant.")]
     [InlineData("""{"swaps":[{"out":"Cut","in":" Commander "}]}""", "'Commander' is already in the deck.")]
@@ -148,13 +150,39 @@ public sealed class AgentSwapTestPreflightTests
         Assert.Equal(2, Assert.Single(plan.Variants).Count);
     }
 
-    [Fact]
-    public void Check_FrontFaceAndAccentNames_Match()
+    [Theory]
+    [InlineData(" Etude ")]
+    [InlineData("Etude / Encore")]
+    public void Check_FrontFaceAndAccentNames_Match(string outgoing)
     {
-        var plan = Check(Parse("""{"variants":[{"swaps":[{"out":" Etude ","in":" incoming "}]}]}"""));
+        var plan = Check(new AgentSwapTestInput([new([new(outgoing, " incoming ")])]));
         var swap = Assert.Single(Assert.Single(plan.Variants));
         Assert.Equal("Étude // Encore", swap.Out);
         Assert.Equal("incoming", swap.In);
+    }
+
+    [Theory]
+    [InlineData("Epee", null, "'Épée' is swapped for itself.")]
+    [InlineData("Arcane Signet", "Epee", "'Epee' is removed twice in one variant.")]
+    public void Check_AccentEquivalentNames_RefusesSelfSwapOrDuplicateCut(
+        string incoming, string? secondOutgoing, string message)
+    {
+        var input = new AgentSwapTestInput(
+            [new(secondOutgoing is null ? [new("Épée", incoming)] : [new("Épée", incoming), new(secondOutgoing, "Other")])]);
+
+        var error = Assert.Throws<AgentCommandException>(() =>
+            AgentSwapTestPreflight.Check(input, PinnedState(AgentMode.Analyze), Deck, PinnedCatalog));
+        Assert.Equal(AgentErrorCode.InvalidRunInput, error.Code);
+        Assert.Equal(message, error.Message);
+    }
+
+    [Fact]
+    public void Check_RepeatedFaceOutgoing_UsesOfficialSingleFaceName()
+    {
+        var plan = Check(new AgentSwapTestInput([new([new("Cut // Cut", "Incoming")])]));
+
+        var swap = Assert.Single(Assert.Single(plan.Variants));
+        Assert.Equal("Cut", swap.Out);
     }
 
     [Fact]
@@ -354,6 +382,40 @@ public sealed class AgentSwapTestPreflightTests
             AgentSwapTestPreflight.Check(new([new([new("Split", "Island")])]),
                 PinnedState(AgentMode.Analyze), deck, SplitCatalog()));
         Assert.Contains("multiple cards in the deck", error.Message);
+    }
+
+    [Theory]
+    [InlineData("Arcane Signet", true)]
+    [InlineData("Unapproved Card", false)]
+    public void Check_ApprovedCardMissingFromCatalog_EnforcesRemainingApprovedList(string incoming, bool approved)
+    {
+        var state = PinnedState();
+        state = state with
+        {
+            RunSpec = state.RunSpec with
+            {
+                Pool = state.RunSpec.Pool with
+                {
+                    Entries = [.. state.RunSpec.Pool.Entries, new() { CardId = Id(10), Quantity = 1 }],
+                },
+            },
+        };
+        var input = new AgentSwapTestInput([new([new("Old Idol", incoming)])]);
+
+        if (approved)
+        {
+            var plan = AgentSwapTestPreflight.Check(input, state, Deck, PinnedCatalog);
+            var swap = Assert.Single(Assert.Single(plan.Variants));
+            Assert.Equal("Old Idol", swap.Out);
+            Assert.Equal("Arcane Signet", swap.In);
+        }
+        else
+        {
+            var error = Assert.Throws<AgentCommandException>(() =>
+                AgentSwapTestPreflight.Check(input, state, Deck, PinnedCatalog));
+            Assert.Equal(AgentErrorCode.InvalidRunInput, error.Code);
+            Assert.Equal("'Unapproved Card' is not in the run's allowed cards.", error.Message);
+        }
     }
 
     private static AgentCommandCardCatalog SplitCatalog() => new(new Dictionary<Guid, AgentRunCatalogCard>
