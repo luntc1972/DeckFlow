@@ -4,7 +4,7 @@ using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
-/// <summary>Verifies symmetric and opponent-only rules on the ordinary cast path.</summary>
+/// <summary>Verifies symmetric and opponent-only table casting restrictions.</summary>
 public sealed class TableCastingRestrictionsTests
 {
     private static readonly GoldfishCard FirstInstant = Spell("First instant", 1) with { Types = CardType.Instant };
@@ -35,6 +35,54 @@ public sealed class TableCastingRestrictionsTests
             else if (game.Turn == 2)
             {
                 Assert.True(active.Player.Cast(2));
+            }
+        });
+    }
+
+    /// <summary>Checks that Warp preserves mana when a one-spell rule blocks the cast and resolves when the cast is allowed.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Warp_ActiveEidolonRestrictsCasting_OnlyPaysWhenCastIsAllowed(bool alreadyCast)
+    {
+        var eidolon = Read("Eidolon of Rhetoric", "Enchantment Creature — Spirit",
+            "Each player can't cast more than one spell each turn.", "{2}{W}", 3);
+        var loadingZone = Read("Loading Zone", "Enchantment",
+            "If one or more counters would be put on a creature, Spacecraft, or Planet you control, twice that many of each of those kinds of counters are put on it instead.\nWarp {G}",
+            "{3}{G}", 4);
+        var forest = ChainedLifeLossTests.BasicLand("Forest", "G");
+        var ship = Read("Spacecraft", "Artifact — Spacecraft", "Station\n4+ | Creatures you control get +3/+3.", "{2}", 2);
+        var crew = TableTestDecks.Creature("Crew", 2);
+        TableGame game = CreateGame(eidolon, Blank, loadingZone, forest, ship, crew);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            var player = active.Player;
+            player.Resolve(1);
+            player.EnterLand(5);
+            player.Resolve(6);
+            player.Resolve(7);
+            if (alreadyCast)
+            {
+                PrepareHand(player, 2);
+                Assert.True(player.Cast(2));
+            }
+
+            PrepareHand(player, 4);
+            var warped = player.Policy.Warp();
+            if (alreadyCast)
+            {
+                Assert.Null(warped);
+                Assert.Contains(4, player.Hand);
+                Assert.False(player.Board.Single(permanent => permanent.Id == 5).Tapped);
+            }
+            else
+            {
+                Assert.Equal(4, Assert.IsType<GoldfishPlayer.Permanent>(warped).Id);
             }
         });
     }
@@ -120,10 +168,12 @@ public sealed class TableCastingRestrictionsTests
     }
 
     /// <summary>Builds a fixed table with the restriction in seat zero and a rival commander in seat one.</summary>
-    private static TableGame CreateGame(GoldfishCard restriction, GoldfishCard commander, GoldfishCard? exempt = null)
+    private static TableGame CreateGame(GoldfishCard restriction, GoldfishCard commander, GoldfishCard? exempt = null,
+        params GoldfishCard[] additionalCards)
     {
         var decks = TableTestDecks.Create();
-        decks[0] = Deck([TableTestDecks.Creature("Own commander", 2)], [restriction, FirstInstant, SecondInstant, exempt ?? Blank]);
+        decks[0] = Deck([TableTestDecks.Creature("Own commander", 2)],
+            [restriction, FirstInstant, SecondInstant, exempt ?? Blank, .. additionalCards]);
         decks[1] = Deck([commander], [FirstInstant, SecondInstant]);
         return new TableGame(decks, 11, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true });
     }
