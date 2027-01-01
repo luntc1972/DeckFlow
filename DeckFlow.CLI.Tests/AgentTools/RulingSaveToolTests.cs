@@ -213,6 +213,16 @@ public sealed class RulingSaveToolTests : IDisposable
         Assert.False(replaced.GetProperty("fromEveryDeckRuling").GetBoolean());
     }
 
+    /// <summary>Checks that the replaced deck ruling identifies the owner as its saver in the JSON response.</summary>
+    [Fact]
+    public async Task Save_OverOwnerDeckRuling_ReportsOwnerAsReplacedRulingSaver()
+    {
+        AssertSuccess(await InvokeSaveAsync("--card Island --scope deck --deck-name x --add payoffs --reason Original"));
+        var data = AssertSuccess(await InvokeSaveAsync("--card Island --scope deck --deck-name x --remove payoffs --reason Replacement"));
+
+        Assert.Equal("owner", data.GetProperty("replacedDeckRuling").GetProperty("savedBy").GetString());
+    }
+
     /// <summary>Checks that invalid input never reaches the name resolver or creates a store file.</summary>
     [Theory]
     [InlineData("--scope bogus --deck-name x --add payoffs --reason Test", "The scope must be deck or all.")]

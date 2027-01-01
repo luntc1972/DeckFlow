@@ -230,6 +230,25 @@ public sealed partial class AgentCommandTests
         Assert.Equal(AgentRulingSaveOutcome.Failed, Assert.Single(run.State.RulingSaves!).Outcome);
     }
 
+    /// <summary>Reports the waiting-list refusal and records the failed save without changing the owner's ruling.</summary>
+    [Fact]
+    public async Task Ruling_SaveAllOverOwnerWaitingRuling_RefusesAndKeepsOwnerRuling()
+    {
+        using var run = new RulingFixture { IsSupervised = true };
+        await run.InitAsync();
+        run.SeedRuling(null, "Owner waiting-list reason.", waiting: true);
+        var original = File.ReadAllBytes(run.SnapshotPath);
+
+        var result = await run.InvokeAsync(RulingFixture.SaveInput(scope: "all"));
+
+        AssertError(result, "ruling", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+        Assert.Equal("The owner saved a ruling for this card on the every-deck waiting list, and only the owner can change it.",
+            Text(result.Json.GetProperty("error"), "message"));
+        Assert.Equal(original, File.ReadAllBytes(run.SnapshotPath));
+        var failed = Assert.Single(run.State.RulingSaves!);
+        Assert.Equal(AgentRulingSaveOutcome.Failed, failed.Outcome);
+    }
+
     /// <summary>Requires a deck name for deck scope before recording a save attempt.</summary>
     [Fact]
     public async Task Ruling_SaveForDeckWithoutDeckName_RejectsBeforeWriting()

@@ -180,6 +180,22 @@ public sealed class RulingsStoreTests : IDisposable
         Assert.Equal(original, File.ReadAllBytes(FilePath));
     }
 
+    /// <summary>Reports the waiting-list refusal first when both targeted entries belong to the owner.</summary>
+    [Fact]
+    public void Save_AgentAllScopeOverOwnerWaitingAndOwnerDeckEntries_RefusesAndChangesNothing()
+    {
+        var store = Store;
+        store.Save(Example(), saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Owner);
+        var original = File.ReadAllBytes(FilePath);
+
+        var error = Assert.Throws<RulingSaveRefusedException>(() => store.Save(Example() with { Reason = "New reason." },
+            saveToWaitingList: true, deckName: "deck", nameChecked: true, savedBy: RulingSavedBy.Agent));
+
+        Assert.Equal("The owner saved a ruling for this card on the every-deck waiting list, and only the owner can change it.",
+            error.Message);
+        Assert.Equal(original, File.ReadAllBytes(FilePath));
+    }
+
     /// <summary>Allows agent replacement of an agent deck ruling.</summary>
     [Fact]
     public void Save_AgentOverAgentDeckRuling_ReplacesDeckRuling()

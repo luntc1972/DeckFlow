@@ -79,7 +79,7 @@ public sealed partial class AgentCommandTests
                 reason = reason ?? Reason
             });
 
-        internal void SeedRuling(string deckName, string reason, string cardName = CardName, bool waiting = false,
+        internal void SeedRuling(string? deckName, string reason, string cardName = CardName, bool waiting = false,
             RulingSavedBy savedBy = RulingSavedBy.Owner) =>
             Rulings.Save(new RulingException
             {
