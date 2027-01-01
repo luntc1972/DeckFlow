@@ -569,6 +569,12 @@ public sealed record GoldfishCard
 
         /// <summary>Surveil two for Starving Revenant and draw for each card kept.</summary>
         RevenantSurveil,
+        /// <summary>Grants haste and shroud to the equipped creature.</summary>
+        EquippedHasteShroud,
+        /// <summary>Grants haste and hexproof to the equipped creature.</summary>
+        EquippedHasteHexproof,
+        /// <summary>Attaches this Equipment to a creature its controller controls.</summary>
+        Equip,
     }
 
     /// <summary>When an effect applies.</summary>

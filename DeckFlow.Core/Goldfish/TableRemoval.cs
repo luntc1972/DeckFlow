@@ -49,7 +49,7 @@ internal static class TableRemoval
         /// <summary>Checks the permanent's types and protections against the removal's requirements.</summary>
         internal bool Matches(Seat owner, Permanent permanent, Seat? caster = null, GoldfishEffects.BoardStats? stats = null)
         {
-            if (Kind == TableRemoval.Kind.Targeted && caster != owner && TableProtection.IsActive(owner.Player, permanent))
+            if (Kind == TableRemoval.Kind.Targeted && ProtectedFromTargeting(owner, permanent, caster))
             {
                 return false;
             }
@@ -72,6 +72,9 @@ internal static class TableRemoval
                 && (ToughnessLimit is not int limit || (stats?.Toughness(permanent) ?? GoldfishEffects.Toughness(owner.Player, permanent)) <= limit);
         }
     }
+
+    private static bool ProtectedFromTargeting(Seat owner, Permanent permanent, Seat? caster) =>
+        caster == owner ? permanent.HasEquipmentShroud : TableProtection.IsActive(owner.Player, permanent);
 
     /// <summary>Builds a culture-invariant regex for the supported removal wording.</summary>
     private static Regex Pattern(string pattern) => new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -116,8 +119,7 @@ internal static class TableRemoval
                 return;
             }
 
-            bool protectedPermanent = TableProtection.IsActive(player, permanent);
-            if (Removal.Kind == Kind.Targeted && Caster != controller && protectedPermanent)
+            if (Removal.Kind == Kind.Targeted && ProtectedFromTargeting(controller, permanent, Caster))
             {
                 return;
             }

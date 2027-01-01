@@ -26,7 +26,7 @@ internal static class TableProtection
 
     /// <summary>Checks whether the permanent still has Heroic Intervention protection this turn.</summary>
     internal static bool IsActive(GoldfishPlayer player, Permanent permanent) =>
-        player.SpockProtected(permanent) || HasIntervention(player, permanent);
+        permanent.HasProtectiveEquipment || player.SpockProtected(permanent) || HasIntervention(player, permanent);
 
     /// <summary>Only protection that grants indestructible can prevent a sweeper.</summary>
     private static bool HasIntervention(GoldfishPlayer player, Permanent permanent) =>

@@ -503,6 +503,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             return player.ResolveLandActivation(landChoice) ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
         }
+        if (item.Ability == ModelAbility.Equip)
+        {
+            return player.ResolveEquip(item.Source!, item.Subject!) ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
+        }
         if (item.Ability == ModelAbility.LandFetch)
         {
             player.ResolveLandFetch(item.Source!);

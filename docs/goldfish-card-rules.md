@@ -92,6 +92,17 @@ Each `line` must match one front-face line, including any quoted grant. Omit rem
 
 See [Lonis](../DeckFlow.Core/Goldfish/CardRules/lonis-genetics-expert.json) for multiple lines and [Astrid](../DeckFlow.Core/Goldfish/CardRules/astrid-peth.json) for one line that watches two token types. The simulator still uses native strategy and combo logic for some of these cards.
 
+### Equipment
+
+Pair the two printed lines in the same `abilities` list. Both require `artifactEquipment`.
+
+| `when` | `kind` | Fields |
+|---|---|---|
+| `continuous` | `equippedHaste` | Set `protection` to `shroud` or `hexproof` as printed. |
+| `activation` | `equip` | Use the printed `cost`, including `"{0}"` for a free activation. |
+
+[Lightning Greaves](../DeckFlow.Core/Goldfish/CardRules/lightning-greaves.json) grants shroud, which blocks your own targeted abilities too. [Swiftfoot Boots](../DeckFlow.Core/Goldfish/CardRules/swiftfoot-boots.json) grants hexproof, so your own abilities can still target the creature. The pilot prefers a newly entered creature and keeps the current attachment when moving it would accomplish nothing. The grant starts on resolution, and ends if either object leaves or the attachment becomes illegal.
+
 ## Embedded creature bonuses
 
 To add another continuous bonus for a single creature type, add a JSON file under `DeckFlow.Core/Goldfish/CardRules/` and rebuild. The project embeds every JSON file in that directory. Use the exact card name and one otherwise unread Oracle line. For example, `imperious-perfect.json` contains

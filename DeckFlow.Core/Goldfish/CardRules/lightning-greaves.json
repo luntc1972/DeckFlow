@@ -1,0 +1,20 @@
+{
+  "card": "Lightning Greaves",
+  "note": "Equip a creature for haste and shroud.",
+  "abilities": [
+    {
+      "line": "Equipped creature has haste and shroud.",
+      "requires": "artifactEquipment",
+      "when": "continuous",
+      "kind": "equippedHaste",
+      "protection": "shroud"
+    },
+    {
+      "line": "Equip {0}",
+      "requires": "artifactEquipment",
+      "when": "activation",
+      "kind": "equip",
+      "cost": "{0}"
+    }
+  ]
+}

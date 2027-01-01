@@ -44,7 +44,6 @@ internal static class GoldfishRuleOwnership
         card.CasalBackFace is not null || card.RalBackFace is not null || card.Name is
             "Academy Manufactor" or "Antagonist Incorporator" or
             "Chimil, the Inner Sun" or "Dawnsire, Sunstar Dreadnought" or "Dreamtide Whale" or
-            "Lightning Greaves" or
             "Tezzeret, Cruel Captain" or "Winota, Joiner of Forces" or
             "Delighted Halfling" or "Doctor Doom, Unrivaled" or "Enduring Tenacity" or
             "Grand Abolisher" or "Harmonic Prodigy" or "K'Vort-Class Raider" or "Niv-Mizzet, Ghost Counsel" or

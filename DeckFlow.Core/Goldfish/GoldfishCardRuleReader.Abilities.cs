@@ -14,14 +14,19 @@ internal sealed partial class GoldfishCardRuleReader
             Error(at + ".line", "expected one nonempty, trimmed Oracle line");
         }
 
-        CardType required = Text(item, "requires", at, "artifact", "creature", "artifactCreature") switch
+        CardType required = Text(item, "requires", at, "artifact", "creature", "artifactCreature", "artifactEquipment") switch
         {
+            "artifactEquipment" => CardType.Artifact | CardType.Equipment,
             "artifact" => CardType.Artifact,
             "creature" => CardType.Creature,
             _ => CardType.Artifact | CardType.Creature,
         };
         string when = Text(item, "when", at);
         string kind = Text(item, "kind", at);
+        if ((required & CardType.Equipment) != 0 || kind is "equippedHaste" or "equip")
+        {
+            return EquipmentAbility(item, at, line, required, when, kind);
+        }
         if (kind is "evolve" or "noncreatureTokenPump" && (required & CardType.Creature) == 0)
         {
             Error(at + ".requires", "expected a creature source");
@@ -84,6 +89,40 @@ internal sealed partial class GoldfishCardRuleReader
             Text(item, "sacrifice", at, "artifact");
             return new(EffectKind.SacrificeArtifactForCounter, Trigger.Activation, Amount()) { ActivationCost = new Cost() };
         }
+    }
+
+    private GoldfishPrintedAbility EquipmentAbility(JsonElement item, string at, string line, CardType required,
+        string when, string kind)
+    {
+        if (required != (CardType.Artifact | CardType.Equipment))
+        {
+            Error(at + ".requires", "expected artifactEquipment");
+        }
+        if (when == "continuous" && kind == "equippedHaste")
+        {
+            Fields(item, at, "line", "requires", "when", "kind", "protection");
+            string protection = Text(item, "protection", at, "shroud", "hexproof");
+            if (line != $"Equipped creature has haste and {protection}." && line != $"Equipped creature has {protection} and haste.")
+            {
+                Error(at + ".line", "expected the printed equipment grant");
+            }
+            var grant = protection == "shroud" ? EffectKind.EquippedHasteShroud : EffectKind.EquippedHasteHexproof;
+            return new(line, required, new Effect(grant, Trigger.Continuous, 1));
+        }
+        if (when == "activation" && kind == "equip")
+        {
+            Fields(item, at, "line", "requires", "when", "kind", "cost");
+            string cost = Text(item, "cost", at);
+            if (line != $"Equip {cost}" || !Regex.IsMatch(cost, @"\A\{(?:0|[1-9][0-9]?)\}\z"))
+            {
+                Error(at + ".cost", "expected the printed braced generic equip cost");
+            }
+            return new(line, required, new Effect(EffectKind.Equip, Trigger.Activation, 0)
+            {
+                ActivationCost = GoldfishCostParser.Parse(cost),
+            });
+        }
+        return new(line, required, UnknownAbility(at));
     }
 
     private GoldfishPrintedAbility TokenSacrifice(JsonElement item, string at, string line, CardType required, string kind)

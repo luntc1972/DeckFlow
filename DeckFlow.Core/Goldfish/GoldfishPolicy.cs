@@ -703,6 +703,15 @@ internal sealed class GoldfishPolicy
                     continue;
                 }
 
+                if (effect.Kind == EffectKind.Equip)
+                {
+                    if (used == 0 && !Driver.Finished && !PassOnOptionalActions && _player.TryEquip(permanent, cost, reserve))
+                    {
+                        used++;
+                    }
+                    continue;
+                }
+
                 GoldfishMana.ReservedPermanents reserved = effect.ActivationTaps ? new(permanent) : default;
                 while (used < ActivationLimit && !Driver.Finished && !PassOnOptionalActions && !permanent.Removed
                     && ReferenceEquals(abilities, permanent.Card.Effects) && permanent.IsActive(effect)

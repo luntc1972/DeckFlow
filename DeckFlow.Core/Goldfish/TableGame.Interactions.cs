@@ -110,6 +110,13 @@ internal sealed partial class TableGame
         if (owner.Player.Board.Remove(creature))
         {
             (_slippedCreatures ??= []).Add((owner, creature));
+            foreach (var gear in creature.AttachedEquipment)
+            {
+                if (owner.Player.Board.Remove(gear))
+                {
+                    _slippedCreatures.Add((owner, gear));
+                }
+            }
         }
     }
 

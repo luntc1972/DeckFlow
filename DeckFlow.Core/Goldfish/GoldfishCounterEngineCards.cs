@@ -79,6 +79,10 @@ internal static class GoldfishCounterEngineCards
     /// <summary>Checks whether the permanent can receive the modeled power counter.</summary>
     internal static bool CanTargetForCounter(Permanent source, Permanent target)
     {
+        if (target.HasEquipmentShroud)
+        {
+            return false;
+        }
         foreach (Match restriction in CounterTargetRestriction.Matches(target.Card.OracleText))
         {
             if (restriction.Groups["nongreen"].Success)

@@ -148,8 +148,6 @@ K'rrik, Son of Yawgmoth	mana	Can pay life for black mana symbols on spells	Goldf
 Kambal, Consul of Allocation	profile	Gate stack support on exact text for two-life opponent drain	GoldfishStackPilot.cs	Validate compiled trigger and actions	GoldfishStackTableTests.cs	open	0	that player loses 2 life and you gain 2 life.
 Lieutenant Commander Data	activation	Spends power counters to draw	GoldfishPlayer.Spock.cs	remove counters to draw	GoldfishSourceCounterTests.cs	open	1	-
 Light of Hope	policy	Uses the four-life mode	GoldfishPlayer.Counsel.cs	modal life gain	missing	open	2	-
-Lightning Greaves	activation	Equips for haste and shroud, including restrictions on abilities you control	GoldfishPlayer.Spock.cs	equipment	missing	open	1	-
-Lightning Greaves	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Lonis, Genetics Expert	combo	Detect mandatory investigation loops without a second eligible recipient	GoldfishPlayer.Events.cs	Forced loop adjudication	GoldfishStackCatalogTests.cs	open	0	2x InvestigateFromCounters
 Lonis, Genetics Expert	targeting	Prefer the investigator while the repeat is useful	GoldfishPlayer.Events.cs	Bounded counter target preference	GoldfishStackCatalogTests.cs	open	-	-
 Lonis, Genetics Expert	combo	Reuse a replacement snapshot for repeated investigations	GoldfishPlayer.TookVending.cs	Batch equivalent token events	GoldfishCounterEngineTests.cs	open	0	3x InvestigationSnapshot
@@ -295,7 +293,6 @@ Stella Lee, Wild Card	activation	Taps to copy an instant or sorcery after three 
 Stella Lee, Wild Card	trigger	Exiles a playable card after the second spell	GoldfishPlayer.RalModels.cs	second spell	missing	open	-	-
 Swan Song	resolution	Create blue flying Bird for countered spell controller	TableAnswers.cs	Give token to affected player	GoldfishCardRuleTests.cs	open	0	GivesCasterBird
 Swan Song	profile	Allow Bird rider on matching counters	TableCounterspell.cs	Counter rider	GoldfishAnswerCardTests.cs	open	2	-
-Swiftfoot Boots	activation	Equips a creature for haste and protection from opposing removal	GoldfishPlayer.Spock.cs	equipment	missing	open	1	-
 Swords to Plowshares	resolution	Gain life equal to exiled creature power	TableRemoval.cs	Last known power rider	TableRemovalTests.cs	open	0	3x ControllerGainsLifeEqualToPower
 Swords to Plowshares	profile	Recognize the exile spell with a life gain rider	TableRemoval.cs	Exile with last known power	TableRemovalTests.cs	open	-	line.Equals(ExileWithLifeGain
 Sylvan Library	policy	Buys up to two extra cards above the pilot's life reserve	GoldfishPlayer.Doctor.cs	draw for life	missing	open	2	-

@@ -10,8 +10,6 @@ internal sealed partial class GoldfishPlayer
     private const string CommanderData = "Lieutenant Commander Data";
     private const string Broodship = "Exploration Broodship";
     private const string Resupply = "Federation Resupply";
-    private const string Boots = "Swiftfoot Boots";
-    private const string Greaves = "Lightning Greaves";
     private static readonly Cost OneManaForCrew = new() { Generic = 1 };
     private static readonly Cost BeamMeUp = new() { Generic = 3, Symbols = [new Symbol(ManaColor.White)] };
     private static readonly GoldfishCard Illusion = new()
@@ -26,8 +24,6 @@ internal sealed partial class GoldfishPlayer
     };
 
     private List<Permanent>? _phasedShips;
-    private Permanent? _equippedCreature;
-    private Permanent? _equippedBoots;
     private int _dawnsireAttack = -1;
     private int _lastTubeTurn = -1;
 
@@ -43,7 +39,6 @@ internal sealed partial class GoldfishPlayer
         "Jefferies Tube" => "Can spend three mana and tap to make an attacker unblockable.",
         "K'Vort-Class Raider" => "Protects itself and creatures on its controller's turn.",
         CommanderData => "Spends power counters to draw.",
-        Greaves or Boots => "Equips a creature for haste and protection from opposing removal.",
         "Mind Stone" => "Can trade itself and one mana for a card.",
         "The Eternity Elevator" => "Uses its charge total as mana output at twenty charge.",
         "U.S.S. Defiant, Mirror Migrant" => "Phases itself out until its controller's next turn.",
@@ -100,6 +95,13 @@ internal sealed partial class GoldfishPlayer
             case "U.S.S. Defiant, Mirror Migrant":
                 Board.Remove(source);
                 (_phasedShips ??= []).Add(source);
+                foreach (var gear in source.AttachedEquipment)
+                {
+                    if (Board.Remove(gear))
+                    {
+                        _phasedShips.Add(gear);
+                    }
+                }
                 break;
             case "U.S.S. Defiant, Tough Little Ship":
                 RemoveFleetTarget(damage: false);
@@ -218,13 +220,8 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Applies opposing targeted-removal restrictions during the relevant turns.</summary>
     internal bool SpockProtected(Permanent permanent) =>
         (permanent.Card.Name == "U.S.S. Defiant, Tough Little Ship" && permanent.Charge >= 5)
-        || SpockHaste(permanent)
         || (_inOwnTurn && (permanent.Card.Name == "K'Vort-Class Raider"
             || (permanent.Creature && Board.Exists(static p => p.Card.Name == "K'Vort-Class Raider"))));
-
-    /// <summary>Equipment remains attached only while both permanents remain in play.</summary>
-    internal bool SpockHaste(Permanent permanent) =>
-        permanent == _equippedCreature && permanent.Creature && _equippedBoots is { Removed: false } && Board.Contains(_equippedBoots);
 
     /// <summary>Returns additional mana beyond the Elevator's base three.</summary>
     internal int SpockMana(Permanent permanent) =>
@@ -233,7 +230,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Chooses legal actions in a main phase with payment and tap checks.</summary>
     internal void ActivateSpock()
     {
-        if (!Board.Exists(static p => p.Card.Name is "Captain Sisay" or Greaves or Boots or CommanderData or "Mind Stone"
+        if (!Board.Exists(static p => p.Card.Name is "Captain Sisay" or CommanderData or "Mind Stone"
             or "Jefferies Tube" or "Zefram Cochrane, Warp Pioneer" or Broodship)
             && !Graveyard.Any(id => Card(id).Name == Resupply))
         {
@@ -252,10 +249,6 @@ internal sealed partial class GoldfishPlayer
                 case "Captain Sisay" when !source.Tapped && Ready(source):
                     Tap(source);
                     SearchWithCrew(static card => card.IsLegendary);
-                    break;
-                case Greaves:
-                case Boots:
-                    EquipCrew(source);
                     break;
                 case CommanderData:
                     SpendCrewCounters();
@@ -330,22 +323,6 @@ internal sealed partial class GoldfishPlayer
                 Cast(id);
             }
             return;
-        }
-    }
-
-    /// <summary>Chooses a newly arrived creature first, then the most powerful remaining creature.</summary>
-    private void EquipCrew(Permanent source)
-    {
-        var target = Board.Where(p => p.Creature).OrderByDescending(p => p.Entered).ThenByDescending(p => p.Power).FirstOrDefault();
-        if (target is null || target == _equippedCreature && SpockHaste(target))
-        {
-            return;
-        }
-
-        if (source.Card.Name == Greaves || Mana.Pay(OneManaForCrew))
-        {
-            _equippedCreature = target;
-            _equippedBoots = source;
         }
     }
 

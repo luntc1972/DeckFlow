@@ -1,0 +1,20 @@
+{
+  "card": "Swiftfoot Boots",
+  "note": "Equip a creature for haste and hexproof.",
+  "abilities": [
+    {
+      "line": "Equipped creature has hexproof and haste.",
+      "requires": "artifactEquipment",
+      "when": "continuous",
+      "kind": "equippedHaste",
+      "protection": "hexproof"
+    },
+    {
+      "line": "Equip {1}",
+      "requires": "artifactEquipment",
+      "when": "activation",
+      "kind": "equip",
+      "cost": "{1}"
+    }
+  ]
+}

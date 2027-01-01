@@ -251,6 +251,11 @@ public sealed class GoldfishCardRules
         {
             return card;
         }
+        if (definition.PrintedAbilities is { } abilities && abilities.Any(a => a.Effect.Kind == GoldfishCard.EffectKind.Equip)
+            && card.IsPermanent && !card.IsCreature && (card.Types & GoldfishCard.CardType.Artifact) != 0 && card.Effects.Count == 0)
+        {
+            return card with { Effects = abilities.Select(a => a.Effect).ToArray() };
+        }
         if (definition.LandActivation is { } activation && card.IsLand && !card.Effects.Any(effect => effect.ActivationCost is not null))
         {
             return card with { LandActivation = activation };

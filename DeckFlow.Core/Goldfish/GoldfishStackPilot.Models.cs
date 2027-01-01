@@ -12,6 +12,24 @@ internal sealed partial class GoldfishStackPilot
         BallistaShot,
         DoctorDoom,
         LandFetch,
+        Equip,
+    }
+
+    internal bool ActivateEquip(TableGame.Seat seat, Permanent source, Permanent target, Cost cost, Cost? reserve)
+    {
+        if (!CanActivateAtDecision(seat) || !seat.Player.Mana.Pay(cost, spend: false, reserve: reserve))
+        {
+            return false;
+        }
+        return AdvanceRoot(() =>
+        {
+            int id = _stack.Commit(seat.Position, new Item(source.Id, Source: source, Subject: target, Ability: ModelAbility.Equip));
+            if (id != 0 && !seat.Player.Mana.Pay(cost, reserve: reserve))
+            {
+                throw new InvalidOperationException("A preflighted equip payment became unavailable.");
+            }
+            return id;
+        });
     }
 
     internal bool ActivateLandAbility(TableGame.Seat seat, GoldfishPlayer.LandActivationChoice choice)

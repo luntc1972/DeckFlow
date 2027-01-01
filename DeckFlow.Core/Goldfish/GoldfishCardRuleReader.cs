@@ -57,6 +57,12 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             if (printed)
             {
                 var abilities = Items(root, "abilities", "", PrintedAbility);
+                if (abilities.Any(ability => ability.Effect.Kind is EffectKind.Equip or EffectKind.EquippedHasteHexproof or EffectKind.EquippedHasteShroud)
+                    && (abilities.Length != 2 || abilities.Count(a => a.Effect.Kind == EffectKind.Equip) != 1
+                        || abilities.Count(a => a.Effect.Kind is EffectKind.EquippedHasteShroud or EffectKind.EquippedHasteHexproof) != 1))
+                {
+                    Error("abilities", "expected a matching equipment grant and equip cost");
+                }
                 if (abilities.DistinctBy(ability => ability.Line, StringComparer.Ordinal).Count() != abilities.Length)
                 {
                     Error("abilities", "each printed line must be unique");

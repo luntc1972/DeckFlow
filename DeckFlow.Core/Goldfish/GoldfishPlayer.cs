@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed partial class GoldfishPlayer
 {
     /// <summary>Represents one battlefield object, with its card slot, current face, and counters.</summary>
-    internal sealed class Permanent(GoldfishCard card, int id, int turn, bool land, bool tapped, int power, int? ownerTurns = null)
+    internal sealed partial class Permanent(GoldfishCard card, int id, int turn, bool land, bool tapped, int power, int? ownerTurns = null)
     {
         private readonly GoldfishCard _frontFace = card;
         private GoldfishCard? _transformedFace;
@@ -21,13 +21,43 @@ internal sealed partial class GoldfishPlayer
         internal bool Land { get; } = land;
         internal bool Tapped { get; set; } = tapped;
         internal int FirstTapTurn { get; set; } = -1;
-        internal int Charge { get; set; }
+        internal int Charge
+        {
+            get;
+            set
+            {
+                field = value;
+                CheckAttachments();
+            }
+        }
         /// <summary>Checks whether a permanent has reached an effect's required charge tier.</summary>
         internal bool IsActive(Effect effect) => Charge >= effect.MinimumCharge;
-        internal bool Removed { get; set; }
+        internal bool Removed
+        {
+            get;
+            set
+            {
+                field = value;
+                if (value)
+                {
+                    DetachEquipment();
+                }
+            }
+        }
         internal bool Creature => AnimatedBasePower.HasValue || (!Land && (LeavesAfterCombat || IsCreatureAtCharge(Card, Charge)));
         internal bool Artifact => (Card.Types & CardType.Artifact) != 0;
-        internal int? AnimatedBasePower { get; set; }
+        internal int? AnimatedBasePower
+        {
+            get;
+            set
+            {
+                if (field != value)
+                {
+                    field = value;
+                    CheckAttachments();
+                }
+            }
+        }
         internal GoldfishTokenType? ResourceToken { get; init; }
         /// <summary>Determines whether a printed or stationed permanent is a creature at the given charge.</summary>
         internal static bool IsCreatureAtCharge(GoldfishCard card, int charge) =>
@@ -71,6 +101,7 @@ internal sealed partial class GoldfishPlayer
             {
                 Power += (face ?? _frontFace).Power - Card.Power;
                 _transformedFace = face;
+                CheckAttachments();
             }
         }
         private int _toughnessAdjustment;
@@ -374,7 +405,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Checks whether the permanent can act through summoning sickness.</summary>
     internal bool Ready(Permanent permanent) => !permanent.Creature
-        || permanent.Card.HasHaste || (_models.HasSpockModels && SpockHaste(permanent)) || permanent.Entered < _lastTurn;
+        || permanent.Card.HasHaste || permanent.HasProtectiveEquipment || permanent.Entered < _lastTurn;
     /// <summary>Uses the scripted combat roll when supplied and the pilot's random stream otherwise.</summary>
     internal double CombatRoll() => _script?.CombatRoll?.Invoke() ?? PolicyRandom.NextDouble();
 
@@ -1227,7 +1258,7 @@ internal sealed partial class GoldfishPlayer
         Permanent? best = null;
         foreach (Permanent permanent in Board)
         {
-            if (permanent.Land || (!permanent.Creature && permanent.Card.PermanentMana.Amount == 0
+            if (permanent.HasProtectiveEquipment || permanent.Land || (!permanent.Creature && permanent.Card.PermanentMana.Amount == 0
                 && permanent.Card.Effects.Count == 0 && permanent.Card.Station is null
                 && permanent.Card.CounterMultiplier <= 1 && !Policy.IsPiece(permanent.Id)))
             {
