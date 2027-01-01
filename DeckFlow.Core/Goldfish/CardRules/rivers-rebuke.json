@@ -1,0 +1,12 @@
+{
+  "card": "River's Rebuke",
+  "note": "Return nonland permanents controlled by the target player.",
+  "targetedSpell": {
+    "share": true,
+    "text": "Return all nonland permanents target player controls to their owner's hand.",
+    "type": "sorcery",
+    "action": "returnNonlands",
+    "target": "player",
+    "count": 1
+  }
+}

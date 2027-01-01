@@ -94,6 +94,7 @@ public sealed record GoldfishCard
     internal int? StartingLoyalty { get; init; }
     internal TableCounterspell.Profile? Counterspell { get; init; }
     internal TableRemoval.Interaction TableInteraction { get; init; }
+    internal GoldfishTargetProfile? TypedTarget { get; init; }
 
     internal (TableRemoval.Interaction Interaction, IReadOnlyList<GoldfishOracleLine> FrontLines)? WithoutNewRemoval { get; init; }
 

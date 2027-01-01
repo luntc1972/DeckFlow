@@ -56,8 +56,6 @@ Chaos Warp	ownership	Reserve named interaction model	TableGame.Interactions.cs	S
 Chaos Warp	resolution	Shuffle the target away and reveal a possible replacement	TableGame.Interactions.cs	Shuffle then reveal top permanent	missing	open	-	-
 Chaos Warp	resolution	Route resolved permanent to shuffle and reveal	TableRemoval.cs	Removal rider	GoldfishAnswerCardTests.cs	open	2	-
 City of Death	trigger	Copies an available non-Saga resource or scaled artifact token in chapters II–VI	GoldfishPlayer.Doctor.cs	saga token copy	missing	open	2	-
-Cloudshift	targeting	Exile and return a controlled creature as a new object	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	card.OracleText == Blink
-Cloudshift	targeting	Require the blink target to belong to the caster	GoldfishStackPilot.Targets.cs	Target controller restriction	GoldfishStackTargetTests.cs	open	-	card.OracleText != Blink || owner == caster
 Cyberdrive Awakener	continuous	Check other sources for artifact creature flying	GoldfishEffects.cs	Filtered keyword grant	CyberdriveAwakenerTests.cs	open	0	2x GrantArtifactFlying
 Cyberdrive Awakener	resolution	Animate noncreature artifacts as 4/4 until turn end	GoldfishEffects.cs	Temporary type and stat replacement	CyberdriveAwakenerTests.cs	open	-	-
 Cyberdrive Awakener	continuous	Grant flying to other artifact creatures	GoldfishOracle.cs	Filtered keyword grant	CyberdriveAwakenerTests.cs	open	0	text.Equals("Other artifact creatures you control have flying."
@@ -98,7 +96,6 @@ Goblin Sharpshooter	combo	Require ready damage outlet for repeatable untaps	Tabl
 Harmonic Prodigy	replacement	Additional magecraft triggers from Shamans and other Wizards	GoldfishPlayer.RalModels.cs	trigger multiplier by subtype	GoldfishMagecraftRuleTests.cs	open	2	-
 Harmonic Prodigy	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Ichormoon Gauntlet	trigger	Add loyalty or a power counter on noncreature casts	GoldfishPlayer.RalModels.cs	noncreature cast counters	GoldfishSourceCounterTests.cs	open	2	-
-Into the Void	targeting	Choose up to two creature targets	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	BounceOptional => targets.Length <= 2
 Jace, Arcane Strategist	activation	Adds loyalty and draws a card	GoldfishPlayer.RalModels.cs	loyalty draw	RalCardModelTests.cs	open	1	-
 Jace, Arcane Strategist	trigger	Grows a creature on the second draw	GoldfishPlayer.RalModels.cs	second draw	missing	open	-	-
 Jadzia Dax, Living Legacy	trigger	Adds a counter and produces green mana at the first main phase	GoldfishPlayer.Doctor.cs	first main counters and mana	missing	open	1	-
@@ -163,15 +160,12 @@ Reanimate	policy	Requires a creature in the graveyard before casting	GoldfishPla
 Reanimate	resolution	Returns a creature from the pilot's graveyard and loses life equal to mana value	GoldfishPlayer.Counsel.cs	graveyard return and mana value loss	CounselCardModelTests.cs	open	-	-
 Reject Imperfection	ownership	Reserve named interaction model	TableGame.Interactions.cs	Conditional proliferate	missing	open	2	-
 Reject Imperfection	resolution	Proliferate when countered spell has mana value at most three	TableGame.Interactions.cs	Mana value predicate on counter rider	missing	open	-	-
-Repulse	targeting	Draw after returning a legal creature target	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	2x card.OracleText == BounceAndDraw
 Reverse the Polarity	profile	Select counter mode for pending spells	TableCounterspell.cs	Modal counter	InteractionCardModelTests.cs	open	1	-
 Reverse the Polarity	ownership	Reserve named interaction model	TableGame.Interactions.cs	Modal counter	InteractionCardModelTests.cs	open	1	-
 Revival // Revenge	policy	Chooses the six mana Revenge half	GoldfishPlayer.Counsel.cs	split spell mode	missing	open	3	-
 Revival // Revenge	resolution	Uses the six-mana Revenge half and a single life-loss target	GoldfishPlayer.Counsel.cs	split card life changes	CounselCardModelTests.cs	open	-	-
 Revival // Revenge	policy	Allow casting a nonpermanent combo piece	GoldfishPolicy.cs	Combo piece retention preference	missing	open	1	-
 Rhystic Study	profile	Gate stack support on exact text for optional draw with fixed tax	GoldfishStackPilot.Payments.cs	Validate compiled trigger and actions	GoldfishStackPaymentTests.cs	open	0	you may draw a card unless that player pays {1}.
-River's Rebuke	targeting	Return nonland permanents of a legal player target	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	card.OracleText == BouncePlayer
-River's Rebuke	resolution	Return nonlands of targeted player	TableRemoval.cs	Player-targeted bounce	TableRemovalTests.cs	open	0	.Equals(PlayerBounce, StringComparison.OrdinalIgnoreCase)
 Rosie Cotton of South Lane	combo	Require Rosie for the Took and Ballista finish	GoldfishCombos.cs	Payoff-specific prerequisites	TableTookVendingTests.cs	open	1	-
 Rosie Cotton of South Lane	policy	Choose a different recipient to stop repeating when possible	GoldfishPlayer.Events.cs	Finite loop exit policy	GoldfishStackCatalogTests.cs	open	0	foreach (Permanent candidate in _investigationSnapshot?.CounterTargets ?? Board)
 Rosie Cotton of South Lane	targeting	Require counter placement on Ballista from token entries	TableTookVending.cs	Payoff-specific target legality	TableTookVendingTests.cs	open	1	-
@@ -253,10 +247,6 @@ U.S.S. Stargazer, Here and There	trigger	Add the attacking token to the same sol
 U.S.S. Stargazer, Here and There	trigger	Creates a flying 4/3 attacking token for this combat	GoldfishPlayer.Spock.cs	temporary attacking token	missing	open	1	-
 U.S.S. Stargazer, Here and There	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 U.S.S. Stargazer, Here and There	trigger	Add created attacking tokens after attack triggers	TableCombat.cs	Attacking token membership	missing	open	0	attacker.Player.AddStargazerAttackers(stillAttacking);
-Undo	targeting	Require exactly two creature targets	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	BounceTwo => targets.Length == 2
-Unsummon	targeting	Return a single creature to hand	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	BounceOne => SimpleInstant(card, ManaColor.Blue)
-Unsummon	policy	Count affordable single-target bounce spells for combat	GoldfishStackPilot.Targets.cs	Joint response affordability	GoldfishStackTargetTests.cs	open	-	player.Card(id).OracleText != BounceOne
-Unsummon	response	Restrict scripted creature responses to blink and single-target bounce	GoldfishStackPilot.Targets.cs	Response eligibility	GoldfishStackTargetTests.cs	open	-	player.Card(id).OracleText is not (Blink or BounceOne)
 Untimely Malfunction	ownership	Reserve named interaction model	TableGame.Interactions.cs	Modal artifact destruction	missing	open	1	-
 Untimely Malfunction	policy	Use only the destroy artifact mode	TableRemoval.cs	Modal target selection	missing	open	1	-
 Valakut Awakening // Valakut Stoneforge	resolution	Bottom spare lands and draw replacements plus one	GoldfishPlayer.RalModels.cs	hand exchange	missing	open	2	-

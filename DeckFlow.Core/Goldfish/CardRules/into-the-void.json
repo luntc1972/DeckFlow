@@ -1,0 +1,13 @@
+{
+  "card": "Into the Void",
+  "note": "Choose zero, one or two distinct creatures and return any legal targets.",
+  "targetedSpell": {
+    "share": true,
+    "text": "Return up to two target creatures to their owners' hands.",
+    "type": "sorcery",
+    "action": "bounce",
+    "target": "creature",
+    "count": 2,
+    "upTo": true
+  }
+}

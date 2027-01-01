@@ -1,0 +1,13 @@
+{
+  "card": "Unsummon",
+  "note": "Return one creature. The pilot can pay for this response in combat.",
+  "targetedSpell": {
+    "share": true,
+    "text": "Return target creature to its owner's hand.",
+    "type": "instant",
+    "action": "bounce",
+    "target": "creature",
+    "count": 1,
+    "responseColor": "blue"
+  }
+}

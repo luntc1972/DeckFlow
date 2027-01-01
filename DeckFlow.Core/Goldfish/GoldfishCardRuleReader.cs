@@ -18,7 +18,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         GoldfishLandChannel? LandChannel = null,
         GoldfishLandActivation? LandActivation = null, GoldfishPrintedAbility? LandUpkeep = null, GoldfishSaga? Saga = null,
         ConditionalManaAbility? ConditionalMana = null, GoldfishComboPolicy? ComboPolicy = null,
-        GoldfishCastingRestrictions.Rule? CastingRestriction = null);
+        GoldfishCastingRestrictions.Rule? CastingRestriction = null, GoldfishTargetProfile? TargetedSpell = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -82,9 +82,11 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             bool ritual = Has(root, "ritual");
             bool saga = Has(root, "saga");
             bool printed = Has(root, "abilities");
+            bool targetedSpell = Has(root, "targetedSpell");
             bool restriction = Has(root, "castingRestriction");
             bool clause = Has(root, "clause");
             Fields(root, "", conditionalMana ? ["card", "note", "enabled", "conditionalMana"]
+                : targetedSpell ? ["card", "note", "enabled", "targetedSpell"]
                 : restriction ? ["card", "note", "enabled", "castingRestriction"]
                 : saga ? ["card", "note", "enabled", "saga"]
                 : clause || printed ? ["card", "note", "enabled", "clause", "abilities"]
@@ -96,6 +98,11 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             string card = Text(root, "card", "");
             bool enabled = Flag(root, "enabled", "") ?? true;
             string note = enabled || Has(root, "note") ? Text(root, "note", "") : "";
+            if (targetedSpell)
+            {
+                return new(path, card, note, enabled, [], Digest(root), local,
+                    TargetedSpell: ReadTargetedSpell(Get(root, "targetedSpell"), local));
+            }
             if (restriction)
             {
                 return new(path, card, note, enabled, [], Digest(root), local,

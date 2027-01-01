@@ -1,0 +1,12 @@
+{
+  "card": "Undo",
+  "note": "Return up to two surviving targets chosen from two distinct creatures.",
+  "targetedSpell": {
+    "share": true,
+    "text": "Return two target creatures to their owners' hands.",
+    "type": "sorcery",
+    "action": "bounce",
+    "target": "creature",
+    "count": 2
+  }
+}

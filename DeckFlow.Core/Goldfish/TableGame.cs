@@ -134,11 +134,11 @@ internal sealed partial class TableGame
 
         int? IGoldfishDriver.ChooseDamageTarget() =>
             _game.OpponentWithHighestThreat(this, requireTargetable: true)?.Position
-                ?? (_game.CanTargetForDamage(this, this) ? Position : null);
+                ?? (_game.CanTargetPlayer(this, this) ? Position : null);
 
         void IGoldfishDriver.DealDamageAndGainLife(int target, int damage, int gain)
         {
-            if (_game.CanTargetForDamage(this, _game.Seats[target]))
+            if (_game.CanTargetPlayer(this, _game.Seats[target]))
             {
                 // Losing and regaining the last point of life here does not eliminate the player.
                 var cause = Position == target ? TableLossCause.SelfDamage : TableLossCause.Drain;
@@ -641,7 +641,7 @@ internal sealed partial class TableGame
     }
 
     // Hexproof only stops opponents. Protection from everything also stops your own ability.
-    internal bool CanTargetForDamage(Seat controller, Seat target) =>
+    internal bool CanTargetPlayer(Seat controller, Seat target) =>
         target == controller ? target.Loss is null && !target.ProtectedUntilUntap : CanShootPlayer(target);
 
     /// <summary>Makes eligible opponents lose life as part of a single-target or table-wide drain effect.</summary>

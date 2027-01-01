@@ -1,0 +1,13 @@
+{
+  "card": "Repulse",
+  "note": "Return one creature and draw if the target stays legal.",
+  "targetedSpell": {
+    "share": true,
+    "text": "Return target creature to its owner's hand.\nDraw a card.",
+    "type": "instant",
+    "action": "bounce",
+    "target": "creature",
+    "count": 1,
+    "draw": 1
+  }
+}

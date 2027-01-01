@@ -131,6 +131,105 @@ public sealed class GoldfishStackTargetTests
         });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CastTargeted_PlayerHexproof_ChecksOnAnnouncementAndResolution(bool pending)
+    {
+        TableGame.Seat? defender = null;
+        var shield = new GoldfishPlayer.Permanent(Blank with { OracleText = "You have hexproof." }, -1, 0, false, false, 0);
+        var pilot = new GoldfishStackPilot
+        {
+            BeforePriority = _ =>
+            {
+                if (pending && defender is not null && !defender.Player.Board.Contains(shield))
+                {
+                    defender.Player.Board.Add(shield);
+                }
+            },
+        };
+        Run([Pack(River), Pack(Bear), Pack(), Pack()], (stack, seats) =>
+        {
+            var bear = Deploy(seats[1]);
+            defender = seats[1];
+            if (!pending)
+            {
+                defender.Player.Board.Add(shield);
+            }
+
+            Assert.False(stack.CastTargeted(seats[0], 1, new Aim(defender)));
+            Assert.False(bear.Permanent!.Removed);
+            Assert.Equal(pending ? 1 : 0, seats[0].Player.SpellsCastThisTurn);
+            if (pending)
+            {
+                Assert.Equal(StackOutcome.AllTargetsIllegal, stack.RootOutcome);
+            }
+        }, pilot);
+    }
+
+    [Fact]
+    public void Find_PlayerBounce_IgnoresHexproofPlayersAndRechecksBeforeReturningCards()
+    {
+        Run([Pack(River), Pack(Bear), Pack(Bear), Pack()], (_, seats) =>
+        {
+            var first = Deploy(seats[1]);
+            var second = Deploy(seats[2]);
+            var shield = Blank with { OracleText = "You have hexproof." };
+            seats[1].Player.Board.Add(new GoldfishPlayer.Permanent(shield, -1, 0, false, false, 0));
+            var caster = seats[0];
+            var target = TableRemoval.Find(caster.Game, caster, River);
+            Assert.Same(seats[2], target.Controller);
+
+            seats[2].Player.Board.Add(new GoldfishPlayer.Permanent(shield, -1, 0, false, false, 0));
+            target.Resolve();
+            Assert.False(first.Permanent!.Removed);
+            Assert.False(second.Permanent!.Removed);
+            Assert.Null(TableRemoval.Find(caster.Game, caster, River).Controller);
+        });
+    }
+
+    [Fact]
+    public void CastTargeted_DisabledBounce_DoesNotUseStackShortcutForThatName()
+    {
+        var rules = GoldfishMerchantTests.LocalRules("""{"card":"Unsummon","enabled":false}""");
+        var inactive = ProfileTarget("Unsummon", Unsummon.OracleText, rules);
+        var active = ProfileTarget("Water trick", Unsummon.OracleText, rules);
+        Run([Pack(inactive, active) with { CardRules = rules }, Pack(Bear), Pack(), Pack()], (pilot, seats) =>
+        {
+            var bear = Deploy(seats[1]);
+            Assert.False(pilot.CastTargeted(seats[0], 1, bear));
+            Assert.True(pilot.CastTargeted(seats[0], 2, bear));
+            Assert.Contains(1, seats[0].Player.Hand);
+        }, new GoldfishStackPilot { UseCardModels = true });
+    }
+
+    [Fact]
+    public void Load_LocalTargetContract_MustMatchPrintedTemplate()
+    {
+        const string rule = """
+            {"card":"Water trick","note":"Return one creature.","targetedSpell":{
+              "text":"Return target creature to its owner's hand.","type":"instant",
+              "action":"bounce","target":"creature","count":1,"responseColor":"blue"}}
+            """;
+        var rules = GoldfishMerchantTests.LocalRules(rule);
+        var card = ProfileTarget("Water trick", Unsummon.OracleText, rules);
+        Run([Pack(card) with { CardRules = rules }, Pack(Bear), Pack(), Pack()], (pilot, seats) =>
+        {
+            Assert.True(pilot.CastTargeted(seats[0], 1, Deploy(seats[1])));
+        });
+        Assert.Throws<InvalidDataException>(() => ProfileTarget("Water trick", Unsummon.OracleText + " Draw a card.", rules));
+        Assert.Throws<InvalidDataException>(() => GoldfishMerchantTests.LocalRules(rule.Replace("blue", "white")));
+        Assert.Throws<InvalidDataException>(() => GoldfishMerchantTests.LocalRules(rule.Replace("bounce", "blink")));
+        Assert.Throws<InvalidDataException>(() => GoldfishMerchantTests.LocalRules(rule.Replace(":1,", ":2,")));
+    }
+
+    private static GoldfishCard ProfileTarget(string name, string oracle, GoldfishCardRules rules)
+    {
+        var (_, cards) = GoldfishCardProfiler.ProfileCards(
+            [new DeckFlow.Core.Manabase.DeckCardEntry { Card = Card(name, "Instant", oracle, "{U}", 1), Quantity = 1 }], rules);
+        return Assert.Single(cards);
+    }
+
     [Fact]
     public void CastTargeted_IllegalCountKindOrDuplicate_RejectsBeforeCommit()
     {

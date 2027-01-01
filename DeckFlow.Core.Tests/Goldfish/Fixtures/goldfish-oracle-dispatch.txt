@@ -153,34 +153,6 @@ GoldfishStackPilot.Events.cs	if (line == "Flash" || card.Station is not null && 
 GoldfishStackPilot.Events.cs	|| line.EndsWith("+ | Flying", StringComparison.Ordinal)))
 GoldfishStackPilot.Payments.cs	&& card.OracleText == "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."
 GoldfishStackPilot.Payments.cs	&& card.OracleText == "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power."
-GoldfishStackPilot.Targets.cs	private const string BounceOne = "Return target creature to its owner's hand.";
-GoldfishStackPilot.Targets.cs	private const string BounceAndDraw = BounceOne + "\nDraw a card.";
-GoldfishStackPilot.Targets.cs	private const string BounceTwo = "Return two target creatures to their owners' hands.";
-GoldfishStackPilot.Targets.cs	private const string BounceOptional = "Return up to two target creatures to their owners' hands.";
-GoldfishStackPilot.Targets.cs	private const string BouncePlayer = "Return all nonland permanents target player controls to their owner's hand.";
-GoldfishStackPilot.Targets.cs	private const string Blink = "Exile target creature you control, then return that card to the battlefield under your control.";
-GoldfishStackPilot.Targets.cs	if (card.OracleText == BounceAndDraw)
-GoldfishStackPilot.Targets.cs	return card.OracleText switch
-GoldfishStackPilot.Targets.cs	{
-GoldfishStackPilot.Targets.cs	BounceOne => SimpleInstant(card, ManaColor.Blue),
-GoldfishStackPilot.Targets.cs	Blink => SimpleInstant(card, ManaColor.White),
-GoldfishStackPilot.Targets.cs	BouncePlayer => card.Types == CardType.Sorcery && card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce,
-GoldfishStackPilot.Targets.cs	BounceTwo or BounceOptional => card.Types == CardType.Sorcery,
-GoldfishStackPilot.Targets.cs	_ => false,
-GoldfishStackPilot.Targets.cs	};
-GoldfishStackPilot.Targets.cs	if (player.Card(id).OracleText != BounceOne || !player.MayCast(id))
-GoldfishStackPilot.Targets.cs	if (!CanAnnounce(caster, id, chosen) || player.Card(id).OracleText is not (Blink or BounceOne)
-GoldfishStackPilot.Targets.cs	bool countValid = card.OracleText switch
-GoldfishStackPilot.Targets.cs	{
-GoldfishStackPilot.Targets.cs	BounceTwo => targets.Length == 2,
-GoldfishStackPilot.Targets.cs	BounceOptional => targets.Length <= 2,
-GoldfishStackPilot.Targets.cs	BouncePlayer or BounceOne or BounceAndDraw or Blink => targets.Length == 1,
-GoldfishStackPilot.Targets.cs	_ => false,
-GoldfishStackPilot.Targets.cs	};
-GoldfishStackPilot.Targets.cs	if (card.OracleText == BouncePlayer)
-GoldfishStackPilot.Targets.cs	&& (card.OracleText != Blink || owner == caster)
-GoldfishStackPilot.Targets.cs	else if (card.OracleText == Blink)
-GoldfishStackPilot.Targets.cs	if (card.OracleText == BounceAndDraw)
 GoldfishStackPilot.cs	&& card.OracleText == "Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life.";
 GoldfishStackPilot.cs	return card.Types == CardType.Creature && card.OracleText switch
 GoldfishStackPilot.cs	{
@@ -233,10 +205,8 @@ TableCounterspell.cs	"Flare of Denial" => clause.Equals(FlareAlternative, String
 TableCounterspell.cs	_ => false,
 TableCounterspell.cs	};
 TableRemoval.cs	private const string ExileWithLifeGain = "Exile target creature. Its controller gains life equal to its power.";
-TableRemoval.cs	private const string PlayerBounce = "Return all nonland permanents target player controls to their owner's hand";
 TableRemoval.cs	private const string RiftOracle = "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U}";
 TableRemoval.cs	line.Equals(ExileWithLifeGain, StringComparison.OrdinalIgnoreCase);
-TableRemoval.cs	text.Trim().TrimEnd('.').Replace('’', '\'').Equals(PlayerBounce, StringComparison.OrdinalIgnoreCase);
 TableRemoval.cs	if (spell && text.Trim().Replace('’', '\'').ReplaceLineEndings("\n").Equals(RiftOracle, StringComparison.OrdinalIgnoreCase))
 TableRemoval.cs	case "Chaos Warp" when text.Contains("shuffles it into", StringComparison.OrdinalIgnoreCase):
 TableRemoval.cs	case "Rapid Hybridization" when text.Contains("Frog Lizard", StringComparison.OrdinalIgnoreCase):

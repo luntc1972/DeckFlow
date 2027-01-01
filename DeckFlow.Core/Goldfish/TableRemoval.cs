@@ -10,7 +10,6 @@ internal static class TableRemoval
 {
     private const string ExileWithLifeGain = "Exile target creature. Its controller gains life equal to its power.";
 
-    private const string PlayerBounce = "Return all nonland permanents target player controls to their owner's hand";
     private const string RiftOracle = "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U}";
     private static readonly Cost RiftOverload = new() { Generic = 6, Symbols = [new Symbol(ManaColor.Blue)] };
 
@@ -99,6 +98,10 @@ internal static class TableRemoval
             GoldfishPlayer player = controller.Player;
             if (Removal.Kind == Kind.PlayerBounce && Caster is { } caster)
             {
+                if (!caster.Game.CanTargetPlayer(caster, controller))
+                {
+                    return;
+                }
                 Permanent[] returned = player.Board.Where(permanent => !permanent.Land).ToArray();
                 foreach (Permanent permanentToReturn in returned)
                 {
@@ -183,13 +186,9 @@ internal static class TableRemoval
     internal static bool IsExileWithLifeGain(string line) =>
         line.Equals(ExileWithLifeGain, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Recognizes supported bounce wording that selects a player or that player's whole board.</summary>
-    internal static bool IsPlayerBounce(string text) =>
-        text.Trim().TrimEnd('.').Replace('’', '\'').Equals(PlayerBounce, StringComparison.OrdinalIgnoreCase);
-
     /// <summary>Builds a removal profile from the card's supported printed clauses and modes.</summary>
     internal static Interaction Profile(string text, bool spell, bool targeted, bool sweeper, string cardName, bool hasXCost,
-        GoldfishCardRules? rules = null)
+        GoldfishCardRules? rules = null, GoldfishTargetProfile? target = null)
     {
         if (spell && text.Trim().Replace('’', '\'').ReplaceLineEndings("\n").Equals(RiftOracle, StringComparison.OrdinalIgnoreCase))
         {
@@ -214,7 +213,7 @@ internal static class TableRemoval
             }
         }
 
-        if (spell && IsPlayerBounce(text))
+        if (spell && target?.Action == GoldfishTargetProfile.Operation.ReturnNonlands)
         {
             return new(Kind.PlayerBounce, Victims.Nonland);
         }
@@ -392,7 +391,7 @@ internal static class TableRemoval
 
             if (spell.TableInteraction.Kind == Kind.PlayerBounce)
             {
-                if (opponent.Player.Board.Exists(permanent => !permanent.Land))
+                if (game.CanTargetPlayer(caster, opponent) && opponent.Player.Board.Exists(permanent => !permanent.Land))
                 {
                     best = new(opponent, null, spell.TableInteraction, caster);
                     bestThreat = threat;

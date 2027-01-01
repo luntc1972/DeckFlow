@@ -12,12 +12,6 @@ internal sealed partial class GoldfishStackPilot
     private readonly record struct TargetResponse(TableGame.Seat Caster, int CardId, Aim Target);
     private Queue<TargetResponse>? _targetResponses;
 
-    private const string BounceOne = "Return target creature to its owner's hand.";
-    private const string BounceAndDraw = BounceOne + "\nDraw a card.";
-    private const string BounceTwo = "Return two target creatures to their owners' hands.";
-    private const string BounceOptional = "Return up to two target creatures to their owners' hands.";
-    private const string BouncePlayer = "Return all nonland permanents target player controls to their owner's hand.";
-    private const string Blink = "Exile target creature you control, then return that card to the battlefield under your control.";
     private static readonly TableRemoval.Interaction CreatureTarget = new(TableRemoval.Kind.Targeted, TableRemoval.Victims.Creature);
 
     private static bool SupportsTargeted(GoldfishCard card)
@@ -34,28 +28,25 @@ internal sealed partial class GoldfishStackPilot
                 LandMana: { Colors: ManaColor.White, Amount: 1 }
             };
         }
-        if (card.OracleText == BounceAndDraw)
+        if (card.TypedTarget is not { } rule || !rule.Matches(card))
         {
-            return card.Types == CardType.Instant && card.Effects is [var draw]
-                && draw == new Effect(EffectKind.Draw, Trigger.Resolution, 1);
+            return false;
+        }
+        if (rule.Draw > 0)
+        {
+            return card.Effects is [var draw] && draw == new Effect(EffectKind.Draw, Trigger.Resolution, rule.Draw);
         }
         if (card.Effects.Count != 0)
         {
             return false;
         }
-        return card.OracleText switch
+        if (rule.Target == GoldfishTargetProfile.Subject.Player)
         {
-            BounceOne => SimpleInstant(card, ManaColor.Blue),
-            Blink => SimpleInstant(card, ManaColor.White),
-            BouncePlayer => card.Types == CardType.Sorcery && card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce,
-            BounceTwo or BounceOptional => card.Types == CardType.Sorcery,
-            _ => false,
-        };
+            return card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce;
+        }
+        return !rule.AllowsResponse || (card.CastingCost is { Generic: 0, Symbols: [var symbol] }
+            && symbol == new Symbol(rule.ResponseColor));
     }
-
-    private static bool SimpleInstant(GoldfishCard card, ManaColor color) =>
-        card.Types == CardType.Instant && card.CastingCost is { Generic: 0, Symbols: [var symbol] }
-        && symbol == new Symbol(color);
 
     /// <summary>Announces a free, scripted main-phase spell and fixes its chosen targets before any responses.</summary>
     internal bool CastTargeted(TableGame.Seat caster, int id, params Aim[] targets)
@@ -100,7 +91,7 @@ internal sealed partial class GoldfishStackPilot
     internal static bool CanBounce(TableGame.Seat owner, GoldfishPlayer.Permanent creature, TableGame.Seat caster) =>
         !owner.ProtectedUntilUntap && !creature.Removed && CreatureTarget.Matches(owner, creature, caster);
 
-    // Each supported bounce is a single blue instant. Preflight their combined cost so two
+    // Each supported defensive bounce is a one-mana instant. Preflight their combined cost so two
     // proposals cannot count the same untapped source. Real payments still happen one at a time.
     internal (int First, int Count) CombatBounces(TableGame.Seat seat, int limit)
     {
@@ -115,7 +106,9 @@ internal sealed partial class GoldfishStackPilot
         Cost? total = null;
         foreach (int id in player.Hand)
         {
-            if (player.Card(id).OracleText != BounceOne || !player.MayCast(id))
+            if (player.Card(id).TypedTarget is not
+                { Action: GoldfishTargetProfile.Operation.Bounce, Target: GoldfishTargetProfile.Subject.Creature, AllowsResponse: true }
+                || !SupportsTargeted(player.Card(id)) || !player.MayCast(id))
             {
                 continue;
             }
@@ -172,7 +165,7 @@ internal sealed partial class GoldfishStackPilot
             var player = caster.Player;
             int id = response.CardId;
             Aim[] chosen = [response.Target];
-            if (!CanAnnounce(caster, id, chosen) || player.Card(id).OracleText is not (Blink or BounceOne)
+            if (!CanAnnounce(caster, id, chosen) || player.Card(id).TypedTarget?.AllowsResponse != true
                 || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, spend: false))
             {
                 _targetResponses.Dequeue();
@@ -223,13 +216,11 @@ internal sealed partial class GoldfishStackPilot
         }
 
         var card = player.Card(id);
-        bool countValid = card.OracleText switch
+        if (card.TypedTarget is not { } rule || !SupportsTargeted(card))
         {
-            BounceTwo => targets.Length == 2,
-            BounceOptional => targets.Length <= 2,
-            BouncePlayer or BounceOne or BounceAndDraw or Blink => targets.Length == 1,
-            _ => false,
-        };
+            return false;
+        }
+        bool countValid = rule.UpTo ? targets.Length <= rule.Count : targets.Length == rule.Count;
         return countValid && (targets.Length < 2 || targets[0] != targets[1])
             && targets.All(target => IsLegal(caster, card, target));
     }
@@ -241,13 +232,13 @@ internal sealed partial class GoldfishStackPilot
         {
             return false;
         }
-        if (card.OracleText == BouncePlayer)
+        if (card.TypedTarget?.Target == GoldfishTargetProfile.Subject.Player)
         {
-            return target.Permanent is null;
+            return target.Permanent is null && caster.Game.CanTargetPlayer(caster, owner);
         }
         return target.Permanent is { Removed: false } permanent
             && owner.Player.Board.Contains(permanent)
-            && (card.OracleText != Blink || owner == caster)
+            && (card.TypedTarget?.Target != GoldfishTargetProfile.Subject.YourCreature || owner == caster)
             && CreatureTarget.Matches(owner, permanent, caster);
     }
 
@@ -269,7 +260,7 @@ internal sealed partial class GoldfishStackPilot
             {
                 new TableRemoval.Target(target.Controller, null, card.TableInteraction, caster).Resolve();
             }
-            else if (card.OracleText == Blink)
+            else if (card.TypedTarget?.Action == GoldfishTargetProfile.Operation.Blink)
             {
                 player.RemoveFromBoard(permanent);
                 if (permanent.Id >= 0)
@@ -282,7 +273,7 @@ internal sealed partial class GoldfishStackPilot
                 player.ReturnToHand(permanent);
             }
         }
-        if (card.OracleText == BounceAndDraw)
+        if (card.TypedTarget?.Draw > 0)
         {
             GoldfishEffects.ApplyEffect(caster.Player, card.Effects[0], null);
         }

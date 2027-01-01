@@ -219,6 +219,7 @@ public static partial class GoldfishCardProfiler
         }
 
         bool removalSpell = types.HasFlag(CardType.Instant) || types.HasFlag(CardType.Sorcery);
+        var targetProfile = cardRules.TargetProfile(fact.Name, fact.FrontOracleText, types);
         bool flying = (creature || spacecraft) && HasWord(keywordLines, "Flying");
         bool otherEvasion = (creature || spacecraft) && (OtherEvasion.IsMatch(keywordLines) || Unblockable.IsMatch(text));
         int? trampleCharge = creature || spacecraft ? TrampleCharge(text, spacecraft) : null;
@@ -258,7 +259,8 @@ public static partial class GoldfishCardProfiler
             StartingLoyalty = HasWord(type, "Planeswalker")
                 && int.TryParse(card.Loyalty ?? card.CardFaces?.FirstOrDefault()?.Loyalty, out int loyalty) && loyalty >= 0
                 ? loyalty : null,
-            TableInteraction = TableRemoval.Profile(text, removalSpell, targeted || newTargeted, sweeper, fact.Name, hasXCost, cardRules),
+            TypedTarget = targetProfile,
+            TableInteraction = TableRemoval.Profile(text, removalSpell, targeted || newTargeted, sweeper, fact.Name, hasXCost, cardRules, targetProfile),
             IsSweeper = sweeper,
             Answers = answers,
             HasBoardProtection = boardProtection,
@@ -365,7 +367,7 @@ public static partial class GoldfishCardProfiler
             RalBackFace = hasRalReturn ? GoldfishRal.BackFace(card, profile) : null,
             Lines = Array.AsReadOnly(lines.ToArray()),
             WithoutNewRemoval = linesWithoutNewRemoval is null ? null : (
-                TableRemoval.Profile(text, removalSpell, targeted, sweeper, fact.Name, hasXCost, cardRules),
+                TableRemoval.Profile(text, removalSpell, targeted, sweeper, fact.Name, hasXCost, cardRules, targetProfile),
                 Array.AsReadOnly(linesWithoutNewRemoval)),
             SimulationNote = simulationNote,
             IsModelled = profile.HasModelledRole || effects.Count > 0 || simulationNote is not null,

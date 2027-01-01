@@ -1,0 +1,13 @@
+{
+  "card": "Cloudshift",
+  "note": "Exile your creature and return the same card as a new object.",
+  "targetedSpell": {
+    "share": true,
+    "text": "Exile target creature you control, then return that card to the battlefield under your control.",
+    "type": "instant",
+    "action": "blink",
+    "target": "yourCreature",
+    "count": 1,
+    "responseColor": "white"
+  }
+}

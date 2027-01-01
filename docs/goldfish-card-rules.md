@@ -488,6 +488,18 @@ An instant or sorcery can use `ritual` in place of `rules`. Specify one mana col
 
 Disabling a bundled ritual removes its additional cost and its mana output, including any output inferred from its printed text.
 
+## Targeted stack spells
+
+Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.
+
+| Printed spell | Contract |
+| --- | --- |
+| [Unsummon](../DeckFlow.Core/Goldfish/CardRules/unsummon.json) | Set `action: "bounce"`, `target: "creature"`, `count: 1` and `responseColor: "blue"`. A paid response requires a single mana symbol of that color. |
+| [Cloudshift](../DeckFlow.Core/Goldfish/CardRules/cloudshift.json) | Set `action: "blink"`, `target: "yourCreature"`, `count: 1` and `responseColor: "white"`. A returning card is a new object. Tokens stay gone. |
+| [Repulse](../DeckFlow.Core/Goldfish/CardRules/repulse.json) | Set `draw: 1` on a single-creature bounce. Draw only if the target is still legal. |
+| [Undo](../DeckFlow.Core/Goldfish/CardRules/undo.json) and [Into the Void](../DeckFlow.Core/Goldfish/CardRules/into-the-void.json) | Set `count: 2` for two distinct creatures. With `upTo: true`, the pilot may also choose one or none. |
+| [River’s Rebuke](../DeckFlow.Core/Goldfish/CardRules/rivers-rebuke.json) | Set `action: "returnNonlands"`, `target: "player"` and `count: 1`. Check the player’s protection, even when every permanent is otherwise legal. |
+
 ## Casting restrictions
 
 The table checks each live permanent’s `castingRestriction` when a player tries to cast a spell, including a free cast. A bundled definition sets `share: true` to apply the same rule to matching printed lines on other cards. A local definition omits `share` and must match an existing template’s line and behavior. Disabling a card locally leaves the shared template available to other cards.

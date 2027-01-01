@@ -632,7 +632,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         else if (item.Effect is { } effect)
         {
             if (effect.Kind == EffectKind.DamageAnyTarget && (item.Caster is not int chosen
-                || !_game.CanTargetForDamage(_game.Seats[frame.Controller], _game.Seats[chosen])))
+                || !_game.CanTargetPlayer(_game.Seats[frame.Controller], _game.Seats[chosen])))
             {
                 return StackOutcome.AllTargetsIllegal;
             }
