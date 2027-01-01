@@ -40,7 +40,7 @@ internal sealed partial class TableThreatFinder
     internal TableRecordedGames Record(int seed, CancellationToken cancellationToken, int gameCount = TableThreatSettings.DefaultDiscoveryGames,
         int? workers = null, int firstGame = TableThreatSettings.DefaultDiscoveryFirstGame) =>
         TableRecordedGames.Record(_decks, _eligible, seed, firstGame, gameCount,
-            workers ?? TableThreatSettings.DefaultWorkers, cancellationToken);
+            workers ?? TableThreatSettings.DefaultWorkers, _enableRepeatableUntapFinish, cancellationToken);
 
     /// <summary>Finds candidates from recorded outcomes, optionally using shuffled winners as a control.</summary>
     internal Threat[] Find(TableRecordedGames games, CancellationToken cancellationToken, int? shuffleSeed = null)

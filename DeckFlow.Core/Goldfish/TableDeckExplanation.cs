@@ -95,6 +95,11 @@ public sealed record TableDeckExplanation(
             return new(card.Name, "counterspell", TableCounterspell.IsSupported(card));
         }
 
+        if (card.VariableSweep is not null)
+        {
+            return new(card.Name, "board clear", true);
+        }
+
         string? role = card.TableInteraction.Kind switch
         {
             TableRemoval.Kind.Targeted => "targeted removal",

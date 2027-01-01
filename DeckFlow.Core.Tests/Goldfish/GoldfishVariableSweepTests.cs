@@ -27,6 +27,18 @@ public sealed class GoldfishVariableSweepTests
         return Assert.Single(cards);
     }
 
+    [Theory]
+    [InlineData(Weaken)]
+    [InlineData(Damage)]
+    public void FromDeck_BoundSweep_ReportsSupportedBoardClear(string name)
+    {
+        var spell = Read(name, name == Weaken ? LifeCost + "\n" + Reduction : DiscardCost + "\n" + name + DamageText);
+        var deck = Deck([Blank], [spell]);
+        var role = Assert.Single(TableDeckExplanation.FromDeck(deck).InteractionCards, card => card.Name == name);
+        Assert.True(role.Supported);
+        Assert.Equal("board clear", role.Role);
+    }
+
     private static GoldfishCardRules Rules(string name, bool damage, int maxX = 2) =>
         LocalRules(JsonSerializer.Serialize(new
         {
@@ -186,6 +198,8 @@ public sealed class GoldfishVariableSweepTests
         var card = Read(Weaken, LifeCost + "\n" + Reduction + (stale ? " Draw a card." : ""), rules);
         Assert.Null(card.VariableSweep);
         Assert.Equal(TableRemoval.Kind.Unsupported, card.TableInteraction.Kind);
+        var explanation = TableDeckExplanation.FromDeck(Deck([Blank], [card]) with { CardRules = rules });
+        Assert.False(Assert.Single(explanation.InteractionCards, role => role.Name == Weaken).Supported);
         Run(card, stack, (game, active) =>
         {
             Assert.False(active.Player.Cast(1, free: true));

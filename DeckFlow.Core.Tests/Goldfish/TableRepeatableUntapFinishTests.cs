@@ -283,6 +283,49 @@ public sealed class TableRepeatableUntapFinishTests
     }
 
     [Fact]
+    public void Run_ThreatDiscoveryWithRepeatableUntapEnabled_RecordsComboWins()
+    {
+        var elder = Creature("Argothian Elder", "{T}: Untap two target lands.") with { IsModelled = true };
+        var shooter = Creature("Goblin Sharpshooter", "{T}: This creature deals 1 damage to any target.") with { IsModelled = true };
+        var staff = Spell("Staff of Domination", 3) with
+        {
+            IsPermanent = true,
+            Types = CardType.Artifact,
+            Effects = [new Effect(EffectKind.LifeGain, Trigger.Resolution, 1)],
+            OracleText = "{1}: Untap this artifact.\n{3}, {T}: Untap target creature.",
+        };
+        var land = Land with
+        {
+            Name = "Fixture mana land",
+            IsBasicLand = false,
+            LandMana = new Mana(ManaColor.Green, 3),
+            OracleText = "{T}: Add {G}{G}{G}.",
+        };
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([elder, shooter], [.. Enumerable.Repeat(land, 40), .. Enumerable.Repeat(staff, 20)]);
+        var options = new TableOptions { Games = 100, Seed = 7, Threats = true, EnableRepeatableUntapFinish = true };
+        var settings = new TableThreatSettings(DiscoveryGames: options.Games, DiscoveryFirstGame: 0,
+            ConfirmationPairs: 1, ConfirmationRange: 1, Workers: 1);
+
+        var report = TableSimulator.Run(decks, options, settings, default);
+
+        Assert.True(report.Seats[0].ComboWins > 0);
+        Assert.Equal(report.Seats[0].WinRate, report.Threats![0].StepOneWinRate);
+
+        var threat = new TableThreatFinder.Threat(0, 1, decks[1].Library[0].Name, 0, 0, 0, 0, 0, 0);
+        foreach (bool enabled in new[] { true, false })
+        {
+            var finder = new TableThreatFinder(decks, enableRepeatableUntapFinish: enabled);
+            var pairs = finder.RecordPairs(threat, 7, 0, settings, default);
+            var total = new TableThreatPairs.Sample();
+            pairs.CountOutcomes(0, new TableThreatPairs.Sample[256], ref total, default, null);
+            Assert.Equal(1, total.Count);
+            Assert.Equal(enabled ? 1 : 0, total.PresentWinRate);
+            Assert.Equal(enabled ? 1 : 0, total.AbsentWinRate);
+        }
+    }
+
+    [Fact]
     public void Profile_LoopOnlyAbilities_KeepOrdinaryCardSelectionUnchanged()
     {
         const string name = "Staff of Domination";
