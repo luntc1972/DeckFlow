@@ -735,6 +735,16 @@ internal sealed class GoldfishPolicy
                         break;
                     }
 
+                    if (effect.Kind == EffectKind.GraveyardToHand)
+                    {
+                        if (!_player.TryActivateRecovery(permanent, effect))
+                        {
+                            break;
+                        }
+                        used++;
+                        continue;
+                    }
+
                     if (effect.Kind == EffectKind.SacrificeFoodForDraw)
                     {
                         if (!_player.TryPayFoodForDraw(effect.ActivationFoodCost, effect.Amount))

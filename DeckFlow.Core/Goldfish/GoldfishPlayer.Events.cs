@@ -94,6 +94,8 @@ internal sealed partial class GoldfishPlayer
             if ((source.Land && effect.MinimumArtifacts == 0)
                 || (effect.MinimumArtifacts > 0 && ArtifactCount < effect.MinimumArtifacts)
                 || (effect.RequiresDescendEight && !HasDescendEight)
+                // A subtype-specific listener can see a nontoken Food. Token-only listeners cannot.
+                || (trigger == Trigger.TokenSacrificed && subject is { Id: >= 0 } && effect.TokenType is null)
                 || (effect.Kind == EffectKind.Afterlife && source != subject)
                 || (effect.Trigger == Trigger.OtherNontokenCreatureEnters && source == subject))
             {

@@ -97,7 +97,7 @@ public sealed class DoctorFoodEngineTests
             player.Resolve(2);
             Assert.Equal(1, player.ResourceTokenCount(GoldfishTokenType.Food));
             Assert.Equal(1, player.ResourceTokenCount(GoldfishTokenType.Treasure));
-            Assert.Equal(GoldfishCardStatus.Partial, Samwise.ReadingStatus);
+            Assert.Equal(GoldfishCardStatus.Full, Samwise.ReadingStatus);
         });
     }
 

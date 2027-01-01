@@ -76,7 +76,7 @@ Bundled definitions can set `share: true` to recognize identical instructions on
 
 ## Printed permanent abilities
 
-Use `abilities` for the event and effect pairs below. Use `rules` for the separate [operation reference](#operation-reference). A file takes one form. For example, a second creature can use a different activation cost without changing the engine.
+Use `abilities` for the event and effect pairs below. Use `rules` for the separate [operation reference](#operation-reference). You can combine a single `clause` with a printed graveyard recovery ability, as in [Samwise Gamgee](../DeckFlow.Core/Goldfish/CardRules/samwise-gamgee.json). Include both sections when overriding that file. Other forms are separate. For example, a second creature can use a different activation cost without changing the engine.
 
 ```json
 {
@@ -99,6 +99,7 @@ Each `line` must match one front-face line, including any quoted grant. Omit rem
 
 | `when` | `kind` | Other fields and behavior |
 |---|---|---|
+| `activation` | `graveyardToHand` | Set `target` to `historic`, `artifact` or `creature`. Set `sacrificeFood` to the printed cost (1 to 100). Choose a card in your graveyard before paying. The pilot spends Food tokens first and can also sacrifice Food artifacts. A card that leaves and returns to the graveyard is a new object and the ability loses its target. |
 | `activation` | `draw` | Pay `sacrificeFood` Food for `count` cards. Both are positive integers through 100. The pilot reserves the full draw during payment. The numbers in JSON govern execution, so check both against the printed wording when authoring a rule. |
 | `activation` | `food` | Supply the printed mana `cost`, `tap: true` and `count`. The printed cost must include the tap symbol after the mana. |
 | `enters` | `food` | Make `count` Food tokens. |

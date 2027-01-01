@@ -35,6 +35,7 @@ internal sealed partial class GoldfishCardRuleReader
         Fields(item, at, (when, kind) switch
         {
             ("turnStart", "echo") or ("activation", "doubleCreatureCounters") => [.. allowed, "cost"],
+            ("activation", "graveyardToHand") => [.. allowed, "sacrificeFood", "target"],
             ("activation", "draw") => [.. allowed, "sacrificeFood", "count"],
             ("activation", "targetCreatureCounter") => [.. allowed, "sacrifice", "count"],
             ("activation", "food") => [.. allowed, "cost", "tap", "count"],
@@ -64,6 +65,7 @@ internal sealed partial class GoldfishCardRuleReader
             ("turnStart", "echo") => new(EffectKind.Echo, Trigger.TurnStart, PrintedCost(item, at, line, echo: true).Generic),
             ("activation", "targetCreatureCounter") => SacrificeArtifact(),
             ("continuous", "addFoodToTokenCreation") => new(EffectKind.ReplaceTokenWithAdditionalFood, Trigger.Continuous, 1),
+            ("activation", "graveyardToHand") => GraveyardRecovery(),
             ("activation", "draw") => new(EffectKind.SacrificeFoodForDraw, Trigger.Activation, Amount())
             {
                 ActivationCost = new Cost(),
@@ -84,6 +86,26 @@ internal sealed partial class GoldfishCardRuleReader
         return new(line, required, effect);
 
         int Amount(int max = 100) => Count(item, "count", at, max);
+
+        Effect GraveyardRecovery()
+        {
+            var target = TypedChoice(item, "target", at, Enum.GetValues<RecoveryFilter>());
+            int count = Count(item, "sacrificeFood", at, 100);
+            var printed = Regex.Match(line, @"\ASacrifice (?<cost>a|one|two|three|four|five|six|seven|eight|nine|ten|[1-9][0-9]{0,2}) Foods?: ");
+            string action = $"Return target {RuleName(target)} card from your graveyard to your hand.";
+            if (!printed.Success || GoldfishOracle.Count(printed.Groups["cost"].Value) != count
+                || !printed.Value.EndsWith(count == 1 ? " Food: " : " Foods: ", StringComparison.Ordinal)
+                || line[printed.Length..] != action)
+            {
+                Error(at + ".line", "expected a matching Food cost and graveyard target");
+            }
+            return new(EffectKind.GraveyardToHand, Trigger.Activation, 1)
+            {
+                ActivationCost = new Cost(),
+                ActivationFoodCost = count,
+                RecoveryTarget = target,
+            };
+        }
 
         Effect SacrificeArtifact()
         {

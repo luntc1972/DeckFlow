@@ -97,6 +97,55 @@ internal sealed partial class GoldfishPlayer
         return true;
     }
 
+    /// <summary>Use available Food tokens before sacrificing other Food artifacts, including tapped Foods.</summary>
+    internal bool TrySacrificeFoods(int count, bool spend)
+    {
+        int tokens = ResourceTokenCount(GoldfishTokenType.Food);
+        if (count <= 0)
+        {
+            return false;
+        }
+        if (tokens >= count)
+        {
+            return !spend || TrySacrificeTokens(GoldfishTokenType.Food, count);
+        }
+
+        static bool OtherFood(Permanent piece) => !piece.Removed && piece.Artifact && piece.ResourceToken is null
+            && piece.Card.Subtypes.Contains("Food", StringComparer.OrdinalIgnoreCase);
+
+        int needed = count - tokens;
+        if (Board.Count(OtherFood) < needed)
+        {
+            return false;
+        }
+        if (!spend)
+        {
+            return true;
+        }
+
+        var foods = Board.Where(OtherFood)
+            .OrderBy(piece => piece.Id >= 0 && Policy.IsPiece(piece.Id))
+            .ThenBy(piece => piece.Card.ManaValue)
+            .Take(needed).ToArray();
+        // Sacrifice and death listeners see the entire batch before objects leave.
+        QueueResourceSacrifices(GoldfishTokenType.Food, tokens);
+        if (_hasTokenEvents)
+        {
+            foreach (var food in foods)
+            {
+                QueueTrigger(Trigger.TokenSacrificed, food, tokenType: GoldfishTokenType.Food);
+            }
+        }
+        if (BatchDeaths)
+        {
+            QueueCreatureDeaths(foods.Where(piece => piece.Creature).ToArray());
+        }
+        RemoveResourceTokens(GoldfishTokenType.Food, tokens, requiresAbilityPayment: false);
+        PutInGraveyard(foods);
+        ResolveTriggers();
+        return true;
+    }
+
     /// <summary>Removes resource tokens eligible for the stated cost.</summary>
     private void RemoveResourceTokens(GoldfishTokenType type, int count, bool requiresAbilityPayment)
     {

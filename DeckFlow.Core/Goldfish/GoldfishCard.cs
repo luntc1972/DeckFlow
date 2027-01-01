@@ -349,6 +349,13 @@ public sealed record GoldfishCard
         Battlefield = 2,
     }
 
+    internal enum RecoveryFilter
+    {
+        Historic,
+        Artifact,
+        Creature,
+    }
+
     /// <summary>Supported changes to the game state.</summary>
     public enum EffectKind
     {
@@ -588,6 +595,9 @@ public sealed record GoldfishCard
         EquippedHasteHexproof,
         /// <summary>Attaches this Equipment to a creature its controller controls.</summary>
         Equip,
+
+        /// <summary>Return a targeted card from the controller's graveyard to hand.</summary>
+        GraveyardToHand,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -796,6 +806,7 @@ public sealed record GoldfishCard
         internal EvasionGrant? Evasion { get; init; }
         internal bool TokensEnterTapped { get; init; }
         internal int ActivationFoodCost { get; init; }
+        internal RecoveryFilter RecoveryTarget { get; init; }
         internal bool OptionalDraw { get; init; }
         internal GoldfishSpellFilter SpellFilter { get; init; }
 

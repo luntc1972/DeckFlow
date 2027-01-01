@@ -1,3 +1,5 @@
+using static DeckFlow.Core.Goldfish.GoldfishCard;
+
 namespace DeckFlow.Core.Goldfish;
 
 /// <summary>Tracks permanent cards reaching the graveyard for Starving Revenant.</summary>
@@ -24,6 +26,55 @@ internal sealed partial class GoldfishPlayer
     private bool IsCurrentGraveyardTarget(GraveyardTarget target) =>
         Graveyard.Contains(target.CardId) && _graveyardVersions?[target.CardId] == target.Version;
 
+    private static bool MatchesRecoveryTarget(GoldfishCard card, RecoveryFilter filter) => filter switch
+    {
+        RecoveryFilter.Historic => card.IsHistoric,
+        RecoveryFilter.Artifact => (card.Types & CardType.Artifact) != 0,
+        RecoveryFilter.Creature => card.IsCreature,
+        _ => false,
+    };
+
+    /// <summary>Choose the graveyard object before paying the activation cost.</summary>
+    internal bool TryActivateRecovery(Permanent source, Effect effect)
+    {
+        if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } stack } controller
+            && (!stack.PrepareActivation(controller) || Policy.PassOnOptionalActions))
+        {
+            return false;
+        }
+        var target = ChooseGraveyardTarget(card => MatchesRecoveryTarget(card, effect.RecoveryTarget));
+        if (target is null || Driver.Finished || source.Removed || !Board.Contains(source)
+            || !source.IsActive(effect) || !source.Card.Effects.Contains(effect))
+        {
+            return false;
+        }
+        if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot } seat)
+        {
+            return pilot.ActivateRecovery(seat, source, effect, target);
+        }
+        if (!TrySacrificeFoods(effect.ActivationFoodCost, spend: true))
+        {
+            return false;
+        }
+        if (!Driver.Finished)
+        {
+            ResolveRecovery(effect, target);
+        }
+        return true;
+    }
+
+    /// <summary>Returning the same card slot to the graveyard does not restore the old target.</summary>
+    internal bool ResolveRecovery(Effect effect, GraveyardTarget target)
+    {
+        if (!IsCurrentGraveyardTarget(target) || !MatchesRecoveryTarget(Card(target.CardId), effect.RecoveryTarget)
+            || !TakeFromGraveyard(target.CardId))
+        {
+            return false;
+        }
+        Hand.Add(target.CardId);
+        return true;
+    }
+
     internal IReadOnlyList<int> Graveyard => _graveyard is null ? Array.Empty<int>() : _graveyard;
     private int _graveyardPermanents;
     private bool _shufflePending;
@@ -31,7 +82,7 @@ internal sealed partial class GoldfishPlayer
     internal bool HasDescendEight => _graveyardPermanents >= 8;
     internal int DescendShortfall => _tracksDescend ? Math.Max(0, 8 - _graveyardPermanents) : 0;
 
-    private bool TracksGraveyard => HasManaModels || _models.HasLandModels || _tracksDescend
+    private bool TracksGraveyard => _models.HasGraveyardRecovery || HasManaModels || _models.HasLandModels || _tracksDescend
         || _models.TransmuteSources.Count > 0 || _models.HasDoctorModels || _models.HasSpockModels
         || _models.HasRalModels || _models.HasCounselModels || Driver is TableGame.Seat { Game.StackPilot: not null };
 

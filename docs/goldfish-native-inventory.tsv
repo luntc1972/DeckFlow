@@ -226,7 +226,6 @@ River's Rebuke	resolution	Return nonlands of targeted player	TableRemoval.cs	Pla
 Rosie Cotton of South Lane	combo	Require Rosie for the Took and Ballista finish	GoldfishCombos.cs	Payoff-specific prerequisites	TableTookVendingTests.cs	open	1	-
 Rosie Cotton of South Lane	policy	Choose a different recipient to stop repeating when possible	GoldfishPlayer.Events.cs	Finite loop exit policy	GoldfishStackCatalogTests.cs	open	0	foreach (Permanent candidate in _investigationSnapshot?.CounterTargets ?? Board)
 Rosie Cotton of South Lane	targeting	Require counter placement on Ballista from token entries	TableTookVending.cs	Payoff-specific target legality	TableTookVendingTests.cs	open	1	-
-Samwise Gamgee	activation	Trades three Foods to recover a historic card	GoldfishPlayer.Doctor.cs	sacrifice for historic return	missing	open	2	-
 Sensei's Divining Top	activation	Exchanges itself for a draw	GoldfishPlayer.Doctor.cs	library exchange	missing	open	1	-
 Sensei's Divining Top	activation	Orders the best of the top three first	GoldfishPlayer.Doctor.cs	library ordering	missing	open	-	-
 Serum Snare	ownership	Reserve named interaction model	TableGame.Interactions.cs	Conditional proliferate	InteractionCardModelTests.cs	open	1	-

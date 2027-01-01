@@ -288,6 +288,11 @@ public sealed class GoldfishCardRules
         {
             return card with { Effects = abilities.Select(a => a.Effect).ToArray() };
         }
+        if (definition.PrintedAbilities is [var recovery] && recovery.Effect.Kind == GoldfishCard.EffectKind.GraveyardToHand
+            && (card.Types & recovery.RequiredTypes) == recovery.RequiredTypes && card.Effects.All(effect => effect.ActivationCost is null))
+        {
+            return card with { Effects = [.. card.Effects, recovery.Effect] };
+        }
         if (definition.LandUpkeep is { } upkeep && card.IsLand && card.Effects.Count == 0)
         {
             card = card with { Effects = [upkeep.Effect] };
@@ -475,7 +480,10 @@ public sealed class GoldfishCardRules
             {
                 throw new InvalidDataException($"{definition.Path} clause — {card.Name} requires a unique unclaimed instruction with matching timing.");
             }
-            return card;
+            if (definition.PrintedAbilities is null)
+            {
+                return card;
+            }
         }
 
         if (definition.PrintedAbilities is { } declared)

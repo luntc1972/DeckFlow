@@ -83,6 +83,26 @@ internal sealed partial class GoldfishStackPilot
         return CanActivateAtDecision(seat) && !_game.Finished;
     }
 
+    internal bool ActivateRecovery(TableGame.Seat seat, Permanent source, Effect effect, GoldfishPlayer.GraveyardTarget target)
+    {
+        if (!CanActivateAtDecision(seat) || !seat.Player.TrySacrificeFoods(effect.ActivationFoodCost, spend: false))
+        {
+            return false;
+        }
+        // Count a paid activation even when responses make its target illegal.
+        int id = 0;
+        AdvanceRoot(() =>
+        {
+            id = _stack.Commit(seat.Position, new Item(source.Id, Source: source, Effect: effect, GraveyardTarget: target));
+            if (id != 0 && !seat.Player.TrySacrificeFoods(effect.ActivationFoodCost, spend: true))
+            {
+                throw new InvalidOperationException("A preflighted Food payment became unavailable.");
+            }
+            return id;
+        });
+        return id != 0;
+    }
+
     internal bool ActivateLandFetch(TableGame.Seat seat, GoldfishPlayer.Permanent source)
     {
         if (!CanActivateAtDecision(seat))

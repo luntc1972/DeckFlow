@@ -191,17 +191,14 @@ public sealed class GoldfishClauseTests
     }
 
     [Fact]
-    public void Profile_LocalFoodOverride_BindsEntryWithoutTakingHistoricActivation()
+    public void Load_LocalFoodOverride_MustRetainIndependentRecoveryAbility()
     {
-        const string recovery = "Sacrifice three Foods: Return target historic card from your graveyard to your hand.";
-        var rules = LocalRules("""
+        var error = Assert.Throws<InvalidDataException>(() => LocalRules("""
             {"card":"Samwise Gamgee","note":"Food for entrants.",
              "clause":{"text":"create a Food token","when":"otherNontokenCreatureEnters",
                        "action":"createToken","token":"food","count":1}}
-            """);
-        var card = Read(Samwise, "Legendary Creature", Cook + "\n" + recovery, rules);
-        Assert.Single(card.Effects, effect => effect.Kind == EffectKind.Food);
-        Assert.True(GoldfishRuleOwnership.OwnsNativeLine(card, recovery));
+            """));
+        Assert.Contains("abilities", error.Message);
     }
 
     [Fact]

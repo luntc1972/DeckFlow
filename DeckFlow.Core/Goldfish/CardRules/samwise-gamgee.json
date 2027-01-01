@@ -1,6 +1,6 @@
 {
   "card": "Samwise Gamgee",
-  "note": "Create Food when another nontoken creature enters under your control.",
+  "note": "Create Food when another nontoken creature enters under your control. Sacrifice three Foods to return a historic card from your graveyard to your hand.",
   "clause": {
     "text": "create a Food token",
     "when": "otherNontokenCreatureEnters",
@@ -8,5 +8,15 @@
     "token": "food",
     "count": 1,
     "share": true
-  }
+  },
+  "abilities": [
+    {
+      "line": "Sacrifice three Foods: Return target historic card from your graveyard to your hand.",
+      "requires": "creature",
+      "when": "activation",
+      "kind": "graveyardToHand",
+      "target": "historic",
+      "sacrificeFood": 3
+    }
+  ]
 }

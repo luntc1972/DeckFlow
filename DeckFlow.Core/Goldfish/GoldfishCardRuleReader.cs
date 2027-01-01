@@ -54,17 +54,17 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             bool printed = Has(root, "abilities");
             bool clause = Has(root, "clause");
             Fields(root, "", saga ? ["card", "note", "enabled", "saga"]
-                : clause ? ["card", "note", "enabled", "clause"]
-                : printed ? ["card", "note", "enabled", "abilities"]
+                : clause || printed ? ["card", "note", "enabled", "clause", "abilities"]
                 : channel ? ["card", "note", "enabled", "landChannel"]
                 : land ? ["card", "note", "enabled", "landEntry", "landTrigger", "landFetch", "landActivation", "landUpkeep"]
                 : ["card", "note", "enabled", mana ? "manaModes" : charge ? "chargeMana" : ritual ? "ritual" : "rules"]);
             string card = Text(root, "card", "");
             bool enabled = Flag(root, "enabled", "") ?? true;
             string note = enabled || Has(root, "note") ? Text(root, "note", "") : "";
-            if (clause)
+            var instruction = clause ? Clause(Get(root, "clause"), local) : null;
+            if (clause && !printed)
             {
-                return new(path, card, note, enabled, [], Digest(root), local, Clause: Clause(Get(root, "clause"), local));
+                return new(path, card, note, enabled, [], Digest(root), local, Clause: instruction);
             }
             if (saga)
             {
@@ -73,6 +73,10 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             if (printed)
             {
                 var abilities = Items(root, "abilities", "", (item, at) => PrintedAbility(item, at, card));
+                if (clause && abilities is not [{ Effect.Kind: EffectKind.GraveyardToHand }])
+                {
+                    Error("abilities", "a clause may be paired with exactly one graveyardToHand ability");
+                }
                 if (abilities.Any(ability => ability.Effect.Kind is EffectKind.Equip or EffectKind.EquippedHasteHexproof or EffectKind.EquippedHasteShroud)
                     && (abilities.Length != 2 || abilities.Count(a => a.Effect.Kind == EffectKind.Equip) != 1
                         || abilities.Count(a => a.Effect.Kind is EffectKind.EquippedHasteShroud or EffectKind.EquippedHasteHexproof) != 1))
@@ -83,7 +87,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 {
                     Error("abilities", "each printed line must be unique");
                 }
-                return new(path, card, note, enabled, [], Digest(root), local, PrintedAbilities: abilities);
+                return new(path, card, note, enabled, [], Digest(root), local, PrintedAbilities: abilities, Clause: instruction);
             }
             if (ritual)
             {

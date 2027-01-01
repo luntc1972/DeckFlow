@@ -24,7 +24,6 @@ internal sealed partial class GoldfishPlayer
         DoctorJadzia => "Adds a counter and produces green mana at the first main phase.",
         "Nature's Rhythm" => "Pays X from spare mana to recruit a creature from the library.",
         "Oko, Thief of Crowns" => "Uses +2 to create Food once per turn.",
-        "Samwise Gamgee" => "Trades three Foods to recover a historic card.",
         DoctorTop => "Orders the best of the top three first and can exchange itself for a draw.",
         DoctorSeven => "Draws and conditionally discards based on differently named lands.",
         DoctorSpot => "Creates Food for nontoken legendary entries, including itself.",
@@ -263,13 +262,6 @@ internal sealed partial class GoldfishPlayer
                 case "Oko, Thief of Crowns":
                     source.LoyaltyCounters += 2;
                     MakeTokens(GoldfishTokenType.Food, 1);
-                    break;
-                case "Samwise Gamgee" when ResourceTokenCount(GoldfishTokenType.Food) >= 3:
-                    int target = DoctorChoice(Graveyard, c => c.IsHistoric);
-                    if (target >= 0 && TrySacrificeTokens(GoldfishTokenType.Food, 3) && TakeFromGraveyard(target))
-                    {
-                        Hand.Add(target);
-                    }
                     break;
                 case DoctorTop:
                     UseDoctorTop(source);

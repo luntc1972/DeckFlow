@@ -580,6 +580,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         else if (item.Effect is { } effect)
         {
+            if (effect.Kind == EffectKind.GraveyardToHand && item.GraveyardTarget is { } recovery)
+            {
+                return player.ResolveRecovery(effect, recovery) ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
+            }
             if (effect.Evasion is not null && item.Subject is { } ally && !player.CanTargetForEvasion(item.Source!, ally))
             {
                 return StackOutcome.AllTargetsIllegal;
