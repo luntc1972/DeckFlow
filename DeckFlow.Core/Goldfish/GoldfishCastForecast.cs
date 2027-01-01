@@ -219,10 +219,10 @@ internal static class GoldfishCastForecast
             {
                 if (rival != caster && rival.Loss is null && rival.Player.ForecastsRivalCastDrain)
                 {
-                    int loss = rival.Player.QueuedLifeLoss(Trigger.OpponentCastsSpell, own: false);
+                    int loss = rival.Player.QueuedLifeLoss(Trigger.OpponentCastsSpell);
                     if (!spell.IsCreature)
                     {
-                        loss += rival.Player.QueuedLifeLoss(Trigger.OpponentNoncreatureCast, own: false);
+                        loss += rival.Player.QueuedLifeLoss(Trigger.OpponentNoncreatureCast);
                     }
                     events += new Events(loss, 0);
                 }
@@ -256,29 +256,28 @@ internal static class GoldfishCastForecast
         return events;
     }
 
+    /// <summary>Holds the inputs shared by all outcomes of one draw forecast.</summary>
+    private readonly record struct DrawLossContext(GoldfishPlayer Player, int EarlierDraws, TableRemoval.Interaction Swept,
+        int AdditionalCasts, int EarlierTokens, bool CreditPairedGains, int EnteringBelladonnaTokens,
+        GoldfishCard? EnteringCard, int DrawsBeforeEntry);
+
     /// <summary>Counts one round of draw reactions, limited to the cards available to draw.</summary>
     internal static Events IncludeDrawLoss(GoldfishPlayer player, Events events, int earlierDraws,
         TableRemoval.Interaction swept = default, int additionalCasts = 0, int libraryAdjustment = 0, int earlierTokens = 0,
         bool creditPairedGains = true, int enteringBelladonnaTokens = 0, GoldfishCard? enteringCard = null, int drawsBeforeEntry = 0)
     {
         RevealLands reveal = events.Reveal;
-        if (reveal.Count == 0)
-        {
-            return ApplyDrawLoss(player, events, earlierDraws, swept, additionalCasts, libraryAdjustment, earlierTokens,
-                creditPairedGains, enteringBelladonnaTokens, enteringCard, drawsBeforeEntry);
-        }
-
+        DrawLossContext context = new(player, earlierDraws, swept, additionalCasts, earlierTokens, creditPairedGains,
+            enteringBelladonnaTokens, enteringCard, drawsBeforeEntry);
         events = events with { Reveal = default };
-        Events worst = ApplyDrawLoss(player, events, earlierDraws, swept, additionalCasts, libraryAdjustment, earlierTokens,
-            creditPairedGains, enteringBelladonnaTokens, enteringCard, drawsBeforeEntry);
+        Events worst = ApplyDrawLoss(events, libraryAdjustment, in context);
         int maxLands = Math.Min(reveal.Count, player.Library.Length + libraryAdjustment - earlierDraws - drawsBeforeEntry);
         for (int lands = 1; lands <= maxLands; lands++)
         {
             // A reveal that puts in a land replaces its draw and uses a library card before landfall can draw.
             Events branch = new(events.Loss + lands * reveal.Loss, events.Draws + lands * (reveal.Draws - 1),
                 events.TokenEntries + lands * reveal.TokenEntries);
-            branch = ApplyDrawLoss(player, branch, earlierDraws, swept, additionalCasts, libraryAdjustment - lands,
-                earlierTokens, creditPairedGains, enteringBelladonnaTokens, enteringCard, drawsBeforeEntry);
+            branch = ApplyDrawLoss(branch, libraryAdjustment - lands, in context);
             if (branch.Loss > worst.Loss || (branch.Loss == worst.Loss && branch.Draws > worst.Draws))
             {
                 worst = branch;
@@ -289,26 +288,24 @@ internal static class GoldfishCastForecast
     }
 
     /// <summary>Counts draw reactions for one outcome of the forecast events.</summary>
-    private static Events ApplyDrawLoss(GoldfishPlayer player, Events events, int earlierDraws, TableRemoval.Interaction swept,
-        int additionalCasts, int libraryAdjustment, int earlierTokens, bool creditPairedGains, int enteringBelladonnaTokens,
-        GoldfishCard? enteringCard, int drawsBeforeEntry)
+    private static Events ApplyDrawLoss(Events events, int libraryAdjustment, in DrawLossContext context)
     {
         var (belladonnaDraws, pairedGains) = events.TokenEntries > 0
-            ? player.ForecastBelladonna(events.TokenEntries, earlierTokens, swept, enteringBelladonnaTokens) : default;
-        int available = Math.Max(0, player.Library.Length + libraryAdjustment - earlierDraws);
+            ? context.Player.ForecastBelladonna(events.TokenEntries, context.EarlierTokens, context.Swept, context.EnteringBelladonnaTokens)
+            : default;
+        int available = Math.Max(0, context.Player.Library.Length + libraryAdjustment - context.EarlierDraws);
         int draws = Math.Min(events.Draws + belladonnaDraws, available);
         if (draws == 0)
         {
             return events with { Draws = 0 };
         }
 
-        int loss = DrawLoss(player, draws, earlierDraws, swept, additionalCasts, enteringCard, drawsBeforeEntry);
-        if (creditPairedGains && pairedGains > 0)
+        int loss = DrawLoss(draws, in context);
+        if (context.CreditPairedGains && pairedGains > 0)
         {
             // Her gain precedes her draw. It cannot reduce the loss budget for independent effects.
             int otherDraws = Math.Min(events.Draws + belladonnaDraws - pairedGains, available);
-            int otherLoss = otherDraws == 0 ? 0
-                : DrawLoss(player, otherDraws, earlierDraws, swept, additionalCasts, enteringCard, drawsBeforeEntry);
+            int otherLoss = otherDraws == 0 ? 0 : DrawLoss(otherDraws, in context);
             loss = Math.Max(otherLoss, loss - pairedGains);
         }
 
@@ -316,17 +313,18 @@ internal static class GoldfishCastForecast
     }
 
     /// <summary>Counts own and rival life-loss reactions to the specified draws.</summary>
-    private static int DrawLoss(GoldfishPlayer player, int draws, int earlierDraws, TableRemoval.Interaction swept,
-        int additionalCasts, GoldfishCard? enteringCard, int drawsBeforeEntry)
+    private static int DrawLoss(int draws, in DrawLossContext context)
     {
-        int loss = player.ForecastOwnDrawLoss(draws, earlierDraws, swept, additionalCasts, enteringCard, drawsBeforeEntry);
+        GoldfishPlayer player = context.Player;
+        int loss = player.ForecastOwnDrawLoss(draws, context.EarlierDraws, context.Swept, context.AdditionalCasts,
+            context.EnteringCard, context.DrawsBeforeEntry);
         if (player.Driver is TableGame.Seat caster && caster.Game.HasForecastDrawDrains)
         {
             foreach (TableGame.Seat rival in caster.Game.Seats)
             {
                 if (rival != caster && rival.Loss is null && rival.Player.ForecastsRivalDrawDrain)
                 {
-                    loss += rival.Player.ForecastRivalDrawLoss(player, draws, earlierDraws, swept);
+                    loss += rival.Player.ForecastRivalDrawLoss(player, draws, context.EarlierDraws, context.Swept);
                 }
             }
         }

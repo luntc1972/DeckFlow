@@ -239,7 +239,7 @@ internal sealed partial class GoldfishPlayer
     internal bool ForecastsRivalDiscardDrain => _models.HasForecastRivalDiscardDrain;
 
     /// <summary>Forecasts the direct loss a queued event can deal to the acting player.</summary>
-    internal int QueuedLifeLoss(Trigger trigger, bool own) => ForecastQueuedEvent(trigger, own).Loss;
+    internal int QueuedLifeLoss(Trigger trigger) => ForecastQueuedEvent(trigger, own: false).Loss;
 
     /// <summary>Counts one queued event and the next step from lands or tokens its own listeners make.</summary>
     private GoldfishCastForecast.Events ForecastQueuedEvent(Trigger trigger, bool own, int additionalCasts = 0, bool countDraws = false,

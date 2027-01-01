@@ -43,25 +43,9 @@ internal sealed partial class GoldfishPlayer
 
         if (card.Name == EnterpriseE)
         {
-            GoldfishCastForecast.Events sweepEvents = default;
-            foreach (TableGame.Seat seat in caster.Game.Seats)
-            {
-                GoldfishPlayer player = seat.Player;
-                if (seat.Loss is not null || (!player.ForecastsDeaths && player._rebirth is null
-                    && (player != this || exchange is null)))
-                {
-                    continue;
-                }
-
-                // Payment can tap creatures before the ship resolves.
-                var victims = player.TappedCrew(player == this ? Mana.PotentialCreatureManaTaps() : null).ToArray();
-                if (victims.Length > 0)
-                {
-                    sweepEvents += player.ForecastSimultaneousDeaths(victims, this, additionalCasts, countDraws, exchange);
-                }
-            }
-
-            return sweepEvents;
+            // Payment can tap creatures before the ship resolves.
+            return ForecastSweepDeaths(caster, player => player.TappedCrew(player == this ? Mana.PotentialCreatureManaTaps() : null),
+                additionalCasts, countDraws, exchange);
         }
 
         if (card.Name == Defiant)
@@ -76,12 +60,19 @@ internal sealed partial class GoldfishPlayer
         }
 
         int damage = GoldfishEffects.Power(this, source);
-        GoldfishCastForecast.Events events = default;
         if (damage <= 0)
         {
-            return events;
+            return default;
         }
 
+        return ForecastSweepDeaths(caster, player => player.IgnitionVictims(source, damage), additionalCasts, countDraws, exchange);
+    }
+
+    /// <summary>Forecasts sweep deaths for each eligible seat in table order.</summary>
+    private GoldfishCastForecast.Events ForecastSweepDeaths(TableGame.Seat caster, Func<GoldfishPlayer, IEnumerable<Permanent>> selectVictims,
+        int additionalCasts, bool countDraws, GoldfishCastForecast.CrewExchange? exchange)
+    {
+        GoldfishCastForecast.Events events = default;
         foreach (TableGame.Seat seat in caster.Game.Seats)
         {
             GoldfishPlayer player = seat.Player;
@@ -91,7 +82,7 @@ internal sealed partial class GoldfishPlayer
                 continue;
             }
 
-            var victims = player.IgnitionVictims(source, damage).ToArray();
+            var victims = selectVictims(player).ToArray();
             if (victims.Length > 0)
             {
                 events += player.ForecastSimultaneousDeaths(victims, this, additionalCasts, countDraws, exchange);

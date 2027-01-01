@@ -403,9 +403,7 @@ internal sealed partial class GoldfishPlayer
         {
             foreach (int id in Library)
             {
-                int? charge = null;
-                GoldfishCard card = Card(id);
-                if (!card.IsLand && card.IsPermanent && EntersAsCreature(card, ref charge) && ++creatures == maximum)
+                if (CanRevealCreature(id) && ++creatures == maximum)
                 {
                     break;
                 }
@@ -509,13 +507,14 @@ internal sealed partial class GoldfishPlayer
         }
 
         return default;
+    }
 
-        bool CanRevealCreature(int id)
-        {
-            int? charge = null;
-            var card = Card(id);
-            return !card.IsLand && card.IsPermanent && EntersAsCreature(card, ref charge);
-        }
+    /// <summary>Checks whether a library card can enter as a creature when revealed.</summary>
+    private bool CanRevealCreature(int id)
+    {
+        int? charge = null;
+        var card = Card(id);
+        return !card.IsLand && card.IsPermanent && EntersAsCreature(card, ref charge);
     }
 
     /// <summary>Counts the controller's entry listeners and living rivals that watch every player.</summary>

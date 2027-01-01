@@ -192,11 +192,17 @@ public sealed record GoldfishCard
         {
             _oracleText = value;
             HandExchangeDrawCount = GoldfishOracle.HandExchangeDrawCount(value);
+            HasChangeling = value.Split('\n', StringSplitOptions.TrimEntries).Any(line =>
+                line.Equals("Changeling", StringComparison.OrdinalIgnoreCase)
+                || line.StartsWith("Changeling (", StringComparison.OrdinalIgnoreCase));
         }
     }
 
     /// <summary>Number of cards drawn by the optional hand exchange, if present.</summary>
     internal int HandExchangeDrawCount { get; private init; }
+
+    /// <summary>Whether the Oracle text gives this card changeling.</summary>
+    internal bool HasChangeling { get; private init; }
 
     /// <summary>Computes the fingerprint used to detect changes to a saved reading's Oracle text.</summary>
     public string ComputeOracleHash() =>

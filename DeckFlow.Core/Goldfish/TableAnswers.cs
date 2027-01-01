@@ -97,7 +97,7 @@ internal sealed partial class TableGame
         foreach (int id in player.HandWithFreeAnswersFirst())
         {
             GoldfishCard answer = player.Card(id);
-            if (!player.MayCast(id) || !TableCounterspell.Matches(answer, spell))
+            if (!TableCounterspell.Matches(answer, spell) || !player.MayCast(id))
             {
                 continue;
             }
