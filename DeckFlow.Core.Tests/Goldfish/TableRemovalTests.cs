@@ -332,7 +332,16 @@ public sealed class TableRemovalTests
     {
         var card = Removal(text);
 
-        Assert.False(card.TableInteraction.ControllerGainsLifeEqualToPower);
+        Assert.NotEqual(SwordsOracle, card.TypedTarget?.Text);
+        var game = Scripted();
+        var controller = game.Seats[1];
+        double before = controller.Life;
+        var creature = AddCreature(controller, Creature("Victim", 3));
+        if (card.TableInteraction.Kind == TableRemoval.Kind.Targeted)
+        {
+            new TableRemoval.Target(controller, creature, card.TableInteraction, game.Seats[0]).Resolve();
+        }
+        Assert.Equal(before, controller.Life);
     }
 
     /// <summary>Verifies that the production profile recognizes both Swords to Plowshares instructions.</summary>
@@ -341,8 +350,10 @@ public sealed class TableRemovalTests
     {
         var card = Removal(SwordsOracle);
 
-        Assert.Equal(new TableRemoval.Interaction(TableRemoval.Kind.Targeted, TableRemoval.Victims.Creature,
-            Exile: true, ControllerGainsLifeEqualToPower: true), card.TableInteraction);
+        Assert.Equal(SwordsOracle, card.TypedTarget?.Text);
+        Assert.Equal(TableRemoval.Kind.Targeted, card.TableInteraction.Kind);
+        Assert.Equal(TableRemoval.Victims.Creature, card.TableInteraction.Types);
+        Assert.True(card.TableInteraction.Exile);
         Assert.Equal(GoldfishCardStatus.Full, card.ReadingStatus);
     }
 

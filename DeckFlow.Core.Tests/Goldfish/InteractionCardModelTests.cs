@@ -15,7 +15,7 @@ public sealed class InteractionCardModelTests
         var owner = game.Seats[0];
         var target = AddCreature(owner, Creature("Large", 8));
         var answer = "Destroy target creature. It can't be regenerated. That creature's controller creates a 3/3 green Frog Lizard creature token.";
-        var removal = TableRemoval.Profile(answer, true, true, false, "Rapid Hybridization", false);
+        var removal = GoldfishRemovalProfileTests.Read("Rapid Hybridization", answer).TableInteraction;
         new TableRemoval.Target(owner, target, removal, game.Seats[1]).Resolve();
         Assert.Equal(3, Assert.Single(owner.Player.Board).Power);
         Assert.True(target.Removed);
@@ -34,7 +34,7 @@ public sealed class InteractionCardModelTests
         listener.PowerCounters = 1;
         var target = AddCreature(owner, Creature("Target", 1) with { ManaValue = value });
         var text = "Return target nonland permanent to its owner's hand. If that permanent had mana value 3 or less, proliferate.";
-        var removal = TableRemoval.Profile(text, true, true, false, "Serum Snare", false);
+        var removal = GoldfishRemovalProfileTests.Read("Serum Snare", text).TableInteraction;
         new TableRemoval.Target(owner, target, removal, caster).Resolve();
         Assert.True(target.Removed);
         Assert.Equal(counters, listener.PowerCounters);
@@ -48,7 +48,7 @@ public sealed class InteractionCardModelTests
         var owner = game.Seats[0];
         var target = AddCreature(owner, Creature("Target", 2));
         var text = "Put a +1/+1 counter on target creature. It phases out.";
-        var removal = TableRemoval.Profile(text, true, true, false, "Slip Out the Back", false);
+        var removal = GoldfishRemovalProfileTests.Read("Slip Out the Back", text).TableInteraction;
         new TableRemoval.Target(owner, target, removal, game.Seats[1]).Resolve();
         Assert.Empty(owner.Player.Board);
         TableGame.ReturnPhasedCreatures(game.Seats[1]);

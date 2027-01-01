@@ -12,10 +12,7 @@ internal sealed partial class TableGame
     /// <summary>Reports only the modes used by the interaction policy.</summary>
     internal static string? InteractionModel(string name) => name switch
     {
-        "Chaos Warp" => "Shuffles the chosen permanent into its owner's library and reveals a possible replacement.",
         "Aetherize" => "The defending seat may pay to return all declared attackers to hand.",
-        "Rapid Hybridization" => "Destroys the target and gives its controller a green 3/3 Frog Lizard.",
-        "Serum Snare" => "Bounces a nonland permanent and proliferates for mana value three or less.",
         "Untimely Malfunction" => "Uses the destroy-artifact mode.",
         "Slip Out the Back" => "Puts a power counter on an opposing creature and phases it out.",
         _ => null,
@@ -156,8 +153,8 @@ internal sealed partial class TableGame
         }
     }
 
-    /// <summary>Chaos Warp shuffles even if a token disappears or a commander returns to the command zone.</summary>
-    internal static void WarpPermanent(GoldfishPlayer owner, Permanent permanent)
+    /// <summary>Shuffle even if a token disappears or a commander returns to the command zone.</summary>
+    internal static void ShuffleIntoLibrary(GoldfishPlayer owner, Permanent permanent)
     {
         owner.RemoveFromBoard(permanent);
         if (permanent.Id >= owner.CommanderCount)
@@ -165,6 +162,10 @@ internal sealed partial class TableGame
             owner.PutOnTop(permanent.Id);
         }
         owner.Shuffle();
+    }
+
+    internal static void PutTopPermanentIntoPlay(GoldfishPlayer owner)
+    {
         int id = owner.TopCard;
         if (id < 0)
         {

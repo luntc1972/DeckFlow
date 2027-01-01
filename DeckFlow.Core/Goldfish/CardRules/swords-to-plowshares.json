@@ -1,0 +1,13 @@
+{
+  "card": "Swords to Plowshares",
+  "note": "The controller gains life based on the creature's power when the spell resolves.",
+  "targetedSpell": {
+    "share": true,
+    "text": "Exile target creature. Its controller gains life equal to its power.",
+    "type": "instant",
+    "action": "exile",
+    "target": "creature",
+    "count": 1,
+    "controllerGains": "power"
+  }
+}

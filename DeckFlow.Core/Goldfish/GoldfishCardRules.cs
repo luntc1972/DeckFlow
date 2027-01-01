@@ -540,21 +540,45 @@ public sealed class GoldfishCardRules
         return definition.Clause;
     }
 
-    internal GoldfishTargetProfile? TargetProfile(string name, string frontOracle, GoldfishCard.CardType types)
+    internal GoldfishTargetProfile? TargetProfile(string name, string frontOracle, GoldfishCard.CardType types,
+        out bool ownsRemoval, out string? removalNote)
     {
         _cards.TryGetValue(name, out var definition);
+        var declared = definition?.TargetedSpell;
+        if (definition is { Enabled: false })
+        {
+            declared ??= Default._cards.GetValueOrDefault(name)?.TargetedSpell;
+        }
+        removalNote = null;
+        ownsRemoval = declared?.Removal is not null;
+        if (declared is null && types is not (GoldfishCard.CardType.Instant or GoldfishCard.CardType.Sorcery))
+        {
+            return null;
+        }
+        var normalized = GoldfishTargetProfile.Normalize(frontOracle);
+        var rule = _targetTemplates.GetValueOrDefault(GoldfishTargetProfile.WithoutReminder(normalized));
+        ownsRemoval |= rule?.Removal is not null;
         if (definition is { Enabled: false })
         {
             return null;
         }
-
-        var rule = types is GoldfishCard.CardType.Instant or GoldfishCard.CardType.Sorcery
-            ? _targetTemplates.GetValueOrDefault(GoldfishTargetProfile.Normalize(frontOracle)) : null;
-        if (definition is { Local: true, TargetedSpell: { } declared } && (rule != declared || types != declared.Type))
+        if (rule is not null && (rule.Type != types || !rule.MatchesText(normalized)))
+        {
+            rule = null;
+        }
+        if (definition is { Local: true } && declared is not null && rule != declared)
         {
             throw new InvalidDataException($"{definition.Path} targetedSpell — expected the exact spell type and text.");
         }
-        return rule?.Type == types ? rule : null;
+        if (declared?.Removal is not null && rule != declared)
+        {
+            return null;
+        }
+        if (rule?.Removal is not null && rule == declared)
+        {
+            removalNote = definition?.Note;
+        }
+        return rule;
     }
 
     internal IReadOnlyList<GoldfishCastingRestrictions.Rule> CastingRestrictions(string name, string frontOracle, bool permanent)

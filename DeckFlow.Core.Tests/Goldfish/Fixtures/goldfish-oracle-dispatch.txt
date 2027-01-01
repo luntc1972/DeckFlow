@@ -195,14 +195,9 @@ TableCounterspell.cs	+ " (Choose any number of permanents and/or players, then g
 TableCounterspell.cs	&& (rule is not null || card.Answers.HasFlag(Answer.Counterspell) || card.OracleText.Contains("counter target", StringComparison.OrdinalIgnoreCase));
 TableCounterspell.cs	.Any(line => line.StartsWith("this spell can't be countered", StringComparison.OrdinalIgnoreCase)
 TableCounterspell.cs	|| line.StartsWith(card.Name + " can't be countered", StringComparison.OrdinalIgnoreCase));
-TableRemoval.cs	private const string ExileWithLifeGain = "Exile target creature. Its controller gains life equal to its power.";
 TableRemoval.cs	private const string RiftOracle = "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U}";
-TableRemoval.cs	line.Equals(ExileWithLifeGain, StringComparison.OrdinalIgnoreCase);
 TableRemoval.cs	if (spell && text.Trim().Replace('’', '\'').ReplaceLineEndings("\n").Equals(RiftOracle, StringComparison.OrdinalIgnoreCase))
-TableRemoval.cs	case "Chaos Warp" when text.Contains("shuffles it into", StringComparison.OrdinalIgnoreCase):
-TableRemoval.cs	case "Rapid Hybridization" when text.Contains("Frog Lizard", StringComparison.OrdinalIgnoreCase):
 TableRemoval.cs	case "Slip Out the Back" when text.Contains("phases out", StringComparison.OrdinalIgnoreCase):
-TableRemoval.cs	case "Serum Snare" when text.Contains("proliferate", StringComparison.OrdinalIgnoreCase):
 TableRemoval.cs	case "Untimely Malfunction" when text.Contains("Destroy target artifact", StringComparison.OrdinalIgnoreCase):
 TableRepeatableUntapFinish.cs	|| !HasOracleLine(elder.Card, "{T}: Untap two target lands.")
 TableRepeatableUntapFinish.cs	|| !HasOracleLine(staff.Card, "{1}: Untap this artifact.")

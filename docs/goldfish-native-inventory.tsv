@@ -40,9 +40,6 @@ Chandra, Chill of Compliance	activation	Spends loyalty for a spell draw emblem	G
 Chandra, Chill of Compliance	activation	Surveils and puts a card into hand	GoldfishPlayer.RalModels.cs	loyalty surveil	missing	open	-	-
 Chandra, Torch of Defiance	activation	Spends seven loyalty to grant a damage emblem	GoldfishPlayer.RalModels.cs	damage emblem	missing	open	1	-
 Chandra, Torch of Defiance	mana	Adds loyalty for two red mana	GoldfishPlayer.RalModels.cs	loyalty mana	missing	open	-	-
-Chaos Warp	ownership	Reserve named interaction model	TableGame.Interactions.cs	Shuffle and reveal	GoldfishAnswerCardTests.cs	open	1	-
-Chaos Warp	resolution	Shuffle the target away and reveal a possible replacement	TableGame.Interactions.cs	Shuffle then reveal top permanent	missing	open	-	-
-Chaos Warp	resolution	Route resolved permanent to shuffle and reveal	TableRemoval.cs	Removal rider	GoldfishAnswerCardTests.cs	open	2	-
 City of Death	trigger	Copies an available non-Saga resource or scaled artifact token in chapters II–VI	GoldfishPlayer.Doctor.cs	saga token copy	missing	open	2	-
 Cyberdrive Awakener	continuous	Check other sources for artifact creature flying	GoldfishEffects.cs	Filtered keyword grant	CyberdriveAwakenerTests.cs	open	0	2x GrantArtifactFlying
 Cyberdrive Awakener	resolution	Animate noncreature artifacts as 4/4 until turn end	GoldfishEffects.cs	Temporary type and stat replacement	CyberdriveAwakenerTests.cs	open	-	-
@@ -134,8 +131,6 @@ Ral, Storm Conduit	activation	Adds two loyalty and bottoms a spare land	Goldfish
 Ral, Storm Conduit	activation	Spends two loyalty to copy the next spell	GoldfishPlayer.RalModels.cs	delayed copy	missing	open	-	-
 Ral, Storm Conduit	policy	Schedules a copy when an instant or sorcery is in hand and otherwise scries	GoldfishPlayer.RalModels.cs	loyalty choice	missing	open	-	-
 Ral, Storm Conduit	trigger	Deals targeted damage on casts and copies	GoldfishPlayer.RalModels.cs	cast and copy damage	missing	open	-	-
-Rapid Hybridization	ownership	Reserve named interaction model	TableGame.Interactions.cs	Destroy and compensate	InteractionCardModelTests.cs	open	1	-
-Rapid Hybridization	resolution	Give target controller a green Frog Lizard after destruction	TableRemoval.cs	Destruction rider	InteractionCardModelTests.cs	open	2	-
 Reanimate	policy	Requires a creature in the graveyard before casting	GoldfishPlayer.Counsel.cs	graveyard eligibility	missing	open	4	-
 Reanimate	resolution	Returns a creature from the pilot's graveyard and loses life equal to mana value	GoldfishPlayer.Counsel.cs	graveyard return and mana value loss	CounselCardModelTests.cs	open	-	-
 Revival // Revenge	policy	Chooses the six mana Revenge half	GoldfishPlayer.Counsel.cs	split spell mode	missing	open	3	-
@@ -145,8 +140,6 @@ Rhystic Study	profile	Gate stack support on exact text for optional draw with fi
 Rosie Cotton of South Lane	policy	Choose a different recipient to stop repeating when possible	GoldfishPlayer.Events.cs	Finite loop exit policy	GoldfishStackCatalogTests.cs	open	0	foreach (Permanent candidate in _investigationSnapshot?.CounterTargets ?? Board)
 Sensei's Divining Top	activation	Exchanges itself for a draw	GoldfishPlayer.Doctor.cs	library exchange	missing	open	1	-
 Sensei's Divining Top	activation	Orders the best of the top three first	GoldfishPlayer.Doctor.cs	library ordering	missing	open	-	-
-Serum Snare	ownership	Reserve named interaction model	TableGame.Interactions.cs	Conditional proliferate	InteractionCardModelTests.cs	open	1	-
-Serum Snare	resolution	Proliferate after bouncing a permanent of mana value at most three	TableRemoval.cs	Conditional bounce rider	InteractionCardModelTests.cs	open	2	-
 Seven of Nine, Unassimilated	trigger	Draws and conditionally discards based on differently named lands	GoldfishPlayer.Doctor.cs	land name check	missing	open	1	-
 Shore Leave Planet	policy	Exempt unusable land copy activation during mill	TableArtifactEngine.cs	Activation feasibility during loop	TableArtifactEngineTests.cs	open	0	This land becomes a copy of target creature
 Sickening Dreams	activation	Discards spare cards on cast	GoldfishPlayer.Counsel.cs	discard cost	missing	open	7	-
@@ -163,8 +156,6 @@ Staff of Domination	combo	Require the three-mana tap ability to untap a creature
 Starscape Cleric	activation	Can pay offspring to add a second drain source	GoldfishPlayer.Counsel.cs	offspring cost	missing	open	2	-
 Stella Lee, Wild Card	activation	Taps to copy an instant or sorcery after three casts	GoldfishPlayer.RalModels.cs	copy	missing	open	1	-
 Stella Lee, Wild Card	trigger	Exiles a playable card after the second spell	GoldfishPlayer.RalModels.cs	second spell	missing	open	-	-
-Swords to Plowshares	resolution	Gain life equal to exiled creature power	TableRemoval.cs	Last known power rider	TableRemovalTests.cs	open	0	3x ControllerGainsLifeEqualToPower
-Swords to Plowshares	profile	Recognize the exile spell with a life gain rider	TableRemoval.cs	Exile with last known power	TableRemovalTests.cs	open	-	line.Equals(ExileWithLifeGain
 Sylvan Library	policy	Buys up to two extra cards above the pilot's life reserve	GoldfishPlayer.Doctor.cs	draw for life	missing	open	2	-
 Tablet of Discovery	resolution	Play the top card during the turn of entry via temporary exile	GoldfishPlayer.RalModels.cs	temporary top card access	missing	open	2	-
 Teferi's Protection	resolution	Skip ordinary post-resolution graveyard placement	GoldfishPlayer.CardModels.cs	Spell destination override	missing	open	1	-

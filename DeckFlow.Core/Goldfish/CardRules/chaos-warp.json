@@ -1,0 +1,13 @@
+{
+  "card": "Chaos Warp",
+  "note": "Shuffle the chosen permanent into its owner's library, then reveal and put a permanent into play.",
+  "targetedSpell": {
+    "share": true,
+    "text": "The owner of target permanent shuffles it into their library, then reveals the top card of their library. If it's a permanent card, they put it onto the battlefield.",
+    "type": "instant",
+    "action": "shuffle",
+    "target": "permanent",
+    "count": 1,
+    "revealTopPermanent": true
+  }
+}

@@ -8,7 +8,6 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Reads supported removal wording and applies eligible removal targets in table games.</summary>
 internal static class TableRemoval
 {
-    private const string ExileWithLifeGain = "Exile target creature. Its controller gains life equal to its power.";
 
     private const string RiftOracle = "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U}";
     private static readonly Cost RiftOverload = new() { Generic = 6, Symbols = [new Symbol(ManaColor.Blue)] };
@@ -40,7 +39,7 @@ internal static class TableRemoval
     /// <summary>Describes the legal victims and resolution mode for a modeled removal spell.</summary>
     internal readonly record struct Interaction(
         Kind Kind, Victims Types = Victims.None, bool Exile = false, bool Nonartifact = false, int? ToughnessLimit = null,
-        bool ControllerGainsLifeEqualToPower = false, bool ReducesToughness = false,
+        GoldfishTargetProfile? TargetRule = null, bool ReducesToughness = false,
         bool Bounces = false, Cost? OverloadCost = null, string? Rider = null)
     {
         internal bool IsSupported => Kind is TableRemoval.Kind.Targeted or TableRemoval.Kind.Sweep or TableRemoval.Kind.PlayerBounce;
@@ -81,6 +80,10 @@ internal static class TableRemoval
     /// <summary>Holds the selected seat or permanent and the removal mode that will resolve against it.</summary>
     internal readonly record struct Target(Seat? Controller, Permanent? Permanent, Interaction Removal, Seat? Caster = null)
     {
+        internal bool LegalPermanentTarget =>
+            Controller is { Loss: null } owner && Permanent is { Removed: false } permanent
+            && owner.Player.Board.Contains(permanent) && Removal.Matches(owner, permanent, Caster);
+
         /// <summary>Rechecks the chosen objects and applies their supported destruction, exile, or bounce effect.</summary>
         internal void Resolve()
         {
@@ -122,14 +125,20 @@ internal static class TableRemoval
                 return;
             }
 
-            if (Removal.Kind == Kind.Targeted && ProtectedFromTargeting(controller, permanent, Caster))
+            if (Removal.Kind == Kind.Targeted && (Removal.TargetRule is null
+                ? ProtectedFromTargeting(controller, permanent, Caster) : !LegalPermanentTarget))
             {
                 return;
             }
 
-            if (Removal.Rider == "Chaos Warp")
+            var riders = Removal.TargetRule?.Removal;
+            if (Removal.TargetRule?.Action == GoldfishTargetProfile.Operation.Shuffle)
             {
-                TableGame.WarpPermanent(player, permanent);
+                TableGame.ShuffleIntoLibrary(player, permanent);
+                if (riders?.RevealTopPermanent == true)
+                {
+                    TableGame.PutTopPermanentIntoPlay(player);
+                }
                 return;
             }
 
@@ -141,10 +150,10 @@ internal static class TableRemoval
 
             if (Removal.Bounces)
             {
-                if (Caster != controller)
+                if (Caster != controller || riders is not null)
                 {
                     player.ReturnToHand(permanent);
-                    if (Removal.Rider == "Serum Snare" && permanent.Card.ManaValue <= 3)
+                    if (riders?.ProliferateAtMost is int limit && permanent.Card.ManaValue <= limit)
                     {
                         Caster?.Player.Proliferate();
                     }
@@ -159,37 +168,32 @@ internal static class TableRemoval
                 {
                     player.Remove(permanent);
                 }
-                if (Removal.Rider == "Rapid Hybridization")
-                {
-                    GoldfishEffects.CreateToken(player, 3, subtypes: ["Frog", "Lizard"], toughness: 3, colors: ManaColor.Green);
-                }
+                riders?.ControllerToken?.Create(player);
                 return;
             }
 
-            int life = 0;
-            if (Removal.ControllerGainsLifeEqualToPower)
-            {
-                if (!permanent.Creature || !player.Board.Contains(permanent))
-                {
-                    return;
-                }
-
-                life = GoldfishEffects.Power(player, permanent);
-            }
-
+            int life = riders?.GainPower == true ? Math.Max(0, GoldfishEffects.Power(player, permanent)) : 0;
             player.RemoveFromBoard(permanent);
             player.GainLife(life);
         }
     }
 
-    /// <summary>Recognizes exile wording with life gain based on the removed creature's power.</summary>
-    internal static bool IsExileWithLifeGain(string line) =>
-        line.Equals(ExileWithLifeGain, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Builds a removal profile from the card's supported printed clauses and modes.</summary>
+    /// <summary>Use the profiler's exact spell type and unstripped Oracle match for the table.</summary>
     internal static Interaction Profile(string text, bool spell, bool targeted, bool sweeper, string cardName, bool hasXCost,
-        GoldfishCardRules? rules = null, GoldfishTargetProfile? target = null)
+        GoldfishCardRules rules, GoldfishTargetProfile? target)
     {
+        if (spell && target?.Removal is not null)
+        {
+            var victims = target.Target switch
+            {
+                GoldfishTargetProfile.Subject.Creature => Victims.Creature,
+                GoldfishTargetProfile.Subject.NonlandPermanent => Victims.Nonland,
+                GoldfishTargetProfile.Subject.Permanent => Victims.Any,
+                _ => Victims.None,
+            };
+            return new(Kind.Targeted, victims, Exile: target.Action == GoldfishTargetProfile.Operation.Exile,
+                TargetRule: target, Bounces: target.Action == GoldfishTargetProfile.Operation.Bounce);
+        }
         if (spell && text.Trim().Replace('’', '\'').ReplaceLineEndings("\n").Equals(RiftOracle, StringComparison.OrdinalIgnoreCase))
         {
             return new(Kind.Targeted, Victims.Nonland, Bounces: true, OverloadCost: RiftOverload);
@@ -199,13 +203,8 @@ internal static class TableRemoval
         {
             switch (cardName)
             {
-                case "Chaos Warp" when text.Contains("shuffles it into", StringComparison.OrdinalIgnoreCase):
-                    return new(Kind.Targeted, Victims.Any, Rider: cardName);
-                case "Rapid Hybridization" when text.Contains("Frog Lizard", StringComparison.OrdinalIgnoreCase):
                 case "Slip Out the Back" when text.Contains("phases out", StringComparison.OrdinalIgnoreCase):
                     return new(Kind.Targeted, Victims.Creature, Rider: cardName);
-                case "Serum Snare" when text.Contains("proliferate", StringComparison.OrdinalIgnoreCase):
-                    return new(Kind.Targeted, Victims.Nonland, Bounces: true, Rider: cardName);
                 case "Untimely Malfunction" when text.Contains("Destroy target artifact", StringComparison.OrdinalIgnoreCase):
                     return new(Kind.Targeted, Victims.Artifact);
                 case "Aetherize":
@@ -238,9 +237,9 @@ internal static class TableRemoval
                 if (candidate.Kind != Kind.None)
                 {
                     unread |= removal.Kind != Kind.None;
-                    removal = candidate with { ControllerGainsLifeEqualToPower = IsExileWithLifeGain(line) };
+                    removal = candidate;
                 }
-                else if (RemovalWords.IsMatch(part) || (!Rider.IsMatch(part) && !ReadsEffect(part, cardName, hasXCost, rules ?? GoldfishCardRules.Default)))
+                else if (RemovalWords.IsMatch(part) || (!Rider.IsMatch(part) && !ReadsEffect(part, cardName, hasXCost, rules)))
                 {
                     unread = true;
                 }

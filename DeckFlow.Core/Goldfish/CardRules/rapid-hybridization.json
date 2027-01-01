@@ -1,0 +1,19 @@
+{
+  "card": "Rapid Hybridization",
+  "note": "The creature's controller creates the token even if the creature is indestructible.",
+  "targetedSpell": {
+    "share": true,
+    "text": "Destroy target creature. It can't be regenerated. That creature's controller creates a 3/3 green Frog Lizard creature token.",
+    "type": "instant",
+    "action": "destroy",
+    "target": "creature",
+    "count": 1,
+    "controllerToken": {
+      "power": 3,
+      "toughness": 3,
+      "color": "green",
+      "subtypes": "Frog Lizard",
+      "flying": false
+    }
+  }
+}

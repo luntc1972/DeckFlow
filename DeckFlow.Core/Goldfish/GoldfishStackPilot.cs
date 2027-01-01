@@ -732,6 +732,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             {
                 _playerHexproof |= 1 << frame.Controller;
             }
+            if (item.Model is { Target.Removal.TargetRule: not null } removal && !removal.Target.LegalPermanentTarget)
+            {
+                return StackOutcome.AllTargetsIllegal;
+            }
             item.Model?.Target.Resolve();
             player.Resolve(item.CardId, free: item.Free, charge: item.Model?.Charge ?? 0,
                 powerCounters: item.Model?.Counters ?? 0, modeTarget: item.Subject);
@@ -775,7 +779,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             TableGame.FinishAnsweredSpell(seat.Player, frame.Payload.CardId);
         }
         else if (frame.Payload.TargetId != 0 || frame.Payload.Targeted is not null
-            || outcome == StackOutcome.AllTargetsIllegal && frame.Payload.Model?.Spell.SpellMode is not null)
+            || outcome == StackOutcome.AllTargetsIllegal && frame.Payload.Model is not null)
         {
             seat.Player.RecordGraveyardCard(frame.Payload.CardId);
         }

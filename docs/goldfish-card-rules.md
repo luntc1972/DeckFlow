@@ -544,6 +544,17 @@ Use `counterspell` with the printed `line`, an `action` and, for targeted action
 | [Reverse the Polarity](../DeckFlow.Core/Goldfish/CardRules/reverse-the-polarity.json) | `action: "counterOthers"` omits `target` and attempts to counter each other spell still on the stack. Only this mode is supported. |
 | [Bilbo’s Gambit](../DeckFlow.Core/Goldfish/CardRules/bilbos-gambit.json) | `action: "returnToHand"` and `target: "any"` work even on uncounterable spells. The bundled `gift` text has `policy: "decline"`. No Treasure or casting restriction applies. |
 
+## Removal effects
+
+Use `targetedSpell` with a single target and the printed text. Local rules use the matching bundled template. Each additional effect depends on the target still being legal at resolution.
+
+| Example | Action and additional effect |
+| --- | --- |
+| [Chaos Warp](../DeckFlow.Core/Goldfish/CardRules/chaos-warp.json) | `shuffle` a `permanent`. With `revealTopPermanent: true` the owner reveals the top card after shuffling and puts a permanent onto the battlefield. The table simulator assumes the controller owns the permanent. |
+| [Rapid Hybridization](../DeckFlow.Core/Goldfish/CardRules/rapid-hybridization.json) | `destroy` a `creature`. Its controller creates the `controllerToken` even if the creature has indestructible. |
+| [Serum Snare](../DeckFlow.Core/Goldfish/CardRules/serum-snare.json) | `bounce` a `nonlandPermanent`. `proliferateAtMost: 3` uses its mana value on the battlefield. |
+| [Swords to Plowshares](../DeckFlow.Core/Goldfish/CardRules/swords-to-plowshares.json) | `exile` a `creature`. With `controllerGains: "power"` its controller gains life equal to its last power. |
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

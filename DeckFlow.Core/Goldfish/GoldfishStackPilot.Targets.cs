@@ -40,6 +40,10 @@ internal sealed partial class GoldfishStackPilot
         {
             return false;
         }
+        if (rule.Removal is not null)
+        {
+            return rule == card.TableInteraction.TargetRule;
+        }
         if (rule.Target == GoldfishTargetProfile.Subject.Player)
         {
             return card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce;
@@ -239,7 +243,7 @@ internal sealed partial class GoldfishStackPilot
         return target.Permanent is { Removed: false } permanent
             && owner.Player.Board.Contains(permanent)
             && (card.TypedTarget?.Target != GoldfishTargetProfile.Subject.YourCreature || owner == caster)
-            && CreatureTarget.Matches(owner, permanent, caster);
+            && (card.TypedTarget?.Removal is null ? CreatureTarget : card.TableInteraction).Matches(owner, permanent, caster);
     }
 
     private StackOutcome ResolveTargeted(StackFrame<Item> frame)
@@ -259,6 +263,10 @@ internal sealed partial class GoldfishStackPilot
             if (target.Permanent is not { } permanent)
             {
                 new TableRemoval.Target(target.Controller, null, card.TableInteraction, caster).Resolve();
+            }
+            else if (card.TypedTarget?.Removal is not null)
+            {
+                new TableRemoval.Target(target.Controller, permanent, card.TableInteraction, caster).Resolve();
             }
             else if (card.TypedTarget?.Action == GoldfishTargetProfile.Operation.Blink)
             {

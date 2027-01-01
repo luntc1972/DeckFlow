@@ -237,7 +237,8 @@ public sealed class GoldfishActivationAndSearchTests
         Assert.True(top >= 0);
         var before = ArchivistTotals(archivist);
 
-        TableGame.WarpPermanent(owner.Player, token);
+        var removal = GoldfishRemovalProfileTests.Read("Chaos Warp", GoldfishRemovalProfileTests.Shuffle).TableInteraction;
+        new TableRemoval.Target(owner, token, removal, archivist).Resolve();
 
         Assert.DoesNotContain(token, owner.Player.Board);
         Assert.Equal(top, owner.Player.TopCard);

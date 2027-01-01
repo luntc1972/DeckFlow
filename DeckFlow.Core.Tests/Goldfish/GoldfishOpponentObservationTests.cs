@@ -62,7 +62,8 @@ public sealed class GoldfishOpponentObservationTests
         Deploy(owner, 1);
         Deploy(rival, 4);
         rival.MainPhase = true;
-        TableGame.WarpPermanent(rival.Player, Assert.Single(rival.Player.Board));
+        var removal = GoldfishRemovalProfileTests.Read("Chaos Warp", GoldfishRemovalProfileTests.Shuffle).TableInteraction;
+        new TableRemoval.Target(rival, Assert.Single(rival.Player.Board), removal, owner).Resolve();
         Assert.Equal(40, owner.Life);
         Assert.Equal(6, owner.Player.Hand.Count);
     }
