@@ -1187,7 +1187,7 @@ internal sealed class GoldfishPolicy
             score += effect.Kind switch
             {
                 EffectKind.Tokens => 10 + effect.Amount * effect.TokenPower * 3,
-                EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss => 10 + effect.Amount * 5,
+                EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss or EffectKind.DamageAnyTarget => 10 + effect.Amount * 5,
                 EffectKind.LifeGain => effect.Amount,
                 EffectKind.Discover => 10 + effect.Amount,
                 EffectKind.RevealLandOrDraw or EffectKind.ArtifactSearch => 15,

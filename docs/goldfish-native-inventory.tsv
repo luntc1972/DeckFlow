@@ -60,7 +60,6 @@ Chimil, the Inner Sun	ownership	Reserves the entire card for its direct hook	Gol
 City of Death	trigger	Copies an available non-Saga resource or scaled artifact token in chapters II–VI	GoldfishPlayer.Doctor.cs	saga token copy	missing	open	2	-
 Cloudshift	targeting	Exile and return a controlled creature as a new object	GoldfishStackPilot.Targets.cs	Compiled spell target and resolution contract	GoldfishStackTargetTests.cs	open	0	card.OracleText == Blink
 Cloudshift	targeting	Require the blink target to belong to the caster	GoldfishStackPilot.Targets.cs	Target controller restriction	GoldfishStackTargetTests.cs	open	-	card.OracleText != Blink || owner == caster
-Confessor	trigger	Bind individual discards by any player	GoldfishOracle.cs	Per-player discard trigger	TableDiscardTests.cs	open	1	Trigger.AnyCardDiscarded && text.Equals("you may gain 1 life"
 Cyberdrive Awakener	continuous	Check other sources for artifact creature flying	GoldfishEffects.cs	Filtered keyword grant	CyberdriveAwakenerTests.cs	open	0	2x GrantArtifactFlying
 Cyberdrive Awakener	resolution	Animate noncreature artifacts as 4/4 until turn end	GoldfishEffects.cs	Temporary type and stat replacement	CyberdriveAwakenerTests.cs	open	-	-
 Cyberdrive Awakener	continuous	Grant flying to other artifact creatures	GoldfishOracle.cs	Filtered keyword grant	CyberdriveAwakenerTests.cs	open	0	text.Equals("Other artifact creatures you control have flying."
@@ -98,7 +97,6 @@ Extruder	activation	Replay bounded sacrifice and counter steps with Lonis	TableA
 Extruder	combo	Check live artifact sacrifice outlet and seed resources	TableArtifactEngine.cs	Sacrifice loop prerequisites	TableArtifactEngineTests.cs	open	-	HasOracleLine(card, "Sacrifice an artifact: Put a +1/+1 counter on target creature."
 Extruder	activation	Sacrifice Food and resolve token triggers before the counter	TableVendingExtruder.cs	Cost triggers above activated ability	TableVendingExtruderTests.cs	open	0	Permanent? extruder = player.Board.Find(IsUsableExtruder);
 Extruder	combo	Require Extruder as the artifact sacrifice outlet	TableVendingExtruder.cs	Repeatable sacrifice prerequisites	TableVendingExtruderTests.cs	open	-	-
-Feast of Sanity	trigger	Bind the controller discard event	GoldfishOracle.cs	Self discard trigger	TableDiscardTests.cs	open	1	text.Equals("this enchantment deals 1 damage to any target and you gain 1 life"
 Federation Resupply	activation	Can pay the graveyard cost and return a creature to reuse the tutor	GoldfishPlayer.Spock.cs	graveyard recast cost	missing	open	1	-
 Finale of Devastation	resolution	Pays X from spare mana to recruit a creature, with the team bonus at ten	GoldfishPlayer.Doctor.cs	X creature search and team bonus	missing	open	2	-
 Flame of Anor	policy	Draw mode when resolving	GoldfishPlayer.RalModels.cs	modal draw	missing	open	2	-
@@ -262,8 +260,6 @@ The Theorist, Jace Beleren	policy	Uses the finisher at six loyalty with a creatu
 The Theorist, Jace Beleren	trigger	Draws at the beginning of each opposing draw step	GoldfishPlayer.RalModels.cs	opponent draw	missing	open	-	-
 The Third Doctor	continuous	Calculate power and toughness from noncreature token count	GoldfishEffects.cs	Filtered stat scaling	GoldfishWordingTests.cs	open	0	3x NoncreatureToken
 The Third Doctor	policy	Prefer Food at low life or a Clue with an empty hand over Treasure when affordable	GoldfishPlayer.Tokens.cs	Resource choice scoring	missing	open	0	NoncreatureToken
-Tinybones, Pocket Nuisance	trigger	Damage opponents after a discard batch	GoldfishOracle.cs	Batch-triggered opponent damage	TableDiscardTests.cs	open	2	text.Equals("Tinybones deals 1 damage to each opponent"
-Tinybones, Pocket Nuisance	trigger	Force each opponent to discard on entry	GoldfishOracle.cs	Opponent discard	TableDiscardTests.cs	open	-	text.Equals("each opponent discards a card"
 Toxic Deluge	activation	Pays life on cast to determine the reduction	GoldfishPlayer.Counsel.cs	life payment	missing	open	3	-
 Toxic Deluge	resolution	Pays life for a creature toughness reduction	GoldfishPlayer.Counsel.cs	X toughness reduction	missing	open	-	-
 Toxic Deluge	ownership	Suppress the generic sweep before resolving the special model	GoldfishPlayer.cs	Exclusive sweep ownership	missing	open	1	-

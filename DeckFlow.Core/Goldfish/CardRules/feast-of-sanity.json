@@ -1,0 +1,14 @@
+{
+  "card": "Feast of Sanity",
+  "note": "Aim at a legal opponent or yourself, then gain life if the target remains legal.",
+  "abilities": [
+    {
+      "line": "Whenever you discard a card, this enchantment deals 1 damage to any target and you gain 1 life.",
+      "requires": "enchantment",
+      "when": "ownCardDiscarded",
+      "kind": "damageAnyTarget",
+      "count": 1,
+      "gain": 1
+    }
+  ]
+}

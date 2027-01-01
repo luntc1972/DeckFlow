@@ -132,8 +132,20 @@ internal sealed partial class TableGame
         /// <summary>Applies the requested discard to each eligible opposing seat.</summary>
         void IGoldfishDriver.DiscardFromOpponents(int count) => _game.DiscardFromOpponents(this, count);
 
-        /// <summary>Selects the opposing seat for a targeted discard payoff.</summary>
-        int? IGoldfishDriver.DiscardDamageTarget() => _game.OpponentWithHighestThreat(this)?.Position;
+        int? IGoldfishDriver.ChooseDamageTarget() =>
+            _game.OpponentWithHighestThreat(this, requireTargetable: true)?.Position
+                ?? (_game.CanTargetForDamage(this, this) ? Position : null);
+
+        void IGoldfishDriver.DealDamageAndGainLife(int target, int damage, int gain)
+        {
+            if (_game.CanTargetForDamage(this, _game.Seats[target]))
+            {
+                // Losing and regaining the last point of life here does not eliminate the player.
+                var cause = Position == target ? TableLossCause.SelfDamage : TableLossCause.Drain;
+                _game.ChangeLife([new LifeChange(target, -damage, Position, cause),
+                    new LifeChange(Position, gain, Position, TableLossCause.OwnLifePayment)]);
+            }
+        }
 
         /// <summary>Applies self-inflicted damage and records its distinct loss cause.</summary>
         void IGoldfishDriver.DamageSelf(int amount) =>
@@ -631,6 +643,10 @@ internal sealed partial class TableGame
             Eliminate(seat, cause.Cause, cause.Source, byCombo);
         }
     }
+
+    // Hexproof only stops opponents. Protection from everything also stops your own ability.
+    internal bool CanTargetForDamage(Seat controller, Seat target) =>
+        target == controller ? target.Loss is null && !target.ProtectedUntilUntap : CanShootPlayer(target);
 
     /// <summary>Makes eligible opponents lose life as part of a single-target or table-wide drain effect.</summary>
     private int? Drain(Seat controller, bool singleTarget, int amount, int? casterPosition)

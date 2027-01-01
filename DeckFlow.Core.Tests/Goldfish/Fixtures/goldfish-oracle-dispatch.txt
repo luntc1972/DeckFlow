@@ -64,10 +64,6 @@ GoldfishOracle.cs	bool grantFlying = text.Equals("Other artifact creatures you c
 GoldfishOracle.cs	bool animateArtifacts = text.Equals(
 GoldfishOracle.cs	"Each noncreature artifact you control becomes a 4/4 artifact creature until end of turn.", StringComparison.OrdinalIgnoreCase);
 GoldfishOracle.cs	text.TrimEnd('.').Equals("Instant and sorcery spells you cast cost {1} less to cast", StringComparison.OrdinalIgnoreCase);
-GoldfishOracle.cs	&& text.Equals("this enchantment deals 1 damage to any target and you gain 1 life", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	if (timing == Trigger.AnyCardDiscarded && text.Equals("you may gain 1 life", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	if (timing == Trigger.Resolution && sourceEnters && text.Equals("each opponent discards a card", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	if (timing == Trigger.DiscardBatch && text.Equals("Tinybones deals 1 damage to each opponent", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	&& text.Equals("If you would create a Clue, Food, or Treasure token, instead create one of each", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	&& text.Equals("If you would create a Food token, instead create a Food token and a Treasure token", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
@@ -90,9 +86,6 @@ GoldfishOracle.cs	};
 GoldfishOracle.cs	bool self = condition.StartsWith(subject + " ", StringComparison.Ordinal)
 GoldfishOracle.cs	|| condition.StartsWith(shortName + " ", StringComparison.Ordinal)
 GoldfishOracle.cs	|| condition.StartsWith("this ", StringComparison.Ordinal);
-GoldfishOracle.cs	if (condition == "you discard a card" && subject == "feast of sanity")
-GoldfishOracle.cs	if (condition == "a player discards a card" && subject == "confessor")
-GoldfishOracle.cs	if (condition == "a player discards one or more cards" && subject == "tinybones, pocket nuisance")
 GoldfishOracle.cs	if (condition == "one or more tokens you control enter" && subject == "mister fantastic, reed richards")
 GoldfishOracle.cs	if (condition == "an opponent draws a card")
 GoldfishOracle.cs	string action = instruction.EndsWith('.') ? instruction[..^1] : instruction;

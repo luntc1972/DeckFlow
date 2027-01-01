@@ -613,6 +613,9 @@ public sealed record GoldfishCard
 
         /// <summary>Searches the library for a matching card, puts it into hand and shuffles.</summary>
         SearchToHand,
+
+        /// <summary>Deal damage to a targeted player and gain life if the target remains legal.</summary>
+        DamageAnyTarget,
     }
 
     /// <summary>When an effect applies.</summary>

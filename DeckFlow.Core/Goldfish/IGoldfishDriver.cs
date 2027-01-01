@@ -23,8 +23,10 @@ internal interface IGoldfishDriver
     void CardsDiscarded(GoldfishPlayer player, int count) => player.QueueDiscardTriggers(count, own: true);
     /// <summary>Causes each eligible opponent to discard the requested number of cards.</summary>
     void DiscardFromOpponents(int count) { }
-    /// <summary>Selects the opposing seat for discard-related damage or returns no target.</summary>
-    int? DiscardDamageTarget() => null;
+    /// <summary>Choose a legal player for an ability that can deal damage to any target.</summary>
+    int? ChooseDamageTarget();
+    /// <summary>Resolve targeted damage and life gain together if the chosen player remains legal.</summary>
+    void DealDamageAndGainLife(int target, int damage, int gain);
 
     /// <summary>Applies a life total change and optionally checks whether it eliminates the player.</summary>
     void ChangeLife(double amount, bool checkForLoss);

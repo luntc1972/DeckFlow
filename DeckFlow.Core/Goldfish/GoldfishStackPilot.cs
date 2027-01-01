@@ -519,6 +519,12 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     bool IGoldfishStackHost<Item>.PrepareTrigger(StackFrame<Item> frame, out Item payload)
     {
         payload = frame.Payload;
+        if (payload.Effect?.Kind == EffectKind.DamageAnyTarget)
+        {
+            int? targetSeat = _game.Seats[frame.Controller].Player.Driver.ChooseDamageTarget();
+            payload = payload with { Caster = targetSeat };
+            return targetSeat.HasValue;
+        }
         if (payload.Effect is { Kind: EffectKind.TargetOpponentLifeLoss, Trigger: Trigger.CardDrawn })
         {
             int? targetSeat = _game.OpponentWithHighestThreat(_game.Seats[frame.Controller], requireTargetable: true)?.Position;
@@ -617,6 +623,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         else if (item.Effect is { } effect)
         {
+            if (effect.Kind == EffectKind.DamageAnyTarget && (item.Caster is not int chosen
+                || !_game.CanTargetForDamage(_game.Seats[frame.Controller], _game.Seats[chosen])))
+            {
+                return StackOutcome.AllTargetsIllegal;
+            }
             if (effect is { Kind: EffectKind.TargetOpponentLifeLoss, Trigger: Trigger.CardDrawn }
                 && (item.Caster is not int opponent || !_game.CanShootPlayer(_game.Seats[opponent])))
             {

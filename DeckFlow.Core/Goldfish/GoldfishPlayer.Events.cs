@@ -142,9 +142,17 @@ internal sealed partial class GoldfishPlayer
 
                 if (effect.Kind != EffectKind.Evolve || GoldfishCounterEngineCards.CanEvolve(this, source, subject))
                 {
-                    int? targetPosition = effect.Trigger == Trigger.OwnCardDiscarded && effect.Kind == EffectKind.TargetOpponentLifeLoss
-                        ? Driver.DiscardDamageTarget()
-                        : casterPosition;
+                    int? targetPosition = casterPosition;
+                    // The stack chooses in APNAP order at placement. Legacy listeners lock
+                    // their choices now, before the first trigger in this batch can resolve.
+                    if (effect.Kind == EffectKind.DamageAnyTarget && Driver is not TableGame.Seat { Game.StackPilot: not null })
+                    {
+                        targetPosition = Driver.ChooseDamageTarget();
+                        if (!targetPosition.HasValue)
+                        {
+                            continue;
+                        }
+                    }
                     _triggers!.Enqueue(this, source, index, target, amount, targetPosition);
                 }
             }

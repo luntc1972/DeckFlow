@@ -1,0 +1,20 @@
+{
+  "card": "Tinybones, Pocket Nuisance",
+  "note": "Opponents discard on entry. Each player who discards one or more cards causes one damage trigger.",
+  "abilities": [
+    {
+      "line": "When Tinybones enters, each opponent discards a card.",
+      "requires": "creature",
+      "when": "enters",
+      "kind": "opponentsDiscard",
+      "count": 1
+    },
+    {
+      "line": "Whenever a player discards one or more cards, Tinybones deals 1 damage to each opponent.",
+      "requires": "creature",
+      "when": "discardBatch",
+      "kind": "damageOpponents",
+      "count": 1
+    }
+  ]
+}

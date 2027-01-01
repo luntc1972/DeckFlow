@@ -157,6 +157,32 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
     }
 
+    int? IGoldfishDriver.ChooseDamageTarget()
+    {
+        int? target = null;
+        for (int i = 0; i < Rivals.Length; i++)
+        {
+            if (Rivals[i].Alive && (target is null || Rivals[i].Life < Rivals[target.Value].Life))
+            {
+                target = i;
+            }
+        }
+        return target;
+    }
+
+    void IGoldfishDriver.DealDamageAndGainLife(int target, int damage, int gain)
+    {
+        var rival = Rivals[target];
+        if (!rival.Alive)
+        {
+            return;
+        }
+        rival.Life -= damage;
+        _player!.QueueTrigger(Trigger.OpponentLifeLost, amount: damage);
+        ((IGoldfishDriver)this).ChangeLife(gain, checkForLoss: false);
+        CheckOpponents(Outcome.Drain);
+    }
+
     /// <summary>Applies the requested life loss to one or all living rivals and checks for elimination.</summary>
     int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount, int? casterPosition)
     {

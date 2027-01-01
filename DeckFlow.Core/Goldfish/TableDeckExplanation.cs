@@ -77,7 +77,7 @@ public sealed record TableDeckExplanation(
         EffectKind.HistoricFromTop => "plays one historic card from the library and makes Food",
         EffectKind.TeamPump or EffectKind.SourceCounter or EffectKind.Prowess or EffectKind.Exalted
             or EffectKind.BattleCry or EffectKind.DoubleStrike => "stronger attacks",
-        EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss => "direct life loss",
+        EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss or EffectKind.DamageAnyTarget => "direct life loss",
         EffectKind.Infect or EffectKind.Toxic => "poison",
         _ => null,
     };
