@@ -132,14 +132,16 @@ internal sealed partial class GoldfishPlayer
     internal bool HasOpponentNoncreatureCastRules => _models.HasOpponentNoncreatureCastRules;
 
     /// <summary>Dispatches table cast reactions in their card-model order.</summary>
-    private void OpponentCastCounsel(TableGame.Seat caster, GoldfishCard card)
+    private void OpponentCastCounsel(TableGame.Seat caster, GoldfishCard card, Cost? pendingCost,
+        ReadOnlySpan<int> unavailable)
     {
         GoldfishPlayer rival = caster.Player;
         if (rival.SpellsCastThisTurn == 2)
         {
             TriggerLotho();
         }
-        if (ControlsCounsel("Rhystic Study") && !rival.Mana.Pay(new Cost { Generic = 1 }))
+        if (!Driver.Finished && ControlsCounsel("Rhystic Study")
+            && (caster.Loss is not null || !rival.Mana.PayDrawTax(1, pendingCost, unavailable)))
         {
             Draw(1);
         }
@@ -151,14 +153,15 @@ internal sealed partial class GoldfishPlayer
         {
             _triggers!.ResolveOpponentEvent(this, Trigger.OpponentNoncreatureCast, caster.Position);
         }
-        if (rival.NoncreatureSpellsCastThisTurn == 1)
+        if (!Driver.Finished && rival.NoncreatureSpellsCastThisTurn == 1)
         {
             var sentinel = Board.Find(p => p.Card.Name == "Esper Sentinel");
-            if (sentinel is not null && !rival.Mana.Pay(new Cost { Generic = Math.Max(0, GoldfishEffects.Power(this, sentinel)) }))
+            if (sentinel is not null && (caster.Loss is not null
+                || !rival.Mana.PayDrawTax(Math.Max(0, GoldfishEffects.Power(this, sentinel)), pendingCost, unavailable)))
             {
                 Draw(1);
             }
-            if (ControlsCounsel("The Queen of Dale"))
+            if (!Driver.Finished && ControlsCounsel("The Queen of Dale"))
             {
                 Draw(1);
                 if (Hand.Count > 0)

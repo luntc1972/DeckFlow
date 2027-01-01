@@ -877,7 +877,8 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Removes the spell from its origin and records its cast before any response resolves.</summary>
-    internal void TakeFromOrigin(int id, int sweepAmount = 0, bool removalMode = false)
+    internal void TakeFromOrigin(int id, int sweepAmount = 0, bool removalMode = false,
+        Cost? pendingCost = null, ReadOnlySpan<int> unavailable = default)
     {
         CardsTakenFromOrigin++;
         GoldfishCard card = Card(id);
@@ -910,7 +911,7 @@ internal sealed partial class GoldfishPlayer
         {
             PayChosenSweep(card, sweepAmount);
         }
-        CastCardModels(id, removalMode);
+        CastCardModels(id, removalMode, pendingCost, unavailable);
         if (_triggers is not null)
         {
             Trigger trigger = QueuedCastTrigger(card);

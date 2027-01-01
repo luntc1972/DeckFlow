@@ -178,7 +178,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Processes spell-cast triggers after payment, including reactions from other players.</summary>
-    private void CastCardModels(int id, bool removalMode)
+    private void CastCardModels(int id, bool removalMode, Cost? pendingCost, ReadOnlySpan<int> unavailable)
     {
         if (_models.HasDoctorModels)
         {
@@ -222,7 +222,7 @@ internal sealed partial class GoldfishPlayer
             }
             if (other._models.HasCounselModels)
             {
-                other.OpponentCastCounsel(self, Card(id));
+                other.OpponentCastCounsel(self, Card(id), pendingCost, unavailable);
             }
         }
     }

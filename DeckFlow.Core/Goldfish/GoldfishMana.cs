@@ -103,6 +103,19 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player)
         Pay(-1, out _, cost, tax, spend, reserve, unavailable, effectLife, convoke, persistentReserve,
             untappedOnly, allowReadyConvoke, manaLeft);
 
+    /// <summary>Pays a rival's draw tax from mana that is not committed to an answer or a combo.</summary>
+    internal bool PayDrawTax(int amount, Cost? pendingCost, ReadOnlySpan<int> unavailable)
+    {
+        // The spell's color count and legendary mana protection still describe its own payment.
+        int paidColorCount = PaidColorCount;
+        bool paidWithLegendaryMana = _paidWithLegendaryMana;
+        bool paid = Pay(new Cost { Generic = amount }, reserve: pendingCost ?? player.Policy.TableReserve(),
+            unavailable: unavailable, persistentReserve: pendingCost is null);
+        PaidColorCount = paidColorCount;
+        _paidWithLegendaryMana = paidWithLegendaryMana;
+        return paid;
+    }
+
     /// <summary>Validates X against the exact mana plan before committing either part of the cost.</summary>
     internal bool PaySweep(int id, out TableRemoval.Target target, Cost cost, int tax, bool spend, Cost? reserve,
         int effectLife, bool convoke, Span<int> manaLeft = default) =>

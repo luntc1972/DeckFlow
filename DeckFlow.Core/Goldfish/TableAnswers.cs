@@ -161,14 +161,21 @@ internal sealed partial class TableGame
         {
             int id = pending[i];
             GoldfishCard spell = player.Card(id);
-            if (!ComboIntact(caster, pieces, tapPieces) || !ComboPieceAvailable(player, id)
-                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: RemainingCost(player, pending[(i + 1)..]),
-                    unavailable: tapPieces, effectLife: GoldfishCombos.ForecastPieceLoss(player, pending[i..]), persistentReserve: false))
+            if (!ComboIntact(caster, pieces, tapPieces) || !ComboPieceAvailable(player, id))
             {
                 return false;
             }
 
-            player.TakeFromOrigin(id);
+            Cost cost = player.CostToPay(id, out int tax);
+            // Draw taxes must preserve the same mana and tap pieces as the spell payment.
+            Cost? pendingCost = RemainingCost(player, pending[(i + 1)..]);
+            if (!player.Mana.Pay(cost, tax, reserve: pendingCost, unavailable: tapPieces,
+                effectLife: GoldfishCombos.ForecastPieceLoss(player, pending[i..]), persistentReserve: false))
+            {
+                return false;
+            }
+
+            player.TakeFromOrigin(id, pendingCost: pendingCost, unavailable: tapPieces);
             bool last = i == pending.Length - 1;
             if (AnswerSpell(caster, player.Mana.ApplyPaidSpellProtection(spell), wins: last))
             {
