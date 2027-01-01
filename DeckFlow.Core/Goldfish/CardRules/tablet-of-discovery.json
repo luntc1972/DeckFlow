@@ -1,0 +1,17 @@
+{
+  "card": "Tablet of Discovery",
+  "note": "Mill one card on entry and permit playing that graveyard card this turn.",
+  "rules": [
+    {
+      "line": "When this artifact enters, mill a card. You may play that card this turn.",
+      "when": "enters",
+      "do": [
+        {
+          "action": "mill",
+          "count": 1,
+          "permission": "playThisTurn"
+        }
+      ]
+    }
+  ]
+}

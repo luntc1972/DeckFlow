@@ -117,7 +117,8 @@ public sealed class GoldfishCardRules
             {
                 foreach (var rule in local.Rules)
                 {
-                    if (rule.Actions.Any(a => a.Action is GoldfishOperation.CopyNextSpell or GoldfishOperation.BottomAndDraw)
+                    if (rule.Actions.Any(a => a.Action is GoldfishOperation.CopyNextSpell or GoldfishOperation.BottomAndDraw
+                        or GoldfishOperation.Mill)
                         && !Default._cards.Values.Any(d => d.Rules.Any(template =>
                             template.Line == rule.Line && template.When == rule.When && template.Actions.SequenceEqual(rule.Actions))))
                     {
@@ -1369,6 +1370,15 @@ public sealed class GoldfishCardRules
         for (int i = 0; i < definition.Rules.Length; i++)
         {
             var rule = definition.Rules[i];
+            if (rule.Actions[0].Action == GoldfishOperation.Mill && (card.IsLand || !card.IsPermanent
+                || !card.Types.HasFlag(GoldfishCard.CardType.Artifact)))
+            {
+                if (!definition.Local)
+                {
+                    continue;
+                }
+                throw Invalid("expected a nonland artifact");
+            }
             if (rule.AttackEntry && !card.IsCreature && !card.Types.HasFlag(GoldfishCard.CardType.Spacecraft))
             {
                 if (!definition.Local)

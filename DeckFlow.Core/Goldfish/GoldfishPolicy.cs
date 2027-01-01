@@ -129,9 +129,10 @@ internal sealed class GoldfishPolicy
     }
 
     /// <summary>Chooses a land play from an available origin and puts it onto the battlefield.</summary>
-    internal bool PlayLand(bool exileOnly = false)
+    internal bool PlayLand(bool temporaryOnly = false)
     {
-        bool played = exileOnly ? _player.PlayExiledLand() : TryPlayLand();
+        int milled = _player.ChooseMilledLand();
+        bool played = temporaryOnly && milled < 0 ? _player.PlayExiledLand() : TryPlayLand(milled);
         if (played)
         {
             // A land play is complete before the next land or spell decision. Lands put onto the
@@ -141,7 +142,7 @@ internal sealed class GoldfishPolicy
         return played;
     }
 
-    private bool TryPlayLand()
+    private bool TryPlayLand(int milled)
     {
         ManaColor colors = LandColors();
         int best = ChooseLandFromHand(colors, actualLandOnly: false);
@@ -159,7 +160,9 @@ internal sealed class GoldfishPolicy
             }
         }
 
-        return _player.PlayExiledLand() || EnterLandFromHand(best, tapped: false);
+        return _player.PlayExiledLand()
+            || (milled >= 0 && (best < 0 || _player.Card(milled).IsLand) && _player.PlayMilledLand(milled))
+            || EnterLandFromHand(best, tapped: false);
     }
 
     /// <summary>Chooses a land card to put onto the battlefield without spending a land play.</summary>
@@ -297,6 +300,7 @@ internal sealed class GoldfishPolicy
         }
 
         GoldfishPlayer.Permanent? historicPermission = _player.HistoricTopSource(best);
+        var graveyard = _player.MilledPermission(best);
         if (rituals is not null)
         {
             if (!_player.Mana.CastRituals(rituals, reserve: Driver.KeepsReserveUntapped ? SpellReserve(best, reserve) : null)
@@ -313,7 +317,8 @@ internal sealed class GoldfishPolicy
             }
         }
 
-        if (best < 0 || (historicPermission is not null && _player.HistoricTopSource(best) != historicPermission))
+        if (best < 0 || (historicPermission is not null && _player.HistoricTopSource(best) != historicPermission)
+            || (graveyard is not null && !_player.MayUseGraveyardPermission(best, graveyard)))
         {
             return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
         }
@@ -353,7 +358,7 @@ internal sealed class GoldfishPolicy
         }
 
         _player.Cast(best, target: target, paidSweep: spell.TableInteraction.Kind == TableRemoval.Kind.Sweep,
-            historicPermission: historicPermission, counterX: counterX, modeTarget: modeTarget);
+            historicPermission: historicPermission, counterX: counterX, graveyardCost: graveyard, modeTarget: modeTarget);
         return ProgressAfterPayment(available);
 
         // Each payment-only retry consumes a creature or life the refused spell or its payment needs,
@@ -476,6 +481,18 @@ internal sealed class GoldfishPolicy
             if (_player.HistoricTopSource(top) is not null)
             {
                 Consider(top, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
+            }
+        }
+
+        if (!exileOnly)
+        {
+            var milled = _player.MilledCards;
+            for (int i = 0; i < milled.Count; i++)
+            {
+                if (_player.CanPlayMilled(milled[i]))
+                {
+                    Consider(milled[i].CardId, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
+                }
             }
         }
 

@@ -6,7 +6,6 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed partial class GoldfishPlayer
 {
     private int _silencedOn = -1;
-    private int _lurrusTurn = -1;
     private int _lastDoomDraw = -1;
     internal bool WonByDoctorDoom { get; private set; }
     private Permanent? _rebirth;
@@ -25,7 +24,6 @@ internal sealed partial class GoldfishPlayer
         "Diabolic Intent" => "Sacrifices a creature as an additional cost.",
         "Doctor Doom, Unrivaled" => "Taps for cards and checks the remaining library.",
         "K'rrik, Son of Yawgmoth" => "Can pay life for black mana symbols on spells.",
-        "Lurrus of the Dream-Den" => "Casts a low-cost permanent from the graveyard once per turn.",
         "Malakir Rebirth // Malakir Mire" => "Protects a creature against death for the current turn.",
         "March of Wretched Sorrow" => "Pays X for creature damage and life gain.",
         "Revival // Revenge" => "Uses the six-mana Revenge half and a single life-loss target.",
@@ -272,16 +270,6 @@ internal sealed partial class GoldfishPlayer
         if (Driver.Finished)
         {
             return;
-        }
-        if (_lurrusTurn != Driver.Turn && ControlsCounsel("Lurrus of the Dream-Den"))
-        {
-            int id = Graveyard.FirstOrDefault(i => Card(i).IsPermanent && !Card(i).IsLand && Card(i).ManaValue <= 2, -1);
-            if (id >= 0 && Mana.Pay(CostToPay(id, out int tax), tax) && TakeFromGraveyard(id))
-            {
-                _lurrusTurn = Driver.Turn;
-                Hand.Add(id);
-                Cast(id);
-            }
         }
         if (_lastDoomDraw != Driver.Turn && (_remaining <= 1 || Driver.Life > 1)
             && Board.Find(p => p.Card.Name == "Doctor Doom, Unrivaled" && !p.Tapped && Ready(p)) is { } doom)

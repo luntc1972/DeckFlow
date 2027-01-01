@@ -25,7 +25,6 @@ internal sealed partial class GoldfishPlayer
         "Ichormoon Gauntlet" => "Add loyalty or a power counter on noncreature casts.",
         "Proft's Eidetic Memory" => "No cleanup limit and beginning-of-combat counters.",
         Stella => "Playable exile on the second spell for this turn and tap for copies.",
-        "Tablet of Discovery" => "Play the top card during the turn of entry via temporary exile.",
         Emperor => "Transform after three counters using printed mana value and drain on attack.",
         "The Ozolith" => "Store departing power counters and redistribute at combat.",
         Veyran => "Temporary growth and additional modeled magecraft triggers.",
@@ -180,7 +179,6 @@ internal sealed partial class GoldfishPlayer
         }
         GoldfishEffects.Apply(this, card, Trigger.Resolution, null);
         ResolveSpellRules(card);
-        ResolveRal(id, null);
     }
 
     /// <summary>Triggers magecraft for each cast or copy, accounting for the controller's trigger multipliers.</summary>
@@ -233,18 +231,6 @@ internal sealed partial class GoldfishPlayer
                 source.TemporaryPower += times;
                 source.TemporaryToughness += times;
             }
-        }
-    }
-
-    /// <summary>Resolves the selected spell mode or enters-the-battlefield ability alongside native effects.</summary>
-    private void ResolveRal(int id, Permanent? source)
-    {
-        GoldfishCard card = Card(id);
-        switch (card.Name)
-        {
-            case "Tablet of Discovery" when source is not null:
-                ExilePlayableTop();
-                break;
         }
     }
 

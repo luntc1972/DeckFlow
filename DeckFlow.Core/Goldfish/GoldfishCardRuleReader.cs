@@ -589,7 +589,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         }
 
         var spell = when == GoldfishRuleEvent.CastSpell ? Filter(Get(element, "spell"), $"{at}.spell", false, spell: true) : null;
-        bool fixedSpell = actions.Any(a => a.Action is GoldfishOperation.CopyNextSpell or GoldfishOperation.BottomAndDraw or GoldfishOperation.ExchangeHand);
+        bool fixedSpell = actions.Any(a => a.Action is GoldfishOperation.CopyNextSpell or GoldfishOperation.BottomAndDraw
+            or GoldfishOperation.ExchangeHand or GoldfishOperation.Mill);
         if (actions.Length > 1 && (attack || createsToken || protects || fixedSpell || when is GoldfishRuleEvent.ManaAbility or GoldfishRuleEvent.OtherCreatureEnters
             or GoldfishRuleEvent.CreatureDealsCombatDamageToYou or GoldfishRuleEvent.SecondCardDrawn
             or GoldfishRuleEvent.OpponentDrawStep or GoldfishRuleEvent.ArtifactEnters
@@ -624,7 +625,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         {
             GoldfishRuleEvent.SpellResolution => [GoldfishOperation.LookAtTop, GoldfishOperation.Proliferate,
                 GoldfishOperation.ProtectPermanents, GoldfishOperation.CopyNextSpell, GoldfishOperation.BottomAndDraw, GoldfishOperation.ExchangeHand],
-            GoldfishRuleEvent.Enters => [GoldfishOperation.SearchLibrary, GoldfishOperation.LookAtTop,
+            GoldfishRuleEvent.Enters => [GoldfishOperation.SearchLibrary, GoldfishOperation.LookAtTop, GoldfishOperation.Mill,
                 GoldfishOperation.CreateToken, GoldfishOperation.GainLife, GoldfishOperation.Draw],
             GoldfishRuleEvent.CastSpell => [GoldfishOperation.AddPowerCounters, GoldfishOperation.AddSourceCounters, GoldfishOperation.Draw],
             GoldfishRuleEvent.CreatureDealsCombatDamageToYou => [GoldfishOperation.SacrificeToken],
@@ -723,6 +724,11 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             case GoldfishOperation.Proliferate:
                 Fields(item, at, "action");
                 return new(name);
+            case GoldfishOperation.Mill:
+                Fields(item, at, "action", "count", "permission");
+                Count(item, "count", at, 1);
+                Text(item, "permission", at, "playThisTurn");
+                return new(name, Count: 1);
             case GoldfishOperation.LookAtTop:
                 return LookAtTop(item, at, when == GoldfishRuleEvent.SpellResolution);
             case GoldfishOperation.AddSourceCounters:

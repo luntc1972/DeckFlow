@@ -110,6 +110,7 @@ internal sealed class GoldfishDeckFacts
             || card.Effects.Any(effect => effect.Kind is >= EffectKind.DoubleStrike and <= EffectKind.Fabricate));
         HasGraveyardShuffle = Cards.Any(card => card.ShufflesGraveyard);
         HasGraveyardCasting = Cards.Any(c => c.Effects.Any(e => e.Kind == EffectKind.CastFromGraveyard));
+        HasMilledCardPermission = Cards.Any(c => c.Rules.Any(r => r.Actions[0].Action == GoldfishOperation.Mill));
         HasChargeOutput = Cards.Any(c => c.Effects.Any(e => e.Kind == EffectKind.ManaEqualToCharge));
         HasTurnHexproof = Cards.Any(c => c.Effects.Any(e => e.Kind == EffectKind.HexproofDuringYourTurn));
         HasGraveyardRecovery = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.GraveyardToHand));
@@ -141,6 +142,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasCombatKeywords { get; }
     internal bool HasGraveyardShuffle { get; }
     internal bool HasGraveyardCasting { get; }
+    internal bool HasMilledCardPermission { get; }
     internal bool HasChargeOutput { get; }
     internal bool HasTurnHexproof { get; }
     internal bool HasGraveyardRecovery { get; }

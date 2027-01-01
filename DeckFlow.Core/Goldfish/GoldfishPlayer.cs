@@ -821,6 +821,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         _inOwnTurn = false;
+        _milledCards?.Clear();
         _playableExile?.Clear();
         _freeExile?.Clear();
         AfterCombat = false;
@@ -985,6 +986,7 @@ internal sealed partial class GoldfishPlayer
     {
         free |= PlaysFreeFromExile(id);
         if (Driver.Finished || !MayCast(id, fromTop || historicPermission is not null) || Driver.Life <= GoldfishPolicy.LifeLoss(this, id)
+            || (graveyardCost is not null && (free || !MayUseGraveyardPermission(id, graveyardCost, counterX)))
             || ((fromTop || historicPermission is not null) && id != TopCard)
             || (historicPermission is not null && HistoricTopSource(id) != historicPermission)
             || (free && target.Removal.Kind == TableRemoval.Kind.OpponentsBounce))
@@ -1017,7 +1019,9 @@ internal sealed partial class GoldfishPlayer
         {
             return false;
         }
-        if (graveyardCost is { } cost && !Mana.Pay(CostToPay(id, out int tax), tax, sacrifice: cost.Land))
+        // The standard cast policy already paid for a spell selected via a temporary play permission.
+        if (graveyardCost is { Source: not null } cost
+            && !Mana.Pay(CostToPay(id, out int tax, out _, counterX), tax, effectLife: GoldfishPolicy.LifeLoss(this, id), sacrifice: cost.Land))
         {
             return false;
         }
@@ -1080,12 +1084,18 @@ internal sealed partial class GoldfishPlayer
         int priorCasts = Driver is TableGame.Seat caster ? caster.Game.SpellsCastThisTurn : SpellsCastThisTurn;
         if (graveyardCost is { } cost)
         {
-            if (!TakeFromGraveyard(id))
+            if (!IsCurrentGraveyardTarget(cost.Target) || !TakeFromGraveyard(id))
             {
                 throw new InvalidOperationException("Announced spell has already left the graveyard.");
             }
-            cost.Source.LastGraveyardCastTurn = Driver.Turn;
-            Remove(cost.Land);
+            if (cost.Source is not null)
+            {
+                cost.Source.LastGraveyardCastTurn = Driver.Turn;
+            }
+            if (cost.Land is not null)
+            {
+                Remove(cost.Land);
+            }
         }
         CardsTakenFromOrigin++;
         GoldfishCard card = Card(id);

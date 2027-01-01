@@ -37,6 +37,7 @@ internal sealed partial class GoldfishPlayer
         {
             _chargeEventTurn++;
         }
+        _milledCards?.Clear();
         _playableExile?.Clear();
         _freeExile?.Clear();
         _cardsDrawn = 0;
@@ -862,7 +863,7 @@ internal sealed partial class GoldfishPlayer
     {
         int top = TopCard;
         if (landPlays == 0 && !Driver.Finished
-            && (Policy.PlayLand(exileOnly: true) || ((CanPlayLandFromTop() || (HistoricTopSource(top) is not null && Card(top).IsLand))
+            && (Policy.PlayLand(temporaryOnly: true) || ((CanPlayLandFromTop() || (HistoricTopSource(top) is not null && Card(top).IsLand))
                 && Policy.PlayLand())))
         {
             landPlays++;

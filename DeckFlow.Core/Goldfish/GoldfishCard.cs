@@ -925,6 +925,8 @@ public sealed record GoldfishCard
         internal Cost? DiscardManaSeed { get; init; }
         internal int TriggerLifeLoss { get; init; }
         internal PrintedCosts? PrintedActivation { get; init; }
+        internal bool GraveyardSacrificeLand { get; init; }
+        internal int? GraveyardMaximumManaValue { get; init; }
         internal GoldfishTokenReplacement? Replacement { get; init; }
         internal IReadOnlyList<GoldfishResourceChoice>? Choices { get; init; }
         internal int ActivationFoodCost { get; init; }

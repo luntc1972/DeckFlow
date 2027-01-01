@@ -54,6 +54,21 @@ internal sealed partial class GoldfishCardRuleReader
                 ExileLine = exileSelf == true ? $"Exile {card}." : null,
             });
         }
+        if (when == "yourTurn" && kind == "castFromGraveyard" && Has(item, "maximumManaValue"))
+        {
+            Fields(item, at, "line", "requires", "when", "kind", "spell", "maximumManaValue", "limit");
+            Text(item, "spell", at, "permanent");
+            int maximum = Count(item, "maximumManaValue", at, 100);
+            Count(item, "limit", at, 1);
+            if (required != CardType.Creature || line != $"Once during each of your turns, you may cast a permanent spell with mana value {maximum} or less from your graveyard.")
+            {
+                Error(at + ".line", "expected a creature granting the matching once-per-turn permanent casting permission");
+            }
+            return new(line, required, new Effect(EffectKind.CastFromGraveyard, Trigger.Continuous, 1)
+            {
+                GraveyardMaximumManaValue = maximum,
+            });
+        }
         if ((required & CardType.Spacecraft) != 0 || kind is "manaEqualToCharge" or "castFromGraveyard" or "hexproofDuringYourTurn")
         {
             return SpacecraftAbility(item, at, card, line, required, when, kind);

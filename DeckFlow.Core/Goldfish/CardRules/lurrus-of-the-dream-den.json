@@ -1,0 +1,15 @@
+{
+  "card": "Lurrus of the Dream-Den",
+  "note": "Once on your turn, cast a permanent with mana value at most two from your graveyard.",
+  "abilities": [
+    {
+      "line": "Once during each of your turns, you may cast a permanent spell with mana value 2 or less from your graveyard.",
+      "requires": "creature",
+      "when": "yourTurn",
+      "kind": "castFromGraveyard",
+      "spell": "permanent",
+      "maximumManaValue": 2,
+      "limit": 1
+    }
+  ]
+}

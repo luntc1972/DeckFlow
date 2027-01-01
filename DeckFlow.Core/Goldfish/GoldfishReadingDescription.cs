@@ -73,6 +73,8 @@ public static class GoldfishReadingDescription
         EffectKind.InvestigateFromCounters => "investigate for each counter added",
         EffectKind.SourceCounter => $"this card gets {Amount(effect, estimate, "+1/+1 counters")}",
         EffectKind.ManaEqualToCharge => "tap to add mana of any one color equal to charge",
+        EffectKind.CastFromGraveyard when effect.GraveyardMaximumManaValue is int limit =>
+            $"cast a permanent spell with mana value {limit} or less from your graveyard once on your turn",
         EffectKind.CastFromGraveyard => "sacrifice a land to cast a permanent from your graveyard once on your turn",
         EffectKind.ProtectUntilUntap => "phase out your permanents and lock your life total until your next turn",
         EffectKind.ReturnAttackers => "return all attacking creatures to their owners' hands",

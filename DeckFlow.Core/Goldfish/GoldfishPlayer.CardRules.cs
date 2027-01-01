@@ -83,6 +83,9 @@ internal sealed partial class GoldfishPlayer
 
         switch (action.Action)
         {
+            case GoldfishOperation.Mill:
+                MillForPlay();
+                break;
             case GoldfishOperation.CreateToken when action.Token is { } kind:
                 MakeScalingToken(kind);
                 break;

@@ -72,6 +72,10 @@ internal sealed partial class GoldfishCardRuleReader
                 Error(at + ".kind", "unsupported spacecraft timing or ability");
                 throw new InvalidOperationException();
         }
-        return new(line, required, new Effect(effect, Trigger.Continuous, 1) { MinimumCharge = minimum });
+        return new(line, required, new Effect(effect, Trigger.Continuous, 1)
+        {
+            MinimumCharge = minimum,
+            GraveyardSacrificeLand = effect == EffectKind.CastFromGraveyard,
+        });
     }
 }

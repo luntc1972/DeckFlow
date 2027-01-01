@@ -12,6 +12,7 @@ internal enum GoldfishOperation
     Scry,
     Surveil,
     GraveyardToTop,
+    Mill,
     Draw,
     DrawUnlessPaid,
     DrainCaster,

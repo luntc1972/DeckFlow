@@ -117,6 +117,7 @@ Each `line` must match one front-face line, including any quoted grant. Omit rem
 | `continuous` | `spellsUncounterable` | Use an artifact source. A counterspell cannot counter its controller’s spell while this effect applies. |
 | `tap` | `manaEqualToCharge` | Use `requires: "spacecraft"`, the printed `minimumCharge` and `mana: "oneColor"`. Each tap produces mana of a single color. Keep the ordinary colorless tap as an alternative. |
 | `yourTurn` | `hexproofDuringYourTurn` | Use `requires: "spacecraft"` and `appliesTo: "sourceAndCreatures"`. The source can grant hexproof before it becomes a creature. |
+| `yourTurn` | `castFromGraveyard` | For a creature, use a [mana value limit](#playing-cards-from-the-graveyard) instead of a land sacrifice. |
 | `yourTurn` | `castFromGraveyard` | Use `requires: "spacecraft"`, the printed `minimumCharge`, `spell: "permanent"`, `sacrifice: "land"` and `limit: 1`. Casting requires both the ordinary costs and a land. |
 | `selfAttack` | `annihilator` | Use a creature and set `count` to match the keyword, from 1 to 100. The defending player sacrifices that many permanents or all they control if fewer. |
 | `graveyardFromAnywhere` | `shuffleGraveyard` | Give the complete printed trigger, including the name or “this card”. The pilot shuffles the owner’s graveyard on resolution even if the card that triggered it has since moved. See [Ulamog](../DeckFlow.Core/Goldfish/CardRules/ulamog-the-infinite-gyre.json). |
@@ -694,6 +695,12 @@ Use a complete `targetedSpell` template for these instants. A renamed printing c
 - [Untimely Malfunction](../DeckFlow.Core/Goldfish/CardRules/untimely-malfunction.json) sets `action: "destroy"`, `target: "artifact"` and `mode` to the entire destruction instruction. Changing a target and preventing blocks remain unread.
 - [Cyclonic Rift](../DeckFlow.Core/Goldfish/CardRules/cyclonic-rift.json) uses `action: "bounce"`, `target: "nonlandPermanent"`, `opponentsOnly: true` and the printed `overload` cost. Normal casts require a legal opposing target. Overload returns opposing nonlands without targeting. Casting for free does not grant overload.
 
+## Playing cards from the graveyard
+
+[Tablet of Discovery](../DeckFlow.Core/Goldfish/CardRules/tablet-of-discovery.json) uses `when: "enters"` with the single action `mill`, `count: 1`, `permission: "playThisTurn"`. Resolve the mill before granting permission. A spell costs mana and a land uses an available land play. The permission follows that graveyard object until turn end, even if the source leaves. Moving that card away and back invalidates permission. The pilot uses its normal proactive casting choices. The separate restricted mana mode is outside this rule.
+
+[Lurrus of the Dream-Den](../DeckFlow.Core/Goldfish/CardRules/lurrus-of-the-dream-den.json) uses a creature ability with `when: "yourTurn"`, `kind: "castFromGraveyard"`, `spell: "permanent"`, `maximumManaValue: 2` and `limit: 1`. Each active source grants a single cast on each of its controller’s turns. For a spell with {X}{X}, count the chosen X twice toward the limit before applying cost reductions. Reserve life for modeled entry loss during payment. Successful announcement consumes it even if the spell is countered. This rule does not supply a companion setup or waive mana costs.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.
@@ -757,6 +764,7 @@ Each rule contains a printed `line`, a `when` event and an ordered `do` array. T
 |---|---|---|
 | `enters` | `createToken` | One action. Set `token` to `construct` or `gnomeSoldier`. |
 | `enters` | `searchLibrary` | `find` filter and `to` of `hand` or `battlefieldTapped`. The battlefield destination requires a land filter. |
+| `enters` | `mill` | [Mill a card and play it this turn](#playing-cards-from-the-graveyard). |
 | `enters` | `lookAtTop` | `count` from 1 to 100, `find`, `pick: "first"`, `take: 1`, `rest: "bottomRandom"`. |
 | `spellResolution` | `lookAtTop` | As for `enters`. You can also use `find: "any"` or keep the remaining cards in order with `rest: "bottom"`. To exile a card to play this turn, set `exileToPlay: 1` with both of those settings and `count` of at least 3. The pilot takes a card for hand and reserves one for the bottom before exiling. |
 | `spellResolution` | `protectPermanents` | Use the exact instant wording in [Heroic Intervention](../DeckFlow.Core/Goldfish/CardRules/heroic-intervention.json). This action must stand alone with `grants: ["hexproof", "indestructible"]` and `duration: "untilEndOfTurn"`. Both abilities apply to permanents controlled at resolution. Later arrivals gain neither. |

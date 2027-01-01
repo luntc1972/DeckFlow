@@ -19,6 +19,11 @@ internal sealed partial class GoldfishPlayer
         {
             return null;
         }
+        return CurrentGraveyardTarget(id);
+    }
+
+    private GraveyardTarget CurrentGraveyardTarget(int id)
+    {
         _graveyardVersions ??= new int[_cards.Count];
         return new(id, _graveyardVersions[id]);
     }
@@ -123,7 +128,8 @@ internal sealed partial class GoldfishPlayer
             && piece.Card.Effects.Any(effect => effect.Kind == GoldfishCard.EffectKind.DrawWithGainedLife
                 && effect.Trigger == GoldfishCard.Trigger.LifeGained && piece.IsActive(effect)));
 
-    private bool TracksGraveyard => _models.HasReanimation || _models.HasGraveyardCasting || _models.HasDeathReturn || _models.HasGraveyardShuffle || _models.HasGraveyardRecovery || _models.HasActivatedSacrifice
+    private bool TracksGraveyard => _models.HasReanimation || _models.HasGraveyardCasting || _models.HasMilledCardPermission
+        || _models.HasDeathReturn || _models.HasGraveyardShuffle || _models.HasGraveyardRecovery || _models.HasActivatedSacrifice
         || HasManaModels || HasCounterDamage || _models.HasLandModels || _tracksDescend
         || _models.TransmuteSources.Count > 0 || _models.HasDoctorModels || _models.HasSpockModels
         || _models.HasRalModels || _models.HasCounselModels || _models.HasHandExchange || _models.HasVariableSweeps || Driver is TableGame.Seat { Game.StackPilot: not null };

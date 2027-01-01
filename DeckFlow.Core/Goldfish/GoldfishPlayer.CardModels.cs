@@ -291,10 +291,6 @@ internal sealed partial class GoldfishPlayer
         {
             ResolveSpock(id, source);
         }
-        if (_models.HasRalModels)
-        {
-            ResolveRal(id, source);
-        }
         if (_models.HasCounselModels)
         {
             ResolveCounsel(id, source);
