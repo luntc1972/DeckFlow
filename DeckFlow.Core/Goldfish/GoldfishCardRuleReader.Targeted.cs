@@ -23,11 +23,17 @@ internal sealed partial class GoldfishCardRuleReader
         {
             return ReadRemoval(item, text, type, action, target, count);
         }
-        Fields(item, At, "text", "share", "type", "action", "target", "count", "upTo", "draw", "responseColor");
+        Fields(item, At, "text", "share", "type", "action", "target", "count", "upTo", "draw", "responseColor", "powerCounters");
         bool upTo = Flag(item, "upTo", At) == true;
         int draw = Has(item, "draw") ? Count(item, "draw", At, 10) : 0;
         var color = Has(item, "responseColor") ? TypedChoice<ManaColor>(item, "responseColor", At,
             [ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green]) : ManaColor.None;
+        int counters = Has(item, "powerCounters") ? Count(item, "powerCounters", At, 1) : 0;
+        if ((action == Operation.PhaseOut) != (counters == 1)
+            || (action == Operation.PhaseOut && (target != Subject.Creature || type != CardType.Instant)))
+        {
+            Error(At, "expected a printed creature counter and phase out instruction");
+        }
         if (action == Operation.Blink && target != Subject.YourCreature
             || (action == Operation.ReturnNonlands) != (target == Subject.Player)
             || (count > 1 || upTo || draw > 0) && action != Operation.Bounce
@@ -35,7 +41,7 @@ internal sealed partial class GoldfishCardRuleReader
         {
             Error(At, "incompatible targeting, action or response fields");
         }
-        return new(text, type, action, target, count, upTo, draw, color);
+        return new(text, type, action, target, count, upTo, draw, color) { PowerCounters = counters };
     }
 
     private GoldfishTargetProfile ReadRemoval(JsonElement item, string text, CardType type, Operation action, Subject target, int count)

@@ -606,7 +606,7 @@ internal sealed class GoldfishPolicy
         !card.IsLand && Driver.Life > LifeLoss(_player, id) && _player.RitualForecast(card).Amount == 0
         && Driver.CanPlay(card) && _player.TrySelectSpellTarget(card, out _)
         && (Driver is not TableGame.Seat { Game.StackPilot.UseCardModels: true } || !_player.WouldOverdrawOnLegendaryCast(card))
-        && card.Name != "Teferi's Protection"
+        && !card.CombatResponse
         && (!IsPiece(id) || card.IsPermanent || card.Name == "Revival // Revenge");
 
     /// <summary>Totals modeled life losses that apply as the selected card resolves.</summary>
@@ -1321,5 +1321,5 @@ internal sealed class GoldfishPolicy
 
     /// <summary>Identifies a spell the pilot should retain for a response.</summary>
     internal static bool IsHeldAnswer(GoldfishCard card) => !card.IsPermanent && card.SpellMode is null
-        && (card.Answers != Answer.None || card.IsTargetedRemoval || card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce);
+        && (card.CombatResponse || card.Answers != Answer.None || card.IsTargetedRemoval || card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce);
 }

@@ -1,0 +1,14 @@
+{
+  "card": "Aetherize",
+  "note": "When attacked, return all attacking creatures to their owners' hands.",
+  "abilities": [
+    {
+      "requires": "instant",
+      "when": "resolve",
+      "policy": "whenAttacked",
+      "line": "Return all attacking creatures to their owners' hands.",
+      "kind": "returnToHand",
+      "objects": "attackingCreatures"
+    }
+  ]
+}

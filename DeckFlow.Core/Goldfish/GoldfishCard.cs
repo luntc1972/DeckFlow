@@ -188,6 +188,9 @@ public sealed record GoldfishCard
     /// <summary>Supported tutor restriction and destination.</summary>
     public Tutor? Search { get; init; }
 
+    internal bool CombatResponse { get; private set; }
+    internal bool ExileOnResolution { get; private set; }
+
     private IReadOnlyList<Effect> _effects = Array.Empty<Effect>();
 
     /// <summary>Supported effects and their triggers.</summary>
@@ -197,6 +200,8 @@ public sealed record GoldfishCard
         init
         {
             _effects = value;
+            CombatResponse = value.Any(effect => effect.Kind is EffectKind.ProtectUntilUntap or EffectKind.ReturnAttackers);
+            ExileOnResolution = value.Any(effect => effect.ExileLine is not null);
             HasApproximateEffects = value.Any(effect => effect.Approximation is not null);
             GrantsFlash = value.Any(effect => effect is { Trigger: Trigger.Continuous, Kind: EffectKind.GrantFlash });
             GrantsRestrictedFlash = value.Any(effect => effect is { Trigger: Trigger.Continuous, Kind: EffectKind.GrantFlashLegendaryOrArtifact });
@@ -668,6 +673,15 @@ public sealed record GoldfishCard
 
         /// <summary>Give this source and creatures you control hexproof during your turn.</summary>
         HexproofDuringYourTurn,
+
+        /// <summary>Phase out this permanent and an optional targeted creature you control.</summary>
+        PhaseOutWithAlly,
+
+        /// <summary>Protect the player and phase out their permanents until their next turn.</summary>
+        ProtectUntilUntap,
+
+        /// <summary>Return all attacking creatures to hand.</summary>
+        ReturnAttackers,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -890,6 +904,8 @@ public sealed record GoldfishCard
     {
         internal GoldfishApproximation? Approximation { get; init; }
         internal GoldfishTokenType? TokenType { get; init; }
+        internal string? ExileLine { get; init; }
+        internal bool PhaseFirstEligible { get; init; }
         internal EvasionGrant? Evasion { get; init; }
         internal bool TokensEnterTapped { get; init; }
         internal ManaColor ArtifactTapColor { get; init; }

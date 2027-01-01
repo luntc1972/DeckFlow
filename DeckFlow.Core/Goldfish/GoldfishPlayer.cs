@@ -544,6 +544,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Starts the pilot's turn, untaps its permanents, and fires upkeep effects.</summary>
     internal void StartOwnTurn()
     {
+        PhaseIn();
         _tapCounterBonus = 0;
         _inOwnTurn = true;
         Policy.StartTurn();
@@ -786,15 +787,11 @@ internal sealed partial class GoldfishPlayer
         }
 
         // Phasing out keeps the object, but effects lasting until end of turn still expire.
-        if (Driver is TableGame.Seat seat)
+        if (_phased is not null)
         {
-            seat.Game.ClearPhasedEffects(seat);
-        }
-        if (_phasedShips is not null)
-        {
-            foreach (Permanent ship in _phasedShips)
+            foreach (var permanent in _phased)
             {
-                ship.ClearTemporaryEffects();
+                permanent.ClearTemporaryEffects();
             }
         }
 

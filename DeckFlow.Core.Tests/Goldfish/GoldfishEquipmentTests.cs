@@ -168,20 +168,19 @@ public sealed class GoldfishEquipmentTests
     }
 
     [Fact]
-    public void ResolveSpock_PhasedWearer_KeepsEquipmentUntilItLosesItsCreatureTier()
+    public void PhaseOut_PhasedWearer_KeepsEquipmentUntilItLosesItsCreatureTier()
     {
-        var ship = GoldfishStationTests.Ship() with { Name = "U.S.S. Defiant, Mirror Migrant" };
+        var ship = GoldfishStationTests.Ship();
         var player = Open(GoldfishCardRules.Default, Printed(Greaves, GoldfishCardRules.Default), ship);
-        player.UpkeepSpock();
         var equipment = player.Board[0];
         var target = player.Board[1];
         target.Charge = 5;
         player.Policy.Activate();
         Assert.Same(target, equipment.EquippedCreature);
 
-        player.ResolveSpock(target.Id, target);
+        player.PhaseOut(target);
         Assert.Empty(player.Board);
-        player.UpkeepSpock();
+        player.StartOwnTurn();
         Assert.Contains(equipment, player.Board);
         Assert.Same(target, equipment.EquippedCreature);
         target.Charge--;

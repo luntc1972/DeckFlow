@@ -261,7 +261,7 @@ internal sealed partial class TableGame
 
         /// <summary>Determines whether the pilot should consider reserving mana for this card.</summary>
         bool IGoldfishDriver.CanReserveFor(GoldfishCard card, int amount, int available) =>
-            TableCounterspell.IsSupported(card) || _game.CanReserveTargetedRemoval(this, card)
+            card.CombatResponse || TableCounterspell.IsSupported(card) || _game.CanReserveTargetedRemoval(this, card)
             || (TableProtection.ProtectsPermanents(card) && Player.Board.Any(permanent => IsCorePermanent(this, permanent)));
 
         /// <summary>Finds a legal Cyclonic Rift overload interaction for the current table.</summary>

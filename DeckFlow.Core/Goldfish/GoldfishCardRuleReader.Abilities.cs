@@ -14,9 +14,10 @@ internal sealed partial class GoldfishCardRuleReader
             Error(at + ".line", "expected one nonempty, trimmed Oracle line");
         }
 
-        CardType required = Text(item, "requires", at, "artifact", "creature", "artifactCreature", "artifactEquipment", "enchantment", "enchantmentCreature", "spacecraft") switch
+        CardType required = Text(item, "requires", at, "artifact", "creature", "artifactCreature", "artifactEquipment", "enchantment", "enchantmentCreature", "spacecraft", "instant") switch
         {
             "enchantmentCreature" => CardType.Enchantment | CardType.Creature,
+            "instant" => CardType.Instant,
             "spacecraft" => CardType.Artifact | CardType.Spacecraft,
             "enchantment" => CardType.Enchantment,
             "artifactEquipment" => CardType.Artifact | CardType.Equipment,
@@ -26,6 +27,29 @@ internal sealed partial class GoldfishCardRuleReader
         };
         string when = Text(item, "when", at);
         string kind = Text(item, "kind", at);
+        if (required == CardType.Instant)
+        {
+            Text(item, "policy", at, "whenAttacked");
+            if (when == "resolve" && kind == "returnToHand")
+            {
+                Fields(item, at, "line", "requires", "when", "policy", "kind", "objects");
+                Text(item, "objects", at, "attackingCreatures");
+                return new(line, required, new Effect(EffectKind.ReturnAttackers, Trigger.Resolution, 1));
+            }
+            Fields(item, at, "line", "requires", "when", "policy", "kind", "objects", "protection", "lockLife", "until", "exileSelf");
+            Text(item, "objects", at, "yourPermanents");
+            Text(item, "protection", at, "everything");
+            Text(item, "until", at, "yourNextTurn");
+            bool? exileSelf = Flag(item, "exileSelf", at);
+            if (when != "resolve" || kind != "phaseOut" || Flag(item, "lockLife", at) != true || exileSelf is null)
+            {
+                Error(at, "expected protection, life lock, phasing and an explicit exileSelf choice");
+            }
+            return new(line, required, new Effect(EffectKind.ProtectUntilUntap, Trigger.Resolution, 1)
+            {
+                ExileLine = exileSelf == true ? $"Exile {card}." : null,
+            });
+        }
         if ((required & CardType.Spacecraft) != 0 || kind is "manaEqualToCharge" or "castFromGraveyard" or "hexproofDuringYourTurn")
         {
             return SpacecraftAbility(item, at, card, line, required, when, kind);

@@ -40,7 +40,7 @@ internal static class TableRemoval
     internal readonly record struct Interaction(
         Kind Kind, Victims Types = Victims.None, bool Exile = false, bool Nonartifact = false, int? ToughnessLimit = null,
         GoldfishTargetProfile? TargetRule = null, bool ReducesToughness = false,
-        bool Bounces = false, Cost? OverloadCost = null, string? Rider = null)
+        bool Bounces = false, Cost? OverloadCost = null)
     {
         internal bool IsSupported => Kind is TableRemoval.Kind.Targeted or TableRemoval.Kind.Sweep or TableRemoval.Kind.PlayerBounce;
 
@@ -120,7 +120,7 @@ internal static class TableRemoval
                 return;
             }
 
-            if (Permanent is not { Removed: false } permanent)
+            if (Permanent is not { Removed: false } permanent || !player.Board.Contains(permanent))
             {
                 return;
             }
@@ -142,9 +142,9 @@ internal static class TableRemoval
                 return;
             }
 
-            if (Removal.Rider == "Slip Out the Back")
+            if (Removal.TargetRule is { Action: GoldfishTargetProfile.Operation.PhaseOut } phase)
             {
-                controller.Game.SlipCreature(controller, permanent);
+                controller.Game.SlipCreature(controller, permanent, phase.PowerCounters);
                 return;
             }
 
@@ -203,13 +203,14 @@ internal static class TableRemoval
         {
             switch (cardName)
             {
-                case "Slip Out the Back" when text.Contains("phases out", StringComparison.OrdinalIgnoreCase):
-                    return new(Kind.Targeted, Victims.Creature, Rider: cardName);
                 case "Untimely Malfunction" when text.Contains("Destroy target artifact", StringComparison.OrdinalIgnoreCase):
                     return new(Kind.Targeted, Victims.Artifact);
-                case "Aetherize":
-                    return new(Kind.Unsupported);
             }
+        }
+
+        if (spell && target is { Action: GoldfishTargetProfile.Operation.PhaseOut })
+        {
+            return new(Kind.Targeted, Victims.Creature, TargetRule: target);
         }
 
         if (spell && target?.Action == GoldfishTargetProfile.Operation.ReturnNonlands)

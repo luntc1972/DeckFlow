@@ -21,7 +21,6 @@ internal sealed partial class GoldfishPlayer
         HasFlying = true,
     };
 
-    private List<Permanent>? _phasedShips;
     private int _dawnsireAttack = -1;
     private int _lastTubeTurn = -1;
 
@@ -32,7 +31,6 @@ internal sealed partial class GoldfishPlayer
         "Dawnsire, Sunstar Dreadnought" => "At ten charge, removes a vulnerable opposing creature or planeswalker on attack.",
         Resupply => "Can pay the graveyard cost and return a creature to reuse the tutor.",
         "Jefferies Tube" => "Can spend three mana and tap to make an attacker unblockable.",
-        "U.S.S. Defiant, Mirror Migrant" => "Phases itself out until its controller's next turn.",
         "U.S.S. Defiant, Tough Little Ship" => "Destroys an opposing artifact or enchantment on entry.",
         EnterpriseC => "Can exchange the hand for new cards on entry or death.",
         "U.S.S. Enterprise-E, Sovereign" => "Destroys tapped creatures without indestructible on entry.",
@@ -52,17 +50,6 @@ internal sealed partial class GoldfishPlayer
 
         switch (source.Card.Name)
         {
-            case "U.S.S. Defiant, Mirror Migrant":
-                Board.Remove(source);
-                (_phasedShips ??= []).Add(source);
-                foreach (var gear in source.AttachedEquipment)
-                {
-                    if (Board.Remove(gear))
-                    {
-                        _phasedShips.Add(gear);
-                    }
-                }
-                break;
             case "U.S.S. Defiant, Tough Little Ship":
                 RemoveFleetTarget(damage: false);
                 break;
@@ -157,20 +144,6 @@ internal sealed partial class GoldfishPlayer
         if (permanent.Card.Name == EnterpriseC && !Driver.Finished)
         {
             ExchangeCrewHand();
-        }
-    }
-
-    /// <summary>Returns the phased ship as the same object with its charge counters intact.</summary>
-    internal void UpkeepSpock()
-    {
-        if (_phasedShips is { Count: > 0 })
-        {
-            foreach (var ship in _phasedShips)
-            {
-                ship.Tapped = false;
-                Board.Add(ship);
-            }
-            _phasedShips.Clear();
         }
     }
 

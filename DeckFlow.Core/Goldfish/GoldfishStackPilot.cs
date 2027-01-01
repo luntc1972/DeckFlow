@@ -300,7 +300,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         if (_useTablePolicy && !_stack.Stopped)
         {
             var responder = _game.Seats[seat];
-            return TryCounterThreat(responder) || TryProtectCore(responder) || TryDefendCombat(responder)
+            return TryCounterThreat(responder) || TryProtectCore(responder) || TryAnswerAttack(responder)
+                || TryDefendCombat(responder)
                 || TryFlashResponse(responder);
         }
         // A rejected proposal leaves this seat with priority. A budget stop leaves the script untouched.
@@ -409,6 +410,16 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     private bool TryFlashResponse(TableGame.Seat seat) =>
         UseCardModels && _stack.TryGet(_stack.TopId, out var pending) && pending.Controller != seat.Position
         && !pending.Payload.IsAbility && pending.Payload.CopyOf is null && seat.Player.TryFlashPermanent();
+
+    private bool TryAnswerAttack(TableGame.Seat seat)
+    {
+        if (!UseCardModels || _stack.Depth != 0)
+        {
+            return false;
+        }
+        int id = _game.DefenseCard(seat);
+        return id >= 0 && Commit(seat, id, 0, seat.Player.CostToPay(id, out int tax), tax) != 0;
+    }
 
     private bool TryCounterThreat(TableGame.Seat seat)
     {
@@ -545,9 +556,18 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     int IGoldfishStackHost<Item>.PlacementOrder(StackFrame<Item> frame) =>
         TriggerRank?.Invoke(frame) ?? (frame.Payload.Chapter is { } chapter ? -chapter.Number : frame.Id);
 
+    internal GoldfishPlayer.Permanent? ThreatenedAlly(TableGame.Seat seat, GoldfishPlayer.Permanent source) =>
+        _stack.TryGet(_stack.TopId, out var threat)
+            ? ThreatenedCore(seat, threat, target => target != source && seat.Player.CanPhaseAlly(source, target)) : null;
+
     bool IGoldfishStackHost<Item>.PrepareTrigger(StackFrame<Item> frame, out Item payload)
     {
         payload = frame.Payload;
+        if (payload.Effect is { Kind: EffectKind.PhaseOutWithAlly } phase && payload.Source is { } ship)
+        {
+            payload = payload with { Subject = _game.Seats[frame.Controller].Player.ChoosePhaseAlly(ship, phase) };
+            return true;
+        }
         if (payload.Effect?.Kind == EffectKind.DamageAnyTarget)
         {
             int? targetSeat = _game.Seats[frame.Controller].Player.Driver.ChooseDamageTarget();
@@ -665,6 +685,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             if (effect.Kind == EffectKind.GraveyardToHand && item.GraveyardTarget is { } recovery)
             {
                 return player.ResolveRecovery(effect, recovery) ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
+            }
+            if (effect.Kind == EffectKind.PhaseOutWithAlly && item.Subject is { } phaseTarget && !player.CanPhaseAlly(item.Source!, phaseTarget))
+            {
+                return StackOutcome.AllTargetsIllegal;
             }
             if (effect.Evasion is not null && item.Subject is { } ally && !player.CanTargetForEvasion(item.Source!, ally))
             {
@@ -863,24 +887,27 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
     }
 
-    internal bool PassPriority(TurnStep step)
+    internal bool PassPriority(TurnStep step, bool resolveTriggersOnly = false)
     {
         RequireActiveAction();
         _lastStep = step;
         CurrentStep = step;
         try
         {
-            if (RecordTrace)
+            if (RecordTrace && !resolveTriggersOnly)
             {
                 _trace.Add($"Priority {step}");
             }
-            Exit = _stack.PassTurnStep(resumeMain: step is TurnStep.PrecombatMain or TurnStep.PostcombatMain);
+            Exit = resolveTriggersOnly
+                ? _stack.AdvanceToEmptyStackDecision(0)
+                : _stack.PassTurnStep(resumeMain: step is TurnStep.PrecombatMain or TurnStep.PostcombatMain);
             if (Exit == StackExit.Stopped)
             {
                 _game.StopStackPilot();
             }
             // Under 800.4j the remaining players still receive priority for the rest of the turn.
-            return Exit is StackExit.AllPassed or StackExit.ActiveDeparted;
+            return Exit is StackExit.AllPassed or StackExit.ActiveDeparted
+                || resolveTriggersOnly && Exit == StackExit.Decision;
         }
         finally
         {

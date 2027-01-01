@@ -18,7 +18,6 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Describes card-specific policies independently of generic parser coverage.</summary>
     internal static string? CounselModel(string name) => name switch
     {
-        "Teferi's Protection" => "Phases the board and locks life totals until untap when attacked.",
         "Animate Dead" => "Reanimates an eligible creature from the pilot's graveyard.",
         "Beseech the Mirror" => "Finds a card for hand without bargaining.",
         "Black Market Connections" => "Uses the Treasure and draw modes while life permits.",
@@ -249,9 +248,6 @@ internal sealed partial class GoldfishPlayer
             case "Tendrils of Agony":
                 Driver.DrainOpponents(true, 2, null);
                 GainLife(2);
-                break;
-            case "Teferi's Protection" when Driver is TableGame.Seat owner:
-                owner.Game.ProtectUntilUntap(owner);
                 break;
             case "Dawn's Truce":
                 LiveRivals().FirstOrDefault()?.Player.Draw(1);

@@ -1,0 +1,16 @@
+{
+  "card": "U.S.S. Defiant, Mirror Migrant",
+  "note": "Phase out on entry, optionally with a threatened creature you control.",
+  "abilities": [
+    {
+      "line": "When U.S.S. Defiant enters, it and up to one target creature you control phase out.",
+      "requires": "spacecraft",
+      "when": "selfEnters",
+      "kind": "phaseOut",
+      "includeSource": true,
+      "target": "yourCreature",
+      "upTo": 1,
+      "policy": "threatened"
+    }
+  ]
+}

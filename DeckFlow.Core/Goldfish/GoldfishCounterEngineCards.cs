@@ -58,6 +58,25 @@ internal static class GoldfishCounterEngineCards
             {
                 return false;
             }
+            if (ability.RequiredTypes == CardType.Instant)
+            {
+                const string Reminder = " (While they're phased out, they're treated as though they don't exist. They phase in before you untap during your untap step.)";
+                string raw = rawOracle.Trim().ReplaceLineEndings("\n").Replace('’', '\'');
+                string suffix = ability.Effect.ExileLine is { } exile ? "\n" + exile : "";
+                if (types != CardType.Instant || index != 0 || abilities.Count != 1 || effects.Count != 0
+                    || (raw != text + suffix && (ability.Effect.Kind != EffectKind.ProtectUntilUntap || raw != text + Reminder + suffix)))
+                {
+                    return false;
+                }
+                if (suffix.Length != 0)
+                {
+                    if (lines.Length != 2 || lines[1] != ability.Effect.ExileLine)
+                    {
+                        return false;
+                    }
+                    reads[1] = [(0, lines[1].Length)];
+                }
+            }
             if ((ability.RequiredTypes & CardType.Spacecraft) != 0)
             {
                 // A separate ability can inherit a previous tier. Check the live tier as well as the printed words.
@@ -66,8 +85,10 @@ internal static class GoldfishCounterEngineCards
                 {
                     GoldfishOracle.ReadTier(lines[j], true, ref charge);
                 }
+                const string Reminder = " (Treat them and anything attached to them as though they don’t exist until your next turn.)";
                 if (charge != ability.Effect.MinimumCharge
-                    || !rawOracle.Split('\n', StringSplitOptions.TrimEntries).Contains(ability.Line, StringComparer.Ordinal))
+                    || !rawOracle.Split('\n', StringSplitOptions.TrimEntries).Any(line => line == ability.Line
+                        || (ability.Effect.Kind == EffectKind.PhaseOutWithAlly && line.Replace('’', '\'') == ability.Line + Reminder.Replace('’', '\''))))
                 {
                     return false;
                 }

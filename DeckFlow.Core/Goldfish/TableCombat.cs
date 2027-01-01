@@ -8,9 +8,10 @@ namespace DeckFlow.Core.Goldfish;
 internal static class TableCombat
 {
     /// <summary>Captures one combatant and its current characteristics for the combat calculation.</summary>
-    private readonly record struct Fighter(Permanent Permanent, int Power, int Toughness, bool Infect, int Toxic,
+    private readonly record struct Fighter(GoldfishPlayer Owner, Permanent Permanent, int Power, int Toughness, bool Infect, int Toxic,
         bool Lifelink, bool Flying, bool Deathtouch, bool Indestructible, bool FirstStrike, bool DoubleStrike)
     {
+        internal bool InCombat => !Permanent.Removed && Permanent.Creature && !Owner.IsPhasedOut(Permanent);
         internal int CombatPower => DoubleStrike ? 2 * Power : Power;
         internal bool StrikesEarly => FirstStrike || DoubleStrike;
 
@@ -129,15 +130,25 @@ internal static class TableCombat
             attacker.Player.Fire(Trigger.TeamAttack);
         }
 
-        if (stack is null)
-        {
-            TableGame.AnswerAttackingCreatures(defender, attacker, declared);
-        }
-        else if (!stack.PassPriority(GoldfishStackPilot.TurnStep.DeclareAttackers))
+        // Resolve pending attack triggers first. The empty-stack pass follows the creatures put in attacking.
+        if (stack is not null && !stack.PassPriority(GoldfishStackPilot.TurnStep.DeclareAttackers, resolveTriggersOnly: true))
         {
             return;
         }
-        if (stack is not null && attacker.Loss is not null)
+        var stillAttacking = declared.ToHashSet();
+        if (attacker.Loss is null)
+        {
+            attacker.Player.AddStargazerAttackers(stillAttacking);
+            for (int i = 0; i < winotaLooks && attacker.Loss is null; i++)
+            {
+                if (attacker.Player.ResolveWinotaLook(defender.Loss is null) is { } entrant)
+                {
+                    stillAttacking.Add(entrant);
+                }
+            }
+            TableGame.AnswerAttackingCreatures(defender, attacker, stillAttacking);
+        }
+        if (!game.Finished && stack is not null && attacker.Loss is not null)
         {
             if (stack.PassPriority(GoldfishStackPilot.TurnStep.DeclareBlockers))
             {
@@ -145,17 +156,7 @@ internal static class TableCombat
             }
             return;
         }
-        var stillAttacking = declared.ToHashSet();
-        attacker.Player.AddStargazerAttackers(stillAttacking);
-        for (int i = 0; i < winotaLooks && attacker.Loss is null; i++)
-        {
-            if (attacker.Player.ResolveWinotaLook(defender.Loss is null) is { } entrant)
-            {
-                stillAttacking.Add(entrant);
-            }
-        }
-
-        if (attacker.Loss is not null || (defender.Loss is not null && stack is null))
+        if (game.Finished || attacker.Loss is not null || (defender.Loss is not null && stack is null))
         {
             return;
         }
@@ -249,7 +250,7 @@ internal static class TableCombat
         stack.PassPriority(GoldfishStackPilot.TurnStep.CombatDamage);
     }
 
-    private static bool Strikes(Fighter fighter) => !fighter.Permanent.Removed && fighter.StrikesEarly;
+    private static bool Strikes(Fighter fighter) => fighter.InCombat && fighter.StrikesEarly;
 
     private static bool HasStrikeCombat(Fighter[] attackers, Fighter[] blockers, ReadOnlySpan<int> blocks) =>
         attackers.Any(Strikes) || HasStrikeBlocker(blockers, blocks);
@@ -333,7 +334,7 @@ internal static class TableCombat
         {
             power *= 2;
         }
-        return new Fighter(creature, power,
+        return new Fighter(player, creature, power,
             stats.Toughness(creature), infect, toxic, lifelink, stats.HasFlying(creature), deathtouch, indestructible,
             strike == "First strike", strike == "Double strike" || splitDamage && creature.TemporaryDoubleStrike);
     }
@@ -505,7 +506,7 @@ internal static class TableCombat
         int cost = 0;
         for (int i = 0; i < blocks.Length; i++)
         {
-            if (blocks[i] >= 0 && !attackers[i].Permanent.Removed
+            if (blocks[i] >= 0 && attackers[i].InCombat && blockers[blocks[i]].InCombat
                 && !SafeKill(AfterBounce(attackers[i], artifactsLost), blockers[blocks[i]]))
             {
                 cost++;
@@ -561,18 +562,25 @@ internal static class TableCombat
         bool losesArtifact = omitted >= 0 && attackers[omitted].Permanent.Artifact;
         for (int i = 0; i < attackers.Length; i++)
         {
-            if (i == omitted || attackers[i].Permanent.Removed)
+            if (i == omitted || !attackers[i].InCombat)
             {
                 continue;
             }
             Fighter fighter = AfterBounce(attackers[i], losesArtifact ? 1 : 0);
             // A defender must consider both hits before deciding whether to block.
-            int playerDamage = blocks[i] < 0 ? fighter.CombatPower : fighter.Power;
+            int playerDamage = blocks[i] < 0 || !blockers[blocks[i]].InCombat ? fighter.CombatPower : fighter.Power;
             if (blocks[i] >= 0)
             {
                 Fighter blocker = blockers[blocks[i]];
-                playerDamage -= fighter.DamageToBlocker(blocker);
-                if (blocker.Lifelink)
+                if (blocker.InCombat)
+                {
+                    playerDamage -= fighter.DamageToBlocker(blocker);
+                }
+                else if (!fighter.Permanent.HasTrample)
+                {
+                    playerDamage = 0;
+                }
+                if (blocker.InCombat && blocker.Lifelink)
                 {
                     lifeGain += blocker.Power;
                 }
@@ -757,7 +765,7 @@ internal static class TableCombat
         for (int i = 0; i < attackers.Length; i++)
         {
             Fighter fighter = attackers[i];
-            if (fighter.Permanent.Removed)
+            if (!fighter.InCombat)
             {
                 continue;
             }
@@ -766,7 +774,7 @@ internal static class TableCombat
             if (blocks[i] >= 0)
             {
                 Fighter blocker = blockers[blocks[i]];
-                if (!blocker.Permanent.Removed)
+                if (blocker.InCombat)
                 {
                     int assigned = fighter.DamageToBlocker(blocker);
                     playerDamage -= assigned;
@@ -795,7 +803,7 @@ internal static class TableCombat
                 }
             }
 
-            if (playerDamage <= 0)
+            if (playerDamage <= 0 || defender.ProtectedUntilUntap)
             {
                 continue;
             }

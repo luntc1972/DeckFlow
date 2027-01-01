@@ -396,7 +396,8 @@ internal sealed partial class TableGame
             }
 
             cast = true;
-            return player.Cast(id, target: new TableRemoval.Target(owner, permanent, removal, seat)) && permanent.Removed;
+            return player.Cast(id, target: new TableRemoval.Target(owner, permanent, removal, seat))
+                && (permanent.Removed || !owner.Player.Board.Contains(permanent));
         }
 
         return false;

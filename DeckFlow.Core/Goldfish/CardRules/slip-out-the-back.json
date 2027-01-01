@@ -1,0 +1,14 @@
+{
+  "card": "Slip Out the Back",
+  "note": "Put a +1/+1 counter on a creature, then phase it out.",
+  "targetedSpell": {
+    "share": true,
+    "text": "Put a +1/+1 counter on target creature. It phases out.",
+    "type": "instant",
+    "action": "phaseOut",
+    "target": "creature",
+    "count": 1,
+    "powerCounters": 1,
+    "responseColor": "blue"
+  }
+}

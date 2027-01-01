@@ -288,7 +288,8 @@ public static partial class GoldfishCardProfiler
                 ? loyalty : null,
             TypedTarget = targetProfile,
             TableInteraction = ownsRemoval && targetProfile is null ? new(TableRemoval.Kind.Unsupported)
-                : TableRemoval.Profile(text, removalSpell, targeted || newTargeted, sweeper, fact.Name, hasXCost, cardRules, targetProfile),
+                : effects.Any(e => e.Kind is EffectKind.ReturnAttackers or EffectKind.ProtectUntilUntap)
+                    ? default : TableRemoval.Profile(text, removalSpell, targeted || newTargeted, sweeper, fact.Name, hasXCost, cardRules, targetProfile),
             IsSweeper = sweeper,
             Answers = answers,
             HasBoardProtection = boardProtection,

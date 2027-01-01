@@ -207,6 +207,37 @@ internal static class GoldfishEffects
                     AddPowerCounters(player, eventTarget, amount);
                 }
                 break;
+            case EffectKind.ProtectUntilUntap:
+                if (player.Driver is TableGame.Seat owner)
+                {
+                    owner.Game.ProtectUntilUntap(owner);
+                }
+                break;
+            case EffectKind.ReturnAttackers:
+                if (player.Driver is TableGame.Seat defender)
+                {
+                    defender.Game.ReturnAttackers();
+                }
+                break;
+            case EffectKind.PhaseOutWithAlly:
+                if (source is null)
+                {
+                    break;
+                }
+                if (player.Driver is not TableGame.Seat { Game.StackPilot: { UseCardModels: true } })
+                {
+                    eventTarget ??= player.ChoosePhaseAlly(source, effect);
+                }
+                if (eventTarget is not null && !player.CanPhaseAlly(source, eventTarget))
+                {
+                    break;
+                }
+                player.PhaseOut(source);
+                if (eventTarget is not null)
+                {
+                    player.PhaseOut(eventTarget);
+                }
+                break;
             case EffectKind.GrantEvasion:
                 if (source is null || (eventTarget is not null && !player.CanTargetForEvasion(source, eventTarget)))
                 {

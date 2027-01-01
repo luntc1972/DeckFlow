@@ -555,6 +555,14 @@ Use `targetedSpell` with a single target and the printed text. Local rules use t
 | [Serum Snare](../DeckFlow.Core/Goldfish/CardRules/serum-snare.json) | `bounce` a `nonlandPermanent`. `proliferateAtMost: 3` uses its mana value on the battlefield. |
 | [Swords to Plowshares](../DeckFlow.Core/Goldfish/CardRules/swords-to-plowshares.json) | `exile` a `creature`. With `controllerGains: "power"` its controller gains life equal to its last power. |
 
+## Phasing and combat responses
+
+A phased-out permanent keeps its identity and counters. It neither leaves the battlefield nor triggers entry abilities when it phases in.
+
+- Slip Out the Back uses `targetedSpell` with `action: "phaseOut"` and `powerCounters: 1`. Check the target before adding the counter and phasing it out.
+- U.S.S. Defiant, Mirror Migrant uses `selfEnters`, `kind: "phaseOut"` and `includeSource: true`. The `threatened` policy can choose up to one other creature you control. With no target the ship phases out alone. If the only chosen target becomes illegal the entire effect fails.
+- Aetherize and Teferi’s Protection use `when: "resolve"` and `policy: "whenAttacked"`. Aetherize returns all creatures still attacking to their owners’ hands. Teferi’s Protection protects its controller, locks that player’s life total, phases out their permanents and exiles itself on resolution. Set `exileSelf` to `false` for a spell that lacks the separate exile instruction. The pilot checks the complete instant text before applying the definition.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

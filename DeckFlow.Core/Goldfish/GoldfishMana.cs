@@ -143,7 +143,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             _paidWithLegendaryMana = false;
         }
 
-        if (effectLife > 0 && player.Driver.Life <= effectLife)
+        if ((cost.Life > 0 && player.Driver is TableGame.Seat { ProtectedUntilUntap: true })
+            || (effectLife > 0 && player.Driver.Life <= effectLife))
         {
             return false;
         }

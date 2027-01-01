@@ -243,7 +243,9 @@ internal sealed partial class GoldfishStackPilot
         return target.Permanent is { Removed: false } permanent
             && owner.Player.Board.Contains(permanent)
             && (card.TypedTarget?.Target != GoldfishTargetProfile.Subject.YourCreature || owner == caster)
-            && (card.TypedTarget?.Removal is null ? CreatureTarget : card.TableInteraction).Matches(owner, permanent, caster);
+            && (card.TypedTarget?.Removal is null ? CreatureTarget : card.TableInteraction).Matches(owner, permanent, caster)
+            && (card.TypedTarget?.Action != GoldfishTargetProfile.Operation.PhaseOut
+                || GoldfishCounterEngineCards.CanTargetFromHand(card, permanent, owner != caster));
     }
 
     private StackOutcome ResolveTargeted(StackFrame<Item> frame)
@@ -263,6 +265,10 @@ internal sealed partial class GoldfishStackPilot
             if (target.Permanent is not { } permanent)
             {
                 new TableRemoval.Target(target.Controller, null, card.TableInteraction, caster).Resolve();
+            }
+            else if (card.TypedTarget is { Action: GoldfishTargetProfile.Operation.PhaseOut } phase)
+            {
+                _game.SlipCreature(target.Controller, permanent, phase.PowerCounters);
             }
             else if (card.TypedTarget?.Removal is not null)
             {

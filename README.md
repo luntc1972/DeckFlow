@@ -206,6 +206,8 @@ After combat, the table pilot saves surplus Food once it has recovered its start
 
 [Removal rules](docs/goldfish-card-rules.md#removal-effects) describe what happens after a target is shuffled, destroyed, returned or exiled. Rapid Hybridization still creates a token when an indestructible creature survives.
 
+[Phasing and combat responses](docs/goldfish-card-rules.md#phasing-and-combat-responses) cover Slip Out the Back, U.S.S. Defiant, Mirror Migrant, Aetherize and Teferi’s Protection. Phasing in preserves counters without repeating entry triggers.
+
 [Targeted stack spells](docs/goldfish-card-rules.md#targeted-stack-spells) define how many targets a bounce or blink spell needs. Each target is checked again on resolution. River’s Rebuke checks the targeted player for hexproof and protection.
 
 Spacecraft check their current charge counters. [The Eternity Elevator](DeckFlow.Core/Goldfish/CardRules/the-eternity-elevator.json) can produce one color per tap at 20 or more charge counters. [Exploration Broodship](DeckFlow.Core/Goldfish/CardRules/exploration-broodship.json) can cast a permanent from the graveyard at eight or more charge counters, sacrificing a land as an additional cost. [K’Vort-Class Raider](DeckFlow.Core/Goldfish/CardRules/k-vort-class-raider.json) protects itself and your creatures during your turn.

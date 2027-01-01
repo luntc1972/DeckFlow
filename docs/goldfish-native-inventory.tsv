@@ -5,9 +5,6 @@ Academy Manufactor	ownership	Reserves the entire card for its direct hook	Goldfi
 Academy Manufactor	combo	Require the Manufactor replacement for the Vending Machine and Extruder route	TableArtifactEngine.cs	Combo prerequisite predicates	TableVendingExtruderTests.cs	open	1	-
 Academy Manufactor	replacement	Account for additional token types funding repeats	TableBillLonis.cs	Resource replacement projection	TableBillLonisTests.cs	open	0	HasOracleLine(card, "If you would create a Clue, Food, or Treasure token, instead create one of each."
 Academy Manufactor	replacement	Require exact replacement creating three resource types	TableVendingExtruder.cs	Token replacement accounting	TableVendingExtruderTests.cs	open	0	card.Name == ManufactorName && card.Types.HasFlag(CardType.Artifact)
-Aetherize	ownership	Reserve named interaction model	TableGame.Interactions.cs	Bounce attacking creatures	missing	open	2	-
-Aetherize	response	Pay to bounce declared attackers	TableGame.Interactions.cs	Defensive response to attack	missing	open	-	-
-Aetherize	profile	Exclude combat bounce from ordinary removal	TableRemoval.cs	Combat-only spell selection	missing	open	1	-
 Animate Dead	policy	Requires a creature in the graveyard before casting	GoldfishPlayer.Counsel.cs	graveyard eligibility	missing	open	3	-
 Animate Dead	resolution	Reanimates an eligible creature from the pilot's graveyard	GoldfishPlayer.Counsel.cs	graveyard return	missing	open	-	-
 Antagonist Incorporator	trigger	Pays one for a Borg when an artifact creature deals combat damage	GoldfishPlayer.Spock.cs	artifact creature combat damage	missing	open	2	-
@@ -146,10 +143,6 @@ Sickening Dreams	activation	Discards spare cards on cast	GoldfishPlayer.Counsel.
 Sickening Dreams	resolution	Discards spare cards for symmetric damage	GoldfishPlayer.Counsel.cs	discard count damage	missing	open	-	-
 Sickening Dreams	ownership	Suppress the generic sweep before resolving the special model	GoldfishPlayer.cs	Exclusive sweep ownership	missing	open	1	-
 Silence	resolution	Blocks opposing spell casts for the rest of the turn	GoldfishPlayer.Counsel.cs	temporary casting restriction	TableCastingRestrictionsTests.cs	open	2	-
-Slip Out the Back	ownership	Reserve named interaction model	TableGame.Interactions.cs	Counter then phase out	InteractionCardModelTests.cs	open	1	-
-Slip Out the Back	resolution	Phase a creature out with an added counter	TableGame.Interactions.cs	Temporary phasing and counter placement	InteractionCardModelTests.cs	open	-	-
-Slip Out the Back	resolution	Return phased creature before untapping without entry triggers	TableGame.Interactions.cs	Deferred phasing return	InteractionCardModelTests.cs	open	-	-
-Slip Out the Back	resolution	Use phasing instead of removing a creature	TableRemoval.cs	Phasing rider	InteractionCardModelTests.cs	open	2	-
 Spot, Felis catus	trigger	Creates Food for nontoken legendary entries, including itself	GoldfishPlayer.Doctor.cs	legendary entry Food	DoctorCardModelTests.cs	open	1	-
 Staff of Domination	combo	Require a ready Staff with the one-mana reset ability	TableRepeatableUntapFinish.cs	Untap activation and reset cost	TableRepeatableUntapFinishTests.cs	open	1	HasOracleLine(staff.Card, "{1}: Untap this artifact."
 Staff of Domination	combo	Require the three-mana tap ability to untap a creature	TableRepeatableUntapFinish.cs	Targeted untap cost	TableRepeatableUntapFinishTests.cs	open	-	HasOracleLine(staff.Card, "{3}, {T}: Untap target creature."
@@ -158,11 +151,6 @@ Stella Lee, Wild Card	activation	Taps to copy an instant or sorcery after three 
 Stella Lee, Wild Card	trigger	Exiles a playable card after the second spell	GoldfishPlayer.RalModels.cs	second spell	missing	open	-	-
 Sylvan Library	policy	Buys up to two extra cards above the pilot's life reserve	GoldfishPlayer.Doctor.cs	draw for life	missing	open	2	-
 Tablet of Discovery	resolution	Play the top card during the turn of entry via temporary exile	GoldfishPlayer.RalModels.cs	temporary top card access	missing	open	2	-
-Teferi's Protection	resolution	Skip ordinary post-resolution graveyard placement	GoldfishPlayer.CardModels.cs	Spell destination override	missing	open	1	-
-Teferi's Protection	response	Phases the board and locks life totals until untap when attacked	GoldfishPlayer.Counsel.cs	phasing and life lock	CounselCardModelTests.cs	open	2	-
-Teferi's Protection	policy	Exclude a protective response from normal proactive casts	GoldfishPolicy.cs	Reactive cast preference	missing	open	1	-
-Teferi's Protection	resolution	Remove protected board from play until next untap	TableGame.Interactions.cs	Time-limited board phasing	missing	open	1	-
-Teferi's Protection	response	Pay after attackers are declared and clear combat against defender	TableGame.Interactions.cs	Protection response to attack	missing	open	-	-
 Tendrils of Agony	resolution	Resolves one targeted drain per storm copy and original	GoldfishPlayer.Counsel.cs	targeted drain	CounselCardModelTests.cs	open	3	-
 Tendrils of Agony	trigger	Counts spells at cast to determine storm copies	GoldfishPlayer.Counsel.cs	storm	missing	open	-	-
 Teshar, Ancestor's Apostle	trigger	Returns a small creature on a historic cast	GoldfishPlayer.Doctor.cs	historic cast return	missing	open	2	-
@@ -193,7 +181,6 @@ The Third Doctor	policy	Prefer Food at low life or a Clue with an empty hand ove
 Toxic Deluge	activation	Pays life on cast to determine the reduction	GoldfishPlayer.Counsel.cs	life payment	missing	open	3	-
 Toxic Deluge	resolution	Pays life for a creature toughness reduction	GoldfishPlayer.Counsel.cs	X toughness reduction	missing	open	-	-
 Toxic Deluge	ownership	Suppress the generic sweep before resolving the special model	GoldfishPlayer.cs	Exclusive sweep ownership	missing	open	1	-
-U.S.S. Defiant, Mirror Migrant	activation	Phases itself out until its controller's next turn	GoldfishPlayer.Spock.cs	phase out	missing	open	2	-
 U.S.S. Defiant, Tough Little Ship	trigger	Destroys an opposing artifact or enchantment on entry	GoldfishPlayer.Spock.cs	entry destruction	missing	open	3	-
 U.S.S. Defiant, Tough Little Ship	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 U.S.S. Enterprise-C, Time-Tossed	policy	Keeps hands containing combo pieces	GoldfishPlayer.Spock.cs	hand evaluation	missing	open	1	-

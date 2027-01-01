@@ -26,6 +26,19 @@ internal sealed partial class GoldfishCardRuleReader
         EffectKind effect;
         switch (when, kind)
         {
+            case ("selfEnters", "phaseOut"):
+                Fields(item, at, "line", "requires", "when", "kind", "includeSource", "target", "upTo", "policy");
+                Text(item, "target", at, "yourCreature");
+                _ = Count(item, "upTo", at, 1);
+                string policy = Text(item, "policy", at, "threatened", "firstEligible");
+                if (Flag(item, "includeSource", at) != true)
+                {
+                    Error(at + ".line", "expected source and optional controlled creature phasing on entry");
+                }
+                return new(line, required, new Effect(EffectKind.PhaseOutWithAlly, Trigger.Resolution, 1)
+                {
+                    PhaseFirstEligible = policy == "firstEligible",
+                });
             case ("tap", "manaEqualToCharge"):
                 Fields(item, at, "line", "requires", "when", "kind", "minimumCharge", "mana");
                 Text(item, "mana", at, "oneColor");

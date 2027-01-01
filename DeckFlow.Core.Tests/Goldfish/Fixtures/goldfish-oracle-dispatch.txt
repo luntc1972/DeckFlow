@@ -197,7 +197,6 @@ TableCounterspell.cs	.Any(line => line.StartsWith("this spell can't be countered
 TableCounterspell.cs	|| line.StartsWith(card.Name + " can't be countered", StringComparison.OrdinalIgnoreCase));
 TableRemoval.cs	private const string RiftOracle = "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U}";
 TableRemoval.cs	if (spell && text.Trim().Replace('’', '\'').ReplaceLineEndings("\n").Equals(RiftOracle, StringComparison.OrdinalIgnoreCase))
-TableRemoval.cs	case "Slip Out the Back" when text.Contains("phases out", StringComparison.OrdinalIgnoreCase):
 TableRemoval.cs	case "Untimely Malfunction" when text.Contains("Destroy target artifact", StringComparison.OrdinalIgnoreCase):
 TableRepeatableUntapFinish.cs	|| !HasOracleLine(elder.Card, "{T}: Untap two target lands.")
 TableRepeatableUntapFinish.cs	|| !HasOracleLine(staff.Card, "{1}: Untap this artifact.")

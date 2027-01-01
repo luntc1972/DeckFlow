@@ -73,7 +73,7 @@ public sealed class CounselCardModelTests
     [Fact]
     public void Resolve_TeferisProtection_PhasesAndFreezesLife()
     {
-        Check(Read("Teferi's Protection", "Instant", "Until your next turn, your life total can't change and you gain protection from everything. All permanents you control phase out.", "{2}{W}"),
+        Check(Read("Teferi's Protection", "Instant", "Until your next turn, your life total can't change and you gain protection from everything. All permanents you control phase out.\nExile Teferi's Protection.", "{2}{W}"),
             (game, seat) =>
             {
                 seat.Player.Resolve(2);

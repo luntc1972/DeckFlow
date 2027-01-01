@@ -6,15 +6,12 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Resolves supported responding spells and alternate removal destinations in a four-seat game.</summary>
 internal sealed partial class TableGame
 {
-    private List<(Seat Owner, Permanent Card)>? _slippedCreatures;
     private GoldfishPlayer? _returnSpellCaster;
 
     /// <summary>Reports only the modes used by the interaction policy.</summary>
     internal static string? InteractionModel(string name) => name switch
     {
-        "Aetherize" => "The defending seat may pay to return all declared attackers to hand.",
         "Untimely Malfunction" => "Uses the destroy-artifact mode.",
-        "Slip Out the Back" => "Puts a power counter on an opposing creature and phases it out.",
         _ => null,
     };
 
@@ -52,42 +49,82 @@ internal sealed partial class TableGame
         player.RecordGraveyardCard(id);
     }
 
-    /// <summary>Returns attackers after attack triggers but before blockers are assigned.</summary>
-    internal static void AnswerAttackingCreatures(Seat defender, Seat attacker, List<Permanent> declared)
+    private (Seat Defender, Seat Attacker, HashSet<Permanent> Creatures)? _attackWindow;
+
+    /// <summary>After attack triggers resolve, include creatures that entered attacking.</summary>
+    internal static void AnswerAttackingCreatures(Seat defender, Seat attacker, HashSet<Permanent> attackers)
     {
-        if (declared.Count == 0 || attacker.Loss is not null || defender.Loss is not null)
+        var game = defender.Game;
+        if (attacker.Loss is not null || game.Finished)
         {
             return;
         }
-
-        var player = defender.Player;
-        foreach (int id in player.Hand)
+        game._attackWindow = (defender, attacker, attackers);
+        try
         {
-            if (player.Card(id).Name == "Teferi's Protection" && player.MayCast(id)
-                && player.Mana.Pay(player.CostToPay(id, out int protectionTax), protectionTax))
+            if (game.StackPilot is { } pilot)
             {
-                player.TakeFromOrigin(id);
-                player.Resolve(id);
-                declared.Clear();
+                pilot.PassPriority(GoldfishStackPilot.TurnStep.DeclareAttackers);
                 return;
             }
-            if (player.Card(id).Name != "Aetherize" || !player.MayCast(id)
-                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax))
-            {
-                continue;
-            }
 
-            player.TakeFromOrigin(id);
-            player.Resolve(id);
-            foreach (var creature in declared)
+            // Each answer is paid and announced through ordinary casting, so it may be countered.
+            var player = defender.Player;
+            int attempts = player.Hand.Count;
+            int id;
+            while (attempts-- > 0 && (id = game.DefenseCard(defender)) >= 0)
             {
-                if (!creature.Removed && attacker.Player.Board.Contains(creature))
+                if (!player.Mana.Pay(player.CostToPay(id, out int tax), tax))
                 {
-                    attacker.Player.ReturnToHand(creature);
+                    return;
+                }
+                player.Cast(id);
+                if (player.Hand.Contains(id))
+                {
+                    return;
                 }
             }
-            declared.Clear();
+        }
+        finally
+        {
+            game._attackWindow = null;
+        }
+    }
+
+    internal int DefenseCard(Seat seat)
+    {
+        if (_attackWindow is not { } window || seat != window.Defender || seat.ProtectedUntilUntap
+            || seat.Loss is not null || window.Attacker.Loss is not null || Finished
+            || !window.Attacker.Player.Board.Exists(p => p.Creature && window.Creatures.Contains(p)))
+        {
+            return -1;
+        }
+
+        var player = seat.Player;
+        foreach (int id in player.Hand)
+        {
+            if (player.Card(id).CombatResponse && player.MayCast(id)
+                && player.Mana.Pay(player.CostToPay(id, out int tax), tax, spend: false))
+            {
+                return id;
+            }
+        }
+        return -1;
+    }
+
+    internal void ReturnAttackers()
+    {
+        if (_attackWindow is not { } window)
+        {
             return;
+        }
+        var player = window.Attacker.Player;
+        foreach (var creature in window.Creatures)
+        {
+            if (creature.Creature && !creature.Removed && player.Board.Contains(creature))
+            {
+                player.ReturnToHand(creature);
+            }
         }
     }
 
@@ -95,62 +132,24 @@ internal sealed partial class TableGame
     internal void ProtectUntilUntap(Seat owner)
     {
         owner.ProtectedUntilUntap = true;
-        foreach (var permanent in owner.Player.Board)
-        {
-            (_slippedCreatures ??= []).Add((owner, permanent));
-        }
-        owner.Player.Board.Clear();
+        owner.Player.PhaseOutAll();
     }
 
-    /// <summary>Phases out a creature without treating the change as a death or departure.</summary>
-    internal void SlipCreature(Seat owner, Permanent creature)
+    /// <summary>Resolves a counter and a phasing instruction on a legal creature.</summary>
+    internal void SlipCreature(Seat owner, Permanent creature, int counters = 1)
     {
-        GoldfishEffects.AddPowerCounters(owner.Player, creature, 1);
-        if (owner.Player.Board.Remove(creature))
+        if (owner.Game == this && creature.Creature && !creature.Removed && owner.Player.Board.Contains(creature))
         {
-            (_slippedCreatures ??= []).Add((owner, creature));
-            foreach (var gear in creature.AttachedEquipment)
-            {
-                if (owner.Player.Board.Remove(gear))
-                {
-                    _slippedCreatures.Add((owner, gear));
-                }
-            }
+            GoldfishEffects.AddPowerCounters(owner.Player, creature, counters);
+            owner.Player.PhaseOut(creature);
         }
     }
 
-    internal void ClearPhasedEffects(Seat owner)
-    {
-        if (_slippedCreatures is null)
-        {
-            return;
-        }
-        foreach (var phased in _slippedCreatures)
-        {
-            if (phased.Owner == owner)
-            {
-                phased.Card.ClearTemporaryEffects();
-            }
-        }
-    }
-
-    /// <summary>Returns phased permanents before their controller untaps without firing entry triggers.</summary>
+    /// <summary>Returns the same objects before untap, without firing entry triggers.</summary>
     internal static void ReturnPhasedCreatures(Seat active)
     {
         active.ProtectedUntilUntap = false;
-        if (active.Game._slippedCreatures is not { Count: > 0 } phased)
-        {
-            return;
-        }
-
-        for (int i = phased.Count - 1; i >= 0; i--)
-        {
-            if (phased[i].Owner == active)
-            {
-                active.Player.Board.Add(phased[i].Card);
-                phased.RemoveAt(i);
-            }
-        }
+        active.Player.PhaseIn();
     }
 
     /// <summary>Shuffle even if a token disappears or a commander returns to the command zone.</summary>

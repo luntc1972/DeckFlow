@@ -46,10 +46,6 @@ internal sealed partial class GoldfishPlayer
         {
             UpkeepRal();
         }
-        if (_models.HasSpockModels)
-        {
-            UpkeepSpock();
-        }
         if (_models.HasCounselModels)
         {
             UpkeepCounsel();
@@ -305,7 +301,7 @@ internal sealed partial class GoldfishPlayer
         {
             ResolveCounsel(id, source);
         }
-        if (source is null && Card(id).IsInstantOrSorcerySpell && Card(id).Name != "Teferi's Protection")
+        if (source is null && Card(id).IsInstantOrSorcerySpell && !Card(id).ExileOnResolution)
         {
             RecordGraveyardCard(id);
         }
