@@ -142,7 +142,7 @@ Each `line` must match one front-face line, including any quoted grant. Omit rem
 | `tokenSacrificed` | `otherCreatureCounter` | Use `tokens: ["clue"]` and `count` for another creature you control. |
 | `tokenSacrificed` | `cantBeBlocked` | Use `tokens` with one of `"clue"` or `"food"`, `duration: "untilEndOfTurn"`, and `affected` set to `source` or `sourceAndUpToOneOther`. Set `activateBeforeCombat: true` to spend one resource when doing so can help an attacker. See [Martha Jones](../DeckFlow.Core/Goldfish/CardRules/martha-jones.json). |
 | `tokenSacrificed` | `explore` | Use `tokens` with `"clue"`, `"food"` or both. Set `count: 1`. |
-| `continuous` | `tokenGreenMana` or `replaceTokens` | Grant tokens a green mana ability or replace token creation. The older `addFoodToTokenCreation` form still works. |
+| `continuous` | `grantTokenMana` or `replaceTokens` | Grant tokens a tap ability for one mana or replace token creation. The older `addFoodToTokenCreation` form still works. |
 | `continuous` | `noncreatureTokenPump` | A creature gets +1/+1 per noncreature token. Set `count: 1`. |
 | `enters` | `chooseResource` | Choose a token using ordered conditions. Set `count: 1`. The older `chooseClueFoodTreasure` form still works. |
 | `entersOrAttacks` | `food` | Make `count` Food tokens. |
@@ -637,6 +637,12 @@ Use `untapLoop` to supply a printed ability to the table’s repeatable mana and
 3. A separate creature can tap to deal damage to a legal player target. [Goblin Sharpshooter](../DeckFlow.Core/Goldfish/CardRules/goblin-sharpshooter.json) also uses `skipsUntap` to skip its normal untap.
 
 The lands must produce **more** mana than the cycle spends. The pilot checks the board again after opponents respond. This shortcut does not play each activation separately. `otherLines` preserves printed text without granting those abilities. The Sharpshooter’s death trigger and the remaining Staff modes are outside this check. The bundled `settledLandAbilities` list in [combo-resolution.json](../DeckFlow.Core/Goldfish/CardRules/combo-resolution.json) identifies printed land instructions that cannot interfere with the repeat. The separate `millWithoutManaOrCreatures` condition only exempts a land instruction during the mill check when its activation is unavailable.
+
+## Token mana grants
+
+Use `when: continuous`, `kind: grantTokenMana` and a `color` of `white`, `blue`, `black`, `red`, `green` or `colorless`. The complete printed line must grant the matching tap ability to all tokens you control. For example, Jaheira grants green with `Tokens you control have "{T}: Add {G}."`. The old `tokenGreenMana` form accepts this exact green line without a color field.
+
+A ready token can use one of its available tap abilities. Multiple grants give it more choices. A Treasure tapped this way cannot also pay by tapping and sacrificing itself. Removing the grant ends access to that mana ability.
 
 ## Targeted stack spells
 

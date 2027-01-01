@@ -63,7 +63,7 @@ public static class GoldfishReadingDescription
         EffectKind.Echo => "pay this creature's upkeep cost or sacrifice it",
         EffectKind.SacrificeArtifactForCounter => "sacrifice an artifact to put a +1/+1 counter on a creature",
         EffectKind.MillOpponents => "mill each opponent for each entering permanent",
-        EffectKind.TokenGreenMana => "your tokens can tap for green mana",
+        EffectKind.GrantTokenMana => $"your tokens can tap for {GoldfishCardRuleReader.RuleName(effect.TokenTapColor)} mana",
         EffectKind.ReplaceTokens => "apply a replacement to token creation",
         EffectKind.Annihilator => $"the defending player sacrifices {effect.Amount} permanents",
         EffectKind.ShuffleGraveyard => "shuffle your graveyard into your library",

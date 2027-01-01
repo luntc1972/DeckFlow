@@ -217,7 +217,7 @@ internal sealed partial class GoldfishPlayer
         _hasAnyTokenEvents = facts.HasAnyTokenEvents;
         _hasHistoricCastEvents = facts.HasHistoricCastEvents;
         _hasOtherPermanentEntryEvents = facts.HasOtherPermanentEntryEvents;
-        HasTokenGreenMana = facts.HasTokenGreenMana;
+        HasTokenTapMana = facts.HasTokenTapMana;
         _hasFirstTapUntap = facts.HasFirstTapUntap;
         HasCounterRules = facts.HasCounterRules;
         _hasCostReducers = facts.HasCostReducers;
@@ -441,7 +441,7 @@ internal sealed partial class GoldfishPlayer
 
     internal bool HasCombatKeywords { get; }
     internal bool HasCreatureTapActivations { get; }
-    internal bool HasTokenGreenMana { get; }
+    internal bool HasTokenTapMana { get; }
     internal bool HasCounterRules { get; }
     internal bool HasCycling { get; }
     private bool HasFreeWithCommander { get; }

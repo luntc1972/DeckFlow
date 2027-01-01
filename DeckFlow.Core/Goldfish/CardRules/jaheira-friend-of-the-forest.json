@@ -6,7 +6,8 @@
       "line": "Tokens you control have \"{T}: Add {G}.\"",
       "requires": "creature",
       "when": "continuous",
-      "kind": "tokenGreenMana"
+      "kind": "grantTokenMana",
+      "color": "green"
     }
   ]
 }

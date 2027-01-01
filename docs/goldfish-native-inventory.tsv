@@ -47,7 +47,6 @@ Harmonic Prodigy	replacement	Additional magecraft triggers from Shamans and othe
 Harmonic Prodigy	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Ichormoon Gauntlet	trigger	Add loyalty or a power counter on noncreature casts	GoldfishPlayer.RalModels.cs	noncreature cast counters	GoldfishSourceCounterTests.cs	open	2	-
 Jadzia Dax, Living Legacy	trigger	Adds a counter and produces green mana at the first main phase	GoldfishPlayer.Doctor.cs	first main counters and mana	missing	open	1	-
-Jaheira, Friend of the Forest	mana	Enable tapping tokens for green while respecting other token payments	GoldfishMana.cs	Granted token mana ability	GoldfishJaheiraTests.cs	open	0	3x CanTapTokenMana
 Jefferies Tube	activation	Can spend three mana and tap to make an attacker unblockable	GoldfishPlayer.Spock.cs	temporary evasion	missing	open	3	-
 K'rrik, Son of Yawgmoth	mana	Can pay life for black mana symbols on spells	GoldfishPlayer.Counsel.cs	alternate life payment	missing	open	2	-
 Kambal, Consul of Allocation	profile	Gate stack support on exact text for two-life opponent drain	GoldfishStackPilot.cs	Validate compiled trigger and actions	GoldfishStackTableTests.cs	open	0	that player loses 2 life and you gain 2 life.

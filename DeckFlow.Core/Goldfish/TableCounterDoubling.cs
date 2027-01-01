@@ -34,7 +34,10 @@ internal sealed partial class TableGame
     /// <summary>Require the relevant live resource capability before projecting repeat activations.</summary>
     private static bool IsCounterFuel(GoldfishCard card, bool expand) => card.IsCreature && (expand
         ? ExpandsResources(card)
-        : card.Effects.Any(effect => effect is { Kind: EffectKind.TokenGreenMana, Trigger: Trigger.Continuous, MinimumCharge: 0 }));
+        : card.Effects.Any(effect => effect is
+        {
+            Kind: EffectKind.GrantTokenMana, TokenTapColor: ManaColor.Green, Trigger: Trigger.Continuous, MinimumCharge: 0,
+        }));
 
     /// <summary>Attempts to pay for and replay a funded counter doubling loop.</summary>
     private bool TryCounterDoubling(Seat caster, GoldfishComboPolicy.Loop loop, string payoff)
@@ -131,7 +134,7 @@ internal sealed partial class TableGame
     /// <summary>Taps the newly made eligible Clues that fund the next activation with a granted mana ability.</summary>
     private static bool TapFreshDoublingClues(GoldfishPlayer player, int payment)
     {
-        if (!player.Mana.CanTapTokenMana)
+        if ((player.Mana.GrantedTokenColors & ManaColor.Green) == ManaColor.None)
         {
             return false;
         }

@@ -57,10 +57,10 @@ internal sealed class GoldfishDeckFacts
             .OrderBy(rule => rule.Order).ThenBy(rule => rule.Inputs).ThenBy(rule => rule.Outputs).ToArray();
         HasBatchAdditions = TokenReplacements.Any(rule => rule.Batch);
         HasArtifactTapMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ArtifactTapMana));
-        HasTokenGreenMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.TokenGreenMana));
+        HasTokenTapMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.GrantTokenMana));
         HasArtifactManaGroups = Cards.Any(card => card.Rules.Any(rule =>
             rule.Actions[0].Action == GoldfishOperation.TapArtifactsForMana));
-        TracksArtifactTokens = HasArtifactManaGroups || TokenReplacements.Any(rule => !rule.Batch) || HasArtifactTapMana || HasTokenGreenMana || Cards.Any(card => card.Effects.Any(effect =>
+        TracksArtifactTokens = HasArtifactManaGroups || TokenReplacements.Any(rule => !rule.Batch) || HasArtifactTapMana || HasTokenTapMana || Cards.Any(card => card.Effects.Any(effect =>
             effect.Kind == EffectKind.AnimateArtifacts || effect.TokensEnterTapped));
         HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
         _descendThresholds = Cards.SelectMany(card => card.Effects).Select(effect => effect.MinimumGraveyardPermanents)
@@ -211,7 +211,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasSecondSpellEvents { get; }
     internal bool HasDeathReturn { get; }
     internal bool HasOtherPermanentEntryEvents { get; }
-    internal bool HasTokenGreenMana { get; }
+    internal bool HasTokenTapMana { get; }
     internal bool HasArtifactManaGroups { get; }
     internal bool HasBatchAdditions { get; }
     internal bool NeedsTriggerQueue { get; }

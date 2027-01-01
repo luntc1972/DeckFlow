@@ -61,19 +61,18 @@ public sealed class GoldfishPrintedAbilityTests
     }
 
     [Fact]
-    public void Profile_QuotedGrant_MustMatchWholeLine()
+    public void Profile_JaheiraQuotedGrant_MustMatchWholeLine()
     {
         const string name = "Jaheira, Friend of the Forest";
         const string changed = "Tokens you control have \"{T}: Add {R}.\"";
         var card = Read(name, "Creature", changed, GoldfishCardRules.Default);
         Assert.Empty(card.Effects);
-        var prefix = LocalRules("""
+        Assert.Throws<InvalidDataException>(() => LocalRules("""
             {
               "card":"Fixture", "note":"An incomplete line.",
               "abilities":[{"line":"Tokens you control have","requires":"creature","when":"continuous","kind":"tokenGreenMana"}]
             }
-            """);
-        Assert.Throws<InvalidDataException>(() => Read("Fixture", "Creature", changed, prefix));
+            """));
     }
 
     [Theory]

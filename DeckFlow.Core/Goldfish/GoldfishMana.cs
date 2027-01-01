@@ -21,7 +21,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     }
 
     private const ManaColor GenericConvoke = (ManaColor)64;
-    private static Mana ArtifactGrant(ManaColor colors) => new(colors, 1) { UsesArtifactGrant = true };
+    private static Mana TapGrant(ManaColor colors) => new(colors, 1) { UsesTapGrant = true };
     internal const ManaColor AnyColor = ManaColor.White | ManaColor.Blue | ManaColor.Black | ManaColor.Red | ManaColor.Green;
 
     private int _treasuresForReserve;
@@ -280,9 +280,9 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     {
         pain = 0;
         int floatingCount = forecast?.Floating.Count ?? _floating.Count;
-        // A Treasure-producing ability can tap existing Treasures for mana without sacrificing them.
+        // A granted tap ability can fund a spell without sacrificing a Treasure.
         bool tapTreasures = preserveTreasures || ((forecast?.Treasure ?? Treasure) > 0
-            && (CanTapTokenMana || GrantedArtifactColors(forecast) != ManaColor.None));
+            && GrantedColors(forecast).Any);
         manaSources = PreparePayment(cost, reserve, unavailable, convoke, untappedOnly, allowReadyConvoke, tapTreasures, forecast, sacrifice, reserved);
         if (tapTreasures && reserve is not null)
         {
@@ -561,10 +561,33 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         return true;
     }
 
-    private ManaColor GrantedArtifactColors(RitualSources? forecast, int manaSources = 0)
+    private readonly record struct TapGrants(ManaColor Artifacts, ManaColor Tokens)
     {
-        ManaColor colors = ManaColor.None;
-        if (player.HasArtifactTapMana)
+        internal bool Any => (Artifacts | Tokens) != ManaColor.None;
+    }
+
+    internal ManaColor GrantedTokenColors => GrantedColors(null).Tokens;
+
+    private bool HasTapGrants => player.HasArtifactTapMana || player.HasTokenTapMana;
+
+    // Only token tap abilities use the token's own tap symbol. An artifact grant can also
+    // tap a newly entered creature because the permanent providing that grant pays the cost.
+    private ManaColor TapColors(TapGrants grants, GoldfishPlayer.Permanent source)
+    {
+        ManaColor colors = source.Artifact ? grants.Artifacts : ManaColor.None;
+        if (grants.Tokens != ManaColor.None && source.Id == -1 && player.Ready(source)
+            && _additionalTaps?.ContainsValue(source) != true)
+        {
+            colors |= grants.Tokens;
+        }
+        return colors;
+    }
+
+    private TapGrants GrantedColors(RitualSources? forecast, int manaSources = 0)
+    {
+        ManaColor artifacts = ManaColor.None;
+        ManaColor tokens = ManaColor.None;
+        if (HasTapGrants)
         {
             foreach (var source in player.Board)
             {
@@ -575,7 +598,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 }
                 foreach (var effect in source.Card.Effects)
                 {
-                    if (effect.Kind != EffectKind.ArtifactTapMana)
+                    if (effect.Trigger != Trigger.Continuous || effect.Kind is not (EffectKind.ArtifactTapMana or EffectKind.GrantTokenMana))
                     {
                         continue;
                     }
@@ -599,33 +622,34 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                     }
                     if (charge >= effect.MinimumCharge)
                     {
-                        colors |= effect.ArtifactTapColor;
+                        artifacts |= effect.ArtifactTapColor;
+                        tokens |= effect.TokenTapColor;
                     }
                 }
             }
         }
-        return colors;
+        return new(artifacts, tokens);
     }
 
-    /// <summary>Tests a payment using an eligible artifact as a source of granted mana.</summary>
-    private bool CanPayWithArtifactGrant(Cost cost, int tax, Cost? reserve, int life, int manaSources, bool persistentReserve,
+    /// <summary>Tests the native and granted mana abilities without reusing a physical source.</summary>
+    private bool CanPayWithTapGrant(Cost cost, int tax, Cost? reserve, int life, int manaSources, bool persistentReserve,
         int floatingCount)
     {
         if (CanPay(cost, tax, reserve, life, manaSources, persistentReserve, floatingCount))
         {
-            // Prefer a tap to sacrificing the artifact or tapping a second creature.
-            if (player.HasArtifactTapMana)
+            // Prefer a tap to sacrificing the source or tapping a second creature.
+            if (HasTapGrants)
             {
                 for (int i = floatingCount + 1; i < manaSources; i++)
                 {
                     Mana native = _sources[i];
-                    if (_spent[i] == 0 || native.ArtifactTapAlternative == ManaColor.None || _owners[i] is not { } owner
+                    if (_spent[i] == 0 || native.GrantedTapAlternative == ManaColor.None || _owners[i] is not { } owner
                         || (!SacrificesSource(i, owner) && _additionalTaps?.ContainsKey(owner) != true))
                     {
                         continue;
                     }
 
-                    _sources[i] = ArtifactGrant(native.ArtifactTapAlternative);
+                    _sources[i] = TapGrant(native.GrantedTapAlternative);
                     if (!CanPay(cost, tax, reserve, life, manaSources, persistentReserve, floatingCount))
                     {
                         _sources[i] = native;
@@ -639,23 +663,23 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             return true;
         }
 
-        if (!player.HasArtifactTapMana)
+        if (!HasTapGrants)
         {
             return false;
         }
 
-        // A multi-mana artifact can supply its own output or a granted tap, never both.
+        // A multi-mana permanent can supply its own output or a granted tap, never both.
         int alternatives = 0;
         for (int i = 0; i < manaSources; i++)
         {
             Mana native = _sources[i];
-            if (native.ArtifactTapAlternative == ManaColor.None)
+            if (native.GrantedTapAlternative == ManaColor.None)
             {
                 continue;
             }
 
             alternatives++;
-            _sources[i] = ArtifactGrant(native.ArtifactTapAlternative);
+            _sources[i] = TapGrant(native.GrantedTapAlternative);
             if (CanPay(cost, tax, reserve, life, manaSources, persistentReserve, floatingCount))
             {
                 return true;
@@ -686,7 +710,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             for (int i = start; i < manaSources && remaining >= needed && budget > 0; i++)
             {
                 Mana native = _sources[i];
-                if (native.ArtifactTapAlternative == ManaColor.None)
+                if (native.GrantedTapAlternative == ManaColor.None)
                 {
                     continue;
                 }
@@ -702,7 +726,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 {
                     continue;
                 }
-                _sources[i] = ArtifactGrant(native.ArtifactTapAlternative);
+                _sources[i] = TapGrant(native.GrantedTapAlternative);
                 if (needed == 1)
                 {
                     budget--;
@@ -758,7 +782,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 }
                 budget--;
                 _sources[i] = color == ManaColor.Colorless
-                    ? basic with { ArtifactTapAlternative = source.ArtifactTapAlternative, OneColorOutput = true }
+                    ? basic with { GrantedTapAlternative = source.GrantedTapAlternative, OneColorOutput = true }
                     : source with { Colors = color };
                 if (ChooseOutput(i + 1, needed, ref budget, cost, tax, reserve, life, manaSources, persistentReserve, floatingCount))
                 {
@@ -981,10 +1005,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     // A helper may become tapped during payment. Only the chosen mana mode can sacrifice it.
     private bool TapBeforeSacrifices(int index, GoldfishPlayer.Permanent owner) =>
         !_sources[index].ConsumesCharge && (owner.Card.ConditionalMana != ManaCondition.None
-            || _sources[index].UsesArtifactGrant || _sources[index].MergedArtifactColors != ManaColor.None);
+            || _sources[index].UsesTapGrant || _sources[index].MergedTapColors != ManaColor.None);
 
     private bool SacrificesSource(int index, GoldfishPlayer.Permanent owner) =>
-        _sources[index].SacrificesLand || (!_sources[index].UsesArtifactGrant && SacrificesForMana(owner));
+        _sources[index].SacrificesLand || (!_sources[index].UsesTapGrant && SacrificesForMana(owner));
 
     /// <summary>Collects the modeled mana colors available from the pilot's legendary permanents.</summary>
     private ManaColor LegendaryColors(int manaSources = 0)
@@ -1012,7 +1036,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         - (_conditionalForecast?.UntrackedTreasuresSpent ?? 0);
 
     /// <summary>Calculates remaining artifacts and legendary colors after the planned payment.</summary>
-    private (int Artifacts, ManaColor Legendary, ManaColor Granted) ConditionsAfterPayment(int floatingCount, int manaSources)
+    private (int Artifacts, ManaColor Legendary, TapGrants Granted) ConditionsAfterPayment(int floatingCount, int manaSources)
     {
         if (!_usesConditionalMana)
         {
@@ -1032,40 +1056,37 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             }
         }
 
-        return (artifacts, LegendaryColors(manaSources), GrantedArtifactColors(_conditionalForecast, manaSources));
+        return (artifacts, LegendaryColors(manaSources), GrantedColors(_conditionalForecast, manaSources));
     }
 
     /// <summary>Computes the remaining mana of one source after spending and conditional-source adjustments.</summary>
-    private Mana RemainingMana(int index, (int Artifacts, ManaColor Legendary, ManaColor Granted) conditions)
+    private Mana RemainingMana(int index, (int Artifacts, ManaColor Legendary, TapGrants Granted) conditions)
     {
         if (_additionalSacrifice is not null && _owners[index] == _additionalSacrifice)
         {
             return default;
         }
         Mana left = _sources[index] with { Amount = _sources[index].Amount - _spent[index] };
-        if (left.UsesArtifactGrant)
+        if (left.UsesTapGrant)
         {
-            return Retain(conditions.Granted);
+            return Retain(TapColors(conditions.Granted, _owners[index]!));
         }
-        if (left.MergedArtifactColors != ManaColor.None)
+        if (left.MergedTapColors != ManaColor.None)
         {
-            var live = left.MergedArtifactColors & conditions.Granted;
-            left = left with { Colors = left.NativeArtifactColors | live, MergedArtifactColors = live };
+            var live = left.MergedTapColors & TapColors(conditions.Granted, _owners[index]!);
+            left = left with { Colors = left.NativeTapColors | live, MergedTapColors = live };
         }
         return _owners[index]?.Card.ConditionalMana switch
         {
-            ManaCondition.LegendaryColors => Retain(conditions.Legendary | left.MergedArtifactColors),
+            ManaCondition.LegendaryColors => Retain(conditions.Legendary | left.MergedTapColors),
             ManaCondition.MinimumArtifacts when conditions.Artifacts < _owners[index]!.Card.ManaArtifactThreshold =>
-                Retain(left.MergedArtifactColors),
+                Retain(left.MergedTapColors),
             _ => left,
         };
 
         Mana Retain(ManaColor available) => (left.Colors & available) == ManaColor.None
             ? default : left with { Colors = left.Colors & available };
     }
-
-    internal bool CanTapTokenMana => player.HasTokenGreenMana && player.Board.Exists(source =>
-        !source.Removed && source.Card.Effects.Any(effect => effect.Kind == EffectKind.TokenGreenMana && source.IsActive(effect)));
 
     /// <summary>Rebuilds the source list from floating mana, resources, and usable permanents.</summary>
     private void Refresh(ReadOnlySpan<int> unavailable = default, bool tapTreasures = false, Cost? cost = null,
@@ -1103,12 +1124,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         }
         Add(new Mana(AnyColor, treasure));
         bool canTapLegendary = CanTapLegendaryCreature;
-        ManaColor artifactColors = GrantedArtifactColors(forecast);
-        bool canTapArtifact = artifactColors != ManaColor.None;
-        _usesConditionalMana |= canTapArtifact;
+        TapGrants grants = GrantedColors(forecast);
+        _usesConditionalMana |= grants.Any;
         int? artifacts = null;
         ManaColor? legendary = null;
-        bool canTapTokens = CanTapTokenMana;
         ManaColor landSacrifice = player.LandSacrificeColors | (forecast?.LandSacrificeColors ?? ManaColor.None);
         foreach (var permanent in player.Board)
         {
@@ -1153,7 +1172,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             };
             if (!permanent.Land && card.Rules.Count > 0 && NeedsCreatureTap(permanent) && player.Ready(permanent))
             {
-                mana = WithCreatureMana(permanent, unavailable, forecast, canTapTokens, canTapArtifact, reserved);
+                mana = WithCreatureMana(permanent, unavailable, forecast, grants.Tokens != ManaColor.None,
+                    grants.Artifacts != ManaColor.None, reserved);
             }
 
             if (player.HasChargeOutput && !permanent.Land && permanent.Charge > 0
@@ -1163,35 +1183,35 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 _hasOneColorOutput = true;
             }
 
-            if (canTapTokens && permanent.Id == -1 && mana.Amount == 0 && _additionalTaps?.ContainsValue(permanent) != true
-                && (tapTreasures || permanent.ResourceToken != GoldfishTokenType.Treasure))
-            {
-                mana = new Mana(ManaColor.Green, 1);
-            }
-
+            bool inTreasurePool = permanent.ResourceToken == GoldfishTokenType.Treasure && !tapTreasures && player.Ready(permanent);
+            ManaColor granted = TapColors(grants, permanent);
             if (canTapLegendary && permanent.Creature && card.IsLegendary && card.SacrificeMana.Amount == 0
-                && (mana.Amount <= 1 || !player.Ready(permanent)))
+                && !inTreasurePool && (mana.Amount <= 1 || !player.Ready(permanent)))
             {
-                Add(new Mana(AnyColor, 1), permanent);
+                // One tap can use the legendary ability or a grant, including a colorless grant.
+                Add(new Mana(AnyColor | granted, 1)
+                {
+                    NativeTapColors = AnyColor,
+                    MergedTapColors = granted,
+                }, permanent);
             }
             else
             {
                 // A creature can tap before being sacrificed for the spell, but cannot be sacrificed twice.
                 bool nativeReady = mana.Amount > 0 && mana.Colors != ManaColor.None && player.Ready(permanent)
                     && (!SacrificesForMana(permanent) || (permanent != sacrifice && permanent != reserved.KeepInPlay));
-                bool inTreasurePool = permanent.ResourceToken == GoldfishTokenType.Treasure && !tapTreasures && player.Ready(permanent);
-                if (canTapArtifact && permanent.Artifact && !inTreasurePool)
+                if (granted != ManaColor.None && !inTreasurePool)
                 {
-                    Mana available = !nativeReady ? ArtifactGrant(artifactColors)
+                    Mana available = !nativeReady ? TapGrant(granted)
                         : mana.Amount == 1 && !SacrificesForMana(permanent) && !mana.LegendaryColorChoice
                             && _additionalTaps?.ContainsKey(permanent) != true
                             ? mana with
                             {
-                                Colors = mana.Colors | artifactColors,
-                                NativeArtifactColors = mana.Colors,
-                                MergedArtifactColors = artifactColors,
+                                Colors = mana.Colors | granted,
+                                NativeTapColors = mana.Colors,
+                                MergedTapColors = granted,
                             }
-                            : mana with { ArtifactTapAlternative = artifactColors };
+                            : mana with { GrantedTapAlternative = granted };
                     Add(available, permanent, card.DamageManaColors);
                 }
                 else if (nativeReady)
@@ -1233,7 +1253,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     }
 
     private GoldfishPlayer.Permanent? AdditionalTap(GoldfishPlayer.Permanent owner, int index) =>
-        _sources[index].UsesArtifactGrant ? null : _additionalTaps?.GetValueOrDefault(owner);
+        _sources[index].UsesTapGrant ? null : _additionalTaps?.GetValueOrDefault(owner);
 
     /// <summary>Pair a mana source with an otherwise idle creature, including one that just entered.</summary>
     private Mana WithCreatureMana(GoldfishPlayer.Permanent source, ReadOnlySpan<int> unavailable, RitualSources? forecast,
@@ -1312,14 +1332,14 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         int damage = 0;
         for (int i = first; i < manaSources; i++)
         {
-            if (spent[i] == 0 || _damageColors[i] == ManaColor.None || sources[i].UsesArtifactGrant)
+            if (spent[i] == 0 || _damageColors[i] == ManaColor.None || sources[i].UsesTapGrant)
             {
                 continue;
             }
 
             var full = used[i];
             // Only a still-active grant bypasses damage for a printed painful color.
-            var painful = _damageColors[i] & ~sources[i].MergedArtifactColors;
+            var painful = _damageColors[i] & ~sources[i].MergedTapColors;
             used[i] = full with { Colors = full.Colors & ~painful };
             if (!ManaPayment.TryPay(used, cost, assigned, life, tax))
             {

@@ -155,11 +155,42 @@ public sealed class TableBillLonisTests
         });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CheckBoardCombo_BlueOnlyTokenGrant_CannotPayNextGreenActivation(bool stack)
+    {
+        // Retain the catalog identity while varying its modeled funding capability.
+        var blueOnly = GoldfishJaheiraTests.ReadGrant("U", "blue") with { Name = Jaheira.Name };
+        var game = CreateGame(false, Ballista, 2, 3,
+            pilot: stack ? new GoldfishStackPilot { UseCardModels = true } : null, tokenGrant: blueOnly);
+        bool observed = false;
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            PlaceEngine(active, 5, 1, 5);
+            foreach (var opponent in game.Seats.Where(seat => seat != active))
+            {
+                opponent.Life = 2;
+                opponent.Player.Hand.Clear();
+            }
+            active.Player.Policy.CheckBoardCombo();
+            Assert.Null(active.FirstCatalogComboAttemptTurn);
+            Assert.DoesNotContain(active.Player.Board, p => p.Land && p.Tapped);
+            Assert.All(game.Seats, seat => Assert.Null(seat.Loss));
+            observed = true;
+        });
+        Assert.True(observed);
+    }
+
     /// <summary>Creates a scripted table with the selected fuel variant, seed mana, payoff, and opposing interaction.</summary>
     private static TableGame CreateGame(bool manufactor, GoldfishCard payoff, int green, int white,
-        bool reshuffler = false, GoldfishCard? answer = null, GoldfishStackPilot? pilot = null)
+        bool reshuffler = false, GoldfishCard? answer = null, GoldfishStackPilot? pilot = null, GoldfishCard? tokenGrant = null)
     {
-        GoldfishCard fuel = manufactor ? Manufactor : Jaheira;
+        GoldfishCard fuel = manufactor ? Manufactor : tokenGrant ?? Jaheira;
         GoldfishDeck[] decks = TableTestDecks.Create();
         decks[0] = Deck([Blank],
             [Bill, Lonis, fuel, payoff, .. Enumerable.Repeat(Forest, green), .. Enumerable.Repeat(Land, white)],

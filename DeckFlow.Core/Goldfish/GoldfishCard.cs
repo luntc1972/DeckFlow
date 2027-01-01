@@ -602,8 +602,8 @@ public sealed record GoldfishCard
         /// <summary>Discard a card to add the specified mana, paying any seed and tap costs first.</summary>
         DiscardMana,
 
-        /// <summary>Allow controlled tokens to tap for one green mana.</summary>
-        TokenGreenMana = 69,
+        /// <summary>Allow controlled tokens to tap for one mana of the specified color.</summary>
+        GrantTokenMana = 69,
 
         /// <summary>Sacrifice Food to draw a card.</summary>
         SacrificeFoodForDraw = 71,
@@ -834,10 +834,10 @@ public sealed record GoldfishCard
         internal bool ConsumesCharge { get; init; }
         internal bool LegendaryColorChoice { get; init; }
         internal bool SacrificesLand { get; init; }
-        internal ManaColor NativeArtifactColors { get; init; }
-        internal ManaColor MergedArtifactColors { get; init; }
-        internal ManaColor ArtifactTapAlternative { get; init; }
-        internal bool UsesArtifactGrant { get; init; }
+        internal ManaColor NativeTapColors { get; init; }
+        internal ManaColor MergedTapColors { get; init; }
+        internal ManaColor GrantedTapAlternative { get; init; }
+        internal bool UsesTapGrant { get; init; }
         internal bool SpendLastForGeneric { get; init; }
     }
 
@@ -910,6 +910,7 @@ public sealed record GoldfishCard
         internal EvasionGrant? Evasion { get; init; }
         internal bool TokensEnterTapped { get; init; }
         internal ManaColor ArtifactTapColor { get; init; }
+        internal ManaColor TokenTapColor { get; init; }
         internal ManaColor DiscardManaColor { get; init; }
         internal Cost? DiscardManaSeed { get; init; }
         internal int TriggerLifeLoss { get; init; }

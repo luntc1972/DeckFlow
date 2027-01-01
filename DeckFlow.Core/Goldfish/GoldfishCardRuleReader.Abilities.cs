@@ -100,6 +100,18 @@ internal sealed partial class GoldfishCardRuleReader
             }
             return new(line, required, new Effect(EffectKind.OpponentDrawTax, Trigger.OpponentDrawsCard, GoldfishCostParser.Parse(cost).Generic));
         }
+        if (when == "continuous" && kind is "grantTokenMana" or "tokenGreenMana")
+        {
+            bool legacy = kind == "tokenGreenMana";
+            Fields(item, at, legacy ? ["line", "requires", "when", "kind"] : ["line", "requires", "when", "kind", "color"]);
+            ManaColor color = legacy ? ManaColor.Green : TypedChoice<ManaColor>(item, "color", at,
+                [ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green, ManaColor.Colorless]);
+            if (required == CardType.Instant || line != $"Tokens you control have \"{{T}}: Add {ManaPip(color)}.\"")
+            {
+                Error(at + ".line", "expected a permanent granting all your tokens the matching tap ability");
+            }
+            return new(line, required, new Effect(EffectKind.GrantTokenMana, Trigger.Continuous, 1) { TokenTapColor = color });
+        }
         if (required == CardType.Enchantment)
         {
             Error(at + ".requires", "expected an artifact or creature for this ability");
@@ -162,7 +174,6 @@ internal sealed partial class GoldfishCardRuleReader
             },
             ("otherCreatureEnters", "evolve") => new(EffectKind.Evolve, Trigger.OtherCreatureEnters, Amount()),
             ("selfCountersAdded", "investigate") => new(EffectKind.InvestigateFromCounters, Trigger.SelfCountersAdded, 0),
-            ("continuous", "tokenGreenMana") => new(EffectKind.TokenGreenMana, Trigger.Continuous, 1),
             ("turnStart", "echo") => new(EffectKind.Echo, Trigger.TurnStart, PrintedCost(item, at, line, echo: true).Generic),
             ("activation", "targetCreatureCounter") => SacrificeArtifact(),
             ("activation", "graveyardToHand") => GraveyardRecovery(),
@@ -246,6 +257,16 @@ internal sealed partial class GoldfishCardRuleReader
         return new(line, required, new Effect(effect, Trigger.Continuous, 1));
     }
 
+    private static string ManaPip(ManaColor color) => color switch
+    {
+        ManaColor.White => "{W}",
+        ManaColor.Blue => "{U}",
+        ManaColor.Black => "{B}",
+        ManaColor.Red => "{R}",
+        ManaColor.Green => "{G}",
+        _ => "{C}",
+    };
+
     private GoldfishPrintedAbility DiscardMana(JsonElement item, string at, string line, CardType required)
     {
         Fields(item, at, "line", "requires", "kind", "when", "color", "count", "tap", "cost");
@@ -259,15 +280,7 @@ internal sealed partial class GoldfishCardRuleReader
             Error(at, "expected an explicit tap flag and at most one seed pip for a tap ability");
         }
 
-        string symbol = color switch
-        {
-            ManaColor.White => "{W}",
-            ManaColor.Blue => "{U}",
-            ManaColor.Black => "{B}",
-            ManaColor.Red => "{R}",
-            ManaColor.Green => "{G}",
-            _ => "{C}",
-        };
+        string symbol = ManaPip(color);
         string prefix = (seed is null ? "" : seed + ", ") + (tap == true ? "{T}, " : "");
         if (line != $"{prefix}Discard a card: Add {string.Concat(Enumerable.Repeat(symbol, count))}.")
         {

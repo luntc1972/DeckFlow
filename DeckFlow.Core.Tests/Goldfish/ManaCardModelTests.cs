@@ -480,7 +480,7 @@ public sealed class ManaCardModelTests
             IsPermanent = true,
             IsCreature = true,
             Types = CardType.Creature,
-            Effects = [new Effect(EffectKind.TokenGreenMana, Trigger.Continuous, 1)],
+            Effects = [new Effect(EffectKind.GrantTokenMana, Trigger.Continuous, 1) { TokenTapColor = ManaColor.Green }],
         };
         var sacrificeMana = comboPiece with
         {
