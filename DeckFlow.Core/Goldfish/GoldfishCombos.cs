@@ -5,9 +5,24 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Matches catalog combinations to deck slots and tests their availability in play.</summary>
 internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<GoldfishCombos.Attempt> attempts)
 {
+    /// <summary>Identifies how a candidate line resolves.</summary>
+    internal enum AttemptKind
+    {
+        /// <summary>Uses the generic combo resolver.</summary>
+        Generic,
+        /// <summary>Resolves through the cards' own effects.</summary>
+        NativeResolution,
+        /// <summary>Uses a Bristly Bill and Lonis payoff.</summary>
+        BillLonis,
+        /// <summary>Uses a Peregrin Took and Vending Machine payoff.</summary>
+        TookVending,
+        /// <summary>Uses a registered artifact engine payoff.</summary>
+        ArtifactEngine,
+    }
+
     /// <summary>Describes a candidate line and its required pieces.</summary>
     internal sealed record Attempt(GoldfishCombo Combo, IReadOnlyList<string> CardNames, string? Payoff, int MinimumCharge,
-        bool UsesArtifactEngine = false, bool UsesBillLonis = false, bool UsesTookVending = false, bool UsesNativeResolution = false);
+        AttemptKind Kind = AttemptKind.Generic);
 
     private readonly IReadOnlyList<Attempt> _attempts = attempts;
     private int _lastAttempt;
@@ -28,7 +43,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                     && combo.CardNames.Contains("Revival // Revenge", StringComparer.OrdinalIgnoreCase))))
             {
                 // Preserve search and discard priorities while resolving the cards through their own triggers.
-                attempts.Add(new Attempt(combo, combo.CardNames, null, 0, UsesNativeResolution: true));
+                attempts.Add(new Attempt(combo, combo.CardNames, null, 0, AttemptKind.NativeResolution));
                 continue;
             }
 
@@ -62,25 +77,21 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         List<Attempt>? tableAttempts = null;
         foreach (GoldfishCombo combo in combos)
         {
-            foreach (string payoff in TableGame.BillLonisPayoffs(combo, cards))
+            foreach (var (kind, payoffs) in new[]
             {
-                tableAttempts ??= new List<Attempt>(attempts);
-                tableAttempts.Add(new Attempt(combo, [.. combo.CardNames, payoff], payoff, 0, UsesBillLonis: true));
-            }
-
-            foreach (string payoff in TableGame.ArtifactEnginePayoffs(combo, cards))
+                (AttemptKind.BillLonis, TableGame.BillLonisPayoffs(combo, cards)),
+                (AttemptKind.ArtifactEngine, TableGame.ArtifactEnginePayoffs(combo, cards)),
+                (AttemptKind.TookVending, TableGame.TookVendingPayoffs(combo, cards)),
+            })
             {
-                tableAttempts ??= new List<Attempt>(attempts);
-                tableAttempts.Add(new Attempt(combo, [.. combo.CardNames, payoff], payoff, 0, UsesArtifactEngine: true));
-            }
-
-            foreach (string payoff in TableGame.TookVendingPayoffs(combo, cards))
-            {
-                tableAttempts ??= new List<Attempt>(attempts);
-                IReadOnlyList<string> pieces = payoff == "Walking Ballista"
-                    ? [.. combo.CardNames, "Rosie Cotton of South Lane", payoff]
-                    : [.. combo.CardNames, payoff];
-                tableAttempts.Add(new Attempt(combo, pieces, payoff, 0, UsesTookVending: true));
+                foreach (string payoff in payoffs)
+                {
+                    tableAttempts ??= new List<Attempt>(attempts);
+                    IReadOnlyList<string> pieces = kind == AttemptKind.TookVending && payoff == "Walking Ballista"
+                        ? [.. combo.CardNames, "Rosie Cotton of South Lane", payoff]
+                        : [.. combo.CardNames, payoff];
+                    tableAttempts.Add(new Attempt(combo, pieces, payoff, 0, kind));
+                }
             }
         }
 
@@ -184,36 +195,14 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
         List<GoldfishPlayer.Permanent>? boardPieces = null;
         foreach (Attempt combo in _attempts)
         {
-            if (combo.UsesNativeResolution)
+            if (combo.Kind == AttemptKind.NativeResolution)
             {
                 continue;
             }
 
-            if (combo.UsesBillLonis)
+            if (combo.Kind != AttemptKind.Generic)
             {
-                if (player.Driver is TableGame.Seat pilot && pilot.TryBillLonisPayoff(combo.Combo, combo.Payoff!))
-                {
-                    _lastAttempt = player.Driver.Turn;
-                    return true;
-                }
-
-                continue;
-            }
-
-            if (combo.UsesTookVending)
-            {
-                if (player.Driver is TableGame.Seat pilot && pilot.TryTookVendingPayoff(combo.Payoff!))
-                {
-                    _lastAttempt = player.Driver.Turn;
-                    return true;
-                }
-
-                continue;
-            }
-
-            if (combo.UsesArtifactEngine)
-            {
-                if (player.Driver is TableGame.Seat pilot && pilot.TryArtifactEnginePayoff(combo.Combo, combo.Payoff!))
+                if (player.Driver is TableGame.Seat pilot && pilot.TryComboPayoff(combo))
                 {
                     _lastAttempt = player.Driver.Turn;
                     return true;

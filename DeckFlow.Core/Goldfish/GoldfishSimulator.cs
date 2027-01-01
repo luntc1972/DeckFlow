@@ -113,11 +113,6 @@ public static class GoldfishSimulator
     }
 
     // Record one flag per original game; wipe twins do not add to these statistics.
-    /// <summary>Runs paired games under matched random inputs.</summary>
-    internal static PodResult SimulatePairedSetting(GoldfishDeck deck, GoldfishOptions options, PodProfile? profile,
-        int delay, Memory<bool> recordedWins, int? recordedWinByTurn, CancellationToken cancellationToken) =>
-        SimulatePairedSetting(deck, options, profile, delay, recordedWins, recordedWinByTurn, default, cancellationToken);
-
     /// <summary>Collects paired outcomes for the requested game range.</summary>
     internal static PodResult SimulatePairedSetting(GoldfishDeck deck, GoldfishOptions options, PodProfile? profile,
         int delay, Memory<bool> recordedWins, int? recordedWinByTurn, GoldfishAccessCapture access,

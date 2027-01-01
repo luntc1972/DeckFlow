@@ -27,7 +27,7 @@ public sealed class SwapTesterTests
         var batchWins = new bool[options.Games];
         var batches = Enumerable.Range(0, 4).Select(batch => GoldfishSimulator.SimulatePairedSetting(
             deck, options with { Games = 250, FirstGame = batch * 250 }, profile, 4,
-            batchWins.AsMemory(batch * 250, 250), headlineTurn, default)).ToArray();
+            batchWins.AsMemory(batch * 250, 250), headlineTurn, default, default)).ToArray();
 
         Assert.Equal(whole.Wins, (batches.Sum(p => p.Wins.Combo), batches.Sum(p => p.Wins.Combat),
             batches.Sum(p => p.Wins.CommanderDamage), batches.Sum(p => p.Wins.Drain)));
@@ -38,7 +38,7 @@ public sealed class SwapTesterTests
         }
 
         var fullWins = new bool[options.Games];
-        var full = GoldfishSimulator.SimulatePairedSetting(deck, options, profile, 4, fullWins, headlineTurn, default);
+        var full = GoldfishSimulator.SimulatePairedSetting(deck, options, profile, 4, fullWins, headlineTurn, default, default);
         Assert.Equal(whole.WinRate, full.WinRate);
         Assert.Equal(fullWins, batchWins);
         Assert.Equal(whole.CumulativeWins[headlineTurn - 1], (double)batchWins.Count(won => won) / options.Games, 12);

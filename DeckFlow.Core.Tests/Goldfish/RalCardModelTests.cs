@@ -114,7 +114,7 @@ public sealed class RalCardModelTests
             new Effect(EffectKind.OpponentLifeLoss, Trigger.Magecraft, 1));
         var combo = new GoldfishCombo([piece.Name], result);
 
-        Assert.Equal(paysOff, combo.HasPayoff([piece, payoff]));
+        Assert.Equal(paysOff, combo.Payoffs([piece, payoff]).Any());
     }
 
     /// <summary>The pilot casts each shipped magecraft creature when its mana is available.</summary>

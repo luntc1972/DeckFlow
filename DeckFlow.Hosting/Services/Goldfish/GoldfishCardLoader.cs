@@ -147,10 +147,7 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
     /// <summary>Matches complete names face by face and optionally accepts aliases for single-face requests.</summary>
     internal static bool MatchesRequestedName(string requestedName, string candidateName, bool allowProviderAlias = false)
     {
-        static bool HasFaceSeparator(string name) =>
-            name.Contains("//", StringComparison.Ordinal) || name.Contains(" / ", StringComparison.Ordinal);
-
-        if (!HasFaceSeparator(requestedName))
+        if (!CardNormalizer.HasFaceSeparator(requestedName))
         {
             // Scryfall can return the official card for an alternate printing name.
             if (allowProviderAlias || CardNormalizer.EqualsIgnoringAccents(requestedName, candidateName))
@@ -158,7 +155,7 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
                 return true;
             }
 
-            if (!HasFaceSeparator(candidateName))
+            if (!CardNormalizer.HasFaceSeparator(candidateName))
             {
                 return false;
             }

@@ -43,7 +43,7 @@ public sealed class TableVendingExtruderTests
         Assert.Empty(GoldfishCombos.BuildAttempts(cards, [combo]));
         Assert.Empty(GoldfishCombos.AddTableAttempts([], [Vending, Manufactor, Extruder], [combo]));
         GoldfishCombos.Attempt attempt = Assert.Single(GoldfishCombos.AddTableAttempts([], cards, [combo]));
-        Assert.True(attempt.UsesArtifactEngine);
+        Assert.Equal(GoldfishCombos.AttemptKind.ArtifactEngine, attempt.Kind);
         Assert.Equal("Walking Ballista", attempt.Payoff);
     }
 

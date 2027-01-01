@@ -37,10 +37,21 @@ public static partial class CardNormalizer
         return normalized.Trim();
     }
 
+    /// <summary>The standard separator between card faces.</summary>
+    private const string FaceSeparator = "//";
+
+    /// <summary>The alternate separator between card faces.</summary>
+    private const string AlternateFaceSeparator = " / ";
+
+    /// <summary>Checks whether a card name contains a recognized face separator.</summary>
+    public static bool HasFaceSeparator(string name) =>
+        name.Contains(FaceSeparator, StringComparison.Ordinal) || name.Contains(AlternateFaceSeparator, StringComparison.Ordinal);
+
     /// <summary>Splits a card name into its ordered faces, collapsing an equivalent pair.</summary>
     public static string[] SplitNameFaces(string name, Func<string, string, bool> facesEqual)
     {
-        var faces = name.Replace(" / ", "//", StringComparison.Ordinal).Split("//", StringSplitOptions.TrimEntries);
+        var faces = name.Replace(AlternateFaceSeparator, FaceSeparator, StringComparison.Ordinal)
+            .Split(FaceSeparator, StringSplitOptions.TrimEntries);
 
         // Scryfall repeats the face on some printings.
         return faces.Length == 2 && facesEqual(faces[0], faces[1]) ? [faces[0]] : faces;

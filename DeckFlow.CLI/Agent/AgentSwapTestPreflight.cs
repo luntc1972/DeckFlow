@@ -171,8 +171,7 @@ internal static class AgentSwapTestPreflight
     {
         string fullKey = FullKey(name);
         var exact = candidates.Where(candidate => NameComparer.Equals(FullKey(nameFor(candidate)), fullKey)).ToArray();
-        if (exact.Length != 0 || !permitAlias || name.Contains("//", StringComparison.Ordinal) ||
-            name.Contains(" / ", StringComparison.Ordinal))
+        if (exact.Length != 0 || !permitAlias || CardNormalizer.HasFaceSeparator(name))
         {
             return exact;
         }

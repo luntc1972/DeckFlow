@@ -205,15 +205,16 @@ internal sealed partial class TableGame
         /// <summary>Pays for and resolves the pieces of a supported combo for this seat.</summary>
         bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
             => _game.ResolveComboPieces(this, pending, boardPieces, tapPieces);
-        /// <summary>Attempts the supported Peregrin Took and Vending Machine finish.</summary>
-        internal bool TryTookVendingPayoff(string payoff) => _game.TryTookVendingPayoff(this, payoff);
-        /// <summary>Attempts the registered artifact engine with its selected finisher.</summary>
-        internal bool TryArtifactEnginePayoff(GoldfishCombo combo, string payoff) => IsVendingExtruderLoop(combo)
-            ? _game.TryVendingExtruderPayoff(this, payoff)
-            : _game.TryLonisExtruderPayoff(this, payoff);
-
-        /// <summary>Attempts the supported Bristly Bill and Lonis finish.</summary>
-        internal bool TryBillLonisPayoff(GoldfishCombo combo, string payoff) => _game.TryBillLonisPayoff(this, combo, payoff);
+        /// <summary>Attempts a table combo using its selected payoff.</summary>
+        internal bool TryComboPayoff(GoldfishCombos.Attempt attempt) => attempt.Kind switch
+        {
+            GoldfishCombos.AttemptKind.BillLonis => _game.TryBillLonisPayoff(this, attempt.Combo, attempt.Payoff!),
+            GoldfishCombos.AttemptKind.TookVending => _game.TryTookVendingPayoff(this, attempt.Payoff!),
+            GoldfishCombos.AttemptKind.ArtifactEngine => IsVendingExtruderLoop(attempt.Combo)
+                ? _game.TryVendingExtruderPayoff(this, attempt.Payoff!)
+                : _game.TryLonisExtruderPayoff(this, attempt.Payoff!),
+            _ => false,
+        };
 
         /// <summary>Attempts to add a counter to an eligible Walking Ballista.</summary>
         internal void GrowWalkingBallista() => _game.GrowWalkingBallista(this);
