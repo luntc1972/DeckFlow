@@ -46,10 +46,15 @@ public sealed class GoldfishComboBuilderTests
         }
         var catalog = new CommanderSpellbookResult([new SpellbookCombo(names, [result], "")], []);
         var (_, cards) = GoldfishCardProfiler.ProfileCards(entries, GoldfishCardRules.Default);
-        var (combos, skipped) = GoldfishComboBuilder.Build(catalog, cards, index, rules);
+        var (combos, skipped) = GoldfishComboBuilder.Build(catalog, cards, index, rules, table: true);
 
         Assert.Equal(result == "Win the game", Assert.Single(combos).Results.HasFlag(GoldfishComboResult.Win));
         Assert.Empty(skipped);
+        var solo = GoldfishComboBuilder.Build(catalog, cards, index, rules, table: false);
+        Assert.Empty(solo.Combos);
+        var excluded = Assert.Single(solo.Skipped);
+        Assert.Equal("only supported in table games", excluded.Reason);
+        Assert.True(excluded.NoSupportedPayoff);
         var filler = new GoldfishCard { Name = "Blank" };
         var deck = new GoldfishDeck([filler], [.. cards, .. Enumerable.Repeat(filler, 60 - cards.Count)], combos, rules);
         var attempt = Assert.Single(deck.Facts.TableComboAttempts);
@@ -57,15 +62,23 @@ public sealed class GoldfishComboBuilderTests
         Assert.Equal(payoff, attempt.Payoff);
         Assert.Equal(needsCounters, attempt.CardNames.Contains(Rosie));
 
-        var missing = GoldfishComboBuilder.Build(catalog, cards.Where(card => card.Name != payoff).ToArray(), index, rules);
-        Assert.Empty(missing.Combos);
-        Assert.True(Assert.Single(missing.Skipped).NoSupportedPayoff);
+        VerifyUnavailable(cards.Where(card => card.Name != payoff).ToArray());
         foreach (string name in roles)
         {
-            var disabled = GoldfishComboBuilder.Build(catalog,
-                cards.Select(card => card.Name == name ? card with { Effects = [] } : card).ToArray(), index, rules);
-            Assert.Empty(disabled.Combos);
-            Assert.True(Assert.Single(disabled.Skipped).NoSupportedPayoff);
+            VerifyUnavailable(cards.Select(card => card.Name == name ? card with { Effects = [] } : card).ToArray());
+        }
+
+        void VerifyUnavailable(GoldfishCard[] unavailable)
+        {
+            foreach (bool table in new[] { true, false })
+            {
+                var missing = GoldfishComboBuilder.Build(catalog, unavailable, index, rules, table);
+                Assert.Empty(missing.Combos);
+                var reason = Assert.Single(missing.Skipped);
+                Assert.True(reason.NoSupportedPayoff);
+                Assert.Equal(table ? "the loop requires enabled abilities and a supported payoff" : "only supported in table games",
+                    reason.Reason);
+            }
         }
     }
 

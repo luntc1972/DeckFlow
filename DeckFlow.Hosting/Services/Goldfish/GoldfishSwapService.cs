@@ -251,7 +251,7 @@ public sealed class GoldfishSwapService(GoldfishCardLoader cardLoader, IComplete
     {
         var deck = GoldfishCardProfiler.Profile(entries, cardRules: cardRules);
         var cards = deck.Commanders.Concat(deck.Library).ToArray();
-        var (combos, skipped) = GoldfishComboBuilder.Build(comboResult, cards, index, deck.CardRules);
+        var (combos, skipped) = GoldfishComboBuilder.Build(comboResult, cards, index, deck.CardRules, table: false);
         var names = cards.Select(card => card.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var presentSkipped = skipped.Where(combo => combo.CardNames.All(names.Contains)).ToArray();
         return new PreparedVariant(id, swaps, entries,

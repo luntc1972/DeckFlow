@@ -49,7 +49,7 @@ internal static class GoldfishComboBuilder
     /// <summary>Builds the lines available to the supplied deck.</summary>
     internal static (IReadOnlyList<GoldfishCombo> Combos, IReadOnlyList<GoldfishSkippedCombo> Skipped) Build(
         CommanderSpellbookResult? result, IReadOnlyList<GoldfishCard> deckCards, ScryfallCardNameIndex index,
-        GoldfishCardRules cardRules)
+        GoldfishCardRules cardRules, bool table)
     {
         var deckNames = deckCards.Select(card => card.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var groups = (result?.IncludedCombos ?? []).Select(combo =>
@@ -89,7 +89,7 @@ internal static class GoldfishComboBuilder
                 var combo = new GoldfishCombo(names, results);
                 var loop = cardRules.ComboPolicy.FindLoop(names);
                 bool playable = loop is not null
-                    ? TableGame.LoopPayoffs(loop, deckCards).Any()
+                    ? table && TableGame.LoopPayoffs(loop, deckCards).Any()
                     : results.HasFlag(Win) || (payoffResult is not null && combo.HasPayoff(deckCards));
                 if (playable)
                 {
@@ -97,7 +97,8 @@ internal static class GoldfishComboBuilder
                     continue;
                 }
 
-                reason = loop is not null ? "the loop requires enabled abilities and a supported payoff"
+                reason = loop is not null && !table ? "only supported in table games"
+                    : loop is not null ? "the loop requires enabled abilities and a supported payoff"
                     : payoffResult is null ? "the result is not one the simulator can win with"
                     : $"no payoff in the deck for {payoffResult}";
             }

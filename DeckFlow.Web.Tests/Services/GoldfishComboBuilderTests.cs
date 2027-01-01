@@ -74,8 +74,8 @@ public sealed class GoldfishComboBuilderTests
         var result = new CommanderSpellbookResult([new SpellbookCombo(names, ["Win the game"], "")], []);
         var cards = names.Select(name => new GoldfishCard { Name = name }).ToArray();
 
-        Assert.True(Assert.Single(GoldfishComboBuilder.Build(result, cards, index, GoldfishCardRules.Default).Skipped).NoSupportedPayoff);
-        Assert.False(Assert.Single(GoldfishComboBuilder.Build(result, cards[..^1], index, GoldfishCardRules.Default).Skipped).NoSupportedPayoff);
+        Assert.True(Assert.Single(GoldfishComboBuilder.Build(result, cards, index, GoldfishCardRules.Default, table: false).Skipped).NoSupportedPayoff);
+        Assert.False(Assert.Single(GoldfishComboBuilder.Build(result, cards[..^1], index, GoldfishCardRules.Default, table: false).Skipped).NoSupportedPayoff);
     }
 
     /// <summary>Runs combo classification using the fixture's deck and candidate combinations.</summary>
@@ -89,6 +89,6 @@ public sealed class GoldfishComboBuilderTests
         }
 
         return GoldfishComboBuilder.Build(new CommanderSpellbookResult(included, []),
-            [new GoldfishCard { Name = "A" }, new GoldfishCard { Name = "B" }], index, GoldfishCardRules.Default);
+            [new GoldfishCard { Name = "A" }, new GoldfishCard { Name = "B" }], index, GoldfishCardRules.Default, table: false);
     }
 }
