@@ -1290,6 +1290,7 @@ public sealed class GoldfishToolTests
         public bool PrepareOnly { get; init; }
         public IGoldfishSwapService? SwapService { get; init; }
         public ISwapTestRunner? SwapRunner { get; init; }
+        public Action<IServiceCollection>? ConfigureServices { get; init; }
         public GoldfishLearnSettings? LearnSettings { get; init; }
         public bool NameCommandersBySource { get; init; }
         public string? TableFailure { get; init; }
@@ -1383,6 +1384,7 @@ public sealed class GoldfishToolTests
                 services.AddSingleton<IGoldfishPodService>(provider =>
                     new TestGoldfishService(ActivatorUtilities.CreateInstance<GoldfishPodService>(provider), PrepareOnly, LearnSettings));
             }
+            ConfigureServices?.Invoke(services);
             return services.BuildServiceProvider();
         }
 

@@ -6,7 +6,7 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
-### Unreleased
+### Unreleased — Goldfish card rules and pilot decisions
 
 - Goldfish activates lands with the standard basic-land fetch ability and puts the fetched basic onto the battlefield tapped.
 - Goldfish casts Snort, Raphael’s Technique, and Will of the Jeskai when the pilot can trade their hand for more cards.
@@ -30,6 +30,16 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - Goldfish no longer hangs when a Talisman would have to pay for a ritual at 1 life or less. A one-deck turn also goes on after a payment uses up the creature or life the spell needed.
 - Goldfish plays four cards correctly: Seachrome Coast enters untapped early, Will of the Jeskai is held until its hand exchange can happen, Haliya, Guided by Light draws only after 3 life gained that turn, and a board sweep with U.S.S. Enterprise-E no longer crashes.
 - Goldfish reads from a land's own text whether it enters tapped, instead of from a list of names. This changes 83 more cards: 71 lands that always entered tapped, and 12 modal cards whose land face entered untapped without paying 3 life.
+### Unreleased — Cut Lab card rulings
+
+- Save, list, and remove card role corrections with `tool ruling-save`, `tool ruling-list`, and `tool ruling-remove`. Use `tool cutlab --deck-name` to apply a deck's rulings and see which took effect. Suggestions for every deck wait for the owner to promote them. The rulings folder requires a full local path, with no `..` part and not a network path.
+
+- Supervised deckbuilding agents can list a run's deck rulings and save a correction for a card in the current decklist with `agent ruling`. Name the deck with `tool draft-run-spec --deck-name <name>` and set `DECKFLOW_RULINGS_DIR` before launch. Every-deck suggestions still wait for owner review. Cut Lab observations in a named run now apply and report the deck's saved rulings.
+  Role-count goals in a named run now apply them too.
+
+### Unreleased — Cut Lab commander minimums
+
+- When commander floors are enabled, Cut Lab can now use a commander's own minimum for a role even if the commander falls short of the stricter test. Three quarters of that commander's decks must run at least two more cards in the role than the lowest built-in minimum (ramp 8, draw 10, targeted removal 9, engines 5, payoffs 3, win conditions 2). Cut Lab still uses the higher of the commander minimum and your deck's built-in minimum. The updated baseline covers 1,454 commanders, up from 1,408.
 
 ### 2026.12.12 — Goldfish simulator and deckbuilding agent (2026-12-27)
 

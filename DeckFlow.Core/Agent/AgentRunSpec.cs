@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Agent;
 /// </summary>
 public sealed record AgentRunSpec
 {
-    /// <summary>Version of the run contract; v1 carries P0 intent only.</summary>
+    /// <summary>Version of the run contract. Version 2 includes a deck name.</summary>
     public int SchemaVersion { get; init; } = 1;
 
     /// <summary>Generated run identity.</summary>
@@ -44,6 +44,11 @@ public sealed record AgentRunSpec
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AgentCandidateBoard>? CandidateBoards { get; init; }
 
+    /// <summary>Optional normalized name identifying the deck.</summary>
+    [JsonPropertyName("deckName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DeckName { get; init; }
+
     /// <summary>Tool settings for comparable observations.</summary>
     public AgentToolSettings ToolSettings { get; init; } = new();
 
@@ -57,4 +62,8 @@ public sealed record AgentRunSpec
     public AgentRunAuthorization Authorization { get; init; } = new();
 
     internal bool IsRemovalsOnly() => Mode == AgentMode.Trim || Pool.RemovalsOnly;
+
+    internal bool HasValidSchema() => DeckName is null
+        ? SchemaVersion == 1
+        : SchemaVersion == 2 && AgentDeckName.IsValid(DeckName);
 }

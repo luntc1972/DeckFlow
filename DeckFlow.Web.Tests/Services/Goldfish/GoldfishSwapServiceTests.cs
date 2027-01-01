@@ -316,40 +316,45 @@ public sealed class GoldfishSwapServiceTests
     private static CommanderSpellbookResult WinsWith(string first, string second) =>
         new([new SpellbookCombo([first, second], ["Win the game"], "")], []);
 
-    /// <summary>Checks that a rejected banned incoming card is identified by its official name.</summary>
+    /// <summary>Classifies collection cards by Commander legality under their official names.</summary>
     [Theory]
     [InlineData("banned")]
+    [InlineData("not_legal")]
     [InlineData("legal")]
-    public async Task PrepareAsync_BannedIncoming_ListsOfficialName(string status)
+    [InlineData(null)]
+    public async Task PrepareAsync_CollectionIncoming_ListsOfficialNameByLegality(string? status)
     {
         var fixture = new Fixture { CandidateCommanderStatus = status };
 
         var result = await fixture.PrepareAsync("Pièce", "candidate");
 
-        Assert.Equal<string>(status == "banned" ? ["Candidate"] : [], result.IllegalIncoming);
+        Assert.Equal<string>(status is "banned" or "not_legal" ? ["Candidate"] : [], result.IllegalIncoming);
+        Assert.Equal<string>(status is null ? ["Candidate"] : [], result.UnknownLegalityIncoming);
     }
 
-    /// <summary>Checks that a banned card discovered through name fallback is reported using its official name.</summary>
+    /// <summary>Classifies fallback cards by Commander legality and reports each official name once.</summary>
     [Theory]
     [InlineData("banned")]
+    [InlineData("not_legal")]
     [InlineData("legal")]
-    public async Task PrepareAsync_BannedIncomingFromFallback_ListsOfficialName(string status)
+    [InlineData(null)]
+    public async Task PrepareAsync_FallbackIncoming_ListsOfficialNameByLegality(string? status)
     {
         var fixture = new Fixture
         {
             FallbackCard = Fixture.Card("Candidate") with
             {
-                Legalities = new Dictionary<string, string> { ["commander"] = status },
+                Legalities = status is null ? null : new Dictionary<string, string> { ["commander"] = status },
             },
         };
 
         var result = await fixture.PrepareAsync([[new("Pièce", "candidate")], [new("Island", "Candidate")]]);
 
-        Assert.Equal<string>(status == "banned" ? ["Candidate"] : [], result.IllegalIncoming);
+        Assert.Equal<string>(status is "banned" or "not_legal" ? ["Candidate"] : [], result.IllegalIncoming);
+        Assert.Equal<string>(status is null ? ["Candidate"] : [], result.UnknownLegalityIncoming);
         Assert.Single(fixture.FallbackRequests);
     }
 
-    /// <summary>Checks that a banned card resolved through the deck fallback still uses its official name.</summary>
     [Theory]
     [InlineData("banned")]
     [InlineData("legal")]
@@ -491,6 +496,22 @@ public sealed class GoldfishSwapServiceTests
 
         Assert.All(prepared.Variants, variant => Assert.Equal("Front // Back", Assert.Single(variant.Swaps).In));
         Assert.Empty(fixture.FallbackRequests);
+    }
+
+    /// <summary>Separates cards with no legality data and preserves unknown names in first-use order.</summary>
+    [Fact]
+    public async Task PrepareAsync_IncomingWithoutLegalityData_HonorsBanRuleset()
+    {
+        var fixture = new Fixture { FallbackCard = Fixture.Card("Mana Crypt") };
+
+        var result = await fixture.PrepareAsync([
+            [new("Pièce", "Other"), new("Island", "Mana Crypt")],
+            [new("Pièce", "candidate")],
+            [new("Island", "other")],
+        ]);
+
+        Assert.Equal<string>(["Mana Crypt"], result.IllegalIncoming);
+        Assert.Equal<string>(["Other", "Candidate"], result.UnknownLegalityIncoming);
     }
 
     /// <summary>Supplies controlled deck loading, card lookup, legality, and combo lookup for swap preparation tests.</summary>

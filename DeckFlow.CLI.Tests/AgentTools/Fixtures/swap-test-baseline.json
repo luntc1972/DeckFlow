@@ -163,6 +163,15 @@
             "differenceTurns": 0,
             "marginTurns": 0
           },
+          "opponentWinRateDifferences": [
+            {
+              "opponentDelay": 0,
+              "winRateDifference": {
+                "differencePercentagePoints": 0,
+                "marginPercentagePoints": 0
+              }
+            }
+          ],
           "pairedHeadline": {
             "games": 10000,
             "bothWin": 0,
@@ -187,16 +196,7 @@
             "neitherWin": 10000,
             "lowerPercentagePoints": -0.057666576392789715,
             "upperPercentagePoints": 0.057666576392789715
-          },
-          "opponentWinRateDifferences": [
-            {
-              "opponentDelay": 0,
-              "winRateDifference": {
-                "differencePercentagePoints": 0,
-                "marginPercentagePoints": 0
-              }
-            }
-          ]
+          }
         },
         "comboOdds": null,
         "interactionAfter": {
@@ -269,6 +269,15 @@
             "differenceTurns": 0,
             "marginTurns": 0
           },
+          "opponentWinRateDifferences": [
+            {
+              "opponentDelay": 0,
+              "winRateDifference": {
+                "differencePercentagePoints": 0,
+                "marginPercentagePoints": 0
+              }
+            }
+          ],
           "pairedHeadline": {
             "games": 10000,
             "bothWin": 0,
@@ -286,16 +295,7 @@
             "neitherWin": 10000,
             "lowerPercentagePoints": -0.057666576392789715,
             "upperPercentagePoints": 0.057666576392789715
-          },
-          "opponentWinRateDifferences": [
-            {
-              "opponentDelay": 0,
-              "winRateDifference": {
-                "differencePercentagePoints": 0,
-                "marginPercentagePoints": 0
-              }
-            }
-          ]
+          }
         },
         "comboOdds": null,
         "interactionAfter": {

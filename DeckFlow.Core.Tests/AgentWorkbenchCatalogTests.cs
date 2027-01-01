@@ -36,6 +36,19 @@ public sealed class AgentWorkbenchCatalogTests
     }
 
     [Fact]
+    public void SwapTestUsesItsCliNameAndRespectsModeAndPool()
+    {
+        Assert.Equal("swap-test", AgentObservationTool.SwapTest.ToCliName());
+        foreach (var mode in Enum.GetValues<AgentMode>())
+            foreach (var pool in Enum.GetValues<AgentPoolMode>())
+            {
+                bool allowed = mode == AgentMode.Analyze
+                    || (mode == AgentMode.Tune && pool is AgentPoolMode.ApprovedList or AgentPoolMode.AllLegal);
+                Assert.Equal(allowed, AgentWorkbenchOperationCatalog.IsToolAllowed(AgentObservationTool.SwapTest, mode, pool));
+            }
+    }
+
+    [Fact]
     public void CandidatesAndDiscoverRespectPoolRestrictions()
     {
         foreach (var mode in Enum.GetValues<AgentMode>())
@@ -75,6 +88,7 @@ public sealed class AgentWorkbenchCatalogTests
     [InlineData(AgentWorkbenchOperation.CompareAnalyze, AgentWorkbenchChargedCounter.None, AgentWorkbenchExhaustionGate.None, null)]
     [InlineData(AgentWorkbenchOperation.CompareRevisions, AgentWorkbenchChargedCounter.Observation, AgentWorkbenchExhaustionGate.AnyCounter, null)]
     [InlineData(AgentWorkbenchOperation.Finish, AgentWorkbenchChargedCounter.None, AgentWorkbenchExhaustionGate.None, null)]
+    [InlineData(AgentWorkbenchOperation.Ruling, AgentWorkbenchChargedCounter.None, AgentWorkbenchExhaustionGate.None, null)]
     public void RuleReportsChargeAndEnforcesItsGate(AgentWorkbenchOperation operation, AgentWorkbenchChargedCounter charge,
         AgentWorkbenchExhaustionGate gate, AgentWorkbenchChargedCounter? secondCharge)
     {

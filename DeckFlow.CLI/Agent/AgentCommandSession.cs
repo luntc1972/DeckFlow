@@ -3,6 +3,7 @@ using DeckFlow.Web.Services.CutLab;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeckFlow.CLI.AgentTools;
+using DeckFlow.CLI.AgentTools.Rulings;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Normalization;
@@ -19,7 +20,7 @@ internal sealed class AgentCommandSession(
     IAgentRunRootProbe? rootProbe,
     Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory,
     Func<AgentObservationRequestBudget?, ServiceProvider>? cardResolutionServices,
-    Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory = null,
+    Func<AgentRunDeckRulings, IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory = null,
     Func<CategoryKnowledgeApiClientOptions, ServiceProvider>? apiRoleServices = null)
 {
     internal AgentCommandSession(
@@ -29,7 +30,7 @@ internal sealed class AgentCommandSession(
         IAgentRunRootProbe? rootProbe,
         Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory,
         Func<ServiceProvider>? unbudgetedCardResolutionServices,
-        Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory = null,
+        Func<AgentRunDeckRulings, IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory = null,
         Func<CategoryKnowledgeApiClientOptions, ServiceProvider>? apiRoleServices = null)
         : this(getEnvironment, stdin, clock, rootProbe, observationFactory,
             unbudgetedCardResolutionServices is null ? null : _ => unbudgetedCardResolutionServices(),
@@ -41,6 +42,20 @@ internal sealed class AgentCommandSession(
     private readonly string? _dataDir = getEnvironment("MTG_DATA_DIR");
     private readonly string? _inputDir = getEnvironment("DECKFLOW_AGENT_INPUT_DIR");
     private readonly bool _isSupervised = getEnvironment("DECKFLOW_AGENT_SUPERVISED") == "1";
+
+    internal async Task<object?> RulingAsync(Request request, string? inputName, CancellationToken cancellationToken = default)
+    {
+        using var services = BuildServices();
+        var handler = new AgentRulingSession(services.GetRequiredService<AgentRunStore>(), getEnvironment,
+            services.GetRequiredService<IAgentRunRootProbe>(), CreateRulingsStore);
+        return await handler.RunAsync(request.RunId!, stdin, _inputDir, inputName, cancellationToken);
+    }
+
+    /// <summary>Creates a rulings store using the command session clock.</summary>
+    private RulingsStore CreateRulingsStore(string folder) => new(folder, clock);
+
+    private AgentRunDeckRulings CreateDeckRulings(IServiceProvider services, AgentRunState state) =>
+        new(state.RunSpec.DeckName, getEnvironment, services.GetRequiredService<IAgentRunRootProbe>(), CreateRulingsStore);
 
     internal AgentRunState Open(string runId)
     {
@@ -482,22 +497,18 @@ internal sealed class AgentCommandSession(
         return AgentCommandReport.Finish(store, request.State, finalization, catalog, clock.GetUtcNow(), workflow);
     }
 
-    internal async Task<object?> ObserveAsync(Request request, string tool, Guid revisionId, string? role,
-        CancellationToken cancellationToken, string? against = null, string? swapInput = null, int? swapSeed = null)
+    internal async Task<object?> ObserveAsync(Request request, string tool, Guid revisionId, string? role, CancellationToken cancellationToken, string? against = null, string? inputName = null, int? swapSeed = null)
     {
-        request.RevisionId = revisionId;
         bool swapTest = tool == AgentObservationSession.SwapTest;
-        if (swapTest && string.IsNullOrWhiteSpace(swapInput))
-        {
-            throw new AgentCommandException("Use --input with swap-test.", AgentErrorCode.InvalidRunInput);
-        }
+        if (swapTest && string.IsNullOrWhiteSpace(inputName))
+            throw new AgentCommandException("swap-test requires --input with a variants file.", AgentErrorCode.InvalidRunInput);
+        if (!swapTest && inputName is not null)
+            throw new AgentCommandException("--input is supported only for swap-test.", AgentErrorCode.InvalidRunInput);
 
-        if (!swapTest && (swapInput is not null || swapSeed is not null))
-        {
-            throw new AgentCommandException(swapInput is not null ? "--input is supported only for swap-test."
-                : "--seed is supported only for swap-test.", AgentErrorCode.InvalidRunInput);
-        }
+        if (!swapTest && swapSeed is not null)
+            throw new AgentCommandException("--seed is supported only for swap-test.", AgentErrorCode.InvalidRunInput);
 
+        request.RevisionId = revisionId;
         if (tool is not (AgentObservationSession.CommanderCategories or AgentObservationSession.Discover
             or AgentObservationSession.Candidates or "spellbook" or AgentObservationSession.Goldfish)
             && !AgentObservationSession.IsDeckTool(tool))
@@ -570,9 +581,13 @@ internal sealed class AgentCommandSession(
             throw new AgentCommandException("The observation requires the current stored revision.", AgentErrorCode.StaleRevision);
         }
 
+        AgentSwapTestInput? swapInput = null;
         if (swapTest)
         {
             AgentSwapTestPreflight.CheckRun(state);
+            const string inputKind = "swap test";
+            swapInput = AgentCommandJson.Parse<AgentSwapTestInput>(
+                AgentCommandJson.ReadPreviewFile(_inputDir, inputName!, inputKind), inputKind);
         }
 
         using var services = BuildServices();
@@ -590,14 +605,18 @@ internal sealed class AgentCommandSession(
                 .CheckAnalyzeGoldfishEligibility(request.RunId!, state, revision));
         }
 
-        var swapPlan = swapTest ? AgentSwapTestPreflight.Check(AgentCommandJson.Parse<AgentSwapTestInput>(
-            AgentCommandJson.ReadPreviewFile(_inputDir, swapInput!, "swap test"), "swap test"), state, revision, catalog) : null;
-
         var dir = _dataDir!;
         var observation = observationFactory?.Invoke(store, request.RunId!, dir).ForRevision(revisionId)
             ?? AgentValidationComposition.CreateObservationSession(services, request.RunId!, dir, getEnvironment,
                 expectedRevisionId: revisionId, sealedFeatureFlags: state.RunSpec.ToolSettings.FeatureFlags);
         var source = KnowledgeSourceFor(state);
+        if (swapInput is not null)
+        {
+            var plan = AgentSwapTestPreflight.Check(swapInput, state, revision, catalog);
+            return AgentCommandException.Require(await observation.ObserveSwapTestAsync(
+                source, plan, revision, catalog, state.RunSpec.Mode, swapSeed ?? 1, cancellationToken));
+        }
+
         if (tool == AgentObservationSession.Candidates)
         {
             return AgentCommandException.Require(await observation.ObserveCandidatesAsync(
@@ -608,12 +627,6 @@ internal sealed class AgentCommandSession(
         {
             return AgentCommandException.Require(await observation.ObserveGoldfishAsync(
                 source, state, revision, goldfishSettings, cancellationToken));
-        }
-
-        if (swapPlan is not null)
-        {
-            return AgentCommandException.Require(await observation.ObserveSwapTestAsync(
-                source, swapPlan, revision, catalog, state.RunSpec.Mode, swapSeed ?? 1, cancellationToken));
         }
 
         var commanderNames = state.RunSpec.Commanders.OrderBy(commander => commander.Slot)
@@ -630,8 +643,11 @@ internal sealed class AgentCommandSession(
                 throw new AgentCommandException("The comparison deck has unresolved card names.", AgentErrorCode.InvalidRunInput);
             }
 
+            var deckRulings = tool == "cutlab"
+                ? CreateDeckRulings(services, state)
+                : null;
             return await observation.ObserveDeckToolAsync(source, tool, state.RunSpec.ToolSettings,
-                revision, comparison, catalog, commanderNames.FirstOrDefault(), cancellationToken);
+                revision, comparison, catalog, commanderNames.FirstOrDefault(), deckRulings, cancellationToken);
         }
 
         switch (tool)
@@ -761,14 +777,16 @@ internal sealed class AgentCommandSession(
     {
         var store = services.GetRequiredService<AgentRunStore>();
         catalog ??= ReadCatalog(store, request.State!);
+        var deckRulings = CreateDeckRulings(services, request.State!);
         return new AgentRevisionWorkflow(store, new AgentDeckValidator(catalog, catalog,
             () => AgentValidationComposition.ReadGameChangerList(services)), catalog.Names,
             goalEvidenceProducerFactory is null
                 ? new AgentCompositeGoalEvidenceProducer(
-                    new AgentRoleCountGoalProducer(store, PrivateDataDir()!, catalog.Names, clock),
+                    new AgentRoleCountGoalProducer(store, PrivateDataDir()!, catalog.Names, clock,
+                        deckRulings: deckRulings),
                     new AgentCastabilityGoalProducer(store, catalog.Names, clock, BuildCardResolutionServices),
                     new AgentBracketGoalProducer(PrivateDataDir()!, catalog.Names, clock))
-                : goalEvidenceProducerFactory());
+                : goalEvidenceProducerFactory(deckRulings));
     }
 
     private static AgentKnowledgeSource KnowledgeSourceFor(AgentRunState state) =>

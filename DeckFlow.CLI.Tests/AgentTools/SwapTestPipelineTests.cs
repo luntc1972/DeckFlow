@@ -5,7 +5,7 @@ using DeckFlow.CLI.AgentTools.Commands;
 using DeckFlow.Core.Goldfish;
 using DeckFlow.Core.Goldfish.Swaps;
 using DeckFlow.Web.Services.Goldfish;
-using DeckFlow.Core.Integration.Scryfall;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Fixture = DeckFlow.Core.Tests.AgentTools.GoldfishToolTests.Fixture;
 
@@ -13,16 +13,12 @@ namespace DeckFlow.Core.Tests.AgentTools;
 
 public sealed class SwapTestPipelineTests
 {
-    private static readonly ScryfallCard Candidate = new(
-        "Candidate Rock", "{1}", "Artifact", "{T}: Add {C}.", null, null, [], [], null, null, null,
-        ProducedMana: ["C"], Legalities: new Dictionary<string, string> { ["commander"] = "legal" });
-
     private static readonly SwapRequest Request = new("deck", null, [[new("Combo Piece", "Candidate Rock")]], []);
 
     [Fact]
     public async Task RunAsync_NoReadings_SkipsReadingFile()
     {
-        using var fixture = new Fixture { Candidate = Candidate, IncludeComboPiece = true };
+        using var fixture = new Fixture { Candidate = SwapTestFixtureData.Candidate, IncludeComboPiece = true };
         await using var host = fixture.BuildHost(Options(fixture));
         var withoutFile = await SwapTestPipeline.RunAsync(Request, 3, 1, new(), useSavedReadings: false, host, null, default);
         await File.WriteAllTextAsync(fixture.SavedPath, "invalid readings JSON");
@@ -38,7 +34,7 @@ public sealed class SwapTestPipelineTests
     public async Task RunAsync_CheckThrows_NoGamesRun()
     {
         var runner = new RecordingRunner();
-        using var fixture = new Fixture { Candidate = Candidate, IncludeComboPiece = true, SwapRunner = runner };
+        using var fixture = new Fixture { Candidate = SwapTestFixtureData.Candidate, IncludeComboPiece = true, SwapRunner = runner };
         await using var host = fixture.BuildHost(Options(fixture));
         var expected = new AgentToolInputException("Rejected prepared swap.");
 
@@ -52,7 +48,7 @@ public sealed class SwapTestPipelineTests
     [Fact]
     public async Task RunAsync_ReadingsHash_MatchesReadHash()
     {
-        using var fixture = new Fixture { Candidate = Candidate, IncludeComboPiece = true };
+        using var fixture = new Fixture { Candidate = SwapTestFixtureData.Candidate, IncludeComboPiece = true };
         await using var host = fixture.BuildHost(Options(fixture));
 
         string? missing = await RunAndCompareHashesAsync();
@@ -93,8 +89,8 @@ public sealed class SwapTestPipelineTests
     public async Task RunAsync_Utf16ReadingsFile_IsApplied()
     {
         const string line = "Mark the first signal.";
-        using var fixture = new Fixture { Candidate = Candidate, IncludeComboPiece = true, ComboOracleText = line };
-        await SaveApproximateReadingAsync(fixture, line);
+        using var fixture = new Fixture { Candidate = SwapTestFixtureData.Candidate, IncludeComboPiece = true, ComboOracleText = line };
+        await SwapTestFixtureData.SaveApproximateReadingAsync(fixture, line);
         string savedReadings = await File.ReadAllTextAsync(fixture.SavedPath);
         await File.WriteAllTextAsync(fixture.SavedPath, savedReadings, Encoding.Unicode);
 
@@ -111,8 +107,8 @@ public sealed class SwapTestPipelineTests
     public async Task RunAsync_CheckReceivesRequestedSwapBeforeReadingsAreApplied()
     {
         const string line = "Mark the first signal.";
-        using var fixture = new Fixture { Candidate = Candidate, IncludeComboPiece = true, ComboOracleText = line };
-        await SaveApproximateReadingAsync(fixture, line);
+        using var fixture = new Fixture { Candidate = SwapTestFixtureData.Candidate, IncludeComboPiece = true, ComboOracleText = line };
+        await SwapTestFixtureData.SaveApproximateReadingAsync(fixture, line);
         await using var host = fixture.BuildHost(Options(fixture));
 
         PreparedSwapTest? captured = null;
@@ -133,12 +129,13 @@ public sealed class SwapTestPipelineTests
         const string unmatchedLine = "Mark the second signal.";
         using var fixture = new Fixture
         {
-            Candidate = Candidate,
+            Candidate = SwapTestFixtureData.Candidate,
             IncludeComboPiece = true,
             ComboOracleText = line,
             IncludeUnknown = true,
+            ConfigureServices = services => services.AddScoped<ISwapTestRunner, SmallSwapTestRunner>(),
         };
-        await SaveApproximateReadingAsync(fixture, line);
+        await SwapTestFixtureData.SaveApproximateReadingAsync(fixture, line);
         string savedReadings = await File.ReadAllTextAsync(fixture.SavedPath);
         // Keep the current oracle hash so selection passes the reading to the applicator.
         await File.WriteAllTextAsync(fixture.SavedPath, savedReadings.Replace(line, unmatchedLine, StringComparison.Ordinal));
@@ -150,13 +147,6 @@ public sealed class SwapTestPipelineTests
             "Could not resolve 'Unknown Card'. It counts as a blank draw.",
             $"Combo Piece: expected one partly read or unread line matching \"{unmatchedLine}\". Found 0.",
         ], result.Warnings);
-    }
-
-    private static async Task SaveApproximateReadingAsync(Fixture fixture, string line)
-    {
-        string importPath = Path.Combine(fixture.DataDirectory, "import.json");
-        await File.WriteAllTextAsync(importPath, $"[{GoldfishToolTests.ApproximateReading(line)}]");
-        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 --ai-cards \"{importPath}\""));
     }
 
     private static AgentToolHostOptions Options(Fixture fixture) =>

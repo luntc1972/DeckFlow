@@ -40,5 +40,8 @@ public enum AgentWorkbenchOperation
     CompareRevisions,
 
     /// <summary>The <c>agent finish</c> operation.</summary>
-    Finish
+    Finish,
+
+    /// <summary>The <c>agent ruling</c> operation.</summary>
+    Ruling
 }

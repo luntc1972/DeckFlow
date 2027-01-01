@@ -85,7 +85,7 @@ internal static class SwapTestText
         return text.ToString();
     }
 
-    private static string PairedInterval(SwapTestMeasurementData.PairedEvidenceData paired) =>
+    private static string PairedInterval(SwapTestPairedEvidenceData paired) =>
         FormattableString.Invariant(
             $"95% paired interval {paired.LowerPercentagePoints:+0.##;-0.##;0} to {paired.UpperPercentagePoints:+0.##;-0.##;0} points over {paired.Games:N0} games");
 

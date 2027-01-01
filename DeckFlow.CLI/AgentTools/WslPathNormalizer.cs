@@ -1,3 +1,4 @@
+using DeckFlow.CLI.AgentTools.Rulings;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Content;
 
@@ -42,7 +43,7 @@ internal static class WslPathNormalizer
 
         foreach (var name in new[]
         {
-            "MTG_DATA_DIR", PrivateKbRoot.EnvironmentVariableName, "DECKFLOW_AGENT_INPUT_DIR", CategoryKnowledgeApiEnvironment.KeyFileEnvVar
+            "MTG_DATA_DIR", PrivateKbRoot.EnvironmentVariableName, "DECKFLOW_AGENT_INPUT_DIR", CategoryKnowledgeApiEnvironment.KeyFileEnvVar, RulingsFolderResolver.EnvironmentVariableName
         })
         {
             var value = get(name);

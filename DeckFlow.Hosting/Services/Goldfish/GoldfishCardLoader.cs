@@ -156,8 +156,11 @@ public sealed class GoldfishCardLoader(IDeckEntryLoader loader, IScryfallCardRes
         // CardNormalizer compares front faces, so compare each face separately for a complete name.
         var requestedFaces = SplitFaces(requestedName);
         var candidateFaces = SplitFaces(candidateName);
+        static string FaceKey(string face) =>
+            CardNormalizer.Normalize(AccentFold.Fold(face)).Replace(" ", string.Empty, StringComparison.Ordinal);
+
         return requestedFaces.Length == candidateFaces.Length
-            && requestedFaces.Zip(candidateFaces, CardNormalizer.EqualsIgnoringAccents).All(matches => matches);
+            && requestedFaces.Select(FaceKey).SequenceEqual(candidateFaces.Select(FaceKey));
     }
 
     /// <summary>Splits both supported double-faced card name separators and trims each face.</summary>

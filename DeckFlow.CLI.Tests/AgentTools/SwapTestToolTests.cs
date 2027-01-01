@@ -223,7 +223,7 @@ public sealed class SwapTestToolTests
             ComboOracleText = "Mark the first signal.\nMark the second signal.",
             SwapRunner = new ScreenOnlyRunner()
         };
-        await SaveApproximateReadingAsync(fixture);
+        await SwapTestFixtureData.SaveApproximateReadingAsync(fixture, "Mark the first signal.");
         Assert.Equal(0, await InvokeAsync(fixture, "--swap \"Combo Piece > Combo Piece\""));
         using var result = fixture.ReadResult();
         var trust = Data(result).GetProperty("trustCheck");
@@ -246,7 +246,7 @@ public sealed class SwapTestToolTests
             ComboOracleText = "Mark the first signal.",
             SwapRunner = new ScreenOnlyRunner()
         };
-        await SaveApproximateReadingAsync(fixture);
+        await SwapTestFixtureData.SaveApproximateReadingAsync(fixture, "Mark the first signal.");
         byte[] before = await File.ReadAllBytesAsync(fixture.SavedPath);
         File.SetLastWriteTimeUtc(fixture.SavedPath, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         var timestamp = File.GetLastWriteTimeUtc(fixture.SavedPath);
@@ -266,7 +266,7 @@ public sealed class SwapTestToolTests
             ComboOracleText = "Mark the first signal.",
             SwapRunner = new ScreenOnlyRunner()
         };
-        await SaveApproximateReadingAsync(fixture);
+        await SwapTestFixtureData.SaveApproximateReadingAsync(fixture, "Mark the first signal.");
         Assert.Equal(0, await InvokeAsync(fixture, "--swap \"Combo Piece > Combo Piece\" --no-ai-cards"));
         using var result = fixture.ReadResult();
         var card = Assert.Single(Data(result).GetProperty("trustCheck").GetProperty("swappedCards").EnumerateArray());
@@ -444,12 +444,10 @@ public sealed class SwapTestToolTests
         using var fixture = new Fixture
         {
             IncludeComboPiece = true,
-            Candidate = new(
-                "Candidate Rock", "{1}", "Artifact", "{T}: Add {C}.", null, null, [], [], null, null, null,
-                ProducedMana: ["C"], Legalities: new Dictionary<string, string> { ["commander"] = "legal" }),
+            Candidate = SwapTestFixtureData.Candidate,
             ComboOracleText = "Mark the first signal.\nMark the second signal.",
         };
-        await SaveApproximateReadingAsync(fixture);
+        await SwapTestFixtureData.SaveApproximateReadingAsync(fixture, "Mark the first signal.");
         string file = await WriteSwapsFileAsync(fixture, """
             {
               "swaps": ["Combo Piece > Candidate Rock", "Island > Island"],
@@ -511,14 +509,6 @@ public sealed class SwapTestToolTests
                     break;
             }
         }
-    }
-
-    private static async Task SaveApproximateReadingAsync(Fixture fixture)
-    {
-        string path = Path.Combine(fixture.DataDirectory, "import.json");
-        await File.WriteAllTextAsync(path, $"[{GoldfishToolTests.ApproximateReading("Mark the first signal.")}]");
-        Assert.Equal(0, await fixture.InvokeAsync($"--bracket 3 --ai-cards \"{path}\""));
-        Assert.True(File.Exists(fixture.SavedPath));
     }
 
     private static JsonElement Data(JsonDocument result) => result.RootElement.GetProperty("data");

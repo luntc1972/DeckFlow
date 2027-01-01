@@ -1,6 +1,7 @@
 @using DeckFlow.Core.Agent
 @using DeckFlow.Core.Agent.Workbench
 @using DeckFlow.Core.Knowledge
+@using DeckFlow.Core.Normalization
 @using DeckFlow.Studio.ViewModels.Agent
 @using DeckFlow.Studio.Services.Agent
 @using DeckFlow.Studio.Models.Agent
@@ -87,6 +88,10 @@
                     {
                         <p>@warning</p>
                     }
+                    @if (_restoredCardsFull)
+                    {
+                        <p role="status">@AvailableCardsEditor.FullListMessage</p>
+                    }
                     var legalityNotices = LegalityNotices.ToArray();
                     @if (legalityNotices.Length > 0)
                     {
@@ -142,6 +147,11 @@
                             <p>No imported candidate cards available.</p>
                         }
                     </fieldset>
+                    @if (Imported is { } availableSpec)
+                    {
+                        <AvailableCardsEditor @key="availableSpec" Spec="availableSpec" Draft="Draft"
+                                              OnChanged="NotifyDraftChangedAsync" OnBusyChanged="SetAvailableCardsBusy" />
+                    }
                 }
                 break;
             case 3:
@@ -149,10 +159,20 @@
                 <h3>Required constraints</h3>
                 <p>Unknown evidence does not establish compliance.</p>
                 <label>Game Changer cap <input class="form-control" type="number" min="0" @bind="Draft.GameChangerCap" @bind:event="oninput" @bind:after="NotifyDraftChangedAsync" /></label>
-                @foreach (var card in Imported?.InitialDeck.DistinctBy(card => card.CardId) ?? [])
+                <label>Find a card to protect
+                    <input class="form-control" type="search" @bind="_keepSearch" @bind:event="oninput" />
+                </label>
+                var keepSearch = AccentFold.Fold(_keepSearch.Trim());
+                var keepRows = Imported?.InitialDeck.DistinctBy(card => card.CardId)
+                    .Where(card => AccentFold.Fold(Name(card.CardId)).Contains(keepSearch, StringComparison.Ordinal)).ToArray() ?? [];
+                @foreach (var card in keepRows)
                 {
-                    <label><input class="form-check-input" type="checkbox" checked="@Draft.ProtectedCards.Contains(card.CardId)"
+                    <label @key="card.CardId"><input class="form-check-input" type="checkbox" checked="@Draft.ProtectedCards.Contains(card.CardId)"
                                   @onchange="e => Toggle(Draft.ProtectedCards, card.CardId, e)" /> Protect @Name(card.CardId)</label>
+                }
+                @if (keepSearch.Length > 0 && keepRows.Length == 0)
+                {
+                    <p role="status">No cards match.</p>
                 }
                 @foreach (var package in Imported?.Constraints.RequiredPackages ?? [])
                 {
@@ -222,7 +242,7 @@
                     <dt>Deck source</dt><dd>@AgentDisplayText.Format(Draft.SourceKind) · @(Imported is null ? "Import not available" : "Imported")</dd>
                     <dt>Imported deck</dt><dd>@(Imported is { } reviewed ? string.Join(", ", reviewed.Commanders.Select(commander => Name(commander.CardId))) : "Not available")</dd>
                     <dt>Mode and pool</dt><dd>@AgentDisplayText.Format(Draft.Mode) · @(Draft.Pool is { } pool ? AgentDisplayText.Format(pool) : "Choose a candidate pool") @(Draft.ApproveAllLegal ? "· Explicitly approved" : "")</dd>
-                    <dt>Approved cards</dt><dd>@(Draft.Pool == AgentPoolMode.ApprovedList ? SelectedNames(ApprovedCandidates) : "Not applicable")</dd>
+                    <dt>Approved cards</dt><dd>@(Draft.Pool == AgentPoolMode.ApprovedList ? ApprovedNames : "Not applicable")</dd>
                     <dt>Protected cards</dt><dd>@SelectedNames(Draft.ProtectedCards)</dd>
                     <dt>Required packages</dt><dd>@(Imported is { Constraints.RequiredPackages.Count: > 0 } spec ? string.Join(", ", spec.Constraints.RequiredPackages.Select(package => package.Id)) : "None imported")</dd>
                     @if (Draft.PackageCards.Count > 0)
@@ -250,7 +270,7 @@
                 }
                 @if (CanInitialize)
                 {
-                    <button type="button" class="btn btn-primary" disabled="@(InitializeHint is not null)"
+                    <button type="button" class="btn btn-primary wizard-advance" disabled="@(InitializeHint is not null)"
                             aria-describedby="@(InitializeHint is null ? null : "workbench-initialize-hint")" @onclick="InitializeAsync">Initialize run</button>
                     <DisabledControlHint Id="workbench-initialize-hint" Text="@InitializeHint" />
                 }
@@ -260,14 +280,14 @@
         <RunInitializeStatus Draft="Draft" OnOpenLibrary="OnOpenLibrary" OnLibraryCheck="RecordLibraryCheck" />
 
         <div class="wizard-navigation">
-            <button type="button" class="btn btn-outline-secondary" disabled="@Busy" aria-describedby="@BusyNavigationHintId" @onclick="OnCancel">Cancel</button>
+            <button type="button" class="btn btn-outline-secondary" disabled="@Busy" aria-describedby="@BusyNavigationHintId" @onclick="CancelAsync">Cancel</button>
             @if (_step > 1)
             {
                 <button type="button" class="btn btn-outline-secondary" disabled="@Busy" aria-describedby="@BusyNavigationHintId" @onclick="() => MoveToStepAsync(_step - 1)">Back</button>
             }
             @if (_step < 4)
             {
-                <button type="button" class="btn btn-primary" disabled="@(ContinueHint is not null)"
+                <button type="button" class="btn btn-primary wizard-advance" disabled="@(ContinueHint is not null)"
                         aria-describedby="@(ContinueHint is null ? null : "workbench-continue-hint")" @onclick="NextAsync">Continue</button>
                 <DisabledControlHint Id="workbench-continue-hint" Text="@ContinueHint" />
             }
@@ -341,7 +361,10 @@
 
     private int _step;
     private bool _callbackBusy;
-    private bool Busy => _callbackBusy || Draft.IsDrafting || IsInitializing;
+    private bool _availableCardsBusy;
+    private bool _restoredCardsFull;
+    private string _keepSearch = "";
+    private bool Busy => _callbackBusy || _availableCardsBusy || Draft.IsDrafting || IsInitializing;
     private bool IsInitializing => Draft.InitializePhase == AgentRunInitializePhase.Initializing;
     private bool _focusLegend;
     private ElementReference _legend;
@@ -351,6 +374,11 @@
 
     private Task MoveToStepAsync(int step)
     {
+        if (Busy)
+        {
+            return Task.CompletedTask;
+        }
+
         _step = step;
         _focusLegend = true;
         return OnStepChanged.InvokeAsync(step);
@@ -362,28 +390,35 @@
         if (_focusLegend)
         {
             _focusLegend = false;
-            try
-            {
-                await _legend.FocusAsync();
-            }
-            catch (JSDisconnectedException)
-            {
-                // Why: The circuit may disconnect before focus can be restored.
-            }
-            catch (JSException)
-            {
-                // Why: The browser may no longer be able to focus the legend.
-            }
-            catch (InvalidOperationException)
-            {
-                // Why: The renderer may no longer support interop.
-            }
-            catch (OperationCanceledException)
-            {
-                // Why: Renderer shutdown may cancel the focus request.
-            }
+            await FocusIfAvailableAsync(_legend);
         }
     }
+
+    internal static async Task FocusIfAvailableAsync(ElementReference element)
+    {
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // Why: The circuit may disconnect before focus can be restored.
+        }
+        catch (JSException)
+        {
+            // Why: The browser may no longer be able to focus the element.
+        }
+        catch (InvalidOperationException)
+        {
+            // Why: The renderer may no longer support interop.
+        }
+        catch (OperationCanceledException)
+        {
+            // Why: Renderer shutdown may cancel the focus request.
+        }
+    }
+
+    private void SetAvailableCardsBusy(bool busy) => _availableCardsBusy = busy;
 
     private AgentWorkbenchRunSpec? Imported => Draft.Import is { Outcome: AgentWorkbenchOutcome.Succeeded } result
         ? result.Value?.Spec : null;
@@ -404,12 +439,19 @@
 
     private IEnumerable<Guid> ApprovedCandidates => CandidateCards.Where(Draft.ApprovedCards.Contains);
 
+    private string ApprovedNames => JoinNames(ApprovedCandidates.Select(Name).Concat(Draft.AddedCards.Select(card => card.Name)));
+
     private bool HasProductionPermission => Draft.Permissions.Any(item => item.Provider == AgentProvider.ProductionCategories);
 
     private const string BusyHint = "Wait for the current request to finish.";
 
     private string? BusyNavigationHintId => !Busy ? null
-        : _step == 1 ? "workbench-draft-hint" : "workbench-initialize-hint";
+        : _step switch
+        {
+            1 => "workbench-draft-hint",
+            4 => "workbench-initialize-hint",
+            _ => "workbench-continue-hint"
+        };
 
     private string? DraftHint => Busy ? BusyHint
         : string.IsNullOrWhiteSpace(Draft.Source) ? "Enter a deck URL or decklist." : null;
@@ -447,7 +489,7 @@
         2 when Draft.Pool is null => "Choose a candidate pool to continue.",
         2 when Draft.Pool == AgentPoolMode.AllLegal && !Draft.ApproveAllLegal =>
             "Approve the all-legal card pool to continue.",
-        2 when Draft.Pool == AgentPoolMode.ApprovedList && !ApprovedCandidates.Any() =>
+        2 when Draft.Pool == AgentPoolMode.ApprovedList && Draft.AddedCards.Count == 0 && !ApprovedCandidates.Any() =>
             "Approve at least one candidate card to continue.",
         3 when Draft.GameChangerCap is < 0 => "Game Changer cap must be 0 or more.",
         3 when Draft.BracketFloor is < 1 or > 5 => "Bracket floor must be from 1 to 5.",
@@ -499,8 +541,11 @@
     private Task ClearImport()
     {
         Draft.ClearImport();
+        _keepSearch = "";
         return NotifyDraftChangedAsync();
     }
+
+    private Task CancelAsync() => Busy ? Task.CompletedTask : OnCancel.InvokeAsync();
 
     private Task NextAsync() => ContinueHint is not null
         ? Task.CompletedTask : MoveToStepAsync(_step + 1);
@@ -515,23 +560,39 @@
             return;
         }
 
+        _restoredCardsFull = false;
+        _keepSearch = "";
         var request = new AgentDraftRunSpecRequest { SourceKind = Draft.SourceKind, Source = Draft.Source };
         if (SetupCoordinator is { } setup)
         {
             // A restored draft can have selections even when its import was too large to save.
             var draft = Draft;
             var sourceVersion = draft.SourceVersion;
-            var protectedCards = draft.Import?.Outcome != AgentWorkbenchOutcome.Succeeded
+            var restoreSelections = draft.Import?.Outcome != AgentWorkbenchOutcome.Succeeded;
+            var protectedCards = restoreSelections
                 ? draft.ProtectedCards.ToArray() : [];
-            var approvedCards = draft.Import?.Outcome != AgentWorkbenchOutcome.Succeeded
+            var approvedCards = restoreSelections
                 ? draft.ApprovedCards.ToArray() : [];
+            var addedCards = restoreSelections
+                ? draft.AddedCards.ToArray() : [];
             await setup.DraftAsync(request);
             if (Draft == draft && draft.SourceVersion == sourceVersion + 1)
             {
-                draft.ProtectedCards.UnionWith(Imported is { } imported
-                    ? protectedCards.Intersect(imported.InitialDeck.Select(card => card.CardId)) : protectedCards);
-                draft.ApprovedCards.UnionWith(Imported is not null
-                    ? approvedCards.Intersect(CandidateCards) : approvedCards);
+                if (Imported is { } imported)
+                {
+                    draft.ProtectedCards.UnionWith(protectedCards.Intersect(imported.InitialDeck.Select(card => card.CardId)));
+                    draft.ApprovedCards.UnionWith(approvedCards.Intersect(CandidateCards));
+                    foreach (var card in addedCards)
+                    {
+                        _restoredCardsFull |= AgentAddedCardsSpec.Add(imported, draft, card) == AgentCardAddResult.Full;
+                    }
+                }
+                else
+                {
+                    draft.ProtectedCards.UnionWith(protectedCards);
+                    draft.ApprovedCards.UnionWith(approvedCards);
+                    draft.AddedCards.AddRange(addedCards);
+                }
             }
 
             if (SaveCompletedImport is { } saveImport)
@@ -559,8 +620,10 @@
 
     private string Name(Guid id) => Imported?.CanonicalCards.GetValueOrDefault(id)?.Name ?? id.ToString();
 
-    private string SelectedNames(IEnumerable<Guid> ids) =>
-        ids.Any() ? string.Join(", ", ids.Select(Name).Order()) : "None";
+    private string SelectedNames(IEnumerable<Guid> ids) => JoinNames(ids.Select(Name));
+
+    private static string JoinNames(IEnumerable<string> names) =>
+        string.Join(", ", names.Order()) is { Length: > 0 } joined ? joined : "None";
 
     private Task Toggle<T>(HashSet<T> values, T value, ChangeEventArgs change)
     {
@@ -603,7 +666,7 @@
 
     private AgentInitializeRunRequest BuildRequest(AgentWorkbenchRunSpec spec, AgentPoolMode pool) => new()
     {
-        Spec = spec with
+        Spec = (pool == AgentPoolMode.ApprovedList ? AgentAddedCardsSpec.Apply(spec, Draft.AddedCards) : spec) with
         {
             RunId = null,
             Mode = Draft.Mode,
@@ -612,6 +675,7 @@
             ApprovedPool = pool == AgentPoolMode.ApprovedList
                 ? [..spec.InitialDeck, ..CandidateCards.Where(id => Draft.ApprovedCards.Contains(id)
                     && !spec.InitialDeck.Any(card => card.CardId == id && card.Zone == AgentZone.MainDeck))
+                    .Concat(Draft.AddedCards.Select(card => card.CardId))
                     .Select(id => new AgentCardQuantity
                 {
                     CardId = id,

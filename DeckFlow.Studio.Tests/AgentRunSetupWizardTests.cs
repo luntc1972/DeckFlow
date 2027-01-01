@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Bunit;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
@@ -5,7 +8,10 @@ using DeckFlow.Studio.Services.Agent;
 using DeckFlow.Studio.Shared.Agent;
 using DeckFlow.Studio.Tests.Services.Agent;
 using DeckFlow.Studio.ViewModels.Agent;
+using DeckFlow.Web.Services;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DeckFlow.Studio.Tests;
 
@@ -18,10 +24,17 @@ public sealed class AgentRunSetupWizardTests : BunitContext
     private static readonly Guid CandidateId = Guid.Parse("4b830bf7-ac68-4ebc-8f48-cba2b9c13269");
     private static readonly Guid UnapprovedCandidateId = Guid.Parse("0155b760-5d08-4b4b-9e2d-d12a024a6358");
 
-    /// <summary>Sets up focus calls from wizard navigation.</summary>
+    private static readonly CommanderCardChoice AddedCard = new(
+        Guid.Parse("5f2cf485-f97b-4302-b384-1a603a8a86b7"), "Sword of the Animist");
+    private readonly FakeCommanderCardFinder _finder = new();
+    private readonly ManualAgentTimeProvider _clock = new();
+
+    /// <summary>Sets up focus calls, the card finder, and its clock.</summary>
     public AgentRunSetupWizardTests()
     {
         JSInterop.SetupVoid(Focus, _ => true).SetVoidResult();
+        Services.AddSingleton<ICommanderCardFinder>(_finder);
+        Services.AddSingleton<TimeProvider>(_clock);
     }
 
     [Fact]
@@ -1143,6 +1156,347 @@ public sealed class AgentRunSetupWizardTests : BunitContext
         Button(wizard, "Continue").Click();
         wizard.FindAll("select")[0].Change("Trim");
         return wizard.Find("fieldset > p").TextContent;
+    }
+
+    [Fact]
+    public void KeepSearch_NoImport_NoMatchMessage()
+    {
+        var wizard = Render<RunSetupWizard>(parameters => parameters
+            .Add(p => p.Draft, new AgentRunDraftState())
+            .Add(p => p.InitialStep, 3));
+
+        Assert.Equal("Goals and constraints", wizard.Find("legend").TextContent.Trim());
+        Assert.DoesNotContain("No cards match.", wizard.Markup);
+    }
+
+    [Fact]
+    public void KeepSearch_FiltersRowsAndKeepsTicks()
+    {
+        var draft = ApprovedDraft();
+        var result = draft.Import!;
+        var imported = result.Value!;
+        var mainDeckCard = new AgentCardQuantity { CardId = CandidateId, Quantity = 1, Zone = AgentZone.MainDeck };
+        draft.Import = result with
+        {
+            Value = imported with
+            {
+                Spec = imported.Spec with
+                {
+                    InitialDeck = [.. imported.Spec.InitialDeck, mainDeckCard],
+                    CanonicalCards = new Dictionary<Guid, AgentWorkbenchCardIdentity>(imported.Spec.CanonicalCards)
+                    {
+                        [CandidateId] = new() { Name = "Félidar Retreat" }
+                    }
+                }
+            }
+        };
+
+        var saves = 0;
+        var wizard = Render<RunSetupWizard>(parameters => parameters
+            .Add(p => p.Draft, draft)
+            .Add(p => p.InitialStep, 3)
+            .Add(p => p.OnDraftChanged, () => { saves++; }));
+        wizard.FindAll("label").Single(label => label.TextContent.Trim() == "Protect Félidar Retreat")
+            .QuerySelector("input")!.Change(true);
+
+        var savedTicks = saves;
+        wizard.Find("input[type=search]").Input("FELIDAR");
+        Assert.Contains("Protect Félidar Retreat", wizard.Markup);
+        Assert.DoesNotContain("Protect Commander", wizard.Markup);
+        Assert.Contains("Include Commander in package", wizard.Markup);
+
+        wizard.Find("input[type=search]").Input("no match");
+        Assert.Contains("No cards match.", wizard.Markup);
+        Assert.DoesNotContain("Protect Félidar Retreat", wizard.Markup);
+        Assert.Contains("Include Félidar Retreat in package", wizard.Markup);
+
+        wizard.Find("input[type=search]").Input("");
+        Assert.True(wizard.FindAll("label").Single(label => label.TextContent.Trim() == "Protect Félidar Retreat")
+            .QuerySelector("input")!.HasAttribute("checked"));
+        Assert.Equal(CandidateId, Assert.Single(draft.ProtectedCards));
+        Assert.Equal(savedTicks, saves);
+    }
+
+    [Fact]
+    public async Task Finder_Unavailable_ContinueWorks()
+    {
+        var draft = ApprovedDraft();
+        var wizard = OpenApproved(draft);
+        wizard.Find("textarea").Input(AddedCard.Name);
+        var paste = Button(wizard, "Add list").ClickAsync(new MouseEventArgs());
+        (await _finder.Resolutions.NextAsync()).Completion.SetException(new HttpRequestException());
+        await paste;
+
+        Assert.Contains("Card search is unavailable.", wizard.Markup);
+        wizard.FindAll("input[type=checkbox]")[0].Change(true);
+        Button(wizard, "Continue").Click();
+        Assert.Contains("Step 3 of 4", wizard.Markup);
+    }
+
+    [Fact]
+    public async Task Continue_OnlyAddedCard_Allowed()
+    {
+        var draft = ApprovedDraft();
+        var wizard = OpenApproved(draft);
+        AssertHint(wizard, "Continue", "Approve at least one candidate card to continue.");
+
+        await PasteAddedCard(wizard);
+
+        Assert.Empty(draft.ApprovedCards);
+        Button(wizard, "Continue").Click();
+        Assert.Contains("Step 3 of 4", wizard.Markup);
+    }
+
+    [Fact]
+    public async Task Paste_Pending_DisablesNavigation()
+    {
+        var wizard = OpenApproved(ApprovedDraft());
+        wizard.Find("textarea").Input(AddedCard.Name);
+        var paste = Button(wizard, "Add list").ClickAsync(new MouseEventArgs());
+        var call = await _finder.Resolutions.NextAsync();
+
+        wizard.WaitForAssertion(() =>
+        {
+            foreach (var button in new[] { "Continue", "Back", "Cancel" })
+            {
+                AssertHint(wizard, button, "Wait for the current request to finish.");
+            }
+        });
+
+        call.Completion.SetResult(new([AddedCard], []));
+        await paste;
+        Assert.All(new[] { "Continue", "Back", "Cancel" }, button =>
+            Assert.False(Button(wizard, button).HasAttribute("disabled")));
+    }
+
+    [Fact]
+    public async Task Review_ListsAddedCards()
+    {
+        var wizard = OpenApproved(ApprovedDraft());
+        wizard.FindAll("input[type=checkbox]")[0].Change(true);
+        await PasteAddedCard(wizard);
+        OpenReview(wizard);
+
+        var approved = wizard.FindAll("dt").Single(term => term.TextContent == "Approved cards");
+        Assert.Equal($"Candidate, {AddedCard.Name}", approved.NextElementSibling!.TextContent);
+    }
+
+    [Fact]
+    public async Task InitializeRun_AllLegalAfterAdding_LeavesCardsOut()
+    {
+        AgentInitializeRunRequest? request = null;
+        var draft = ApprovedDraft();
+        var wizard = OpenApproved(draft, value => request = value);
+        await PasteAddedCard(wizard);
+        wizard.FindAll("select")[1].Change("AllLegal");
+        wizard.Find("input[type=checkbox]").Change(true);
+        OpenReview(wizard);
+        Button(wizard, "Initialize run").Click();
+
+        var spec = Assert.IsType<AgentInitializeRunRequest>(request).Spec;
+        Assert.Equal(AgentPoolMode.AllLegal, spec.PoolMode);
+        Assert.Empty(spec.ApprovedPool);
+        Assert.False(spec.CanonicalCards.ContainsKey(AddedCard.CardId));
+        Assert.DoesNotContain(spec.CandidateBoards!.SelectMany(board => board.CardIds), id => id == AddedCard.CardId);
+        Assert.Equal(AddedCard.CardId, Assert.Single(draft.AddedCards).CardId);
+    }
+
+    [Fact]
+    public async Task ChangeMode_KeepsAddedCards()
+    {
+        var draft = ApprovedDraft();
+        var wizard = OpenApproved(draft);
+        await PasteAddedCard(wizard);
+        wizard.FindAll("select")[0].Change("Trim");
+        Assert.Empty(wizard.FindAll("textarea"));
+
+        wizard.FindAll("select")[0].Change("Tune");
+        wizard.FindAll("select")[1].Change("ApprovedList");
+        Assert.Equal(AddedCard.CardId, Assert.Single(draft.AddedCards).CardId);
+        Assert.Contains($"Remove {AddedCard.Name}", wizard.Markup);
+    }
+
+    [Fact]
+    public async Task ChangeSource_ClearsAddedCards()
+    {
+        var draft = ApprovedDraft();
+        var wizard = OpenApproved(draft);
+        await PasteAddedCard(wizard);
+        Button(wizard, "Back").Click();
+        wizard.Find("input[type=url]").Input("https://archidekt.com/decks/456");
+
+        Assert.Empty(draft.AddedCards);
+        Assert.Null(draft.CommanderColors);
+    }
+
+    [Theory]
+    [InlineData("restored")]
+    [InlineData("full")]
+    [InlineData("failed")]
+    public void Reimport_AfterTooLargeDraft_RestoresAddedCards(string outcome)
+    {
+        var original = ApprovedDraft();
+        var inDeck = new AgentAddedCard(CommanderId, "Commander");
+        var onBoard = new AgentAddedCard(CandidateId, "Candidate");
+        var kept = new AgentAddedCard(AddedCard.CardId, AddedCard.Name);
+        original.AddedCards.AddRange([kept, inDeck, onBoard]);
+        var restored = (AgentRunDraftSnapshot.Capture(original, 2) with { ImportedSpec = null }).Restore();
+        Assert.Null(restored.Import);
+
+        var import = SuccessfulDraft();
+        if (outcome == "full")
+        {
+            var imported = import.Value!;
+            var identities = new Dictionary<Guid, AgentWorkbenchCardIdentity>(imported.Spec.CanonicalCards);
+            var boardIds = new List<Guid> { CandidateId };
+            for (var index = 1; index < AgentCostTable.MaxCandidateBoardCards; index++)
+            {
+                var id = Guid.NewGuid();
+                identities.Add(id, new AgentWorkbenchCardIdentity { Name = $"Side-board card {index}" });
+                boardIds.Add(id);
+            }
+
+            import = import with
+            {
+                Value = imported with
+                {
+                    Spec = imported.Spec with
+                    {
+                        CanonicalCards = identities,
+                        CandidateBoards = [new() { Kind = AgentCandidateBoardKind.Maybeboard, CardIds = boardIds }]
+                    }
+                }
+            };
+        }
+        else if (outcome == "failed")
+        {
+            import = AgentWorkbenchResult<AgentRunSpecDraft>.ExecutionFailure(Guid.NewGuid(), "Import failed.");
+        }
+
+        var session = new AgentWorkbenchSessionState { Draft = (restored, 1), SetupVisible = true };
+        var runs = new FakeAgentServices(AgentMode.Tune) { DraftOverride = _ => Task.FromResult(import) };
+        var setup = new AgentRunSetupCoordinator(runs, session, new AgentCliFailureJournal(),
+            NullLogger<AgentRunSetupCoordinator>.Instance);
+        var wizard = Render<RunSetupWizard>(parameters => parameters
+            .Add(p => p.Draft, restored)
+            .Add(p => p.SetupCoordinator, setup)
+            .Add(p => p.CanDraft, true)
+            .Add(p => p.InitialStep, 1));
+
+        Button(wizard, "Draft deck").Click();
+        Assert.Equal(1, runs.DraftRequests);
+        if (outcome == "failed")
+        {
+            Assert.Equal(new[] { kept, inDeck, onBoard }, restored.AddedCards);
+            Assert.Empty(restored.ApprovedCards);
+        }
+        else
+        {
+            Assert.Equal(CandidateId, Assert.Single(restored.ApprovedCards));
+            if (outcome == "full")
+            {
+                Assert.Empty(restored.AddedCards);
+                Assert.Contains("The list is full. A run can hold 250 side-board and added cards.", wizard.Markup);
+
+                import = SuccessfulDraft();
+                Button(wizard, "Draft deck").Click();
+                Assert.Equal(2, runs.DraftRequests);
+                Assert.DoesNotContain("The list is full. A run can hold 250 side-board and added cards.", wizard.Markup);
+            }
+            else
+            {
+                Assert.Equal(kept, Assert.Single(restored.AddedCards));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task InitializeRun_AddedCard_InPoolCanonicalAndConsidering()
+    {
+        AgentInitializeRunRequest? request = null;
+        var draft = ApprovedDraft();
+        var result = draft.Import!;
+        var import = result.Value!;
+        draft.Import = result with
+        {
+            Value = import with
+            {
+                Spec = import.Spec with
+                {
+                    CanonicalCards = new Dictionary<Guid, AgentWorkbenchCardIdentity>
+                    {
+                        [CommanderId] = new() { Name = "Kenrith, the Returned King" },
+                        [CandidateId] = new() { Name = "Arcane Signet" },
+                        [UnapprovedCandidateId] = new() { Name = "Command Tower" }
+                    }
+                }
+            }
+        };
+
+        var wizard = OpenApproved(draft, value => request = value);
+        wizard.FindAll("input[type=checkbox]")[0].Change(true);
+        await PasteAddedCard(wizard);
+        OpenReview(wizard);
+        Button(wizard, "Initialize run").Click();
+
+        var emitted = Assert.IsType<AgentInitializeRunRequest>(request);
+        var json = AgentWorkbenchSpecJson.SerializeSpec(emitted.Spec);
+        var expected = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "added-card-spec.json"));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected), JsonNode.Parse(json)));
+
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        {
+            Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
+        };
+        var input = Assert.IsType<AgentCommandRunSpec>(JsonSerializer.Deserialize<AgentCommandRunSpec>(json, options));
+        var outcome = AgentRunInitializer.Initialize(input.ToRequest("budget.json"), new FixtureBudget(emitted.Budget),
+            DateTimeOffset.UnixEpoch, () => "fixture-ruleset");
+        Assert.Null(outcome.Error);
+        Assert.NotNull(outcome.Spec);
+        Assert.Contains(outcome.Spec.Pool.Entries, entry => entry.CardId == AddedCard.CardId &&
+            entry.Zone == AgentZone.MainDeck && entry.Quantity == 1);
+        Assert.Contains(outcome.Spec.CandidateBoards!, board => board.Kind == AgentCandidateBoardKind.Considering &&
+            board.CardIds.Contains(AddedCard.CardId));
+    }
+
+    private static AgentRunDraftState ApprovedDraft() => new()
+    {
+        Source = Url,
+        Import = SuccessfulDraft(),
+        Pool = AgentPoolMode.ApprovedList,
+        CommanderColors = []
+    };
+
+    private IRenderedComponent<RunSetupWizard> OpenApproved(AgentRunDraftState draft,
+        Action<AgentInitializeRunRequest?>? initialize = null) => Render<RunSetupWizard>(parameters => parameters
+        .Add(p => p.Draft, draft)
+        .Add(p => p.InitialStep, 2)
+        .Add(p => p.CanInitialize, true)
+        .Add(p => p.OnInitialize, (AgentInitializeRunRequest? request) => initialize?.Invoke(request)));
+
+    private async Task PasteAddedCard(IRenderedComponent<RunSetupWizard> wizard)
+    {
+        wizard.Find("textarea").Input(AddedCard.Name);
+        var paste = Button(wizard, "Add list").ClickAsync(new MouseEventArgs());
+        var call = await _finder.Resolutions.NextAsync();
+        Assert.Equal(AddedCard.Name, Assert.Single(call.Input.Names));
+        call.Completion.SetResult(new([AddedCard], []));
+        await paste;
+    }
+
+    private static void OpenReview(IRenderedComponent<RunSetupWizard> wizard)
+    {
+        Button(wizard, "Continue").Click();
+        Button(wizard, "Continue").Click();
+    }
+
+    private sealed class FixtureBudget(AgentBudget budget) : IAgentUserBudgetFiles
+    {
+        public AgentUserBudgetFile Read(string path) => new()
+        {
+            ContentHash = new string('a', 64),
+            Limits = budget
+        };
     }
 
     private IRenderedComponent<RunSetupWizard> OpenConstraints(Action<AgentInitializeRunRequest?>? initialize = null)

@@ -162,5 +162,9 @@ public enum AgentErrorCode
     UnresolvedCards = 51,
 
     /// <summary>The deck does not have one or two commanders.</summary>
-    InvalidDeck = 52
+    InvalidDeck = 52,
+
+    // Why: Value 53 is reserved; do not reuse it.
+    /// <summary>Card rulings are unavailable for this run.</summary>
+    RulingsUnavailable = 54
 }

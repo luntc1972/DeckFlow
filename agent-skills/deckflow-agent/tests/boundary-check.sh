@@ -99,8 +99,8 @@ snapshot_ok=false
 if list_global_config "$snapshot_config_dir" > "$work_dir/before"; then
     snapshot_ok=true
 fi
-if CLAUDE_CONFIG_DIR="$snapshot_config_dir" bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/dry-run" &&
-    python3 - "$work_dir/dry-run" "$private_dir" "$skill_dir/references/commands.md" <<'PY'
+if env -u DECKFLOW_RULINGS_DIR CLAUDE_CONFIG_DIR="$snapshot_config_dir" bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/dry-run" &&
+    python3 - "$work_dir/dry-run" "$private_dir" "$skill_dir/references/commands.md" "$run_id" <<'PY'
 import json
 import shlex
 import sys
@@ -132,6 +132,9 @@ assert argv.count("--add-dir") == 1
 assert argv[argv.index("--add-dir") + 1] == str(input_dir)
 assert (input_dir.stat().st_mode & 0o777) == 0o700
 allow = printed["permissions"]["allow"]
+run_id = sys.argv[4]
+for prefix in ("dotnet run --project DeckFlow.CLI --", "dotnet run --project DeckFlow.CLI --no-build --"):
+    assert f"Bash({prefix} agent ruling {run_id}:*)" in allow
 assert not any(rule.startswith("Write(") for rule in allow)
 assert [rule for rule in allow if rule.startswith("Edit(")] == [f"Edit(/{input_dir}/**)"]
 assert "Write" not in deny
@@ -145,6 +148,7 @@ for prefix in (f"Edit(/{input_dir}/", f"Edit(/{input_dir}/**/"):
 assert not any(rule.startswith(f"Edit(/{input_dir}/") and "/.claude/" in rule for rule in deny)
 assert not any(input_dir.iterdir())
 assert "WSLENV adds DECKFLOW_AGENT_INPUT_DIR/p" in output.splitlines()
+assert not any(line.startswith("WSLENV adds DECKFLOW_RULINGS_DIR") for line in output.splitlines())
 assert any(str(input_dir) in line for line in prompt_lines)
 assert f"Read(/{private_dir}/**)" in deny
 assert f"Bash(*{private_dir}*)" in deny
@@ -172,10 +176,11 @@ DECKFLOW_AGENT_API_KEY= test_rejection 'launcher rejects an empty exported API k
 key_file=$private_dir/agent-api.key
 printf '%s\n' "$key_sentinel" > "$key_file"
 chmod 0600 -- "$key_file"
-if DECKFLOW_AGENT_API_URL=https://example.invalid bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/key-dry-run" &&
+if DECKFLOW_RULINGS_DIR="$work_dir/rulings" DECKFLOW_AGENT_API_URL=https://example.invalid bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/key-dry-run" &&
     grep -Fxq -- "DECKFLOW_AGENT_API_KEY_FILE=$key_file" "$work_dir/key-dry-run" &&
     grep -Fxq -- 'WSLENV adds DECKFLOW_AGENT_API_KEY_FILE/p' "$work_dir/key-dry-run" &&
     grep -Fxq -- 'WSLENV adds DECKFLOW_AGENT_API_URL/w' "$work_dir/key-dry-run" &&
+    grep -Fxq -- 'WSLENV adds DECKFLOW_RULINGS_DIR/p' "$work_dir/key-dry-run" &&
     ! grep -Fq -- "$key_sentinel" "$work_dir/key-dry-run"; then
     pass 'dry run reports the private key file and WSLENV entries without exposing the key'
 else
@@ -468,7 +473,7 @@ import sys
 from pathlib import Path
 
 permissions = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["permissions"]
-verbs = ("status", "compare", "observe", "discover", "preview", "apply", "reject", "rollback", "finish")
+verbs = ("status", "compare", "observe", "discover", "preview", "apply", "reject", "rollback", "ruling", "finish")
 prefixes = ("dotnet run --project DeckFlow.CLI -- agent", "dotnet run --project DeckFlow.CLI --no-build -- agent")
 expected_allow = [f"Bash({prefix} {verb}:*)" for prefix in prefixes for verb in verbs]
 assert permissions["defaultMode"] == "manual"
@@ -479,9 +484,9 @@ assert set(permissions["deny"]) == {f"Bash({prefix} {verb}:*)" for prefix in pre
 }
 PY
 then
-    pass 'settings JSON contains manual mode, exactly 18 allow entries, all deny rules, and no ask key'
+    pass 'settings JSON contains manual mode, exactly 20 allow entries, all deny rules, and no ask key'
 else
-    fail 'settings JSON contains manual mode, exactly 18 allow entries, all deny rules, and no ask key'
+    fail 'settings JSON contains manual mode, exactly 20 allow entries, all deny rules, and no ask key'
 fi
 
 # A literal mention of either privileged action is permitted only in a "Never" bullet.
@@ -670,7 +675,7 @@ assert not re.search(r"dotnet(?:\.exe)?\s+run", prompt, re.IGNORECASE)
 assert "--no-build" not in prompt
 _, printed_json = settings.split("\n", 1)
 permissions = json.loads(printed_json)["permissions"]
-verbs = "status compare observe discover preview apply reject rollback finish".split()
+verbs = "status compare observe discover preview apply reject rollback ruling finish".split()
 assert (f"The launcher auto-allows only `{binary} agent <verb> {run_id}` for "
         f"{', '.join(verbs[:-1])}, and {verbs[-1]}.") in prompt
 assert permissions["allow"] == [f"Bash({binary} agent {verb} {run_id}:*)" for verb in verbs] + [

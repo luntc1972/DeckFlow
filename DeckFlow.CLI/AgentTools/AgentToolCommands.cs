@@ -33,6 +33,9 @@ internal static class AgentToolCommands
         command.AddCommand(BracketTool.Create(context));
         command.AddCommand(GoldfishTool.Create(context));
         command.AddCommand(SwapTestTool.Create(context));
+        command.AddCommand(RulingSaveTool.Create(context));
+        command.AddCommand(RulingListTool.Create(context));
+        command.AddCommand(RulingRemoveTool.Create(context));
         return command;
     }
 

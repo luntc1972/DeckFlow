@@ -39,6 +39,6 @@ public enum AgentObservationTool
     /// <summary>The <c>goldfish</c> tool.</summary>
     Goldfish,
 
-    /// <summary>Compares candidate swaps on a saved deck revision.</summary>
+    /// <summary>The <c>swap-test</c> tool.</summary>
     SwapTest
 }

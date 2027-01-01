@@ -2,7 +2,7 @@
 
 From the repository root, prefix each command below with `dotnet run --project DeckFlow.CLI --` or `dotnet run --project DeckFlow.CLI --no-build --`. The executable command forms come from `DeckFlow.CLI/Agent/AgentCommands.cs` (`Configure`). `agent <verb> --help` currently returns only the generic verb list, so use this file as the argument reference.
 
-On Windows, the CLI accepts WSL mount paths in arguments, including `--option=value`, and in `MTG_DATA_DIR`, `DECKFLOW_KB_ROOT`, `DECKFLOW_AGENT_INPUT_DIR`, and `DECKFLOW_AGENT_API_KEY_FILE`. It converts `/mnt/<drive>` or `/mnt/<drive>/...` to an uppercase drive letter and a path with backslashes. For example, `/mnt/c/decks/spec.json` becomes `C:\decks\spec.json`. The mount name must be exactly one ASCII letter. Other values are passed through as written. Examples include `/mnt/cc/x`, `/mntx/c`, `/home/user`, `mnt/c/x`, Windows paths, URLs, `-`, and empty values. WSL path conversion only runs on Windows. The CLI preserves every argument to `agent reject` so a rationale beginning with a mount path stays literal. The `agent preview --input` option requires a plain file name, and Windows run roots must still be on local fixed NTFS.
+On Windows, the CLI accepts WSL mount paths in arguments, including `--option=value`, and in `MTG_DATA_DIR`, `DECKFLOW_KB_ROOT`, `DECKFLOW_AGENT_INPUT_DIR`, `DECKFLOW_AGENT_API_KEY_FILE`, and `DECKFLOW_RULINGS_DIR`. It converts `/mnt/<drive>` or `/mnt/<drive>/...` to an uppercase drive letter and a path with backslashes. For example, `/mnt/c/decks/spec.json` becomes `C:\decks\spec.json`. The mount name must be exactly one ASCII letter. Other values are passed through as written. Examples include `/mnt/cc/x`, `/mntx/c`, `/home/user`, `mnt/c/x`, Windows paths, URLs, `-`, and empty values. WSL path conversion only runs on Windows. The CLI preserves every argument to `agent reject` so a rationale beginning with a mount path stays literal. The `--input` option for `agent preview` and `agent ruling` requires a plain file name, and Windows run roots must still be on local fixed NTFS.
 
 All Linux invocations that open or create an agent run store require its data directory to be on a supported filesystem, whether the CLI runs from source or as the published binary. Under WSL, use a supported Linux filesystem because Windows-drive mounts such as `/mnt/c` are rejected. See “Native Linux run storage” in the Deckbuilding agent guide (`docs/agent-deckbuilding.md`).
 
@@ -18,6 +18,7 @@ agent preview <runId> [--input <file-name>]
 agent apply <runId> <previewId>
 agent reject <runId> <previewId> <rationale>
 agent rollback <runId> <expectedCurrentRevisionId> <targetRevisionId> [--authorization <path>]
+agent ruling <runId> [--input <name>]
 agent finish <runId>
 ```
 
@@ -178,6 +179,43 @@ An eligible tune or analyze preview can resolve added card IDs missing from the 
 
 Catalog legality and color identity come from the card resolved by Scryfall ID. If either field is missing, the name lookup can fill it only when the response matches the exact full card name. With `DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP=off` (also `false`, `0`, `no`, or `disabled`), the name lookup is disabled. The catalog still uses fields present in the ID response, and missing fields stay missing. If legality facts remain unavailable, preview drops the added card from its catalog extension and reports `RevisionEvidenceMissing`. Init keeps the card with unknown legality.
 
+## Card rulings
+
+`agent ruling <runId>` reads one JSON object from stdin or from `--input <name>` in `DECKFLOW_AGENT_INPUT_DIR`, using the same input rules as preview.
+
+- `{"action":"list"}` accepts no other members. The reply gives the run's deck name or null, and that deck's rulings with card names, roles added and removed, save times, whether each came from an every-deck ruling, and reasons under `untrusted.reason`. For an unnamed run, the list is empty and `note` explains why. For a named run, `note` is null.
+- `{"action":"save","cardId":"<id from status decklist>","scope":"deck","add":["draw"],"remove":[],"reason":"I use this card for repeatable draw."}` requires every member. The card must be in the current decklist. Supply role keys in `add` and `remove`. Write the reason yourself as one plain line of at most 300 characters about the card's role. Never include deck text or copy CLI output into it.
+
+Scope `deck` saves for the run's deck and requires a deck name. Scope `all` adds an every-deck suggestion to the owner's waiting list and also saves for the run's deck if named. The owner decides later whether to make the suggestion live. Only the owner can remove a ruling with `tool ruling-remove`. A ruling saved for the run's deck shows in the next `agent observe <runId> cutlab`. After a save that changes the roles saved for the deck, the next observation never returns a result computed with the old roles. A save that changes only the reason does not force a fresh run.
+
+The observation reply includes a `rulings` member. It is `null` for an unnamed run. For a named run it includes the following members.
+
+- `used` is `true` when the saved rulings were read, even if none is saved, and `false` when they could not be read.
+- `problem` is `null` when `used` is `true`. Otherwise it is one of these sentences.
+  - "Saved card rulings were not used: no rulings folder is set."
+  - "Saved card rulings were not used: the rulings folder cannot be used."
+  - "Saved card rulings were not used: the rulings file could not be read."
+- `savedCount` is the number of rulings saved for the deck. It is 0 when `used` is `false`.
+- `applied` lists the rulings that took effect. Each row has `cardName`, `add`, `remove` and `reportedRoles`.
+- `notApplied` lists the rulings that did not take effect. Each row has `cardName`, `add`, `remove`, `reportedRoles`, `reason` (`commander`, `not-in-deck`, `no-roles`, `no-trigger-family`, `interaction-conflict` or `changed-by-cut-lab`), `explanation`, `missingAdds` and `remainingRemoves`.
+- `outsideCatalogCount` counts saved rulings for cards outside the run's card catalog. These rulings get no row.
+
+When `used` is `false`, the observation is otherwise normal and the roles are computed without rulings. Continue and include the `problem` sentence in your final summary to the owner. Role counts measured while rulings cannot be read use no rulings. An earlier role count stays as measured until the goal is measured again. The goal has no field for this. Say in your final summary that rulings could not be read and that role counts measured during that time used no rulings. The observation reply never shows the rulings folder path, the deck name or the reason written for a ruling. Use `agent ruling <runId>` with `{"action":"list"}` to read the saved reasons.
+
+The save reply includes the following members.
+
+- `saveId` identifies the save.
+- `cardId` and `cardName` identify the card from the current decklist.
+- `add` and `remove` list the role keys to add and remove.
+- `scope` is `deck` or `all`.
+- `deckName` is the run's deck name or null.
+- `savedToWaitingList` and `savedToDeck` indicate where the ruling was saved.
+- `replacedDeckRuling` indicates whether the save replaced a ruling for this card in the run's deck.
+- `firstRulingForDeck` indicates whether this was the first ruling saved for the run's deck.
+- `untrusted.reason` contains the submitted reason.
+
+The owner can name the run's deck with `tool draft-run-spec --deck-name <name>` using lowercase letters and digits joined by single hyphens, up to 64 characters. An unnamed run can only send every-deck suggestions. The owner supplies the full local path of an existing rulings folder outside any Git checkout through `DECKFLOW_RULINGS_DIR`.
+
 ## Preview package verification
 
 When a required package needs Spellbook evidence, preview checks the candidate automatically. If it needs fresh evidence and the run permits it, preview makes one Spellbook observation for the candidate. It attaches usable evidence to the stored preview for the apply gate. Outside Analyze, `observe spellbook` refuses a candidate that is not the current stored revision.
@@ -260,7 +298,7 @@ If the deadline passes during the check, preview returns `DeadlineExpired` witho
 - In Tune, a proposal that adds the missing cards of a required package counts as progress by itself. The new deck must hold the package's exact cards and pass package verification, including any required Spellbook evidence. If the package has a RequiredPackage goal, that goal's sealed priority is weighed against regressions within tolerance. If it has none, any regression in another goal blocks the proposal unless another goal improves at a higher priority. A proposal that leaves any required package incomplete is refused, so complete all of them in the same proposal.
 - Preview and import automatically measure sealed RoleCount, Castability, and Bracket goals when a producer and Observation capacity are available. Measurements cover the baseline and candidate and cost one Observation total. Bracket measurement has its own nested-request allowance, separate from the allowance shared by RoleCount and Castability. RoleCount and Castability reuse complete card facts already pinned to the run across deck versions and resolve missing facts as needed. DeckCount and RequiredPackage use built-in evaluation. An exhausted Observation budget leaves unavailable measurements Unknown and still permits preview and import when their other requirements are met.
 - If a later measurement is omitted, an earlier measurement is reused only when its recorded deck checksum matches the current revision. The goal reason identifies the reuse, the original measurement timestamp, and the later omission reason.
-- RoleCount supports Cut Lab scorable roles except `wincons` and uses local category knowledge. The sealed `analysis.cut-lab.oracle-tag-roles` flag enables roles from the bundled oracle-tag index, and evidence records the enabled state and any loaded index’s role content hash. `agent init` rejects RoleCount goals with `UnsupportedGoal` unless the knowledge source is `local`.
+- RoleCount supports Cut Lab scorable roles except `wincons` and uses local category knowledge. In a run with a deck name, the count applies the deck's saved rulings using the same rules as Cut Lab. The sealed `analysis.cut-lab.oracle-tag-roles` flag enables roles from the bundled oracle-tag index, and evidence records the enabled state and any loaded index’s role content hash. `agent init` rejects RoleCount goals with `UnsupportedGoal` unless the knowledge source is `local`. A ruling saved after a goal was measured applies the next time the goal is measured. Preview the same change again after the rulings change, including when the goal is `Unknown` with the reason “Baseline and candidate have incompatible source fingerprints.” The new measurement costs one Observation. A repeated preview can measure again only when its base is the run's current revision. In an analyze run, a refinement based on another stored version keeps its earlier count after a rulings change. Once its base is measured again under the new rulings, the refinement shows `Unknown` for the same reason and `compare` reports it as not comparable. Repeating its preview does not clear this. Save rulings before creating versions in an analyze run. With no Observations left, a repeated preview returns the stored count unchanged. On a finished run, nothing is measured again. `apply` and `finish` use the stored count.
 - Castability measures mean on-curve cast percentage. It excludes X-cost cards, spells without a printed mana cost, spells with board-scaled costs that the mana-base analyzer leaves unscored, and cards the user marked `Never` or `Conditional` in sealed intent. A printed `{0}` counts as a mana cost.
 - Bracket goals are soft only and use the Count unit. They measure the deck’s Commander bracket floor tier (1–5). A provisional floor, unavailable combo data, or a missing or mismatched sealed Commander ruleset yields Unknown. Bracket measurement requires sealed `CardName` permission for both `Spellbook` and `Scryfall`. If either permission is missing, Bracket goals stay Unknown with an omission reason.
 - Add `strategicAssessments` to preview JSON as an array of entries with `goalIndex` and required `baseline` and `candidate` judgments. `goalIndex` is the zero-based index of a sealed goal whose `kind` in `data.goals` from `status <runId>` is `StrategicAssessment`. Each index may appear at most once. An entry for any other goal kind (such as `Castability` or `RoleCount`), or a nonempty array on a run with no strategic goals, makes preview fail with `MalformedInput` before a Proposal is spent. Each judgment requires an `assessment` (`Unfavorable`, `Neutral`, or `Favorable`) and a `reason`. Judgments cost no budget and never count as measured success. A complete Build preview requires a `Favorable` candidate judgment for every strategic goal. Build `finish` checks the latest judgments for the applied deck.
@@ -296,7 +334,7 @@ The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CL
 | `InvalidRunInput` with a Commander ruleset diagnostic | This is a ruleset error, not a syntax problem. Do not retry. Stop bracket-dependent observations and tell the owner the run must be re-initialised. |
 | `ObservationUnsupported` for an out-of-range `cutlab` pool | Cut Lab requires an oversized pool with more than 100 cards and accepts 101 to 150 non-commander cards. A pre-call refusal for a known pool size does not charge the Observation budget. For role evidence on a 100-card deck, use `discover --role`. |
 | `ObservationUnsupported` for `analysis` with `analysis.multi-axis-score` absent or false | Do not retry. The flag is sealed for this run. Tell the owner that a new run is needed with `toolSettings.featureFlags["analysis.multi-axis-score"]` set to `true` in its spec before `agent init`. |
-| `MalformedInput` | Check syntax or shape before retrying. For a malformed run spec, budget file, or preview change set, the message names the input and includes the field or object path and line when available. It lists any missing required root fields when it can read them. |
+| `MalformedInput` | Check syntax or shape before retrying. For a malformed run spec, budget file, preview change set, or ruling input, the message names the input and includes the field or object path and line when available. It lists any missing required root fields when it can read them. |
 | Other `InvalidRunInput`, `InvalidChangeSet`, other `ObservationUnsupported` | Check shape or the supported tool before retrying. |
 | `StaleRevision`, `RevisionNotFound`, `RevisionPreviewNotFound`, `RevisionNotComparable` | Refresh status and use the revision IDs allowed by the command. Reassess before submitting a replacement. |
 | `LineageDepthExceeded` | The sealed `analyze.maxLineageDepth` does not allow a child of this base. The rejected preview costs one Proposal. While time and Proposals remain, retry against a shallower stored base whose depth plus one fits the limit. The initial revision is a stored base at depth zero. Each retry against another base costs one Proposal. |
@@ -308,6 +346,7 @@ The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CL
 | `UserAuthorizationRequired`, `MissingUserBudgetFile`, `InvalidUserBudget`, `BudgetOverrideForbidden`, `UserConfirmedIntentImmutable`, `RunAlreadyExists` | Report the boundary and leave changes to user authority or sealed inputs to the user. |
 | `UnsupportedPool`, `UnsupportedProvider`, `ObservationSourceMismatch`, `NestedRequestCap` | Respect the sealed mode, source, and scope. Reassess using evidence and options already available. |
 | `ContradictoryConstraints`, `UnsupportedHardCriterion`, `UnsupportedGoal`, `RequiredPackageUnverified`, `GameChangerCapUnknown`, `RequiredGameChangersExceedCap`, `RevisionRejected`, `RevisionEvidenceMissing`, `RevisionExplorationOnly`, `NoEligibleRevision`, `BlockedInfeasible` | Preserve hard constraints. Report the blocker, evidence gap, or rejected candidate, and finish when no supported action remains. |
+| `RulingsUnavailable` | The rulings folder is unset or unusable, its file cannot be read or written, or a deck-scoped save needs a deck name. Continue the run without rulings if storage is unavailable. An unnamed run can only suggest an every-deck ruling. |
 | `UnsupportedRoleCountSubject` | The RoleCount goal names a subject outside the configured role keys. Use a configured role key before retrying `init`. |
 | `ObservationFailed`, `ObservationTimedOut`, `ObservationCancelled`, `UnresolvedImportName`, `CardFactsCardinality` | Treat the evidence as unavailable or incomplete. Check the budget and value of a retry first. |
 | `RunRootRejected`, `PathTraversal`, `StateMissing`, `ParentRunNotFound`, `ReservationNotFound`, `RunLocked`, `StateCorrupt`, `RunStorageFailure`, `ExecutionFailure` | Report the failure. Refresh status after a transient lock clears. Leave storage and path corrections to the user. |

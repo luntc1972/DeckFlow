@@ -153,11 +153,20 @@ public static class AgentWorkbenchOperationCatalog
         Notes = "Remains available after budget or deadline exhaustion."
     };
 
+    private static readonly AgentWorkbenchOperationRule Ruling = new()
+    {
+        Operation = AgentWorkbenchOperation.Ruling,
+        CliVerb = "agent ruling",
+        AllowedModes = AllModes,
+        ChargedCounter = AgentWorkbenchChargedCounter.None,
+        ExhaustionGate = AgentWorkbenchExhaustionGate.None
+    };
+
     /// <summary>Gets one rule per operation.</summary>
     public static IReadOnlyList<AgentWorkbenchOperationRule> Rows { get; } = Array.AsReadOnly(new[]
     {
         DraftRunSpec, Initialize, Status, Observe, Discover, Preview, Apply, Reject, Rollback, Import,
-        CompareAnalyze, CompareRevisions, Finish
+        CompareAnalyze, CompareRevisions, Finish, Ruling
     });
 
     private static readonly IReadOnlyDictionary<AgentWorkbenchOperation, AgentWorkbenchOperationRule> Rules =
@@ -179,8 +188,8 @@ public static class AgentWorkbenchOperationCatalog
     /// <summary>Checks whether an observation tool is supported by the run mode and pool.</summary>
     public static bool IsToolAllowed(AgentObservationTool tool, AgentMode mode, AgentPoolMode pool) =>
         AllModes.Contains(mode) && Enum.IsDefined(tool)
-        && (tool != AgentObservationTool.SwapTest
-            || mode == AgentMode.Analyze || (mode == AgentMode.Tune && pool != AgentPoolMode.OriginalOnly))
+        && (tool != AgentObservationTool.SwapTest || mode == AgentMode.Analyze
+            || (mode == AgentMode.Tune && pool is AgentPoolMode.ApprovedList or AgentPoolMode.AllLegal))
         && (pool != AgentPoolMode.OriginalOnly
             || (tool != AgentObservationTool.Candidates
                 && (tool != AgentObservationTool.Discover || mode != AgentMode.Trim)));

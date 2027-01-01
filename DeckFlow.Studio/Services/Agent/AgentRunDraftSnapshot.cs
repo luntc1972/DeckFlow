@@ -31,6 +31,9 @@ internal sealed record AgentRunDraftSnapshot
     public string Strategy { get; init; } = "";
     public Guid[] ProtectedCards { get; init; } = [];
     public Guid[] ApprovedCards { get; init; } = [];
+
+    /// <summary>Gets the owner-added cards in the order they were added.</summary>
+    public AgentAddedCard[] AddedCards { get; init; } = [];
     public AgentProvider Knowledge { get; init; } = AgentProvider.Local;
     public AgentProviderPermission[] Permissions { get; init; } = [];
     public string ObservationsText { get; init; } = "30";
@@ -55,6 +58,7 @@ internal sealed record AgentRunDraftSnapshot
         Strategy = draft.Strategy,
         ProtectedCards = draft.ProtectedCards.ToArray(),
         ApprovedCards = draft.ApprovedCards.ToArray(),
+        AddedCards = draft.AddedCards.ToArray(),
         Knowledge = draft.Knowledge,
         Permissions = draft.Permissions.GroupBy(item => item.Provider).Select(group => new AgentProviderPermission
         {
@@ -72,6 +76,9 @@ internal sealed record AgentRunDraftSnapshot
         if (Source is null || PackageName is null || Strategy is null || ObservationsText is null
             || ProposalsText is null || RevisionsText is null || DurationMinutesText is null
             || PackageCards is null || ProtectedCards is null || ApprovedCards is null || Permissions is null
+            || AddedCards is null || AddedCards.Any(card => card is null || card.CardId == Guid.Empty
+                || string.IsNullOrWhiteSpace(card.Name))
+            || AddedCards.Select(card => card.CardId).Distinct().Count() != AddedCards.Length
             || !Enum.IsDefined(SourceKind) || !Enum.IsDefined(Mode) || !Enum.IsDefined(Knowledge)
             || (Pool is { } pool && !Enum.IsDefined(pool))
             || Permissions.Any(item => item is null || !Enum.IsDefined(item.Provider)
@@ -104,6 +111,7 @@ internal sealed record AgentRunDraftSnapshot
         draft.PackageCards.UnionWith(PackageCards);
         draft.ProtectedCards.UnionWith(ProtectedCards);
         draft.ApprovedCards.UnionWith(ApprovedCards);
+        draft.AddedCards.AddRange(AddedCards);
         draft.Permissions.UnionWith(Permissions.SelectMany(item => item.AllowedData.Select(data => (item.Provider, data))));
         if (ImportedSpec is { } imported)
         {

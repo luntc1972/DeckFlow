@@ -27,6 +27,7 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
+using DeckFlow.Web.Services.Goldfish;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using DeckFlow.Core.Analysis;
@@ -577,6 +578,30 @@ public sealed partial class AgentCommandTests
     public void Open_VersionOneStateWithoutCandidateBoards_Loads()
     {
         using var run = new Fixture();
+        var (runId, _) = WriteLegacyStateFixture(run);
+        var loaded = Require(run.Store.Open(runId));
+        Assert.Equal(1, loaded.SchemaVersion);
+        Assert.Equal(1, loaded.RunSpec.SchemaVersion);
+        Assert.Null(loaded.RunSpec.CandidateBoards);
+    }
+
+    /// <summary>Re-serializes the checked-in legacy state and verifies its original canonical payload and hash.</summary>
+    [Fact]
+    public void SerializeState_LegacyFixture_MatchesCanonicalBytesAndSha256()
+    {
+        using var run = new Fixture();
+        var (runId, state) = WriteLegacyStateFixture(run);
+        var loaded = Require(run.Store.Open(runId));
+        var bytes = AgentRunStore.Canonicalize(JsonSerializer.SerializeToElement(loaded, AgentRunStore.JsonOptions));
+
+        using var fixture = JsonDocument.Parse(state);
+        var payload = fixture.RootElement.GetProperty("payload");
+        Assert.Equal(System.Text.Encoding.UTF8.GetBytes(payload.GetRawText()), bytes);
+        Assert.Equal(fixture.RootElement.GetProperty("sha256").GetString(), AgentHash.Sha256(bytes));
+    }
+
+    private static (string RunId, string State) WriteLegacyStateFixture(Fixture run)
+    {
         const string runId = "11a10755-7f0f-4b90-ace4-3dbdacca40df";
         // This fixture was emitted by the bffdb93b writer.
         const string state = """{"sha256":"36dbc281f9ab707f782e33ab9a8102017e4c369e2152a5efb172e8b7982655f5","payload":{"analyzeVersions":{},"blobHashes":["76198b6fa3080d2b651498fba7b16ad94fc1495340cac5313b4b9bda3ef50ef4","a590bd0ba25926dc9a3366a74d084e92e90571f3f30817a78b2dbcb913cb2f37"],"catalogExtensionHashes":[],"currentRevisionId":"d38d6174-62ac-4e50-ba22-d4e9720f88c5","decisions":[],"finalization":null,"goalJudgments":{},"goalMeasurements":{},"initialRevisionId":"d38d6174-62ac-4e50-ba22-d4e9720f88c5","intentRevisions":[],"observationCache":{},"observationHealth":[],"observationSource":null,"reservations":[],"revisionHashes":{"d38d6174-62ac-4e50-ba22-d4e9720f88c5":"76198b6fa3080d2b651498fba7b16ad94fc1495340cac5313b4b9bda3ef50ef4"},"revisionPreviews":{},"runId":"11a10755-7f0f-4b90-ace4-3dbdacca40df","runSpec":{"authorization":{"authorizedBy":1,"batchLimits":{"adds":0,"removes":15},"budget":{"contentHash":"1f6a8a59e1a178b9754cef0847ed510b09dc00d8bffa433210887f1099a950c5","deadline":"2026-12-13T12:20:00\u002B00:00","filePath":"C:\\df-v1\\deckflow-agent-command-sznk2l1n.wdn\\budget.json","limits":{"acceptedRevisions":6,"duration":"00:20:00","observations":10,"proposals":10},"startedAt":"2026-12-13T12:00:00\u002B00:00"},"inputHash":"591ac61c0437ed6f0c3f65b8e35784925be80ea59628230f688b9b6a77f4adcf","knowledgeSource":0,"mode":0,"pool":{"entries":[{"cardId":"00000000-0000-0000-0000-000000000001","quantity":1,"zone":1},{"cardId":"00000000-0000-0000-0000-000000000002","quantity":99,"zone":0},{"cardId":"00000000-0000-0000-0000-000000000003","quantity":1,"zone":0}],"explicitUserApproval":true,"mode":0,"originalEntries":[{"cardId":"00000000-0000-0000-0000-000000000001","quantity":1,"zone":1},{"cardId":"00000000-0000-0000-0000-000000000002","quantity":99,"zone":0},{"cardId":"00000000-0000-0000-0000-000000000003","quantity":1,"zone":0}],"removalsOnly":true},"providers":[],"runFamilyId":"11a10755-7f0f-4b90-ace4-3dbdacca40df"},"cardIntents":[],"castabilityBasis":0,"commanders":[{"cardId":"00000000-0000-0000-0000-000000000001","slot":1}],"constraints":{"gameChangerCap":null,"legalQuantityExceptions":[],"lockedCards":[],"prohibitedCards":[],"removableRequiredIntentCards":[],"requiredPackages":[]},"format":"commander","goals":[],"initialDeckHash":"591ac61c0437ed6f0c3f65b8e35784925be80ea59628230f688b9b6a77f4adcf","initialStrategy":null,"mode":0,"parentRunId":null,"pool":{"entries":[{"cardId":"00000000-0000-0000-0000-000000000001","quantity":1,"zone":1},{"cardId":"00000000-0000-0000-0000-000000000002","quantity":99,"zone":0},{"cardId":"00000000-0000-0000-0000-000000000003","quantity":1,"zone":0}],"explicitUserApproval":true,"mode":0,"originalEntries":[{"cardId":"00000000-0000-0000-0000-000000000001","quantity":1,"zone":1},{"cardId":"00000000-0000-0000-0000-000000000002","quantity":99,"zone":0},{"cardId":"00000000-0000-0000-0000-000000000003","quantity":1,"zone":0}],"removalsOnly":true},"runId":"11a10755-7f0f-4b90-ace4-3dbdacca40df","schemaVersion":1,"toolSettings":{"bracket":null,"featureFlags":{},"parameters":{},"seed":null}},"runtime":null,"schemaVersion":1,"updatedAt":"2026-12-13T12:00:00\u002B00:00"}}""";
@@ -597,10 +622,7 @@ public sealed partial class AgentCommandTests
         File.WriteAllText(Path.Combine(blobs.FullName, "a590bd0ba25926dc9a3366a74d084e92e90571f3f30817a78b2dbcb913cb2f37.json"), catalog);
         File.WriteAllText(Path.Combine(blobs.FullName, "76198b6fa3080d2b651498fba7b16ad94fc1495340cac5313b4b9bda3ef50ef4.json"), revision);
 
-        var loaded = Require(run.Store.Open(runId));
-        Assert.Equal(1, loaded.SchemaVersion);
-        Assert.Equal(1, loaded.RunSpec.SchemaVersion);
-        Assert.Null(loaded.RunSpec.CandidateBoards);
+        return (runId, state);
     }
 
     [Fact]
@@ -2462,7 +2484,8 @@ public sealed partial class AgentCommandTests
             Func<AgentCommandRunSpec, AgentCommandRunSpec>? configureSpec = null,
             Func<HttpMessageHandler>? candidateTransport = null, int candidateRequestCap = AgentCostTable.MaxNestedRequests,
             string commanderTypeLine = "Legendary Creature — Human", bool verifyCommanderIdentity = true,
-            Uri? categoryRedirect = null, Fixture? reopen = null, ICanonicalCardNameResolver? spellbookNames = null)
+            Uri? categoryRedirect = null, Fixture? reopen = null, ICanonicalCardNameResolver? spellbookNames = null,
+            bool includeCardTypes = false)
         {
             Root = reopen?.Root ?? Directory.CreateTempSubdirectory("deckflow-agent-command-").FullName;
             _ownsRoot = reopen is null;
@@ -2475,7 +2498,7 @@ public sealed partial class AgentCommandTests
             }
 
             _facts = new FixtureFacts(hasCommanderFacts, fullDeck?.ToDictionary(card => card.Key, card => card.Value.Name),
-                resolveReplacement, commanderTypeLine, verifyCommanderIdentity);
+                resolveReplacement, commanderTypeLine, verifyCommanderIdentity, includeCardTypes);
             _deckTools = deckTools;
             _spellbookStatusCode = spellbookStatusCode;
             _categoryRedirect = categoryRedirect;
@@ -2557,6 +2580,10 @@ public sealed partial class AgentCommandTests
         internal Guid InitialId { get; private set; }
         internal int ProviderCalls { get; private set; }
         internal Func<string?>? ReadCommanderRulesetId { get; set; }
+        internal string? SwapSimulatorVersion { get; set; }
+        internal bool UseSmallSwapRunner { get; init; }
+        internal Action<AgentObservationRequestBudget>? AfterObservationTool { get; set; }
+        internal bool ReturnObservationInputError { get; set; }
         internal Action<AgentRunStore>? ConfigureObservationStore { get; set; }
         internal AgentRunStore Store => new(Root, new Probe(), Clock);
         internal AgentRunState State => Require(Store.Open(RunId));
@@ -2618,8 +2645,13 @@ public sealed partial class AgentCommandTests
         internal Task<CommandResult> InvokeAsync(string input, params string[] args) =>
             InvokeWithGoalEvidenceFactoryAsync(input, () => _goalEvidenceProducer, args);
 
+        internal Task<CommandResult> InvokeWithGoalEvidenceFactoryAsync(
+            string input, Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory, params string[] args) =>
+            InvokeWithGoalEvidenceFactoryAsync(input,
+                goalEvidenceProducerFactory is null ? null : _ => goalEvidenceProducerFactory(), args);
+
         internal async Task<CommandResult> InvokeWithGoalEvidenceFactoryAsync(
-            string input, Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory, params string[] args)
+            string input, Func<AgentRunDeckRulings, IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory, params string[] args)
         {
             using var stdin = new StringReader(input);
             using var stdout = new StringWriter();
@@ -2638,8 +2670,7 @@ public sealed partial class AgentCommandTests
 
         internal async Task<object?> ObserveDeckToolAsync(string tool)
         {
-            var session = new AgentCommandSession(name => name == "MTG_DATA_DIR" ? Root : null, TextReader.Null,
-                Clock, new Probe(), Observe, BuildCardResolutionServices);
+            var session = CreateCommandSession(name => name == "MTG_DATA_DIR" ? Root : null);
             var state = State;
             return await session.ObserveAsync(new AgentCommands.Request
             {
@@ -2648,6 +2679,13 @@ public sealed partial class AgentCommandTests
             }, tool, state.CurrentRevisionId, null, CancellationToken.None,
                 tool is "compare" or "diff" ? InitialId.ToString("D") : null);
         }
+
+        internal AgentCommands CreateCommandGroup(Func<string, string?> environment, TextWriter stdout, TextWriter stderr) =>
+            AgentCommands.Build(environment, stdout, stderr, TextReader.Null, Clock, new Probe(), Observe,
+                BuildCardResolutionServices);
+
+        internal AgentCommandSession CreateCommandSession(Func<string, string?> environment) =>
+            new(environment, TextReader.Null, Clock, new Probe(), Observe, BuildCardResolutionServices);
 
         internal string Authorization(Guid run, Guid target) =>
             WriteFile("rollback.json", JsonSerializer.Serialize(new
@@ -2716,8 +2754,8 @@ public sealed partial class AgentCommandTests
 
             if (_requests is { } requests)
             {
-                return new AgentObservationSession(store, runId, root, root, Clock, GetEnvironment,
-                    execute: (invocation, invoke, budget, token) =>
+                var observation = new AgentObservationSession(store, runId, root, root, Clock, GetEnvironment,
+                    execute: async (invocation, invoke, budget, token) =>
                     {
                         var runner = new AgentToolRunner(
                             options => AgentToolHost.Build(options, budget, State.RunSpec.ToolSettings.FeatureFlags,
@@ -2732,10 +2770,20 @@ public sealed partial class AgentCommandTests
                                         services.AddSingleton(_spellbookNames);
                                     }
 
+                                    if (UseSmallSwapRunner)
+                                    {
+                                        services.AddScoped<ISwapTestRunner, SmallSwapTestRunner>();
+                                    }
+
                                     services.UseIsolatedSpellbookPipeline();
                                 }, proofTargets: invocation.SpellbookProofTargets),
                             (_, _) => Task.CompletedTask, GetEnvironment, TextWriter.Null, TextWriter.Null);
-                        return runner.RunStructuredAsync(invocation, invoke, token);
+                        var result = await runner.RunStructuredAsync(invocation, ReturnObservationInputError
+                            ? (_, _) => throw new AgentToolInputException("Fixture input detail.")
+                            : invoke, token);
+                        AfterObservationTool?.Invoke(budget);
+
+                        return result;
                     },
                     transportHandlerFactory: _candidateTransport ?? (() => new DeckToolTransport(requests,
                         Spec.CanonicalCards, spellbookStatusCode: _spellbookStatusCode, categoryRedirect: _categoryRedirect)),
@@ -2748,6 +2796,11 @@ public sealed partial class AgentCommandTests
                     CategoryKnowledgeApiClientOptions.KeyEnvVar => "fixture-key",
                     _ => null,
                 };
+
+                if (SwapSimulatorVersion is { } version)
+                    observation.SwapTestSimulatorVersion = version;
+
+                return observation;
             }
 
             return new AgentObservationSession(store, runId, root, null, Clock, _ => null,
@@ -2779,7 +2832,10 @@ public sealed partial class AgentCommandTests
     private sealed class DeckToolTransport(ConcurrentQueue<Uri> requests,
         IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity> cards, Task? rulesLandingPage = null,
         HttpStatusCode spellbookStatusCode = HttpStatusCode.OK, Uri? categoryRedirect = null,
-        Func<HttpResponseMessage>? spellbookResponse = null) : HttpMessageHandler
+        Func<HttpResponseMessage>? spellbookResponse = null,
+        IReadOnlySet<string>? collectionMisses = null, IReadOnlySet<string>? banned = null,
+        Action<Uri>? beforeResponse = null, int comboPages = 1, bool includeSwapCombo = false,
+        IReadOnlySet<string>? missingCommanderLegality = null) : HttpMessageHandler
     {
         internal const string CategoryHost = "observe-categories.example";
         private const string RulesText = """
@@ -2810,6 +2866,7 @@ public sealed partial class AgentCommandTests
         {
             var uri = request.RequestUri!;
             requests.Enqueue(uri);
+            beforeResponse?.Invoke(uri);
             if (uri.Host == CategoryHost && categoryRedirect is not null)
             {
                 return new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = categoryRedirect } };
@@ -2829,6 +2886,21 @@ public sealed partial class AgentCommandTests
                         Content = new StringContent("<details><summary>Black Lotus</summary></details>")
                     };
                 case ("backend.commanderspellbook.com", "find-my-combos"):
+                    if (comboPages > 1)
+                    {
+                        string offsetValue = uri.Query.TrimStart('?').Split('&')
+                            .FirstOrDefault(part => part.StartsWith("offset=", StringComparison.Ordinal))?[7..] ?? "0";
+                        int page = int.Parse(offsetValue, System.Globalization.CultureInfo.InvariantCulture);
+                        return Json(JsonSerializer.Serialize(new
+                        {
+                            results = new { included = Array.Empty<object>(), almostIncluded = Array.Empty<object>() },
+                            next = page + 1 < comboPages ? $"?limit=1&offset={page + 1}" : null,
+                        }));
+                    }
+
+                    if (includeSwapCombo)
+                        return Json("""{"results":{"included":[{"id":17,"uses":[{"card":{"name":"Moonlit Lookout"}},{"card":{"name":"Moonlit Navigator"}}],"produces":[{"feature":{"name":"Infinite damage"}}]}],"almostIncluded":[]}}""");
+
                     return spellbookResponse?.Invoke() ?? (spellbookStatusCode == HttpStatusCode.OK
                         ? Json("""{"results":{"included":[],"almostIncluded":[]}}""")
                         : new HttpResponseMessage(spellbookStatusCode));
@@ -2850,15 +2922,24 @@ public sealed partial class AgentCommandTests
                 case ("api.scryfall.com", "collection"):
                     using (var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken)))
                     {
-                        var data = body.RootElement.GetProperty("identifiers").EnumerateArray()
-                            .Select(identifier => CardData(identifier.GetProperty("name").GetString()!)).ToArray();
+                        var identifiers = body.RootElement.GetProperty("identifiers").EnumerateArray()
+                            .Select(identifier => identifier.GetProperty("name").GetString()!).ToArray();
+                        var missing = identifiers.Where(name => collectionMisses?.Contains(name) == true).ToArray();
+                        var data = identifiers.Where(name => collectionMisses?.Contains(name) != true).Select(CardData).ToArray();
                         return Json(JsonSerializer.Serialize(new
                         {
                             @object = "list",
                             data,
-                            not_found = Array.Empty<object>()
+                            not_found = missing.Select(name => new { name }).ToArray()
                         }));
                     }
+                case ("api.scryfall.com", "search"):
+                    string query = WebUtility.UrlDecode(uri.Query.TrimStart('?').Split('&').First(part =>
+                        part.StartsWith("q=", StringComparison.Ordinal))[2..]);
+                    string name = query[2..^1];
+                    return cards.Values.Any(card => string.Equals(card.Name, name, StringComparison.OrdinalIgnoreCase))
+                        ? Json(JsonSerializer.Serialize(new { @object = "list", data = new[] { CardData(name) } }))
+                        : new HttpResponseMessage(HttpStatusCode.NotFound);
                 case ("api.scryfall.com", "named"):
                     var value = uri.Query.TrimStart('?').Split('&').First(part => part.StartsWith("exact=", StringComparison.Ordinal));
                     return Json(JsonSerializer.Serialize(CardData(WebUtility.UrlDecode(value[6..]))));
@@ -2870,9 +2951,8 @@ public sealed partial class AgentCommandTests
         private object CardData(string name)
         {
             var card = cards.Single(pair => string.Equals(pair.Value.Name, name, StringComparison.OrdinalIgnoreCase));
-            var isBasic = card.Key == Land;
-            var isLand = isBasic || card.Value.Name.EndsWith(" Harbor", StringComparison.Ordinal)
-                || card.Value.Name.EndsWith(" Cove", StringComparison.Ordinal) || card.Value.Name.EndsWith(" Reef", StringComparison.Ordinal);
+            string? landType = DeckToolLandType(card.Key, card.Value.Name);
+            bool isLand = landType is not null;
             var keyword = card.Value.Name.Split(' ').Last() switch
             {
                 "Drake" => "Flying",
@@ -2888,16 +2968,24 @@ public sealed partial class AgentCommandTests
                 name = card.Value.Name,
                 mana_cost = isLand ? "" : "{2}{U}",
                 cmc = isLand ? 0 : 3,
-                type_line = isLand ? isBasic ? "Basic Land — Island" : "Land"
-                    : card.Key == AgentCommandTests.Commander ? "Legendary Creature — Human Wizard" : "Creature — Human Wizard",
-                oracle_text = isLand ? "{T}: Add {U}." : keyword ?? "",
-                color_identity = new[] { "U" },
+                type_line = landType
+                    ?? (card.Key == AgentCommandTests.Commander ? "Legendary Creature — Human Wizard" : "Creature — Human Wizard"),
+                oracle_text = name switch
+                {
+                    "Forest" => "{T}: Add {G}.",
+                    "Moonlit Lookout" when includeSwapCombo => "Flying, annihilator 2",
+                    "Moonlit Navigator" when includeSwapCombo => "Flying\nChoose a color.",
+                    _ => isLand ? "{T}: Add {U}." : keyword ?? "",
+                },
+                color_identity = new[] { name == "Forest" ? "G" : "U" },
                 produced_mana = isLand ? new[] { "U" } : Array.Empty<string>(),
                 keywords = keyword is null ? Array.Empty<string>() : new[] { keyword },
                 power = isLand ? null : "2",
                 toughness = isLand ? null : "2",
                 layout = "normal",
-                legalities = new { commander = "legal" }
+                legalities = missingCommanderLegality?.Contains(name) == true
+                    ? new Dictionary<string, string>()
+                    : new Dictionary<string, string> { ["commander"] = banned?.Contains(name) == true ? "banned" : "legal" }
             };
         }
 
@@ -2924,6 +3012,7 @@ public sealed partial class AgentCommandTests
         internal DeckSourceLoadResult? LoadedDeck { get; private set; }
         internal IReadOnlyList<DeckEntry> CutLabEntries { get; private set; } = [];
         internal CutLabAnalysisOptions? CutLabOptions { get; private set; }
+        internal CutLabAnalysisFacts? CutLabFacts { get; init; }
         internal DeckAnalysisRequest? AnalysisRequest { get; private set; }
         private static readonly DeckScoreRationale AnalysisRationale = new(Sentinel);
         internal DeckMultiAxisScore? AnalysisScore { get; init; } = new(
@@ -3009,7 +3098,7 @@ public sealed partial class AgentCommandTests
             CutLabOptions = options;
             return Task.FromResult(new CutLabAnalysisResult
             {
-                Facts = new CutLabAnalysisFacts
+                Facts = CutLabFacts ?? new CutLabAnalysisFacts
                 {
                     HasResult = true,
                     ComboDataAvailable = true,
@@ -3099,8 +3188,19 @@ public sealed partial class AgentCommandTests
         }
     }
 
+    private static string? DeckToolLandType(Guid id, string name) => name switch
+    {
+        "Snow-Covered Island" => "Basic Snow Land — Island",
+        "Forest" => "Basic Land — Forest",
+        _ when id == Land => $"Basic Land — {name}",
+        _ when name.EndsWith(" Harbor", StringComparison.Ordinal)
+            || name.EndsWith(" Cove", StringComparison.Ordinal)
+            || name.EndsWith(" Reef", StringComparison.Ordinal) => "Land",
+        _ => null,
+    };
+
     private sealed class FixtureFacts(bool hasCommanderFacts, IReadOnlyDictionary<Guid, string>? names,
-        bool resolveReplacement, string commanderTypeLine, bool verifyCommanderIdentity)
+        bool resolveReplacement, string commanderTypeLine, bool verifyCommanderIdentity, bool includeCardTypes)
         : IAgentCommanderFacts, IAgentCardFacts
     {
         private readonly IReadOnlyDictionary<Guid, string> _names = names ?? DefaultNames(resolveReplacement);
@@ -3140,7 +3240,8 @@ public sealed partial class AgentCommandTests
                 {
                     CardId = id,
                     Name = _names[id],
-                    TypeLine = id == Land ? "Basic Land — Island" : null,
+                    TypeLine = includeCardTypes ? DeckToolLandType(id, _names[id]) ?? "Creature"
+                        : id == Land ? "Basic Land — Island" : null,
                     ColorIdentity = ["U"],
                     Legalities = new Dictionary<string, string> { ["commander"] = "legal" }
                 }).ToArray());

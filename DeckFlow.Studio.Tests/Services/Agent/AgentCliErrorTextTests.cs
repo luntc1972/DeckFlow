@@ -27,12 +27,20 @@ public sealed class AgentCliErrorTextTests
         Assert.Equal(expected, AgentCliErrorText.Scrub("see C: now", runRoot));
     }
 
+    /// <summary>Explains why rulings are unavailable without exposing a path.</summary>
+    [Fact]
+    public void Sentence_RulingsUnavailable_ReturnsRulingsSettingText()
+    {
+        Assert.Equal("Card rulings are not available for this run. Check the rulings folder setting.",
+            AgentCliErrorText.Sentence(AgentWorkbenchOutcome.Rejected, AgentErrorCode.RulingsUnavailable));
+    }
+
     /// <summary>Verifies text for every known code and outcome.</summary>
     [Fact]
     public void Sentence_AllCodesAndOutcomes_ReturnsStudioText()
     {
         var codes = Enum.GetValues<AgentErrorCode>();
-        Assert.Equal(53, codes.Length);
+        Assert.Equal(54, codes.Length);
         var outcomes = Enum.GetValues<AgentWorkbenchOutcome>();
         foreach (var outcome in outcomes)
         {

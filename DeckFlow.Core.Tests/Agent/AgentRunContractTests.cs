@@ -349,7 +349,7 @@ public sealed class AgentRunContractTests
         Assert.Equal(child.RunId, grandchild.ParentRunId);
         Assert.Equal(grandchild.RunId, grandchild.Authorization.RunFamilyId);
         Assert.NotEqual(child.Authorization.RunFamilyId, grandchild.Authorization.RunFamilyId);
-        foreach (var invalidParent in new[] { new AgentRunSpec(), spec with { SchemaVersion = 2 } })
+        foreach (var invalidParent in new[] { new AgentRunSpec(), spec with { SchemaVersion = 3 } })
         {
             var rejected = Init(request with { ApproveAllLegal = true, ParentRun = invalidParent });
             Assert.Equal(AgentErrorCode.InvalidRunInput, rejected.Error);
@@ -357,6 +357,52 @@ public sealed class AgentRunContractTests
         }
         Assert.Equal(Budget, spec.Authorization.Budget.Limits);
         Assert.Equal(Started.Add(Budget.Duration), spec.Authorization.Budget.Deadline);
+    }
+
+    /// <summary>Rejects deck names that do not already meet the normalized format.</summary>
+    [Theory]
+    [InlineData("My-Deck")]
+    [InlineData("bad name")]
+    [InlineData("")]
+    [InlineData("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")]
+    public void Init_InvalidDeckName_Rejects(string deckName)
+    {
+        var result = Init(Request() with { DeckName = deckName });
+
+        Assert.Equal(AgentErrorCode.InvalidRunInput, result.Error);
+        Assert.Null(result.Spec);
+    }
+
+    /// <summary>Accepts a named parent without inheriting its deck name.</summary>
+    [Fact]
+    public void Init_ParentWithVersionTwoDeckName_AcceptsWithoutInheritingName()
+    {
+        var parent = Assert.IsType<AgentRunSpec>(Init(Request() with { DeckName = "parent-deck" }).Spec);
+        Assert.Equal(2, parent.SchemaVersion);
+
+        var result = Init(Request() with { ParentRun = parent });
+
+        Assert.Null(result.Error);
+        var child = Assert.IsType<AgentRunSpec>(result.Spec);
+        Assert.Equal(parent.RunId, child.ParentRunId);
+        Assert.Null(child.DeckName);
+        Assert.Equal(1, child.SchemaVersion);
+    }
+
+    /// <summary>Rejects parents whose sealed spec version and deck name disagree.</summary>
+    [Theory]
+    [InlineData(2, null)]
+    [InlineData(1, "parent-deck")]
+    [InlineData(2, "Parent-Deck")]
+    public void Init_ParentWithInvalidDeckNameSchema_Rejects(int version, string? deckName)
+    {
+        var parent = Assert.IsType<AgentRunSpec>(Init(Request()).Spec);
+        parent = parent with { SchemaVersion = version, DeckName = deckName };
+
+        var result = Init(Request() with { ParentRun = parent });
+
+        Assert.Equal(AgentErrorCode.InvalidRunInput, result.Error);
+        Assert.Null(result.Spec);
     }
 
     [Fact]
@@ -477,7 +523,7 @@ public sealed class AgentRunContractTests
         var allowed = new Dictionary<Type, string[]>
         {
             [typeof(AgentRunSpec)] = ["SchemaVersion", "RunId", "ParentRunId", "Mode", "Format", "Commanders", "InitialDeckHash",
-                "InitialStrategy", "Goals", "Constraints", "CardIntents", "CandidateBoards", "ToolSettings", "CastabilityBasis",
+                "InitialStrategy", "Goals", "Constraints", "CardIntents", "CandidateBoards", "DeckName", "ToolSettings", "CastabilityBasis",
                 "Pool", "Authorization"],
             [typeof(AgentCandidateBoard)] = ["Kind", "CardIds"],
             [typeof(AgentCommanderSlot)] = ["CardId", "Slot"],

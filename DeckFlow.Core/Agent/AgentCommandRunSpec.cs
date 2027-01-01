@@ -27,6 +27,12 @@ public sealed record AgentCommandRunSpec
     /// <summary>Gets the candidate boards supplied for the run.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AgentCandidateBoard>? CandidateBoards { get; init; }
+
+    /// <summary>Optional normalized name identifying the deck.</summary>
+    [JsonPropertyName("deckName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DeckName { get; init; }
+
     /// <summary>Gets the tool settings to seal for the run.</summary>
     public AgentToolSettings ToolSettings { get; init; } = new();
     /// <summary>Gets the canonical card quantities and zones for the initial deck.</summary>
@@ -71,6 +77,7 @@ public sealed record AgentCommandRunSpec
         Constraints = Constraints,
         CardIntents = CardIntents,
         CandidateBoards = CandidateBoards,
+        DeckName = DeckName,
         CanonicalCardIds = CandidateBoards is null ? [] : CanonicalCards.Keys.ToArray(),
         ToolSettings = ToolSettings,
         InitialDeck = InitialDeck,

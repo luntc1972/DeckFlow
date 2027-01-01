@@ -60,6 +60,27 @@ public sealed class DiscoveryQueryBuilderTests
         Assert.Contains("mv<=3", query);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void CommanderPoolClauses_AreTheStartOfBuild(bool colored, bool withUnbans)
+    {
+        string[] colors = colored ? ["W", "U"] : [];
+        var bans = withUnbans ? EmbeddedBans : TestCommanderRulesets.Load("discovery-test");
+        var query = Empty with { ColorIdentity = colors };
+
+        var pool = DiscoveryQueryBuilder.CommanderPoolClauses(colors, bans);
+        var legality = withUnbans
+            ? """(legal:commander or !"Griselbrand" or !"Sylvan Primordial")"""
+            : "legal:commander";
+        var identity = colored ? "id<=wu" : "id:c";
+
+        Assert.Equal($"{legality} -is:extra game:paper {identity}", pool);
+        Assert.StartsWith(pool + " ", DiscoveryQueryBuilder.Build(query, bans));
+    }
+
     [Fact]
     public void Build_EmbeddedUnbanOverrides_ExpandsCommanderClause()
     {

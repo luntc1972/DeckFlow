@@ -47,6 +47,7 @@ internal static class AgentCliErrorText
         AgentErrorCode.RunFinalized => "This agent run has already been finalized.",
         AgentErrorCode.RevisionNotFound => "The requested agent revision could not be found.",
         AgentErrorCode.RevisionPreviewNotFound => "The requested agent revision preview could not be found.",
+        AgentErrorCode.RulingsUnavailable => "Card rulings are not available for this run. Check the rulings folder setting.",
         _ => outcome switch
         {
             AgentWorkbenchOutcome.Succeeded => "The agent request completed.",

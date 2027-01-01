@@ -13,6 +13,13 @@ internal sealed class AgentCompositeGoalEvidenceProducer(
     public IReadOnlyList<AgentGoalKind> GoalKinds { get; init; } = [AgentGoalKind.RoleCount, AgentGoalKind.Castability, AgentGoalKind.Bracket];
 
     /// <inheritdoc />
+    public Task<bool> HasOutdatedEvidenceAsync(
+        AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
+        IReadOnlyList<int> goalIndexes, CancellationToken cancellationToken) =>
+        // Why: Only role counts read deck rulings.
+        roleCount.HasOutdatedEvidenceAsync(state, baseline, candidate, goalIndexes, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasureAsync(
         AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
         IReadOnlyList<int> goalIndexes, CancellationToken cancellationToken = default)

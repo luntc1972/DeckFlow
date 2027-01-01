@@ -8,8 +8,6 @@ namespace DeckFlow.CLI.Agent;
 
 internal static class AgentSwapTestPreflight
 {
-    private const int DefaultBracket = 4;
-    private const int MaxVariants = 20;
     private static readonly StringComparer NameComparer = StringComparer.Create(
         CultureInfo.InvariantCulture, CompareOptions.IgnoreNonSpace);
 
@@ -17,182 +15,157 @@ internal static class AgentSwapTestPreflight
     {
         var spec = state.RunSpec;
         if (spec.Mode is not (AgentMode.Tune or AgentMode.Analyze))
-        {
             throw new AgentCommandException("Swap tests are supported only in Tune and Analyze runs.",
                 AgentErrorCode.ObservationUnsupported);
-        }
 
         if (spec.Mode == AgentMode.Tune && spec.Pool.Mode == AgentPoolMode.OriginalOnly)
-        {
             throw new AgentCommandException("Swap tests are unsupported for original-pool-only runs.",
                 AgentErrorCode.UnsupportedPool);
-        }
 
         if (spec.ToolSettings.Bracket is int bracket && bracket is < 3 or > 5)
-        {
             throw new AgentCommandException($"Swap tests cover brackets 3 to 5. This run uses bracket {bracket}.",
                 AgentErrorCode.ObservationUnsupported);
-        }
 
-        var missing = new List<string>(2);
-        if (!AgentRunAuthorization.AllowsProviderData(spec.Authorization.Providers, AgentProvider.Scryfall, AgentProviderData.CardName))
+        var providers = spec.Authorization.Providers;
+        bool scryfall = AgentRunAuthorization.AllowsProviderData(providers, AgentProvider.Scryfall, AgentProviderData.CardName);
+        bool spellbook = AgentRunAuthorization.AllowsProviderData(providers, AgentProvider.Spellbook, AgentProviderData.CardName);
+        if (!scryfall || !spellbook)
         {
-            missing.Add("Scryfall");
-        }
-
-        if (!AgentRunAuthorization.AllowsProviderData(spec.Authorization.Providers, AgentProvider.Spellbook, AgentProviderData.CardName))
-        {
-            missing.Add("Commander Spellbook");
-        }
-
-        if (missing.Count > 0)
-        {
-            throw new AgentCommandException($"Swap tests need card-name permission for {string.Join(" and ", missing)}.",
+            string missing = scryfall ? "Commander Spellbook" : spellbook ? "Scryfall" : "Scryfall and Commander Spellbook";
+            throw new AgentCommandException($"Swap tests need card-name permission for {missing}.",
                 AgentErrorCode.UnsupportedProvider);
         }
     }
 
     internal static AgentSwapTestPlan Check(
-        AgentSwapTestInput input,
-        AgentRunState state,
-        AgentDeckRevision revision,
-        AgentCommandCardCatalog catalog)
+        AgentSwapTestInput input, AgentRunState state, AgentDeckRevision revision, AgentCommandCardCatalog catalog)
     {
-        CheckRun(state);
-        if (input.Variants is not { Count: > 0 } variants || variants.Any(variant => variant?.Swaps is not { Count: > 0 }))
-        {
+        if (input.Variants is not { Count: > 0 } variants
+            || variants.Any(variant => variant?.Swaps is not { Count: > 0 }))
             throw Invalid("Supply 1 to 20 variants, each with at least one swap.");
-        }
 
-        if (variants.Count > MaxVariants)
-        {
+        if (variants.Count > 20)
             throw Invalid($"Supply at most 20 variants. This file has {variants.Count}.");
-        }
+
+        if (variants.Any(variant => variant!.Swaps!.Any(swap =>
+            string.IsNullOrWhiteSpace(swap?.Out) || string.IsNullOrWhiteSpace(swap?.In))))
+            throw Invalid("Every swap needs a card out and a card in.");
+
+        var swapsByVariant = variants.Select(variant =>
+            variant!.Swaps!.Select(swap => new CardSwap(swap!.Out!.Trim(), swap!.In!.Trim())).ToArray()).ToArray();
+        var swaps = swapsByVariant.SelectMany(variant => variant).ToArray();
 
         var spec = state.RunSpec;
-        var keptIds = spec.Constraints.LockedCards.Select(card => card.CardId)
-            .Concat(spec.Constraints.RequiredPackages.SelectMany(package => package.Cards.Select(card => card.CardId)))
-            .ToHashSet();
-        string[] keep = revision.Entries.Where(entry => keptIds.Contains(entry.CardId))
-            .Select(entry => catalog.Names[entry.CardId]).Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        var keptIds = spec.Constraints.LockedCards.Concat(
+            spec.Constraints.RequiredPackages.SelectMany(package => package.Cards)).Select(card => card.CardId).ToHashSet();
+        var keep = revision.Entries.Where(entry => keptIds.Contains(entry.CardId))
+            .Select(entry => catalog.Names.GetValueOrDefault(entry.CardId)).OfType<string>()
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+
+        var outgoing = swaps.Select(swap => swap.Out).Distinct(StringComparer.Ordinal).ToDictionary(
+            name => name, name => DeckMatches(name), StringComparer.Ordinal);
+
+        // Apply each refusal to the entire input before moving to the next one.
+        foreach (var swap in swaps)
+        {
+            var matches = outgoing[swap.Out];
+            Refuse(matches.Length == 0 ? swap.Out : null, "is not in the deck");
+            Refuse(matches.Length > 1 ? swap.Out : null, "matches multiple cards in the deck. Use the complete card name");
+        }
+
+        Refuse(swaps.Select(swap => swap.Out).FirstOrDefault(name => outgoing[name][0].Zone == AgentZone.CommandZone),
+            "is a commander");
+        Refuse(swaps.Select(swap => swap.Out).FirstOrDefault(name => keptIds.Contains(outgoing[name][0].CardId)),
+            "is on the keep list");
+
         var approvedNames = spec.Mode == AgentMode.Tune && spec.Pool.Mode == AgentPoolMode.ApprovedList
             ? spec.Pool.Entries.Select(entry => catalog.Names[entry.CardId]).Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToLookup(Key, NameComparer)
+                .ToLookup(CardNormalizer.Normalize, NameComparer)
             : null;
-        var prepared = new List<IReadOnlyList<CardSwap>>(variants.Count);
-        var signatures = new List<(CardSwap[] Swaps, string Label)>(variants.Count);
-        foreach (var variant in variants)
+        var incoming = swaps.Select(swap => swap.In).Distinct(StringComparer.Ordinal).ToDictionary(name => name, name =>
         {
-            var swaps = new List<CardSwap>(variant!.Swaps!.Count);
-            var inputNames = new List<string>(variant.Swaps.Count);
+            string[] approvedMatches = approvedNames?[CardNormalizer.Normalize(name)].ToArray() ?? [];
+            string? approvedName = ApprovedName(name, approvedMatches);
+            var deck = DeckMatches(approvedName ?? name, permitAlias: approvedName is null);
+            string officialName = approvedName ?? (deck.Length == 1 ? catalog.Names[deck[0].CardId] : name);
+            return (ApprovedMatchCount: approvedMatches.Length, ApprovedName: approvedName, Deck: deck, Name: officialName);
+        }, StringComparer.Ordinal);
+
+        Refuse(swaps.FirstOrDefault(swap => SameName(
+            catalog.Names[outgoing[swap.Out][0].CardId], incoming[swap.In].Name))?.Out, "is swapped for itself");
+
+        foreach (var variant in swapsByVariant)
+        {
             var cuts = new Dictionary<Guid, int>();
-            var seenIn = new HashSet<string>(NameComparer);
-            foreach (var pair in variant.Swaps)
+            foreach (var swap in variant)
             {
-                if (string.IsNullOrWhiteSpace(pair?.Out) || string.IsNullOrWhiteSpace(pair.In))
-                {
-                    throw Invalid("Every swap needs a card out and a card in.");
-                }
-
-                string outgoing = pair.Out.Trim();
-                string incoming = pair.In.Trim();
-                var outEntry = FindInDeck(outgoing, revision, catalog) ??
-                    throw Invalid($"'{outgoing}' is not in the deck.");
-                var outCard = catalog.Cards[outEntry.CardId];
-                if (outEntry.Zone == AgentZone.CommandZone)
-                {
-                    throw Invalid($"'{outgoing}' is a commander.");
-                }
-
-                if (keptIds.Contains(outEntry.CardId))
-                {
-                    throw Invalid($"'{outgoing}' is on the keep list.");
-                }
-
-                string[] approvedMatches = approvedNames?[Key(incoming)].ToArray() ?? [];
-                string? approvedName = ApprovedName(incoming, approvedMatches);
-                var inEntry = FindInDeck(approvedName ?? incoming, revision, catalog, permitAlias: approvedName is null);
-                string preparedIncoming = approvedName ?? (inEntry is null ? incoming : catalog.Names[inEntry.CardId]);
-                string inKey = FullKey(preparedIncoming);
-                if (NameComparer.Equals(FullKey(outCard.Name), inKey))
-                {
-                    throw Invalid($"'{outgoing}' is swapped for itself.");
-                }
-
-                int previousCuts = cuts.GetValueOrDefault(outEntry.CardId);
-                if (previousCuts >= outEntry.Quantity || (previousCuts > 0 && KnownNonbasic(outCard.TypeLine)))
+                var entry = outgoing[swap.Out][0];
+                int previousCuts = cuts.GetValueOrDefault(entry.CardId);
+                if (previousCuts >= entry.Quantity || (previousCuts > 0 && IsKnownNonbasic(catalog.Cards[entry.CardId].TypeLine)))
                 {
                     string count = previousCuts == 1 ? "twice" : $"{previousCuts + 1} times";
-                    throw Invalid($"'{outgoing}' is removed {count} in one variant.");
+                    Refuse(swap.Out, $"is removed {count} in one variant");
                 }
 
-                cuts[outEntry.CardId] = previousCuts + 1;
-
-                if (inEntry is not null && KnownNonbasic(catalog.Cards[inEntry.CardId].TypeLine))
-                {
-                    throw Invalid($"'{incoming}' is already in the deck.");
-                }
-
-                if (!seenIn.Add(inKey) && catalog.Cards.Values.Any(card =>
-                    NameComparer.Equals(FullKey(card.Name), inKey) && KnownNonbasic(card.TypeLine)))
-                {
-                    throw Invalid($"'{incoming}' is added twice in one variant.");
-                }
-
-                if (approvedNames is not null && approvedName is null)
-                {
-                    throw approvedMatches.Length == 0
-                        ? Invalid($"'{incoming}' is not in the run's allowed cards.")
-                        : Invalid($"'{incoming}' matches multiple allowed cards. Use the complete card name.");
-                }
-
-                swaps.Add(new CardSwap(outCard.Name, preparedIncoming));
-                inputNames.Add($"{outgoing} > {incoming}");
+                cuts[entry.CardId] = previousCuts + 1;
             }
-
-            CardSwap[] signature = swaps.OrderBy(swap => FullKey(swap.Out), NameComparer)
-                .ThenBy(swap => FullKey(swap.In), NameComparer).ToArray();
-            foreach (var prior in signatures)
-            {
-                if (prior.Swaps.Length == signature.Length && prior.Swaps.Zip(signature).All(pair =>
-                    NameComparer.Equals(FullKey(pair.First.Out), FullKey(pair.Second.Out)) &&
-                    NameComparer.Equals(FullKey(pair.First.In), FullKey(pair.Second.In))))
-                {
-                    throw Invalid($"The swap '{prior.Label}' is listed twice.");
-                }
-            }
-
-            signatures.Add((signature, string.Join(", ", inputNames)));
-            prepared.Add(swaps.ToArray());
         }
 
-        return new AgentSwapTestPlan(prepared.ToArray(), keep, spec.ToolSettings.Bracket ?? DefaultBracket,
-            BracketDefaulted: spec.ToolSettings.Bracket is null);
+        foreach (var swap in swaps)
+        {
+            var matches = incoming[swap.In].Deck;
+            Refuse(matches.Length > 1 ? swap.In : null, "matches multiple cards in the deck. Use the complete card name");
+            Refuse(matches.Length == 1 && IsKnownNonbasic(catalog.Cards[matches[0].CardId].TypeLine) ? swap.In : null,
+                "is already in the deck");
+        }
+
+        Refuse(RepeatedName(swapsByVariant, swap => swap.In, name => incoming[name].Name, name =>
+            catalog.Cards.Values.Any(card => SameName(card.Name, name) && IsKnownNonbasic(card.TypeLine))),
+            "is added twice in one variant");
+
+        if (approvedNames is not null)
+        {
+            foreach (var swap in swaps)
+            {
+                var match = incoming[swap.In];
+                Refuse(match.ApprovedMatchCount == 0 ? swap.In : null, "is not in the run's allowed cards");
+                Refuse(match.ApprovedName is null && match.ApprovedMatchCount > 1 ? swap.In : null,
+                    "matches multiple allowed cards. Use the complete card name");
+            }
+        }
+
+        CardSwap[] OfficialPairs(CardSwap[] variant) => variant.Select(swap =>
+            swap with { Out = catalog.Names[outgoing[swap.Out][0].CardId], In = incoming[swap.In].Name }).ToArray();
+
+        var officialVariants = swapsByVariant.Select(OfficialPairs).ToArray();
+        for (int i = 1; i < swapsByVariant.Length; i++)
+        {
+            int duplicate = Array.FindIndex(officialVariants, 0, i, prior => HasSamePairs(prior, officialVariants[i]));
+            if (duplicate >= 0)
+                throw Invalid($"The swap '{string.Join(", ", swapsByVariant[duplicate].Select(swap => $"{swap.Out} > {swap.In}"))}' is listed twice.");
+        }
+
+        return new AgentSwapTestPlan(officialVariants, keep, spec.ToolSettings.Bracket ?? 4, spec.ToolSettings.Bracket is null);
+
+        AgentCardQuantity[] DeckMatches(string name, bool permitAlias = true) =>
+            NameMatches(revision.Entries, name, entry => catalog.Names[entry.CardId], permitAlias);
     }
 
-    private static AgentCardQuantity? FindInDeck(
-        string name, AgentDeckRevision revision, AgentCommandCardCatalog catalog, bool permitAlias = true)
+    private static T[] NameMatches<T>(IEnumerable<T> candidates, string name, Func<T, string> nameFor, bool permitAlias = true)
     {
-        string key = Key(name);
         string fullKey = FullKey(name);
-        var matches = revision.Entries.Where(entry => NameComparer.Equals(Key(catalog.Names[entry.CardId]), key)).ToArray();
-        var exact = matches.Where(entry => NameComparer.Equals(FullKey(catalog.Names[entry.CardId]), fullKey)).ToArray();
-        if (exact.Length == 1)
+        var exact = candidates.Where(candidate => NameComparer.Equals(FullKey(nameFor(candidate)), fullKey)).ToArray();
+        if (exact.Length != 0 || !permitAlias || !NameComparer.Equals(fullKey, CardNormalizer.Normalize(name)))
         {
-            return exact[0];
+            return exact;
         }
 
-        if (exact.Length > 1 || (permitAlias && NameComparer.Equals(key, fullKey) && matches.Length > 1))
-        {
-            throw Invalid($"'{name}' matches multiple cards in the deck. Use the complete card name.");
-        }
-
-        return permitAlias && NameComparer.Equals(key, fullKey) && matches.Length == 1 ? matches[0] : null;
+        return candidates.Where(candidate => NameComparer.Equals(CardNormalizer.Normalize(nameFor(candidate)), fullKey)).ToArray();
     }
 
     private static string? ApprovedName(string incoming, string[] names)
     {
+        // A complete name is only needed to distinguish cards that share a front face.
         if (names.Length == 1)
         {
             return names[0];
@@ -203,13 +176,58 @@ internal static class AgentSwapTestPreflight
         return exact.Length == 1 ? exact[0] : null;
     }
 
-    private static bool KnownNonbasic(string? typeLine) =>
-        !string.IsNullOrWhiteSpace(typeLine) && !CardGroundingRules.IsBasicLandTypeLine(typeLine);
-
-    private static string Key(string name) => CardNormalizer.Normalize(name);
+    private static bool SameName(string first, string second) => NameComparer.Equals(FullKey(first), FullKey(second));
 
     private static string FullKey(string name) => string.Join(" // ",
-        name.Split([" // ", " / "], StringSplitOptions.None).Select(Key));
+        name.Replace(" / ", "//", StringComparison.Ordinal).Split("//", StringSplitOptions.TrimEntries)
+            .Select(CardNormalizer.Normalize));
+
+    private static string? RepeatedName(IReadOnlyList<CardSwap[]> variants, Func<CardSwap, string> nameFor, Func<string, string> officialName,
+        Func<string, bool> isKnownNonbasic)
+    {
+        foreach (var variant in variants)
+        {
+            var seen = new List<string>();
+            foreach (var swap in variant)
+            {
+                string name = nameFor(swap);
+                string official = officialName(name);
+                if (seen.Any(prior => SameName(prior, official)) && isKnownNonbasic(official))
+                    return name;
+
+                seen.Add(official);
+            }
+        }
+
+        return null;
+    }
+
+    private static bool HasSamePairs(IReadOnlyList<CardSwap> source, IReadOnlyList<CardSwap> pairs)
+    {
+        if (source.Count != pairs.Count)
+            return false;
+
+        var unmatched = pairs.ToList();
+        foreach (var swap in source)
+        {
+            int index = unmatched.FindIndex(pair => SameName(swap.Out, pair.Out) && SameName(swap.In, pair.In));
+            if (index < 0)
+                return false;
+
+            unmatched.RemoveAt(index);
+        }
+
+        return true;
+    }
+
+    private static bool IsKnownNonbasic(string? typeLine) =>
+        !string.IsNullOrWhiteSpace(typeLine) && !CardGroundingRules.IsBasicLandTypeLine(typeLine);
+
+    private static void Refuse(string? name, string reason)
+    {
+        if (name is not null)
+            throw Invalid($"'{name}' {reason}.");
+    }
 
     private static AgentCommandException Invalid(string message) => new(message, AgentErrorCode.InvalidRunInput);
 }

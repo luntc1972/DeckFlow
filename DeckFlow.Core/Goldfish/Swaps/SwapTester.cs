@@ -6,7 +6,7 @@ public static class SwapTester
     /// <summary>Increment when a C# change alters simulation results.</summary>
     private const string SimulatorBaseVersion = "commander-goldfish-3";
 
-    /// <summary>Identifies the simulator and its shipped rules.</summary>
+    /// <summary>Identifies the simulator and its shipped rules. Change this whenever the same input would give different numbers.</summary>
     public static string SimulatorVersion { get; } = $"{SimulatorBaseVersion}+rules.{GoldfishShippedRules.RulesFingerprint}";
 
     private const int Batches = 20;

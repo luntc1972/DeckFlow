@@ -1,12 +1,8 @@
-using System.Text.Json;
 using DeckFlow.Core.Agent;
 
 namespace DeckFlow.CLI.Agent;
 
-/// <summary>A stored swap observation with provenance and the standalone comparison payload.</summary>
 internal sealed record ObservedSwapTest(
-    bool BracketDefaulted,
-    string SimulatorVersion,
-    string? ReadingsHash,
-    JsonElement Comparison,
-    IReadOnlyList<AgentUntrustedText> Warnings);
+    int Bracket, bool BracketDefaulted, int Seed, string SimulatorVersion,
+    int HeadlineTurn, int? OpponentDelay, ObservedSwapTrust TrustCheck, ObservedSwapInteraction Interaction,
+    IReadOnlyList<ObservedSwapVariant> Variants, IReadOnlyList<AgentUntrustedText> Warnings);

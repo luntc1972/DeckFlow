@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Agent.Workbench;
 using DeckFlow.Studio.Services.Agent;
@@ -332,6 +333,77 @@ public sealed class AgentRunDraftStorageTests : IDisposable
 
         Assert.Equal(original, await File.ReadAllTextAsync(DraftPath));
         Assert.Equal(DraftPath, Assert.Single(Directory.GetFileSystemEntries(DraftFolder)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaveAsync_AddedCards_RoundTrip(bool withImport)
+    {
+        var draft = new AgentRunDraftState
+        {
+            Import = withImport ? Import(Guid.NewGuid(), "Commander") : null,
+            CommanderColors = ["G"]
+        };
+        var first = new AgentAddedCard(Guid.NewGuid(), "Zebra");
+        var second = new AgentAddedCard(Guid.NewGuid(), "Apple");
+        draft.AddedCards.AddRange([first, second]);
+
+        var storage = CreateStorage();
+        await SaveAsync(storage, draft, step: 2);
+
+        var restored = Assert.IsType<AgentRunDraftFile>(await storage.LoadAsync(_draftId, default));
+        Assert.Equal<AgentAddedCard>([first, second], restored.Fields.AddedCards);
+        Assert.Equal(withImport, restored.Fields.Import is not null);
+        Assert.Null(restored.Fields.CommanderColors);
+        using var stored = JsonDocument.Parse(await File.ReadAllTextAsync(DraftPath));
+        Assert.Equal(2, stored.RootElement.GetProperty("Version").GetInt32());
+        Assert.False(stored.RootElement.TryGetProperty("CommanderColors", out _));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task LoadAsync_DraftWithoutAddedCards_Opens(int version)
+    {
+        var storage = CreateStorage();
+        await SaveAsync(storage, new AgentRunDraftState(), step: 2);
+        var file = JsonNode.Parse(await File.ReadAllTextAsync(DraftPath))!.AsObject();
+        file.Remove("AddedCards");
+        file["Version"] = version;
+        if (version == 1)
+        {
+            file.Remove("SaveCounter");
+            file.Remove("SavingSessionId");
+        }
+        await File.WriteAllTextAsync(DraftPath, file.ToJsonString());
+
+        var restored = Assert.IsType<AgentRunDraftFile>(await storage.LoadAsync(_draftId, default));
+        Assert.Empty(restored.Fields.AddedCards);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[null]")]
+    [InlineData("""[{"CardId":"00000000-0000-0000-0000-000000000000","Name":"Card"}]""")]
+    [InlineData("""[{"CardId":"11111111-1111-1111-1111-111111111111","Name":null}]""")]
+    [InlineData("""[{"CardId":"11111111-1111-1111-1111-111111111111","Name":"  "}]""")]
+    [InlineData("""
+        [{"CardId":"11111111-1111-1111-1111-111111111111","Name":"First"},
+         {"CardId":"11111111-1111-1111-1111-111111111111","Name":"Second"}]
+        """)]
+    public async Task LoadAsync_BadAddedCards_Rejected(string addedCards)
+    {
+        var logger = new RecordingLogger();
+        var storage = CreateStorage(logger);
+        await SaveAsync(storage, new AgentRunDraftState(), step: 2);
+        var file = JsonNode.Parse(await File.ReadAllTextAsync(DraftPath))!.AsObject();
+        file["AddedCards"] = JsonNode.Parse(addedCards);
+        await File.WriteAllTextAsync(DraftPath, file.ToJsonString());
+
+        Assert.Null(await storage.LoadAsync(_draftId, default));
+        Assert.False(File.Exists(DraftPath));
+        Assert.Contains(nameof(JsonException), Assert.Single(logger.Entries));
     }
 
     [Theory]

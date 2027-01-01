@@ -52,6 +52,14 @@ public static class CutLabRoleOverrideRules
             : state with { RoleOverrides = sanitized };
     }
 
+    /// <summary>Sanitizes role overrides against the pool and applies them to a built analysis context.</summary>
+    public static CutLabAnalysisContext ApplyToContext(
+        CutLabAnalysisContext context,
+        IReadOnlyList<CutLabRoleOverride>? overrides,
+        IReadOnlyList<CutLabPoolCard> pool,
+        IReadOnlyList<string> commanderNames) =>
+        CutLabRoleOverrideApplier.Apply(context, Sanitize(overrides, pool, commanderNames));
+
     /// <summary>Canonicalizes untrusted overrides against the current pool.</summary>
     public static IReadOnlyList<CutLabRoleOverride> Sanitize(
         IReadOnlyList<CutLabRoleOverride>? overrides,

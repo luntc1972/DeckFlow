@@ -36,6 +36,11 @@ public sealed record AgentWorkbenchRunSpec
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AgentCandidateBoard>? CandidateBoards { get; init; }
 
+    /// <summary>Optional normalized name identifying the deck.</summary>
+    [JsonPropertyName("deckName")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DeckName { get; init; }
+
     /// <summary>Gets the proposed tool settings.</summary>
     public AgentToolSettings ToolSettings { get; init; } = new();
 

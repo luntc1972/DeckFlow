@@ -57,6 +57,7 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
         AssertDisplayText<AgentCandidateBoardKind>(AgentDisplayText.Format);
         AssertDisplayText<AgentDraftDeckSourceKind>(AgentDisplayText.Format);
         AssertDisplayText<AgentProviderData>(AgentDisplayText.Format);
+        Assert.Equal("Swap test", AgentDisplayText.Format(AgentObservationTool.SwapTest));
         AssertDisplayText<AgentObservationTool>(AgentDisplayText.Format);
         AssertDisplayText<AgentWorkbenchOperation>(AgentDisplayText.Format);
     }
@@ -446,6 +447,56 @@ public sealed class AgentWorkbenchPolishTests : BunitContext
         Assert.Matches(@"(?:^|;)\s*background:\s*Canvas\s*;", declarations);
         Assert.Matches(@"(?:^|;)\s*color:\s*CanvasText\s*;", declarations);
         Assert.Matches(@"(?:^|;)\s*border-color:\s*CanvasText\s*;", declarations);
+    }
+
+    /// <summary>Checks that disabled primary buttons use the shared muted styling.</summary>
+    [Fact]
+    public void DisabledPrimaryButtons_HaveNoAccentFill()
+    {
+        var css = StripCssCommentsAndStrings(ReadWorkbenchCss());
+        var disabledPrimaryRules = Regex.Matches(css, @"([^{}]+)\{([^{}]*)\}")
+            .Where(rule => Regex.IsMatch(rule.Groups[1].Value, @"\.btn-primary(?![\w-])")
+                && Regex.IsMatch(rule.Groups[1].Value, @":disabled(?![\w-])"));
+
+        foreach (var rule in disabledPrimaryRules)
+        {
+            Assert.DoesNotMatch(
+                @"(?:^|;)\s*(?:color|background(?:-[\w-]+)?|border(?:-[\w-]+)?|--studio-button-(?:text|bg|border))\s*:[^;]*\bvar\(\s*--studio-(?:accent(?:-strong)?|on-accent)\s*[,)]",
+                rule.Groups[2].Value);
+        }
+
+        var sharedRule = Assert.Single(disabledPrimaryRules,
+            rule => Regex.IsMatch(rule.Groups[1].Value, @"\.btn-outline-secondary(?![\w-])"));
+        var declarations = sharedRule.Groups[2].Value;
+        Assert.Matches(@"(?:^|;)\s*background-color:\s*var\(--studio-surface-warm\)\s*;", declarations);
+        Assert.Matches(@"(?:^|;)\s*color:\s*var\(--studio-muted\)\s*;", declarations);
+        Assert.Matches(@"(?:^|;)\s*border-color:\s*var\(--studio-control-border\)\s*;", declarations);
+    }
+
+    /// <summary>Checks that the wizard's forward buttons receive the enabled accent fill.</summary>
+    [Fact]
+    public void WizardAdvanceButtons_AreFilledWhenEnabled()
+    {
+        var wizard = Render<RunSetupWizard>(parameters => parameters.Add(component => component.Draft, new AgentRunDraftState()));
+        var continueButton = Assert.Single(wizard.FindAll("button"), button => button.TextContent.Trim() == "Continue");
+        Assert.Contains("btn-primary", continueButton.ClassList);
+        Assert.Contains("wizard-advance", continueButton.ClassList);
+
+        var wizardSource = ReadStudioCss("Shared", "Agent", "RunSetupWizard.razor");
+        var initializeButton = Regex.Match(wizardSource, """<button\b[^>]*\bclass="([^"]+)"[^>]*>\s*Initialize run\s*</button>""");
+        Assert.True(initializeButton.Success, "Expected the Initialize run button.");
+        var initializeClasses = Regex.Split(initializeButton.Groups[1].Value.Trim(), @"\s+");
+        Assert.Contains("btn-primary", initializeClasses);
+        Assert.Contains("wizard-advance", initializeClasses);
+
+        var css = StripCssCommentsAndStrings(ReadWorkbenchCss());
+        var advanceRule = Regex.Match(css, @"\.btn-primary\.wizard-advance(?![\w-])[^{}]*\{([^{}]*)\}");
+        Assert.True(advanceRule.Success, "Expected the wizard advance button rule.");
+        var declarations = advanceRule.Groups[1].Value;
+        Assert.Matches(@"(?:^|;)\s*--studio-button-text:\s*var\(--studio-on-accent\)\s*;", declarations);
+        Assert.Matches(@"(?:^|;)\s*--studio-button-bg:\s*var\(--studio-accent-strong\)\s*;", declarations);
+        Assert.Matches(@"(?:^|;)\s*--studio-button-border:\s*var\(--studio-accent\)\s*;", declarations);
+        Assert.Matches(@"(?:^|;)\s*--studio-button-hover-bg:\s*color-mix\(in srgb,\s*var\(--studio-accent-strong\)\s+90%,\s*var\(--studio-bg\)\)\s*;", declarations);
     }
 
     private static string ReadWorkbenchCss() =>
