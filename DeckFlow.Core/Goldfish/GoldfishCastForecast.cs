@@ -30,9 +30,10 @@ internal static class GoldfishCastForecast
 
     /// <summary>Forecasts an actual cast and the resolution its caller will perform.</summary>
     internal static int LifeLoss(GoldfishPlayer player, int id, TableRemoval.Target target = default,
-        int earlierCasts = 0, int earlierDraws = 0, bool removalMode = false, bool fromTop = false, int walkingBallistaX = 1) =>
+        int earlierCasts = 0, int earlierDraws = 0, bool removalMode = false, bool fromTop = false, int walkingBallistaX = 1,
+        bool creditPairedGains = true) =>
         Measure(player, player.Card(id), player.IsCommander(id), target.Removal, removalMode || target.Controller is not null,
-            earlierCasts, earlierDraws, id, fromTop, target, walkingBallistaX).Loss;
+            earlierCasts, earlierDraws, id, fromTop, target, walkingBallistaX, creditPairedGains).Loss;
 
     /// <summary>Returns modeled life loss from the spell's own resolution or entry.</summary>
     internal static int ResolutionLifeLoss(GoldfishPlayer player, int id) =>
@@ -43,7 +44,8 @@ internal static class GoldfishCastForecast
     /// <summary>Returns the cast's losses and draws for use in sequential payment forecasts.</summary>
     internal static Events Measure(GoldfishPlayer player, GoldfishCard spell, bool commander = false,
         TableRemoval.Interaction removal = default, bool removalMode = false, int earlierCasts = 0, int earlierDraws = 0,
-        int id = -1, bool fromTop = false, TableRemoval.Target target = default, int walkingBallistaX = 1)
+        int id = -1, bool fromTop = false, TableRemoval.Target target = default, int walkingBallistaX = 1,
+        bool creditPairedGains = true)
     {
         if (removal.Kind == TableRemoval.Kind.None && !TableChosenSweep.IsSpecial(spell))
         {
@@ -120,14 +122,15 @@ internal static class GoldfishCastForecast
             int enteringBelladonnaTokens = placement.TokenEntries > 0
                 && spell.Effects.Any(effect => effect.Kind == EffectKind.BelladonnaTokenEntry) ? placement.TokenEntries : 0;
             return IncludeDrawLoss(player, events + resolution, earlierDraws, additionalCasts: additionalCasts,
-                libraryAdjustment: libraryAdjustment, enteringBelladonnaTokens: enteringBelladonnaTokens,
-                enteringCard: spell.IsPermanent ? spell : null, drawsBeforeEntry: events.Draws);
+                libraryAdjustment: libraryAdjustment, creditPairedGains: creditPairedGains,
+                enteringBelladonnaTokens: enteringBelladonnaTokens, enteringCard: spell.IsPermanent ? spell : null,
+                drawsBeforeEntry: events.Draws);
         }
 
         // Fixed sweeps resolve after the spell's modeled draws. Chosen sweeps resolve before placement.
         bool chosen = TableChosenSweep.IsSpecial(spell);
         Events beforeSweep = IncludeDrawLoss(player, chosen ? events : events + resolution, earlierDraws,
-            additionalCasts: additionalCasts, libraryAdjustment: libraryAdjustment);
+            additionalCasts: additionalCasts, libraryAdjustment: libraryAdjustment, creditPairedGains: creditPairedGains);
         Events afterSweep = chosen ? resolution : default;
         if (sweptEnterprise is not null)
         {
@@ -149,7 +152,8 @@ internal static class GoldfishCastForecast
         }
 
         return beforeSweep + IncludeDrawLoss(player, afterSweep, earlierDraws + beforeSweep.Draws, removal,
-            additionalCasts: additionalCasts, libraryAdjustment: libraryAdjustment, earlierTokens: beforeSweep.TokenEntries);
+            additionalCasts: additionalCasts, libraryAdjustment: libraryAdjustment, earlierTokens: beforeSweep.TokenEntries,
+            creditPairedGains: creditPairedGains);
     }
 
     /// <summary>Budgets cast reactions, including the next step from their draws.</summary>

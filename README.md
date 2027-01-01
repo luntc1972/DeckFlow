@@ -148,7 +148,7 @@ Rosie Cotton of South Lane creates a Food on entry and can put a +1/+1 counter o
 
 The table models Dovin's Veto as uncounterable, gives the countered spell's controller the Swan Song Bird, and can sacrifice a nontoken blue creature when Flare of Denial cannot be paid in mana.
 
-Niv-Mizzet, Ghost Counsel can tap to drain each opponent for one and gain one life when eligible to activate. Its controller can spend a life-gain event on that many cards when the resulting life total stays positive and the library has enough cards.
+Niv-Mizzet, Ghost Counsel can tap to drain each opponent for one and gain one life when eligible to activate. Its controller can spend a life-gain event on that many cards when the library has enough cards and the payment, its draws and the rest of the current cast leave a positive life total.
 
 Ral, Monsoon Mage and Archmage of Runes reduce the generic cost of each instant and sorcery by one while they are on the battlefield. Archmage also draws a card for each instant or sorcery you cast, including a cast that is countered. Planeswalkers with known printed loyalty enter with that many loyalty counters, and proliferate adds one to existing loyalty. Ral flips on actual instant and sorcery casts during his turn. On a win, the pilot returns him as Ral, Leyline Prodigy with two loyalty plus the number of eligible spells already cast that turn. His loyalty activations remain unread.
 

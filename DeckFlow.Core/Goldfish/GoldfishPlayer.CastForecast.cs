@@ -24,7 +24,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Retains a pre-resolution life forecast for decks with optional life payments.</summary>
     internal CastLifeScope RetainCastLifeLoss(int id, TableRemoval.Target target = default, bool fromTop = false,
-        int walkingBallistaX = 1, bool removalMode = false, int? forecastLoss = null)
+        int walkingBallistaX = 1, bool removalMode = false, int extraLoss = 0)
     {
         if (!_models.HasOptionalLifeDraw)
         {
@@ -32,8 +32,10 @@ internal sealed partial class GoldfishPlayer
         }
 
         var scope = new CastLifeScope(this);
-        _resolvingCastLifeLoss = forecastLoss ?? GoldfishCastForecast.LifeLoss(this, id, target,
-            removalMode: removalMode, fromTop: fromTop, walkingBallistaX: walkingBallistaX);
+        // Why: An optional payment may spend the paired gain, so the retained forecast cannot credit it too.
+        _resolvingCastLifeLoss = GoldfishCastForecast.LifeLoss(this, id, target,
+            removalMode: removalMode, fromTop: fromTop, walkingBallistaX: walkingBallistaX, creditPairedGains: false)
+            + extraLoss;
         return scope;
     }
 

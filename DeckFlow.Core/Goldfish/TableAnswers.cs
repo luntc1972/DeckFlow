@@ -103,8 +103,9 @@ internal sealed partial class TableGame
             }
 
             bool givesBird = TableCounterspell.GivesCasterBird(answer);
-            int lifeLoss = GoldfishCastForecast.LifeLoss(player, id)
-                + (givesBird ? caster.Player.ForecastCounterspellTokenLoss(player) : 0);
+            int lifeLoss = GoldfishCastForecast.LifeLoss(player, id);
+            int birdLoss = givesBird ? caster.Player.ForecastCounterspellTokenLoss(player) : 0;
+            lifeLoss += birdLoss;
             if (player.Driver.Life <= lifeLoss
                 || (!player.Mana.Pay(player.CostToPay(id, out int tax), tax, effectLife: lifeLoss)
                     && !TryPayCounterspellSacrifice(player, answer, lifeLoss)))
@@ -112,7 +113,7 @@ internal sealed partial class TableGame
                 continue;
             }
 
-            using var castLife = player.RetainCastLifeLoss(id, forecastLoss: lifeLoss);
+            using var castLife = player.RetainCastLifeLoss(id, extraLoss: birdLoss);
             caster.SpellsCountered++;
             seat.CounterspellsUsed++;
             player.TakeFromOrigin(id);
