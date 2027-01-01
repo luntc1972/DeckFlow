@@ -42,7 +42,6 @@ Dreamtide Whale	ownership	Reserves the entire card for its direct hook	GoldfishR
 Esper Sentinel	profile	Gate stack support on exact text for first noncreature spell tax based on power	GoldfishStackPilot.Payments.cs	Validate compiled trigger and actions	GoldfishStackPaymentTests.cs	open	0	first noncreature spell each turn
 Federation Resupply	activation	Can pay the graveyard cost and return a creature to reuse the tutor	GoldfishPlayer.Spock.cs	graveyard recast cost	missing	open	1	-
 Finale of Devastation	resolution	Pays X from spare mana to recruit a creature, with the team bonus at ten	GoldfishPlayer.Doctor.cs	X creature search and team bonus	missing	open	2	-
-Galvanic Iteration	resolution	Copy the next instant or sorcery this turn	GoldfishPlayer.RalModels.cs	delayed spell copy	RalCardModelTests.cs	open	2	-
 Harmonic Prodigy	replacement	Additional magecraft triggers from Shamans and other Wizards	GoldfishPlayer.RalModels.cs	trigger multiplier by subtype	GoldfishMagecraftRuleTests.cs	open	2	-
 Harmonic Prodigy	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Ichormoon Gauntlet	trigger	Add loyalty or a power counter on noncreature casts	GoldfishPlayer.RalModels.cs	noncreature cast counters	GoldfishSourceCounterTests.cs	open	2	-
@@ -113,7 +112,6 @@ U.S.S. Prometheus, Prototype	trigger	At eight charge, repeats player damage to t
 U.S.S. Prometheus, Prototype	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Untimely Malfunction	ownership	Reserve named interaction model	TableGame.Interactions.cs	Modal artifact destruction	missing	open	1	-
 Untimely Malfunction	policy	Use only the destroy artifact mode	TableRemoval.cs	Modal target selection	missing	open	1	-
-Valakut Awakening // Valakut Stoneforge	resolution	Bottom spare lands and draw replacements plus one	GoldfishPlayer.RalModels.cs	hand exchange	missing	open	2	-
 Veyran, Voice of Duality	replacement	Adds a modeled magecraft trigger	GoldfishPlayer.RalModels.cs	trigger multiplier	GoldfishMagecraftRuleTests.cs	open	1	-
 Veyran, Voice of Duality	trigger	Grows temporarily on instant or sorcery casts and copies	GoldfishPlayer.RalModels.cs	magecraft growth	missing	open	-	-
 Vivi Ornitier	mana	Produce blue or red mana once per own turn	GoldfishPlayer.RalModels.cs	power based mana	missing	open	2	-

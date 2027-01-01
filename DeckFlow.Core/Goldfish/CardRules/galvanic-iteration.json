@@ -1,0 +1,15 @@
+{
+  "card": "Galvanic Iteration",
+  "note": "Copy the next instant or sorcery this turn with the same targets.",
+  "rules": [
+    {
+      "line": "When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.",
+      "when": "spellResolution",
+      "do": [
+        {
+          "action": "copyNextSpell"
+        }
+      ]
+    }
+  ]
+}

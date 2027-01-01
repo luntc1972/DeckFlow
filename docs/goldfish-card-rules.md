@@ -651,6 +651,12 @@ Use `variableSweep` for a sorcery with an additional cost that sets X. Supply bo
 - [Sickening Dreams](../DeckFlow.Core/Goldfish/CardRules/sickening-dreams.json) uses `discardCards` with `damageEachCreatureAndPlayer`. The pilot discards up to three other cards, firing normal discard triggers.
 - [Toxic Deluge](../DeckFlow.Core/Goldfish/CardRules/toxic-deluge.json) uses `payLife` with `weakenAllCreatures`. The pilot pays up to four life and keeps at least one. A locked life total prevents positive payments. The reduction lasts until end of turn and can remove an indestructible creature at zero toughness.
 
+## Copies and hand replacement
+
+For a local rule, reuse the complete printed line and single action from the bundled JSON. On a `spellResolution` rule, use `copyNextSpell` to schedule one copy of the next instant or sorcery its controller casts this turn. The pilot retains the original targets. Each delayed ability triggers once. Copying a spell never counts as casting it. Flashback on Galvanic Iteration is outside this rule.
+
+Use `bottomAndDraw` to put cards from hand on the bottom of the library and draw that many plus one. The current policy selects all lands beyond the first in hand, even if the player can choose any cards. Valakut Awakening uses this on the front face.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.
@@ -717,6 +723,8 @@ Each rule contains a printed `line`, a `when` event and an ordered `do` array. T
 | `enters` | `lookAtTop` | `count` from 1 to 100, `find`, `pick: "first"`, `take: 1`, `rest: "bottomRandom"`. |
 | `spellResolution` | `lookAtTop` | As for `enters`. You can also use `find: "any"` or keep the remaining cards in order with `rest: "bottom"`. To exile a card to play this turn, set `exileToPlay: 1` with both of those settings and `count` of at least 3. The pilot takes a card for hand and reserves one for the bottom before exiling. |
 | `spellResolution` | `protectPermanents` | Use the exact instant wording in [Heroic Intervention](../DeckFlow.Core/Goldfish/CardRules/heroic-intervention.json). This action must stand alone with `grants: ["hexproof", "indestructible"]` and `duration: "untilEndOfTurn"`. Both abilities apply to permanents controlled at resolution. Later arrivals gain neither. |
+| `spellResolution` | `copyNextSpell` | Use the [delayed copy](#copies-and-hand-replacement) instruction as the only action. |
+| `spellResolution` | `bottomAndDraw` | Use the [hand replacement](#copies-and-hand-replacement) instruction as the only action. |
 | `spellResolution` | `proliferate` | Proliferate once at this point in the sequence. To replace an existing generic proliferate effect on a partially read selection spell, use exactly `lookAtTop` then `proliferate` on the matching printed line. See [Experimental Augury](../DeckFlow.Core/Goldfish/CardRules/experimental-augury.json). |
 | `castSpell` | `addSourceCounters` | Require `spell`. Choose `counter` of `power` (+1/+1 on a creature), `charge` (artifact) or `loyalty` (planeswalker), with `count` from 1 to 100. |
 | `castSpell` | `draw` | Require `spell`. Supply `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |

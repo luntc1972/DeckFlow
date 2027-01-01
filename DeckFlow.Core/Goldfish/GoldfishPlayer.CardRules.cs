@@ -127,6 +127,19 @@ internal sealed partial class GoldfishPlayer
                     case GoldfishOperation.LookAtTop:
                         LookAtTop(action);
                         break;
+                    case GoldfishOperation.CopyNextSpell:
+                        ScheduleNextSpellCopy();
+                        break;
+                    case GoldfishOperation.BottomAndDraw:
+                        int replaced = 0;
+                        foreach (int land in Hand.Where(i => Card(i).IsLand).Skip(1).ToArray())
+                        {
+                            Hand.Remove(land);
+                            BottomRalCard(land);
+                            replaced++;
+                        }
+                        Draw(replaced + 1);
+                        break;
                     case GoldfishOperation.ProtectPermanents:
                         TableProtection.Grant(this);
                         break;

@@ -108,6 +108,20 @@ public sealed class GoldfishCardRules
                 Add(path, stream);
             }
 
+            // The bundled JSON supplies complete instructions for actions with a fixed policy.
+            foreach (var local in cards.Values)
+            {
+                foreach (var rule in local.Rules)
+                {
+                    if (rule.Actions.Any(a => a.Action is GoldfishOperation.CopyNextSpell or GoldfishOperation.BottomAndDraw)
+                        && !Default._cards.Values.Any(d => d.Rules.Any(template =>
+                            template.Line == rule.Line && template.When == rule.When && template.Actions.SequenceEqual(rule.Actions))))
+                    {
+                        errors.Add($"{local.Path} rules — expected the matching complete spell instruction and its single action.");
+                    }
+                }
+            }
+
             foreach (var bundled in Default._cards.Values)
             {
                 if (!cards.TryAdd(bundled.Card, bundled))

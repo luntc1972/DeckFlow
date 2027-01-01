@@ -63,12 +63,100 @@ public sealed class RalCardModelTests
         });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cast_ConfiguredNextSpellCopy_UsesNextSpellOnce(bool stack)
+    {
+        const string line = "When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.";
+        var effect = Read("Repeat once", line, "copyNextSpell");
+        var draw = Instant with { Effects = [new Effect(EffectKind.Draw, Trigger.Resolution, 1)] };
+        Play([effect, draw, draw], player =>
+        {
+            int remaining = player.Library.Length;
+            Assert.True(player.Cast(1));
+            Assert.True(player.Cast(2));
+            Assert.True(player.Cast(3));
+            Assert.Equal(remaining - 3, player.Library.Length);
+            Assert.Equal(3, player.SpellsCastThisTurn);
+        }, stack);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cast_ConfiguredBottomAndDraw_KeepsOneLandAndDrawsAnExtraCard(bool stack)
+    {
+        const string line = "Put any number of cards from your hand on the bottom of your library, then draw that many cards plus one.";
+        var effect = Read("Refresh", line, "bottomAndDraw");
+        Play([effect, Land, Land, Land], player =>
+        {
+            int hand = player.Hand.Count;
+            Assert.True(player.Cast(1));
+            Assert.Contains(2, player.Hand);
+            Assert.DoesNotContain(3, player.Hand);
+            Assert.DoesNotContain(4, player.Hand);
+            Assert.Equal(hand, player.Hand.Count);
+        }, stack);
+    }
+
+    [Theory]
+    [InlineData("Galvanic Iteration", "When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.")]
+    [InlineData("Valakut Awakening // Valakut Stoneforge", "Put any number of cards from your hand on the bottom of your library, then draw that many cards plus one.")]
+    public void Profile_SpellReplacement_OnlyMatchesEnabledPrintedLine(string name, string text)
+    {
+        var disabled = GoldfishMerchantTests.LocalRules($$"""{"card":"{{name}}","enabled":false}""");
+        Assert.Single(Profile(name, text, GoldfishCardRules.Default).Rules);
+        Assert.Empty(Profile(name, text, disabled).Rules);
+        Assert.Empty(Profile(name, "Gain 1 life.", GoldfishCardRules.Default).Rules);
+    }
+
+    [Theory]
+    [InlineData("copyNextSpell")]
+    [InlineData("bottomAndDraw")]
+    public void Read_UnrelatedPrintedInstruction_RejectsLocalSpell(string action)
+    {
+        Assert.Throws<InvalidDataException>(() => Read("Mismatch", "Name a card.", action));
+    }
+
+    private static GoldfishCard Read(string name, string line, string operation)
+    {
+        var rules = GoldfishMerchantTests.LocalRules($$"""
+            {"card":"{{name}}","note":"Alternate spell name.","rules":[
+              {"line":"{{line}}","when":"spellResolution","do":[{"action":"{{operation}}"}]}]}
+            """);
+        return Profile(name, line, rules);
+    }
+
+    private static GoldfishCard Profile(string name, string line, GoldfishCardRules rules)
+    {
+        var card = GoldfishCardProfilerTests.Card(name, "Instant", line);
+        if (name == "Valakut Awakening // Valakut Stoneforge")
+        {
+            card = GoldfishCardProfilerTests.Card(name, "Instant // Land", "", "{2}{R}", 3) with
+            {
+                Layout = "modal_dfc",
+                ProducedMana = ["R"],
+                CardFaces =
+                [
+                    new() { Name = "Valakut Awakening", TypeLine = "Instant", ManaCost = "{2}{R}", OracleText = line },
+                    new() { Name = "Valakut Stoneforge", TypeLine = "Land", OracleText = "This land enters tapped.\n{T}: Add {R}." },
+                ],
+            };
+        }
+        var (_, cards) = GoldfishCardProfiler.ProfileCards([
+            new DeckFlow.Core.Manabase.DeckCardEntry { Card = card, Quantity = 1 },
+        ], rules);
+        return Assert.Single(cards);
+    }
+
     /// <summary>A fixed opening hand gives each library card a deterministic id.</summary>
-    private static void Play(GoldfishCard[] cards, Action<GoldfishPlayer> check)
+    private static void Play(GoldfishCard[] cards, Action<GoldfishPlayer> check, bool stack = false)
     {
         var decks = Create();
         decks[2] = Deck([Blank], cards);
-        TableGame game = new(decks, 7, 0, [2, 0, 3, 1], new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true });
+        TableGame game = new(decks, 7, 0, [2, 0, 3, 1], new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true },
+            stackPilot: stack ? new GoldfishStackPilot { UseCardModels = true } : null);
         bool ran = false;
         game.Run(default, seat =>
         {

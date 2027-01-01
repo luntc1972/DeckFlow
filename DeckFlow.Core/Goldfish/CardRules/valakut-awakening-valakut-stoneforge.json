@@ -1,0 +1,15 @@
+{
+  "card": "Valakut Awakening // Valakut Stoneforge",
+  "note": "Keep one land and bottom the rest of the lands in hand. Draw that many cards plus one.",
+  "rules": [
+    {
+      "line": "Put any number of cards from your hand on the bottom of your library, then draw that many cards plus one.",
+      "when": "spellResolution",
+      "do": [
+        {
+          "action": "bottomAndDraw"
+        }
+      ]
+    }
+  ]
+}

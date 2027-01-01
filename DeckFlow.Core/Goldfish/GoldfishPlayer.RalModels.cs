@@ -21,7 +21,6 @@ internal sealed partial class GoldfishPlayer
     {
         "Ral, Monsoon Mage // Ral, Leyline Prodigy" => "Transformed loyalty discount and targeted damage with conditional draw.",
         Whale => "Time counters and second-spell proliferation.",
-        "Galvanic Iteration" => "Copy the next instant or sorcery this turn.",
         "Harmonic Prodigy" => "Additional magecraft triggers from Shamans and other Wizards.",
         "Ichormoon Gauntlet" => "Add loyalty or a power counter on noncreature casts.",
         "Luxior, Giada's Gift" => "Equip a planeswalker and give it +1/+1 for each counter on it.",
@@ -31,7 +30,6 @@ internal sealed partial class GoldfishPlayer
         "Tablet of Discovery" => "Play the top card during the turn of entry via temporary exile.",
         Emperor => "Transform after three counters using printed mana value and drain on attack.",
         "The Ozolith" => "Store departing power counters and redistribute at combat.",
-        "Valakut Awakening // Valakut Stoneforge" => "Bottom spare lands and draw replacements plus one.",
         Veyran => "Temporary growth and additional modeled magecraft triggers.",
         "Vivi Ornitier" => "Produce blue or red mana once per own turn.",
         "Will of the Jeskai" => "Optional hand exchange for five cards.",
@@ -224,21 +222,8 @@ internal sealed partial class GoldfishPlayer
         GoldfishCard card = Card(id);
         switch (card.Name)
         {
-            case "Galvanic Iteration":
-                ScheduleNextSpellCopy();
-                break;
             case "Tablet of Discovery" when source is not null:
                 ExilePlayableTop();
-                break;
-            case "Valakut Awakening // Valakut Stoneforge":
-                int replaced = 0;
-                foreach (int land in Hand.Where(i => Card(i).IsLand).Skip(1).ToArray())
-                {
-                    Hand.Remove(land);
-                    BottomRalCard(land);
-                    replaced++;
-                }
-                Draw(replaced + 1);
                 break;
             case "Will of the Jeskai" when CanExchangeJeskaiHand(Hand.Count):
                 DiscardCards(Hand.Count);
