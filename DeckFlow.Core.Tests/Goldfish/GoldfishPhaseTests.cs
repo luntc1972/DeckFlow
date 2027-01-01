@@ -340,6 +340,130 @@ public sealed class GoldfishPhaseTests
         Assert.True(phased);
     }
 
+    private const string ShipName = "U.S.S. Stargazer, Here and There";
+    private const string ShipText = "Station\n6+ | Flying\nPicard Maneuver — Whenever U.S.S. Stargazer attacks, "
+        + "create a tapped and attacking 4/3 colorless Spacecraft Illusion artifact creature token with flying. "
+        + "Exile that token at end of combat.";
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Attack_StargazerAndWinota_ResolveBeforeOneDefenseWindow(bool protect, bool disabled)
+    {
+        var rules = disabled ? LocalRules("""{"card":"U.S.S. Stargazer, Here and There","enabled":false}""") : GoldfishCardRules.Default;
+        var ship = Read(ShipName, ShipText, rules, ship: true);
+        var source = Card("Winota, Joiner of Forces", "Legendary Creature — Human Warrior",
+            "Whenever a non-Human creature you control attacks, look at the top six cards of your library. "
+            + "You may put a Human creature card from among them onto the battlefield tapped and attacking. "
+            + "It gains indestructible until end of turn. Put the rest of the cards on the bottom of your library in a random order.");
+        var (_, profiled) = GoldfishCardProfiler.ProfileCards([new DeckCardEntry { Card = source, Quantity = 1 }], rules);
+        var human = TableTestDecks.Creature("Volunteer", 2) with { CreatureSubtypes = ["Human"] };
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Assert.Single(profiled)], [ship, .. Enumerable.Repeat(Blank, 6), human]) with { CardRules = rules };
+        decks[1] = Deck([Blank], [protect ? Read(Ward, WardText, cost: "{2}{W}") : Read("Aetherize", Sweep, cost: "{3}{U}")]);
+        int offers = 0;
+        int maxDepth = 0;
+        TableGame game = null!;
+        GoldfishStackPilot pilot = null!;
+        pilot = new GoldfishStackPilot
+        {
+            UseCardModels = true,
+            BeforePriority = seat =>
+            {
+                if (seat != 0 || pilot.CurrentStep != GoldfishStackPilot.TurnStep.DeclareAttackers
+                    || !game.Seats[1].Player.Hand.Contains(1))
+                {
+                    return;
+                }
+                maxDepth = Math.Max(maxDepth, pilot.Depth);
+                if (pilot.Depth == 0)
+                {
+                    offers++;
+                    var board = game.Seats[0].Player.Board;
+                    Assert.Contains(board, p => p.Card.Name == human.Name && p.Tapped);
+                    Assert.Equal(disabled ? 0 : 1, board.Count(p => p.Id < 0 && p.Tapped && p.Card.HasFlying
+                        && p.Card.Power == 4 && p.Card.Toughness == 3 && p.Card.HasCreatureSubtype("Illusion")));
+                }
+            },
+        };
+        pilot.UseTablePolicy();
+        game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default, attacker =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            var defender = game.Seats[1];
+            defender.Life = 1;
+            defender.Player.Mana.Float(new GoldfishCard.Mana(protect ? GoldfishCard.ManaColor.White : GoldfishCard.ManaColor.Blue,
+                protect ? 3 : 4));
+            var player = attacker.Player;
+            player.Resolve(0, entersTapped: true);
+            Assert.True(player.Hand.Remove(1));
+            player.Resolve(1);
+            var declared = Assert.Single(player.Board, p => p.Id == 1);
+            declared.Charge = 6;
+            TableCombat.Attack(game, attacker, [declared]);
+            Assert.True(pilot.PassPriority(GoldfishStackPilot.TurnStep.EndOfCombat));
+            Assert.DoesNotContain(player.Board, p => p.Id == -1);
+            Assert.Equal(!protect, player.Hand.Contains(1));
+            Assert.Equal(!protect, player.Hand.Contains(8));
+            Assert.DoesNotContain(1, defender.Player.Hand);
+            Assert.Equal(1, defender.Life);
+        });
+        Assert.Equal(disabled ? 1 : 2, maxDepth);
+        Assert.Equal(1, offers);
+    }
+
+    [Fact]
+    public void Attack_StargazerDefenderDiesBeforeTokenEnters_ExilesTokenInSoloCombat()
+    {
+        var ship = Read(ShipName, ShipText, ship: true);
+        var deck = Deck([ship], [.. Enumerable.Repeat(Blank, 7)]);
+        var game = new GoldfishGame(deck, PodProfile.ForBracket(3), 1, 0, new GoldfishStatistics(), new GoldfishScript
+        {
+            KeepOpeningHand = true,
+            CombatRoll = () => 1,
+        });
+        var player = game.Player!;
+        player.Open();
+        var drain = TableTestDecks.Creature("Raider", 1,
+            new GoldfishCard.Effect(GoldfishCard.EffectKind.OpponentLifeLoss, GoldfishCard.Trigger.SelfAttack, 1));
+        player.Board.Add(new GoldfishPlayer.Permanent(ship, 0, -1, false, false, 5, ownerTurns: -1) { Charge = 6 });
+        player.Board.Add(new GoldfishPlayer.Permanent(drain, -10, -1, false, false, 1, ownerTurns: -1));
+        game.Rivals[0].Life = 1;
+        game.Rivals[1].Life = 20;
+        game.Rivals[2].Life = 30;
+
+        GoldfishCombat.Attack(player);
+
+        Assert.False(game.Rivals[0].Alive);
+        Assert.Equal(18, game.Rivals[1].Life);
+        Assert.DoesNotContain(player.Board, permanent => permanent.LeavesAfterCombat);
+    }
+
+    [Fact]
+    public void Attack_Stargazer_RequiresMatchingPrintedInstructionAndToken()
+    {
+        Assert.Empty(Read(ShipName, ShipText.Replace("4/3", "3/3"), ship: true).Rules);
+        const string name = "Beacon Vessel";
+        string text = ShipText.Replace("U.S.S. Stargazer", name).Replace("4/3", "2/3");
+        string line = text.Split('\n')[^1];
+        string json = $$"""
+            {"card":"Beacon Vessel","note":"Attacking token.","rules":[{"line":"{{line}}","when":"selfAttacks",
+            "do":[{"action":"createToken","power":2,"toughness":3,"artifactSubtype":"Spacecraft",
+            "subtype":"Illusion","color":"colorless","keyword":"flying","to":"tappedAndAttacking","exile":"endOfCombat"}]}]}
+            """;
+        var rules = LocalRules(json);
+        Assert.Single(Read(name, text, rules, ship: true).Rules);
+        Assert.Throws<InvalidDataException>(() => LocalRules(json.Replace("2/3", "4/3")));
+        Assert.Throws<InvalidDataException>(() => Read(name, text.Replace("2/3", "4/3"), rules, ship: true));
+    }
+
     [Fact]
     public void Attack_AvailableDefense_OffersOneDeclareAttackersWindowAfterAttackTriggers()
     {

@@ -79,6 +79,15 @@ internal static class TableCombat
     /// <summary>Chooses a defender and resolves combat from declaration through damage.</summary>
     internal static void Attack(TableGame game, Seat attacker, Permanent[] ready)
     {
+        Combat(game, attacker, ready);
+        if (!game.Finished && attacker.Loss is null)
+        {
+            attacker.Player.EndAttackEntries(game.StackPilot);
+        }
+    }
+
+    private static void Combat(TableGame game, Seat attacker, Permanent[] ready)
+    {
         Fighter[] attackers = Fighters(attacker, ready);
         Span<int> blocks = attackers.Length <= 128 ? stackalloc int[attackers.Length] : new int[attackers.Length];
         Seat? defender = FindLethalDefender(game, attacker, attackers, blocks, out var blockers);
@@ -107,8 +116,7 @@ internal static class TableCombat
             }
         }
 
-        int winotaSources = attacker.Player.WinotaSources;
-        int winotaLooks = winotaSources == 0 ? 0 : winotaSources * declared.Count(creature => !GoldfishWinota.IsHuman(creature.Card));
+        var entries = attacker.Player.AttackEntries(declared);
         foreach (Permanent creature in declared)
         {
             attacker.Player.FireAttackTriggers(creature, defender.Position);
@@ -130,23 +138,10 @@ internal static class TableCombat
             attacker.Player.Fire(Trigger.TeamAttack);
         }
 
-        // Resolve pending attack triggers first. The empty-stack pass follows the creatures put in attacking.
-        if (stack is not null && !stack.PassPriority(GoldfishStackPilot.TurnStep.DeclareAttackers, resolveTriggersOnly: true))
+        var stillAttacking = declared.ToHashSet();
+        if (!TableGame.AnswerAttackingCreatures(defender, attacker, stillAttacking, entries))
         {
             return;
-        }
-        var stillAttacking = declared.ToHashSet();
-        if (attacker.Loss is null)
-        {
-            attacker.Player.AddStargazerAttackers(stillAttacking);
-            for (int i = 0; i < winotaLooks && attacker.Loss is null; i++)
-            {
-                if (attacker.Player.ResolveWinotaLook(defender.Loss is null) is { } entrant)
-                {
-                    stillAttacking.Add(entrant);
-                }
-            }
-            TableGame.AnswerAttackingCreatures(defender, attacker, stillAttacking);
         }
         if (!game.Finished && stack is not null && attacker.Loss is not null)
         {

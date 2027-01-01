@@ -1,0 +1,23 @@
+{
+  "card": "U.S.S. Stargazer, Here and There",
+  "note": "Creates a flying 4/3 attacking token for this combat.",
+  "rules": [
+    {
+      "line": "Picard Maneuver — Whenever U.S.S. Stargazer attacks, create a tapped and attacking 4/3 colorless Spacecraft Illusion artifact creature token with flying. Exile that token at end of combat.",
+      "when": "selfAttacks",
+      "do": [
+        {
+          "action": "createToken",
+          "power": 4,
+          "toughness": 3,
+          "artifactSubtype": "Spacecraft",
+          "subtype": "Illusion",
+          "color": "colorless",
+          "keyword": "flying",
+          "to": "tappedAndAttacking",
+          "exile": "endOfCombat"
+        }
+      ]
+    }
+  ]
+}

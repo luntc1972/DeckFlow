@@ -5,21 +5,10 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Models the crew, equipment and Spacecraft actions not shared with generic Station rules.</summary>
 internal sealed partial class GoldfishPlayer
 {
-    private const string Stargazer = "U.S.S. Stargazer, Here and There";
     private const string EnterpriseC = "U.S.S. Enterprise-C, Time-Tossed";
     private const string Resupply = "Federation Resupply";
     private static readonly Cost OneManaForCrew = new() { Generic = 1 };
     private static readonly Cost BeamMeUp = new() { Generic = 3, Symbols = [new Symbol(ManaColor.White)] };
-    private static readonly GoldfishCard Illusion = new()
-    {
-        Name = "Spacecraft Illusion",
-        IsCreature = true,
-        IsPermanent = true,
-        Types = CardType.Creature | CardType.Artifact | CardType.Spacecraft,
-        Power = 4,
-        Toughness = 3,
-        HasFlying = true,
-    };
 
     private int _dawnsireAttack = -1;
     private int _lastTubeTurn = -1;
@@ -35,7 +24,6 @@ internal sealed partial class GoldfishPlayer
         EnterpriseC => "Can exchange the hand for new cards on entry or death.",
         "U.S.S. Enterprise-E, Sovereign" => "Destroys tapped creatures without indestructible on entry.",
         "U.S.S. Prometheus, Prototype" => "At eight charge, repeats player damage to the other table opponents.",
-        Stargazer => "Creates a flying 4/3 attacking token for this combat.",
         "Zefram Cochrane, Warp Pioneer" => "Casts an affordable artifact from the library once per turn.",
         _ => null,
     };
@@ -214,38 +202,6 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Creates the tapped and attacking Spacecraft Illusion and fires token-entry listeners.</summary>
-    internal Permanent StargazerToken()
-    {
-        var token = new Permanent(Illusion, -1, Driver.Turn, false, true, 4, Driver.OwnTurns) { LeavesAfterCombat = true };
-        int extraFood = TookFoodReplacementCount;
-        Board.Add(token);
-        CreatureTokenEntered(token, extraFood);
-        return token;
-    }
-
-    /// <summary>Adds one attacking token per declared Stargazer after declaring attackers.</summary>
-    internal void AddStargazerAttackers(HashSet<Permanent> attackers)
-    {
-        int ships = attackers.Count(static p => p.Card.Name == Stargazer && !p.Removed);
-        for (int i = 0; i < ships; i++)
-        {
-            attackers.Add(StargazerToken());
-        }
-    }
-
-    /// <summary>Exiles the remaining temporary Illusions without firing death abilities.</summary>
-    internal void EndStargazerCombat()
-    {
-        for (int i = Board.Count - 1; i >= 0; i--)
-        {
-            if (ReferenceEquals(Board[i].Card, Illusion))
-            {
-                RemoveFromBoard(Board[i]);
-            }
-        }
-    }
-
     /// <summary>Applies Prometheus to opponents other than its defender and pays for optional Borg tokens.</summary>
     internal void CombatSpock(Permanent attacker, int damage, int? defendingPosition)
     {
@@ -265,7 +221,15 @@ internal sealed partial class GoldfishPlayer
         if (!Driver.Finished && attacker.Artifact && Board.Exists(static p => p.Card.Name == "Antagonist Incorporator")
             && Mana.Pay(OneManaForCrew))
         {
-            var borg = Illusion with { Name = "Borg", Power = 1, Toughness = 1, HasFlying = false, Types = CardType.Creature | CardType.Artifact };
+            var borg = new GoldfishCard
+            {
+                Name = "Borg",
+                IsCreature = true,
+                IsPermanent = true,
+                Types = CardType.Creature | CardType.Artifact,
+                Power = 1,
+                Toughness = 1,
+            };
             var token = new Permanent(borg, -1, Driver.Turn, false, false, 1, Driver.OwnTurns);
             int extraFood = TookFoodReplacementCount;
             Board.Add(token);

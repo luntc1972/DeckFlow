@@ -51,21 +51,44 @@ internal sealed partial class TableGame
 
     private (Seat Defender, Seat Attacker, HashSet<Permanent> Creatures)? _attackWindow;
 
-    /// <summary>After attack triggers resolve, include creatures that entered attacking.</summary>
-    internal static void AnswerAttackingCreatures(Seat defender, Seat attacker, HashSet<Permanent> attackers)
+    internal void ResolveAttackEntry(GoldfishPlayer player, GoldfishCardRule rule)
+    {
+        if (_attackWindow is { } window && window.Attacker.Player == player
+            && player.ResolveAttackEntry(rule, window.Defender.Loss is null) is { } entrant)
+        {
+            window.Creatures.Add(entrant);
+        }
+    }
+
+    /// <summary>Keep one registered combat set during attack triggers and the ensuing responses.</summary>
+    internal static bool AnswerAttackingCreatures(Seat defender, Seat attacker, HashSet<Permanent> attackers,
+        List<GoldfishPlayer.AttackEntry>? entries = null)
     {
         var game = defender.Game;
         if (attacker.Loss is not null || game.Finished)
         {
-            return;
+            return false;
         }
         game._attackWindow = (defender, attacker, attackers);
         try
         {
+            if (entries is not null)
+            {
+                foreach (var entry in entries)
+                {
+                    if (game.StackPilot is { } stack)
+                    {
+                        stack.CaptureAbility(attacker.Player, entry.Source, entry.Rule);
+                    }
+                    else if (!game.Finished && attacker.Loss is null)
+                    {
+                        game.ResolveAttackEntry(attacker.Player, entry.Rule);
+                    }
+                }
+            }
             if (game.StackPilot is { } pilot)
             {
-                pilot.PassPriority(GoldfishStackPilot.TurnStep.DeclareAttackers);
-                return;
+                return pilot.PassPriority(GoldfishStackPilot.TurnStep.DeclareAttackers);
             }
 
             // Each answer is paid and announced through ordinary casting, so it may be countered.
@@ -76,14 +99,15 @@ internal sealed partial class TableGame
             {
                 if (!player.Mana.Pay(player.CostToPay(id, out int tax), tax))
                 {
-                    return;
+                    break;
                 }
                 player.Cast(id);
                 if (player.Hand.Contains(id))
                 {
-                    return;
+                    break;
                 }
             }
+            return true;
         }
         finally
         {

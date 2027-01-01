@@ -616,5 +616,5 @@ internal static class GoldfishEffects
         (!effect.ExcludesSource || creature != source)
         && (!effect.SpacecraftOnly || (creature.Creature && creature.Card.Types.HasFlag(CardType.Spacecraft)))
         && (effect.CreatureType is not { } creatureType
-            || (creature.Creature && GoldfishWinota.IsCreatureType(creature.Card, creatureType)));
+            || (creature.Creature && creature.Card.IsCreatureType(creatureType)));
 }

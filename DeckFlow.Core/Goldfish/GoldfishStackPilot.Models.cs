@@ -13,6 +13,7 @@ internal sealed partial class GoldfishStackPilot
         DoctorDoom,
         LandFetch,
         Equip,
+        CombatExile,
     }
 
     internal bool ActivateEquip(TableGame.Seat seat, Permanent source, Permanent target, Cost cost, Cost? reserve)

@@ -189,10 +189,6 @@ U.S.S. Enterprise-C, Time-Tossed	trigger	May exchange the hand on entry	Goldfish
 U.S.S. Enterprise-E, Sovereign	trigger	Destroys tapped creatures without indestructible on entry	GoldfishPlayer.Spock.cs	entry sweep	SpockCardModelTests.cs	open	2	-
 U.S.S. Prometheus, Prototype	trigger	At eight charge, repeats player damage to the other table opponents	GoldfishPlayer.Spock.cs	charge gated combat damage	missing	open	2	-
 U.S.S. Prometheus, Prototype	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-U.S.S. Stargazer, Here and There	trigger	Add the attacking token to the same solo combat target	GoldfishGame.cs	Attacking copy with defender	missing	open	1	-
-U.S.S. Stargazer, Here and There	trigger	Creates a flying 4/3 attacking token for this combat	GoldfishPlayer.Spock.cs	temporary attacking token	missing	open	1	-
-U.S.S. Stargazer, Here and There	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-U.S.S. Stargazer, Here and There	trigger	Add created attacking tokens after attack triggers	TableCombat.cs	Attacking token membership	missing	open	0	attacker.Player.AddStargazerAttackers(stillAttacking);
 Untimely Malfunction	ownership	Reserve named interaction model	TableGame.Interactions.cs	Modal artifact destruction	missing	open	1	-
 Untimely Malfunction	policy	Use only the destroy artifact mode	TableRemoval.cs	Modal target selection	missing	open	1	-
 Valakut Awakening // Valakut Stoneforge	resolution	Bottom spare lands and draw replacements plus one	GoldfishPlayer.RalModels.cs	hand exchange	missing	open	2	-
@@ -204,12 +200,6 @@ Will of the Jeskai	ownership	Skip the hand exchange line handled by the named mo
 Will of the Jeskai	policy	Optional hand exchange for five cards	GoldfishPlayer.RalModels.cs	hand exchange	JeskaiWillRegressionTests.cs	open	2	-
 Will of the Jeskai	policy	Check hand size before allowing the exchange	GoldfishPolicy.cs	Hand exchange eligibility	JeskaiWillPolicyTests.cs	open	1	-
 Will of the Jeskai	policy	Score the exchange by current eligibility	GoldfishPolicy.cs	Conditional cast priority	JeskaiWillPolicyTests.cs	open	-	-
-Winota, Joiner of Forces	trigger	Schedule a library look for each non-Human attacker and source in solo combat	GoldfishGame.cs	Per-attacker trigger with defender	TableWinotaTests.cs	open	0	if (player.ResolveWinotaLook(defender.Alive) is { } entrant)
-Winota, Joiner of Forces	resolution	Put the selected Human into combat and grant temporary indestructible	GoldfishPlayer.Winota.cs	Attacking entry with protection	TableWinotaTests.cs	open	0	canAttackChosenDefender && id >= CommanderCount && card.IsCreature && GoldfishWinota.IsHuman(card)
-Winota, Joiner of Forces	targeting	Select a Human from the top six for the chosen defender	GoldfishPlayer.Winota.cs	Filtered library look with defender constraint	TableWinotaTests.cs	open	-	-
-Winota, Joiner of Forces	trigger	Count active sources for each qualifying attack	GoldfishPlayer.Winota.cs	Source multiplicity	TableWinotaTests.cs	open	-	-
-Winota, Joiner of Forces	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Winota, Joiner of Forces	profile	Recognize the non-Human attack trigger	GoldfishWinota.cs	Subtype-filtered attack event	TableWinotaTests.cs	open	1	-
 Wizard Class	activation	Pays to level up and draw	GoldfishPlayer.RalModels.cs	class level	missing	open	4	-
 Wizard Class	continuous	Removes the cleanup hand limit	GoldfishPlayer.RalModels.cs	hand size	missing	open	-	-
 Wizard Class	trigger	Places power counters for draws after leveling up	GoldfishPlayer.RalModels.cs	draw counters	missing	open	-	-

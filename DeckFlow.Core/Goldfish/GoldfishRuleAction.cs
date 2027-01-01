@@ -41,6 +41,8 @@ internal sealed record GoldfishRuleAction(GoldfishOperation Action, GoldfishCard
     internal string? Choice { get; init; }
     internal GoldfishTokenType? Resource { get; init; }
     internal GoldfishScalingToken? Token { get; init; }
+    internal string? AttackSubtype { get; init; }
+    internal GoldfishCard? AttackingToken { get; init; }
     internal bool BottomInOrder { get; init; }
     internal bool ExileToPlay { get; init; }
     internal bool SourcePower { get; init; }

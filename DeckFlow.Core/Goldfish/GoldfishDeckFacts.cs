@@ -74,7 +74,7 @@ internal sealed class GoldfishDeckFacts
         HasOtherPermanentEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherPermanentEnters));
         HasLegendaryCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.LegendarySpellCast));
         HasTokenBatchEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.TokenBatchEntered));
-        HasWinotaAttack = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.WinotaAttack));
+        HasAttackEntries = Cards.Any(card => card.Rules.Any(rule => rule.AttackEntry));
         HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
         NeedsTriggerQueue = HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents
             || HasCreatureOrArtifactEntry || HasSecondSpellEvents || HasDeathReturn
@@ -196,7 +196,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasLegendaryCastEvents { get; }
 
     internal bool HasTokenBatchEvents { get; }
-    internal bool HasWinotaAttack { get; }
+    internal bool HasAttackEntries { get; }
 
     internal bool HasNontokenCreatureEntryEvents { get; }
     internal bool HasHistoricCastEvents { get; }

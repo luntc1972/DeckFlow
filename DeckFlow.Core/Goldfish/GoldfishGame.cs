@@ -345,9 +345,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
             }
         }
 
-        int winotaSources = player.WinotaSources;
-        GoldfishRival[]? winotaDefenders = winotaSources == 0 ? null
-            : targets.Where((_, index) => !GoldfishWinota.IsHuman(attackers[index].Card)).ToArray();
+        var entries = player.AttackEntries(attackers);
         foreach (var creature in attackers)
         {
             if (Finished)
@@ -359,11 +357,19 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
 
         List<(GoldfishPlayer.Permanent Token, GoldfishRival Target)>? extraAttackers = null;
-        for (int i = 0; i < attackers.Length; i++)
+        if (entries is not null)
         {
-            if (attackers[i].Card.Name == "U.S.S. Stargazer, Here and There")
+            foreach (var entry in entries)
             {
-                (extraAttackers ??= new()).Add((player.StargazerToken(), targets[i]));
+                if (Finished)
+                {
+                    return;
+                }
+                var defender = targets[entry.AttackerIndex];
+                if (player.ResolveAttackEntry(entry.Rule, defender.Alive) is { } entrant)
+                {
+                    (extraAttackers ??= new()).Add((entrant, defender));
+                }
             }
         }
         if (player.HasCombatKeywords && !Finished)
@@ -447,20 +453,6 @@ internal sealed class GoldfishGame : IGoldfishDriver
             player.Fire(Trigger.TeamAttack);
         }
 
-        if (winotaDefenders is not null)
-        {
-            foreach (GoldfishRival defender in winotaDefenders)
-            {
-                for (int i = 0; i < winotaSources && !Finished; i++)
-                {
-                    if (player.ResolveWinotaLook(defender.Alive) is { } entrant)
-                    {
-                        (extraAttackers ??= new()).Add((entrant, defender));
-                    }
-                }
-            }
-        }
-
         Outcome method = Outcome.Combat;
         List<GoldfishPlayer.Permanent>? deaths = player.BatchDeaths ? new() : null;
         bool passive = !HasActiveOpponents;
@@ -535,6 +527,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
             player.RemoveCreatures(deaths);
         }
 
+        player.EndAttackEntries(null);
         if (extraAttackers is not null)
         {
             foreach (var (token, _) in extraAttackers)

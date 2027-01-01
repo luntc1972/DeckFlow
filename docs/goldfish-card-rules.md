@@ -563,6 +563,13 @@ A phased-out permanent keeps its identity and counters. It neither leaves the ba
 - U.S.S. Defiant, Mirror Migrant uses `selfEnters`, `kind: "phaseOut"` and `includeSource: true`. The `threatened` policy can choose up to one other creature you control. With no target the ship phases out alone. If the only chosen target becomes illegal the entire effect fails.
 - Aetherize and Teferi’s Protection use `when: "resolve"` and `policy: "whenAttacked"`. Aetherize returns all creatures still attacking to their owners’ hands. Teferi’s Protection protects its controller, locks that player’s life total, phases out their permanents and exiles itself on resolution. Set `exileSelf` to `false` for a spell that lacks the separate exile instruction. The pilot checks the complete instant text before applying the definition.
 
+## Creatures entering attacking
+
+Attack triggers use the creatures declared as attackers. A creature that enters tapped and attacking joins the same combat against the selected defender without triggering another attack. The stack pilot lets players respond to each trigger before it resolves.
+
+- [Winota, Joiner of Forces](../DeckFlow.Core/Goldfish/CardRules/winota-joiner-of-forces.json) uses `nonSubtypeAttacks` with `lookAtTop`. Each declared non-Human generates one look per source. Choose the eligible Human with the highest power, grant indestructible for the turn and put the remaining cards on the bottom in random order. The subtype and look count come from the action.
+- [U.S.S. Stargazer, Here and There](../DeckFlow.Core/Goldfish/CardRules/uss-stargazer-here-and-there.json) uses `selfAttacks` with `createToken`. Declare token characteristics, `to: "tappedAndAttacking"` and `exile: "endOfCombat"`. The delayed exile tracks the specific token.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

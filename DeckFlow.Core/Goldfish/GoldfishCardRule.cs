@@ -13,6 +13,8 @@ internal enum GoldfishRuleEvent
     OpponentDrawsSecondCard,
     ManaAbility,
     CreatureDealsCombatDamageToYou,
+    NonSubtypeAttacks,
+    SelfAttacks,
 }
 
 internal sealed record GoldfishCardRule(string Line, GoldfishRuleEvent When, GoldfishCardFilter? Spell, IReadOnlyList<GoldfishRuleAction> Actions)
@@ -22,6 +24,8 @@ internal sealed record GoldfishCardRule(string Line, GoldfishRuleEvent When, Gol
 
     internal string? Controller { get; init; }
     internal string? Scope { get; init; }
+    internal bool AttackEntry => When is GoldfishRuleEvent.NonSubtypeAttacks or GoldfishRuleEvent.SelfAttacks;
+
     internal int MinimumCharge { get; init; }
 
     internal IEnumerable<string> SearchDiagnostics(string owner, IReadOnlyList<GoldfishCard> library)

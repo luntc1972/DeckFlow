@@ -540,6 +540,9 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     internal void CaptureEntrySearch(GoldfishPlayer owner, GoldfishPlayer.Permanent source, GoldfishSearch.EntryTrigger search) =>
         Capture(owner, new Item(source.Id, Source: source, EntrySearch: search));
 
+    internal void CaptureCombatExile(GoldfishPlayer owner, GoldfishPlayer.Permanent token) =>
+        Capture(owner, new Item(token.Id, Source: token, Ability: ModelAbility.CombatExile));
+
     private bool Capture(GoldfishPlayer owner, Item item)
     {
         RequireActiveAction();
@@ -635,6 +638,14 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             return player.ResolveLandActivation(landChoice) ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
         }
+        if (item.Ability == ModelAbility.CombatExile)
+        {
+            if (item.Source is { Removed: false } token && player.Board.Contains(token))
+            {
+                player.RemoveFromBoard(token);
+            }
+            return StackOutcome.Resolved;
+        }
         if (item.Ability == ModelAbility.Equip)
         {
             return player.ResolveEquip(item.Source!, item.Subject!) ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
@@ -663,6 +674,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         if (item.Rule is { } rule)
         {
+            if (rule.AttackEntry)
+            {
+                _game.ResolveAttackEntry(player, rule);
+                return StackOutcome.Resolved;
+            }
             if (item.GraveyardTarget is { } graveyardTarget)
             {
                 return player.ResolveGraveyardToTop(rule.Actions[0], graveyardTarget)
@@ -887,27 +903,24 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
     }
 
-    internal bool PassPriority(TurnStep step, bool resolveTriggersOnly = false)
+    internal bool PassPriority(TurnStep step)
     {
         RequireActiveAction();
         _lastStep = step;
         CurrentStep = step;
         try
         {
-            if (RecordTrace && !resolveTriggersOnly)
+            if (RecordTrace)
             {
                 _trace.Add($"Priority {step}");
             }
-            Exit = resolveTriggersOnly
-                ? _stack.AdvanceToEmptyStackDecision(0)
-                : _stack.PassTurnStep(resumeMain: step is TurnStep.PrecombatMain or TurnStep.PostcombatMain);
+            Exit = _stack.PassTurnStep(resumeMain: step is TurnStep.PrecombatMain or TurnStep.PostcombatMain);
             if (Exit == StackExit.Stopped)
             {
                 _game.StopStackPilot();
             }
             // Under 800.4j the remaining players still receive priority for the rest of the turn.
-            return Exit is StackExit.AllPassed or StackExit.ActiveDeparted
-                || resolveTriggersOnly && Exit == StackExit.Decision;
+            return Exit is StackExit.AllPassed or StackExit.ActiveDeparted;
         }
         finally
         {

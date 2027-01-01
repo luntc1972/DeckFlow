@@ -153,6 +153,13 @@ public sealed record GoldfishCard
     internal bool HasCreatureSubtype(string subtype) =>
         AllCreatureTypes || CreatureSubtypes.Contains(subtype, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Checks whether the profile has the subtype or has changeling.</summary>
+    internal bool IsCreatureType(string creatureType) =>
+        HasCreatureSubtype(creatureType)
+        || OracleText.Split('\n', StringSplitOptions.TrimEntries).Any(line =>
+            line.Equals("Changeling", StringComparison.OrdinalIgnoreCase)
+            || line.StartsWith("Changeling (", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The mana cost to cycle this card from hand.</summary>
     public Cost? CyclingCost { get; init; }
 
@@ -605,8 +612,6 @@ public sealed record GoldfishCard
         /// <summary>Sacrifice Food to draw a card.</summary>
         SacrificeFoodForDraw,
 
-        /// <summary>Trigger Winota's top-six look for a declared non-Human attacker.</summary>
-        WinotaAttack,
 
         /// <summary>Positive combat damage can destroy a creature regardless of its toughness.</summary>
         Deathtouch,

@@ -44,12 +44,12 @@ internal static class GoldfishRuleOwnership
         card.CasalBackFace is not null || card.RalBackFace is not null || card.Name is
             "Academy Manufactor" or "Antagonist Incorporator" or
             "Dawnsire, Sunstar Dreadnought" or "Dreamtide Whale" or
-            "Tezzeret, Cruel Captain" or "Winota, Joiner of Forces" or
+            "Tezzeret, Cruel Captain" or
             "Doctor Doom, Unrivaled" or
             "Harmonic Prodigy" or
             "Proft's Eidetic Memory" or
             "The Lord Master of Hell" or
             "The Mind Stone" or "The Ozolith" or "The Soul Stone" or "U.S.S. Defiant, Tough Little Ship" or
-            "U.S.S. Prometheus, Prototype" or "U.S.S. Stargazer, Here and There" or
+            "U.S.S. Prometheus, Prototype" or
             "Wizard Class";
 }

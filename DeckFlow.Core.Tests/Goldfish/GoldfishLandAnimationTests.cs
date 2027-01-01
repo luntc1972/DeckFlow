@@ -71,9 +71,9 @@ public sealed class GoldfishLandAnimationTests
         Assert.Equal(infect ? 1 : 0, player.ArtifactCount);
         Assert.Equal(infect, GoldfishEffects.HasFlying(player, land));
         Assert.Equal(infect, land.Card.IsEvasive);
-        Assert.True(GoldfishWinota.IsCreatureType(land.Card, "Blinkmoth"));
-        Assert.True(GoldfishWinota.IsCreatureType(land.Card, "Phyrexian"));
-        Assert.Equal(!infect, GoldfishWinota.IsHuman(land.Card));
+        Assert.True(land.Card.IsCreatureType("Blinkmoth"));
+        Assert.True(land.Card.IsCreatureType("Phyrexian"));
+        Assert.Equal(!infect, land.Card.IsCreatureType("Human"));
 
         player.Driver.Attack([land]);
         Assert.Equal(infect, player.Driver.HasPoisonedOpponent);
@@ -171,8 +171,8 @@ public sealed class GoldfishLandAnimationTests
         Assert.Equal(2, GoldfishEffects.Power(player, land));
         Assert.Equal(4, GoldfishEffects.Toughness(player, land));
         Assert.True(land.Card.HasFlying);
-        Assert.True(GoldfishWinota.IsCreatureType(land.Card, "Bird"));
-        Assert.False(GoldfishWinota.IsHuman(land.Card));
+        Assert.True(land.Card.IsCreatureType("Bird"));
+        Assert.False(land.Card.IsCreatureType("Human"));
         Assert.False(land.Artifact);
         Assert.Equal(EffectKind.Lifelink, Assert.Single(land.Card.Effects).Kind);
         GoldfishEffects.AddPowerCounters(player, land, 1);

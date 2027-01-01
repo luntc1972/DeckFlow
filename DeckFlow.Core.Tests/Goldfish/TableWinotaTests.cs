@@ -149,6 +149,84 @@ public sealed class TableWinotaTests
         Assert.Contains(player.Board, permanent => permanent.Card == second && permanent.Tapped);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Profile_WinotaGrant_ProtectsOnlyIncomingCreature(bool disabled, bool unrelatedHexproof)
+    {
+        const string name = "Winota, Joiner of Forces";
+        var rules = disabled ? GoldfishMerchantTests.LocalRules("""{"card":"Winota, Joiner of Forces","enabled":false}""")
+            : GoldfishCardRules.Default;
+        var source = GoldfishCardProfilerTests.Card(name, "Legendary Creature — Human Warrior",
+            (unrelatedHexproof ? "Hexproof\n" : "") + Winota.OracleText);
+        var (_, cards) = GoldfishCardProfiler.ProfileCards(
+            [new DeckFlow.Core.Manabase.DeckCardEntry { Card = source, Quantity = 1 }], rules);
+        var card = Assert.Single(cards);
+        Assert.Equal(unrelatedHexproof, card.HasBoardProtection);
+        Assert.Equal(!disabled, card.Rules.Count == 1);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Attack_WinotaAlternateSubtype_SnapshotsBeforeRemoval(bool stack, bool disabled)
+    {
+        const string name = "Knight Herald";
+        const string line = "Whenever a non-Knight creature you control attacks, look at the top two cards of your library. "
+            + "You may put a Knight creature card from among them onto the battlefield tapped and attacking. "
+            + "It gains indestructible until end of turn. Put the rest of the cards on the bottom of your library in a random order.";
+        var rules = GoldfishMerchantTests.LocalRules(disabled ? """{"card":"Knight Herald","enabled":false}""" : $$"""
+            {"card":"Knight Herald","note":"Recruit a Knight.","rules":[{"when":"nonSubtypeAttacks","line":"{{line}}",
+            "do":[{"action":"lookAtTop","count":2,"subtype":"Knight","pick":"highestPower","take":1,
+            "to":"tappedAndAttacking","grant":"indestructibleThisTurn","rest":"bottomRandom"}]}]}
+            """);
+        var (_, read) = GoldfishCardProfiler.ProfileCards([new DeckFlow.Core.Manabase.DeckCardEntry
+        {
+            Card = GoldfishCardProfilerTests.Card(name, "Legendary Creature — Knight", line),
+            Quantity = 1,
+        }], rules);
+        var knight = Human("Incoming") with { CreatureSubtypes = ["Knight"] };
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Assert.Single(read)], [.. Enumerable.Repeat(Blank, 7), Blank, knight, knight]) with { CardRules = rules };
+        GoldfishPlayer? player = null;
+        bool pending = false;
+        GoldfishStackPilot? pilot = null;
+        pilot = stack ? new GoldfishStackPilot
+        {
+            UseCardModels = true,
+            BeforePriority = _ =>
+            {
+                if (player is null || pending || pilot!.CurrentStep != GoldfishStackPilot.TurnStep.DeclareAttackers || pilot.Depth != 1)
+                {
+                    return;
+                }
+                pending = true;
+                Assert.DoesNotContain(player.Board, p => p.Card.Name == knight.Name);
+                player.Board.RemoveAll(p => p.Id == 0);
+            },
+        } : null;
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true }, stackPilot: pilot);
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            player = active.Player;
+            player.Resolve(0, entersTapped: true);
+            AddReady(player, Body("Bird", 1, 1), -10);
+            AddReady(player, Body("Changeling", 1, 1) with { OracleText = "Changeling" }, -11);
+            int hand = player.Hand.Count;
+            GoldfishCombat.Attack(player);
+            Assert.Equal(hand, player.Hand.Count);
+            Assert.Equal(disabled ? 0 : 1, player.Board.Count(p => p.Card.Name == knight.Name && p.Tapped));
+        });
+        Assert.Equal(stack && !disabled, pending);
+    }
+
     /// <summary>Creates a deterministic Winota table with the requested cards following the opening hand.</summary>
     private static TableGame Setup(GoldfishCard[] libraryAfterOpening)
     {

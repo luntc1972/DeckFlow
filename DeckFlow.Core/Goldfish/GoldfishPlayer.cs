@@ -227,7 +227,6 @@ internal sealed partial class GoldfishPlayer
         HasOpponentDrawEvents = facts.HasOpponentDrawEvents;
         _hasLegendaryCastEvents = facts.HasLegendaryCastEvents;
         HasTokenBatchEvents = facts.HasTokenBatchEvents;
-        _hasWinotaAttack = facts.HasWinotaAttack;
         _hasNontokenCreatureEntryEvents = facts.HasNontokenCreatureEntryEvents;
         _cards = facts.Cards;
         _hasCommanderEvents = facts.HasCommanderEvents;
@@ -781,11 +780,6 @@ internal sealed partial class GoldfishPlayer
     internal void EndTurnState()
     {
         _tapCounterBonus = 0;
-        if (_models.HasSpockModels && _inOwnTurn)
-        {
-            EndStargazerCombat();
-        }
-
         // Phasing out keeps the object, but effects lasting until end of turn still expire.
         if (_phased is not null)
         {

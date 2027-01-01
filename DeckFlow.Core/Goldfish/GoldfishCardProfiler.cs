@@ -138,7 +138,6 @@ public static partial class GoldfishCardProfiler
             out IReadOnlyList<int> effectLineIndexes, out var reads, cardRules, out int? clauseLine);
         bool printedAbilitiesBound = GoldfishCounterEngineCards.Read(cardRules.ProfileAbilities(fact.Name, frontLines),
             types, frontLines, fact.FrontOracleText, ref effects, ref effectLineIndexes, reads);
-        GoldfishWinota.Read(fact.Name, creature, frontLines, ref effects, ref effectLineIndexes, reads);
         bool hasRalReturn = GoldfishRal.Read(card, frontLines, ref effects, ref effectLineIndexes, reads);
         if (search is not null || toBattlefield + toHand > 0)
         {
@@ -164,8 +163,12 @@ public static partial class GoldfishCardProfiler
                 spans[index] = (start == 0 ? 0 : start + prefixLength, end + prefixLength);
             }
         }
+        bool AttackGrant(string line) => cardRules.GrantsAttackerProtection(fact.Name, line);
+        bool grantsProtection = permanent && text.Contains("indestructible", StringComparison.OrdinalIgnoreCase)
+            && frontLines.Any(AttackGrant);
+        string protectionText = grantsProtection ? string.Join("\n", frontLines.Where(line => !AttackGrant(line))) : text;
         bool boardProtection = permanent && (BoardProtection.IsMatch(keywordLines)
-            || DeckStatClassifier.IsProtectionCard(fact.Name, text));
+            || DeckStatClassifier.IsProtectionCard(fact.Name, protectionText));
         ColorMask colors = fact.ProducedMana.Aggregate(ColorMask.None,
             (mask, symbol) => mask | GoldfishCostParser.Color(symbol));
         Mana permanentMana = !isLand && permanent && colors != ColorMask.None && OwnTapMana.IsMatch(text)
@@ -441,7 +444,9 @@ public static partial class GoldfishCardProfiler
 
         // Apply the front-face profile to the matching Oracle line and its recognized spans.
         GoldfishOracleLine ProfileFrontLine(GoldfishCard cardProfile, int index, bool newRemoval) =>
-            ReadLine(cardProfile, fact.TypeLine, frontLines[index], reads.GetValueOrDefault(index),
+            ReadLine(grantsProtection && boardProtection && AttackGrant(frontLines[index])
+                    ? cardProfile with { HasBoardProtection = false } : cardProfile,
+                fact.TypeLine, frontLines[index], reads.GetValueOrDefault(index),
                 land is not null && isLand, newAnswers: (newCounterspell, newRemoval))
                 with
             { MinimumCharge = minimumCharge };

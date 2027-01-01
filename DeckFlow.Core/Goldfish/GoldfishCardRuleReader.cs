@@ -216,7 +216,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             var activated = activation ? PrintedActivation(Get(root, "activation"), card)
                 : shuffleExile ? ShuffleExile(Get(root, "shuffleExile")) : null;
             GoldfishCardRule[] rules = (enabled && grant is null && activated is null) || Has(root, "rules")
-                ? Items(root, "rules", "", Rule) : [];
+                ? Items(root, "rules", "", (item, at) => Rule(item, at, card)) : [];
             var lines = new HashSet<string>(StringComparer.Ordinal);
             if (grant is not null)
             {
@@ -449,7 +449,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         return Convert.ToHexString(SHA256.HashData(buffer.ToArray()));
     }
 
-    private GoldfishCardRule Rule(JsonElement element, string at)
+    private GoldfishCardRule Rule(JsonElement element, string at, string card)
     {
         var when = TypedChoice(element, "when", at, Enum.GetValues<GoldfishRuleEvent>());
         Fields(element, at, when switch
@@ -460,7 +460,10 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             _ => ["line", "when", "do"],
         });
         string rawLine = Text(element, "line", at);
-        var actions = Items(element, "do", at, (action, where) => Action(action, where, when, rawLine));
+        bool attack = when is GoldfishRuleEvent.NonSubtypeAttacks or GoldfishRuleEvent.SelfAttacks;
+        var actions = Items(element, "do", at, (action, where) => attack
+            ? AttackEntry(action, where, when, rawLine, card)
+            : Action(action, where, when, rawLine));
         bool protects = actions.Any(action => action.Action == GoldfishOperation.ProtectPermanents);
         bool createsToken = actions.Any(action => action.Token.HasValue);
         string line = createsToken ? GoldfishReadingReader.NormalizeLine(rawLine) : GoldfishCardProfiler.RuleLine(rawLine);
@@ -470,7 +473,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         }
 
         var spell = when == GoldfishRuleEvent.CastSpell ? Filter(Get(element, "spell"), $"{at}.spell", false, spell: true) : null;
-        if (actions.Length > 1 && (createsToken || protects || when is GoldfishRuleEvent.ManaAbility or GoldfishRuleEvent.OtherCreatureEnters
+        if (actions.Length > 1 && (attack || createsToken || protects || when is GoldfishRuleEvent.ManaAbility or GoldfishRuleEvent.OtherCreatureEnters
             or GoldfishRuleEvent.CreatureDealsCombatDamageToYou
             or GoldfishRuleEvent.CastOrCopyInstantOrSorcery or GoldfishRuleEvent.OpponentCastsSpell))
         {

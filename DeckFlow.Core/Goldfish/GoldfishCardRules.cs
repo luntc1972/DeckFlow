@@ -351,6 +351,19 @@ public sealed class GoldfishCardRules
             : null;
     }
 
+    // A temporary grant to the entrant is never a persistent shield for this card's controller.
+    internal bool GrantsAttackerProtection(string name, string line)
+    {
+        if (!_cards.TryGetValue(name, out var selected) || selected.Card != name)
+        {
+            return false;
+        }
+
+        bool Match(Definition? definition) => definition?.Rules.Any(rule =>
+            rule.When == GoldfishRuleEvent.NonSubtypeAttacks && rule.Line == GoldfishReadingReader.NormalizeLine(line)) == true;
+        return Match(selected) || (selected.Local && Match(Default._cards.GetValueOrDefault(name)));
+    }
+
     // A disabled conditional ability still owns the restrictions on ProducedMana.
     internal bool HasConditionalManaDefinition(string name) =>
         _cards.TryGetValue(name, out var d) && d.Card == name
@@ -1103,6 +1116,14 @@ public sealed class GoldfishCardRules
         for (int i = 0; i < definition.Rules.Length; i++)
         {
             var rule = definition.Rules[i];
+            if (rule.AttackEntry && !card.IsCreature && !card.Types.HasFlag(GoldfishCard.CardType.Spacecraft))
+            {
+                if (!definition.Local)
+                {
+                    continue;
+                }
+                throw Invalid("expected a creature or Spacecraft");
+            }
             // The ordinary parser strips granted text inside quotation marks. Keep its coverage
             // checks, but require the complete printed line before assigning a token rule.
             if (rule.Actions[0].Action == GoldfishOperation.ProtectPermanents
@@ -1186,7 +1207,7 @@ public sealed class GoldfishCardRules
             // A recognized Station tier is metadata, not an owner of the trigger body.
             bool Unclaimed(GoldfishOracleLine candidate) => candidate.Status == GoldfishLineStatus.Unread
                 || (abstractProtection && candidate.Status == GoldfishLineStatus.Read)
-                || (rule.When == GoldfishRuleEvent.CastSpell && candidate.OnlyTierRead);
+                || ((rule.When == GoldfishRuleEvent.CastSpell || rule.AttackEntry) && candidate.OnlyTierRead);
             if (!Unclaimed(line)
                 || (baseline is not null && !Unclaimed(baseline[index]))
                 || card.EffectLineIndexes.Contains(index) || card.Search is not null

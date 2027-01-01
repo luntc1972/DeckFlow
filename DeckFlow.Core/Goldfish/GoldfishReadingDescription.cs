@@ -69,7 +69,6 @@ public static class GoldfishReadingDescription
         EffectKind.ShuffleGraveyard => "shuffle your graveyard into your library",
         EffectKind.GraveyardToHand => $"sacrifice {effect.ActivationFoodCost} Food to return a target {GoldfishCardRuleReader.RuleName(effect.RecoveryTarget)} card from your graveyard to your hand",
         EffectKind.SacrificeFoodForDraw => $"sacrifice {effect.ActivationFoodCost} Food to draw {effect.Amount}",
-        EffectKind.WinotaAttack => "look at six cards and put an eligible Human onto the battlefield attacking",
         EffectKind.PoisonEachOpponent => "give a poison counter to each opponent",
         EffectKind.InvestigateFromCounters => "investigate for each counter added",
         EffectKind.SourceCounter => $"this card gets {Amount(effect, estimate, "+1/+1 counters")}",
