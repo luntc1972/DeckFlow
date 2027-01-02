@@ -283,6 +283,42 @@ public sealed class GoldfishAnswerCardTests
         Assert.True(successes < seedCount, "Deadly Rollick should fail to stop a win for at least one seed.");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Protect_ModalRemovalStopsAnAbstractWinWithoutDrawing(bool stack)
+    {
+        var card = ProfileCard("Flame of Anor", "Instant", FlameOfAnor, "{1}{U}{R}", 3);
+        Assert.True(card.SpellMode?.HasRemoval);
+        var deck = Deck([Captain], [card]);
+        int successes = 0;
+        for (int seed = 1; seed <= 20; seed++)
+        {
+            var game = new GoldfishGame(deck, null, seed, 0, null,
+                new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true }, useStack: stack);
+            var player = game.Player!;
+            player.Open();
+            Assert.Contains(1, player.Hand);
+            int hand = player.Hand.Count;
+            player.Mana.Float(new Mana(ManaColor.Red, 2));
+            player.Mana.Float(new Mana(ManaColor.Blue, 1));
+            int library = player.Library.Length;
+
+            bool protectedWin = player.Protect(Answer.Counterspell, stopWin: true);
+
+            Assert.Equal(!player.Hand.Contains(1), protectedWin);
+            Assert.Equal(library, player.Library.Length);
+            Assert.Equal(protectedWin ? 0 : 3, player.Mana.Available);
+            Assert.Equal(protectedWin ? 1 : 0, player.SpellsCastThisTurn);
+            if (protectedWin)
+            {
+                Assert.Equal(hand - 1, player.Hand.Count);
+                successes++;
+            }
+        }
+        Assert.InRange(successes, 1, 19);
+    }
+
     /// <summary>Restricts table Swan Song to the spell types named in its text.</summary>
     [Theory]
     [InlineData("Enchantment", true)]

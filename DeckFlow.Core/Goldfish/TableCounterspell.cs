@@ -100,7 +100,14 @@ internal static partial class TableCounterspell
     internal static bool IsSupported(GoldfishCard card) => GetProfile(card).Wording is not null || HandlesStackSpell(card);
 
     /// <summary>Checks whether the pending spell satisfies the counterspell's target restrictions.</summary>
-    internal static bool Matches(GoldfishCard card, GoldfishCard spell)
+    internal static bool Matches(GoldfishCard card, GoldfishCard spell) =>
+        Matches(card, spell.Types, spell.IsCreature, spell.IsPlaneswalker, spell.ManaValue);
+
+    /// <summary>A rival's abstract counter is an instant of unknown value above our own spell.</summary>
+    internal static bool CanDefendAgainstRivalCounter(GoldfishCard card) =>
+        Response(card)?.AllOthers != true && Matches(card, CardType.Instant, false, false, null);
+
+    private static bool Matches(GoldfishCard card, CardType types, bool creature, bool planeswalker, double? manaValue)
     {
         if (GetProfile(card).Wording is not { } match)
         {
@@ -108,20 +115,20 @@ internal static partial class TableCounterspell
         }
 
         Group max = match.Groups["max"];
-        return (!max.Success || (int.TryParse(max.Value, out int limit) && spell.ManaValue <= limit))
+        return (!max.Success || (int.TryParse(max.Value, out int limit) && manaValue <= limit))
             && (match.Groups["type"].Value.ToLowerInvariant() switch
             {
                 "" => true,
-                "noncreature" => !spell.IsCreature,
-                "creature" => spell.IsCreature,
+                "noncreature" => !creature,
+                "creature" => creature,
                 "enchantment, instant, or sorcery" =>
-                    (spell.Types & (CardType.Enchantment | CardType.Instant | CardType.Sorcery)) != 0,
-                "instant or sorcery" => (spell.Types & (CardType.Instant | CardType.Sorcery)) != 0,
-                "instant" => spell.Types.HasFlag(CardType.Instant),
-                "sorcery" => spell.Types.HasFlag(CardType.Sorcery),
-                "artifact" => spell.Types.HasFlag(CardType.Artifact),
-                "enchantment" => spell.Types.HasFlag(CardType.Enchantment),
-                "planeswalker" => spell.IsPlaneswalker,
+                    (types & (CardType.Enchantment | CardType.Instant | CardType.Sorcery)) != 0,
+                "instant or sorcery" => (types & (CardType.Instant | CardType.Sorcery)) != 0,
+                "instant" => types.HasFlag(CardType.Instant),
+                "sorcery" => types.HasFlag(CardType.Sorcery),
+                "artifact" => types.HasFlag(CardType.Artifact),
+                "enchantment" => types.HasFlag(CardType.Enchantment),
+                "planeswalker" => planeswalker,
                 _ => false,
             });
     }

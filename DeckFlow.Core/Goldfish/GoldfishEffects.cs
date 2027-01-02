@@ -102,6 +102,15 @@ internal static class GoldfishEffects
             int count = entry ? entryCount : 1;
             for (int i = 0; i < count && !player.Driver.Finished; i++)
             {
+                if ((entry || trigger == Trigger.SelfAttack) && source is not null && player.SoloTriggers is { } solo)
+                {
+                    if (!solo.BeginEvent())
+                    {
+                        break;
+                    }
+                    solo.Enqueue(player, source, index, null, damage, defender);
+                    continue;
+                }
                 if ((entry || defender is not null || printedAttack) && source is not null
                     && player.Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot })
                 {

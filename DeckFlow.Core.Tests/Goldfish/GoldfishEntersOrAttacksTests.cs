@@ -93,6 +93,121 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.Equal(attack ? (double)spock.Power : 0, ((GoldfishGame)player.Driver).Rivals.Sum(rival => 40 - rival.Life));
     }
 
+    private static GoldfishCard Janice => ProfileCreature("Janice Rand, Essential Aide",
+        "Whenever a commander you control enters or attacks, put a +1/+1 counter on it, then reveal cards from the top of your library until you reveal a land card. Put that card onto the battlefield tapped and the rest on the bottom of your library in a random order.");
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SoloEntry_RevealedListenerMissesEntryButSeesNextAttack(bool cast)
+    {
+        var player = SoloPlayer([Janice, Land, Land]);
+        if (cast)
+        {
+            Assert.True(player.Cast(0, free: true));
+        }
+        else
+        {
+            player.Resolve(0);
+        }
+
+        var commander = Assert.Single(player.Board, p => p.Id == 0);
+        Assert.Contains(player.Board, p => p.Id == 9);
+        Assert.Equal(0, commander.PowerCounters);
+        player.FireAttackTriggers(commander);
+        Assert.Equal(1, commander.PowerCounters);
+        Assert.Null(((GoldfishGame)player.Driver).StackStopReason);
+    }
+
+    [Fact]
+    public void SoloAttack_RevealedListenerMissesAllSimultaneousAttackers()
+    {
+        var player = SoloPlayer([Janice, Land, Land]);
+        var first = new GoldfishPlayer.Permanent(player.Card(0), 0, -1, false, false, 2);
+        var second = new GoldfishPlayer.Permanent(player.Card(1), 1, -1, false, false, 2);
+        player.Board.Add(first);
+        player.Board.Add(second);
+
+        player.Driver.Attack([first, second]);
+
+        Assert.Contains(player.Board, p => p.Id == 9);
+        Assert.Equal(0, first.PowerCounters);
+        Assert.Equal(0, second.PowerCounters);
+        Assert.Null(((GoldfishGame)player.Driver).StackStopReason);
+    }
+
+    [Fact]
+    public void SoloEntry_PreexistingListenerSeesEntryAndAttack()
+    {
+        var player = SoloPlayer([Land, Land, Land, Land], Janice);
+        player.Resolve(2);
+        Assert.True(player.Cast(0, free: true));
+        var commander = Assert.Single(player.Board, p => p.Id == 0);
+        Assert.Equal(1, commander.PowerCounters);
+
+        player.FireAttackTriggers(commander);
+
+        Assert.Equal(2, commander.PowerCounters);
+        Assert.Null(((GoldfishGame)player.Driver).StackStopReason);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SoloReveal_SpellAndItsDrawResolveBeforeExistingCommanderListener(bool attack)
+    {
+        var crew = ProfileCreature("Crew", "When this creature enters, draw a card.");
+        var player = SoloPlayer([crew, Land, Land], Janice);
+        player.Resolve(2);
+
+        if (attack)
+        {
+            var commander = new GoldfishPlayer.Permanent(player.Card(0), 0, -1, false, false, 2);
+            player.Board.Add(commander);
+            player.FireAttackTriggers(commander);
+        }
+        else
+        {
+            Assert.True(player.Cast(0, free: true));
+        }
+
+        Assert.Contains(player.Board, p => p.Id == 9);
+        Assert.Equal(10, Assert.Single(player.Hand));
+        Assert.Contains(player.Board, p => p.Id == 11 && p.Land && p.Tapped);
+        Assert.Equal(1, Assert.Single(player.Board, p => p.Id == 0).PowerCounters);
+        Assert.Null(((GoldfishGame)player.Driver).StackStopReason);
+    }
+
+    [Fact]
+    public void SoloAttack_SearchesAtResolutionOnBothEvents()
+    {
+        var kirk = ProfileCreature("Captain Kirk, Boldly Going", KirkText);
+        var player = SoloPlayer([Land, Spell("Starship Enterprise", 6), Land], commander: kirk);
+        Assert.True(player.Cast(0, free: true));
+        Assert.Equal(9, Assert.Single(player.Hand));
+        var captain = Assert.Single(player.Board, p => p.Id == 0);
+
+        player.FireAttackTriggers(captain);
+
+        Assert.Equal(new[] { 9, 10 }, player.Hand);
+        Assert.Null(((GoldfishGame)player.Driver).StackStopReason);
+    }
+
+    private static GoldfishPlayer SoloPlayer(GoldfishCard[] top, GoldfishCard? opening = null, GoldfishCard? commander = null)
+    {
+        var first = commander ?? ProfileCreature("Commander Spock", SpockText);
+        var second = ProfileCreature("Partner", "Haste");
+        var deck = Deck([first, second], [opening ?? Blank, .. Enumerable.Repeat(Blank, 6), .. top]);
+        var game = new GoldfishGame(deck, null, 1, 0, null,
+            new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true, CombatRoll = () => .99 }, useStack: true);
+        var player = game.Player!;
+        player.Open();
+        player.Hand.Clear();
+        player.BeginTriggerTurn();
+        AddLands(player, ["Plains", "Island", "Mountain"]);
+        return player;
+    }
+
     /// <summary>Fires the cast triggers even when the rival counters the free spell.</summary>
     [Theory]
     [InlineData(false)]

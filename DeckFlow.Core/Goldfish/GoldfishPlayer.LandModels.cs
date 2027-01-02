@@ -99,6 +99,11 @@ internal sealed partial class GoldfishPlayer
         {
             return;
         }
+        if (_triggers?.Solo is { Busy: true } host)
+        {
+            host.DeferLandFetch();
+            return;
+        }
         _deferFetch = true;
         try
         {
@@ -107,6 +112,13 @@ internal sealed partial class GoldfishPlayer
                 if (Driver is TableGame.Seat { Game.StackPilot: { } pilot } seat)
                 {
                     if (!pilot.ActivateLandFetch(seat, land))
+                    {
+                        break;
+                    }
+                }
+                else if (_triggers?.Solo is { } solo)
+                {
+                    if (!solo.ActivateLandFetch(land))
                     {
                         break;
                     }

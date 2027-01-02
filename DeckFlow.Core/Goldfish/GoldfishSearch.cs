@@ -8,12 +8,11 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
 {
     private IGoldfishDriver Driver => _player.Driver;
 
-    // Only entries placed by an effect that defers its entry triggers take this path.
-    // Capture the printed search and its charge now, but choose from the library on resolution.
-    internal sealed record EntryTrigger(GoldfishCard Card, int Charge, bool Free)
+    // Capture the printed search, event and charge now, but choose from the library on resolution.
+    internal sealed record EntryTrigger(GoldfishCard Card, int Charge, bool Free, Trigger Timing = Trigger.Resolution)
     {
         internal void Resolve(GoldfishPlayer controller) =>
-            controller.Policy.Search.Resolve(Card, charge: Charge, free: Free);
+            controller.Policy.Search.Resolve(Card, Timing, Charge, Free);
     }
 
     internal static bool HasEntrySearch(GoldfishCard card, int charge, bool free) =>

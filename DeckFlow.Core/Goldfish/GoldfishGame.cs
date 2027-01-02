@@ -58,6 +58,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
     internal double Life { get; set; } = PodRules.StartingLife;
     internal Outcome Result { get; set; }
     internal PodArchetype? LosingOpponent { get; private set; }
+    internal int SyntheticCounterAttempts { get; private set; }
     internal string? StackStopReason { get; set; }
     internal bool Finished => Result != Outcome.None || StackStopReason is not null;
 
@@ -441,14 +442,18 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
 
         var entries = player.AttackEntries(attackers);
-        foreach (var creature in attackers)
+        // All attackers are declared together. A creature revealed by one cannot observe another.
+        using (player.SoloTriggers?.DeferUntilRuleCompletes())
         {
-            if (Finished)
+            foreach (var creature in attackers)
             {
-                return;
-            }
+                if (Finished)
+                {
+                    return;
+                }
 
-            player.FireAttackTriggers(creature);
+                player.FireAttackTriggers(creature);
+            }
         }
 
         List<(GoldfishPlayer.Permanent Token, GoldfishRival Target)>? extraAttackers = null;
@@ -748,6 +753,16 @@ internal sealed class GoldfishGame : IGoldfishDriver
     /// <summary>Determines whether an abstract rival can stop the spell currently being cast.</summary>
     bool IGoldfishDriver.AnswerSpell(GoldfishCard spell, bool commander)
     {
+        if (!TryRivalCounter(spell, commander) || _player?.Protect(PlayerAnswer.Counterspell) == true)
+        {
+            return false;
+        }
+        RecordRivalCounter();
+        return true;
+    }
+
+    internal bool TryRivalCounter(GoldfishCard spell, bool commander, bool syntheticFrame = false)
+    {
         if (!HasActiveOpponents || TableCounterspell.CannotBeCountered(spell) || _player?.SpellsUncounterable() == true)
         {
             return false;
@@ -761,18 +776,25 @@ internal sealed class GoldfishGame : IGoldfishDriver
             3 => PodRules.HighSpellCounterChance,
             _ => 0,
         };
-        if (!UseAnswer(RivalAnswer.Counterspell, chance) || _player?.Protect(PlayerAnswer.Counterspell) == true)
+        if (!UseAnswer(RivalAnswer.Counterspell, chance))
         {
             return false;
         }
+        if (syntheticFrame)
+        {
+            SyntheticCounterAttempts++;
+        }
+        return true;
+    }
 
+    internal void RecordRivalCounter()
+    {
         if (Statistics is { } stats)
         {
             stats.Counters++;
         }
 
         _chooser?.Situation.Countered();
-        return true;
     }
 
     /// <summary>Checks the rivals' available interaction against the pilot's attempted combo.</summary>

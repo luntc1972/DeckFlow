@@ -295,7 +295,7 @@ internal sealed partial class GoldfishTriggerQueue(bool shared = false, Action? 
     /// <summary>Drains queued effects without recursively starting another resolution pass.</summary>
     internal void Resolve()
     {
-        if (_path >= 0 || _ruleDepth > 0)
+        if (_path >= 0 || _ruleDepth > 0 || _solo is { Busy: true })
         {
             return;
         }

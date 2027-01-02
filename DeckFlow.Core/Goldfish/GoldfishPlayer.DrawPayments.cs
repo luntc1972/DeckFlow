@@ -123,10 +123,15 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        var pending = _resolvingCosts;
+        return TryForecastDrawCosts(cards, out var pending)
+            && pending.Cards <= Library.Length - milling && life > pending.Life + fee;
+    }
+
+    private bool TryForecastDrawCosts(int cards, out DrawCosts pending)
+    {
+        pending = _resolvingCosts;
         _triggers?.ReserveDrawCosts(this, ref pending);
         pending.Cards += (long)cards + _reservedDraws;
-        pending.Life += fee;
 
         DrawCosts each = default, second = default;
         AddDrawListeners(this, ref each, ref second);
@@ -142,7 +147,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         // A mandatory card drawn on every draw cannot end before decking with a finite library.
-        if (each.Cards > 0)
+        if (pending.Cards > 0 && each.Cards > 0)
         {
             return false;
         }
@@ -151,7 +156,8 @@ internal sealed partial class GoldfishPlayer
             pending.Cards += second.Cards;
             pending.Life += second.Life;
         }
-        return pending.Cards <= Library.Length - milling && life > pending.Life + pending.Cards * each.Life;
+        pending.Life += pending.Cards * each.Life;
+        return true;
     }
 
     private void AddDrawListeners(GoldfishPlayer controller, ref DrawCosts each, ref DrawCosts second)

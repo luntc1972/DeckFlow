@@ -43,6 +43,61 @@ public sealed class GoldfishLandFetchTests
     }
 
     [Theory]
+    [InlineData("Fabled Passage", false)]
+    [InlineData(Marsh, true)]
+    public void Cast_SoloEntryFinishesAllPlacementsBeforePayingForFetch(string name, bool payLife)
+    {
+        var station = Spell("Station", 0) with
+        {
+            IsPermanent = true,
+            Effects = [new Effect(EffectKind.ExilePermanents, Trigger.Resolution, 4)],
+            EffectLineIndexes = [0],
+            EntryTriggerLines = [0],
+        };
+        var deck = Deck([Blank], [station, Blank, Blank, Blank, Blank, Blank, Blank, Fetch(name), Land, Land, Land, Land]);
+        var game = new GoldfishGame(deck, null, 1, 0, null,
+            new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true }, useStack: true);
+        var player = game.Player!;
+        player.Open();
+
+        Assert.True(player.Cast(1));
+
+        Assert.Equal([9, 10, 11, 12], player.Board.Where(piece => piece.Land).Select(piece => piece.Id));
+        Assert.False(player.Board.Single(piece => piece.Id == 12).Tapped);
+        Assert.Equal(payLife ? 39 : 40, game.Life);
+        Assert.Equal(1, player.SpellsCastThisTurn);
+        Assert.Null(game.StackStopReason);
+    }
+
+    [Fact]
+    public void Cast_SoloLandfallDrawsOnlyTargetBeforeFetchActivation()
+    {
+        var station = Spell("Station", 0) with
+        {
+            IsPermanent = true,
+            Effects =
+            [
+                new Effect(EffectKind.ExilePermanents, Trigger.Resolution, 1),
+                new Effect(EffectKind.Draw, Trigger.Landfall, 1),
+            ],
+            EffectLineIndexes = [0, 1],
+            EntryTriggerLines = [0],
+        };
+        var deck = Deck([Blank], [station, Blank, Blank, Blank, Blank, Blank, Blank, Fetch(Marsh), Land]);
+        var game = new GoldfishGame(deck, null, 1, 0, null,
+            new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true }, useStack: true);
+        var player = game.Player!;
+        player.Open();
+
+        Assert.True(player.Cast(1));
+
+        Assert.Contains(9, player.Hand);
+        Assert.False(Assert.Single(player.Board, piece => piece.Id == 8).Tapped);
+        Assert.Equal(40, game.Life);
+        Assert.Null(game.StackStopReason);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void PlayLand_PaidFetch_OpensPriorityAfterCostsAndRechecksTheLibrary(bool removeTarget)

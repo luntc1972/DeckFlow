@@ -274,6 +274,8 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    internal GoldfishTriggerQueue? SoloTriggers => _triggers?.Solo is null ? null : _triggers;
+
     /// <summary>Drains the trigger queue when the driver has enabled queued resolution.</summary>
     internal void ResolveTriggers() => _triggers?.Resolve();
 
@@ -387,12 +389,22 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Fires the declared attacker's supported effects and commander attack events.</summary>
     internal void FireAttackTriggers(Permanent creature, int? defendingSeat = null)
     {
+        var solo = SoloTriggers;
+        using var deferred = solo?.DeferUntilRuleCompletes();
         if (creature.Card.AttackTransform is not null)
         {
             TriggerTransformation(creature, GoldfishStackPilot.ModelAbility.AttackTransform);
         }
         GoldfishEffects.Apply(this, creature.Card, Trigger.SelfAttack, creature, defendingSeat: defendingSeat);
-        Policy.Search.Resolve(creature.Card, Trigger.SelfAttack, creature.Charge);
+        if (solo is null)
+        {
+            Policy.Search.Resolve(creature.Card, Trigger.SelfAttack, creature.Charge);
+        }
+        else if (creature.Card.Search is { } tutor && GoldfishEffects.Matches(tutor.Trigger, Trigger.SelfAttack)
+            && tutor.MinimumCharge <= creature.Charge)
+        {
+            solo.EnqueueEntrySearch(this, creature, new GoldfishSearch.EntryTrigger(creature.Card, creature.Charge, false, Trigger.SelfAttack));
+        }
         CommanderEnteredOrAttacked(creature);
     }
 

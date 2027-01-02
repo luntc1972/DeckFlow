@@ -1177,6 +1177,11 @@ internal sealed partial class GoldfishPlayer
 
         stackSpell = AnnounceCast(stackSpell, free, searchReserve);
         int charge = SunburstCharge(spell, free);
+        if (_triggers?.Solo is { } solo)
+        {
+            return solo.Cast(new(id, stackSpell, free, charge, target, modeTarget, reanimation, playerTarget),
+                fromTop || historicPermission is not null, historicPermission, searchReserve, graveyardCost, selectedX, ritualVictim);
+        }
         using var castScope = Driver.DeferCastTriggers();
         if (fromTop || historicPermission is not null)
         {
@@ -1388,6 +1393,7 @@ internal sealed partial class GoldfishPlayer
         bool removalMode = false, GoldfishCard? announced = null)
     {
         GoldfishCard card = Card(id);
+        using var deferred = card.IsPermanent && !queueEntryEffects ? SoloTriggers?.DeferUntilRuleCompletes() : null;
         if (!PrepareReanimation(card, ref reanimation))
         {
             return null;
@@ -1569,7 +1575,7 @@ internal sealed partial class GoldfishPlayer
         int count = card.HasEntrySearchTrigger ? entryCount : 1;
         for (int i = 0; i < count && !Driver.Finished; i++)
         {
-            if (defer || Driver is TableGame.Seat { Game.StackPilot.UseCardModels: true })
+            if (defer || SoloTriggers is not null || Driver is TableGame.Seat { Game.StackPilot.UseCardModels: true })
             {
                 _triggers!.EnqueueEntrySearch(this, source, new GoldfishSearch.EntryTrigger(card, charge, free));
             }
@@ -1584,6 +1590,7 @@ internal sealed partial class GoldfishPlayer
 
     private void ResolveCreatureCopy(Permanent copy, bool deferTokenBatch)
     {
+        using var deferred = deferTokenBatch ? null : SoloTriggers?.DeferUntilRuleCompletes();
         GoldfishCard card = copy.Card;
         int entryCount = EntryTriggerCount(copy);
         if (deferTokenBatch)
@@ -1601,17 +1608,29 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Chooses and spends a supported protection card when responding to an interaction.</summary>
-    internal bool Protect(Answer allowed, bool stopWin = false)
+    internal bool Protect(Answer allowed, bool stopWin = false, bool defendingSpell = false)
     {
         // Only prioritize answers when a free card is in hand so other decks keep their recorded play.
         bool prioritize = HasFreeWithCommander && Hand.Any(PaysNoManaWithCommander);
+        // Spending life to defend a spell must leave enough to resolve the stack it protects.
+        long pendingLife = 0;
+        if (defendingSpell)
+        {
+            if (!TryForecastDrawCosts(0, out var pending))
+            {
+                return false;
+            }
+            pendingLife = pending.Life;
+        }
         int best = -1;
+        int bestLife = 0;
         (bool NeedsRoll, bool PaysMana) bestPriority = default;
         foreach (int id in Hand)
         {
             GoldfishCard card = Card(id);
             bool needsRoll = (card.Answers & allowed) == 0;
-            if (card.IsPermanent || (needsRoll && !(stopWin && card.IsInstantSpeed && card.IsTargetedRemoval)))
+            if (card.IsPermanent || (defendingSpell && !TableCounterspell.CanDefendAgainstRivalCounter(card))
+                || (needsRoll && !(stopWin && card.IsInstantSpeed && card.IsTargetedRemoval)))
             {
                 continue;
             }
@@ -1619,10 +1638,15 @@ internal sealed partial class GoldfishPlayer
             Cost cost = CostToPay(id, out int tax);
             var priority = (prioritize && needsRoll, prioritize && !PaysNoManaWithCommander(id));
             int order = priority.CompareTo(bestPriority);
-            if ((best < 0 || order < 0 || (order == 0 && Policy.Compare(id, best) < 0))
-                && Mana.Pay(cost, tax, spend: false, effectLife: GoldfishPolicy.LifeLoss(this, id)))
+            if (best >= 0 && (order > 0 || (order == 0 && Policy.Compare(id, best) >= 0)))
+            {
+                continue;
+            }
+            int life = (int)Math.Min(int.MaxValue, pendingLife + GoldfishPolicy.LifeLoss(this, id));
+            if (Mana.Pay(cost, tax, spend: false, effectLife: life))
             {
                 best = id;
+                bestLife = life;
                 bestPriority = priority;
             }
         }
@@ -1638,7 +1662,7 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        if (!Mana.Pay(CostToPay(best, out int answerTax), answerTax, effectLife: GoldfishPolicy.LifeLoss(this, best)))
+        if (!Mana.Pay(CostToPay(best, out int answerTax), answerTax, effectLife: bestLife))
         {
             return false;
         }
@@ -1651,6 +1675,10 @@ internal sealed partial class GoldfishPlayer
         // trigger cast-or-copy listeners, but neither spell can also grant its fallback.
         bool removalMode = Card(best).SpellMode is { HasRemoval: true };
         TableRemoval.Target answer = removalMode ? new(null, null, Card(best).TableInteraction) : default;
+        if (_triggers?.Solo is { } solo)
+        {
+            return solo.Cast(new(best, Card(best), Target: answer, RemovalMode: removalMode, Offered: true));
+        }
         TakeFromOrigin(best, interaction: answer);
         Resolve(best, removalMode: removalMode);
         return true;
