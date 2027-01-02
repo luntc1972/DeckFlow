@@ -37,11 +37,16 @@ public sealed class GoldfishSpacecraftSupportTests
                 power = 1,
                 toughness = 1
             });
-        Run([source, source], stack, (table, owner) =>
+        Run([source, source, Island, Island, Island], stack, (table, owner) =>
         {
             var attacker = Deploy(owner, 1);
             Deploy(owner, 2);
-            owner.Mana.Float(new Mana(ManaColor.Blue, 3));
+            // Count untapped sources because unspent floating mana expires at the step boundary.
+            for (int id = 3; id <= 5; id++)
+            {
+                Assert.True(owner.Hand.Remove(id));
+                owner.EnterLand(id);
+            }
             void Hit()
             {
                 owner.QueueCombatDamage(attacker, 2);
@@ -49,7 +54,7 @@ public sealed class GoldfishSpacecraftSupportTests
             }
             if (table.StackPilot is { } pilot)
             {
-                pilot.AdvanceTurnAction(Hit);
+                pilot.AdvanceTurnAction(Hit, GoldfishStackPilot.TurnStep.CombatDamage);
             }
             else
             {

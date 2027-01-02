@@ -278,6 +278,8 @@ When deciding whether to pay life for cards, the pilot accounts for pending draw
 
 [Life payments and optional costs](docs/goldfish-card-rules.md#life-payments-and-optional-costs) cover K’rrik, offspring, Doctor Doom and harnessing the Mind and Soul Stones.
 
+The experimental table stack keeps mana through responses within one step and clears unspent mana when that step ends. Cleanup checks for deaths and waiting triggers after damage and temporary effects expire. If players receive priority, cleanup repeats.
+
 The [JSON card guide](docs/goldfish-card-rules.md) shows how to add a rule for an existing mechanic. The [Goblin Matron example](DeckFlow.Core.Tests/Goldfish/Fixtures/LocalAuthor/goblin-matron.json) runs from a local folder under both schedulers. The simulator no longer reserves card names in C#. Shared parsing still owns individual abilities such as transmute.
 
 [Targeted stack spells](docs/goldfish-card-rules.md#targeted-stack-spells) define how many targets a bounce or blink spell needs. Each target is checked again on resolution. River’s Rebuke checks the targeted player for hexproof and protection.

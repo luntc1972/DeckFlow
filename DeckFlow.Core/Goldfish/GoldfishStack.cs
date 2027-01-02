@@ -93,6 +93,10 @@ internal sealed class GoldfishStack<T> where T : struct
     }
 
     internal bool HasPending => _pending.Count != 0;
+
+    // An ordinary cleanup has no priority. If expiry alone causes a state-based
+    // action, the normal priority loop completes the remaining waves and triggers.
+    internal bool CleanupNeedsPriority() => Stopped || HasPending || _host.ApplyStateBasedActions();
     internal StackFrame<T> FrameAt(int index) => _stack[index];
     internal int Depth => _stack.Count;
     internal int TopId => Depth == 0 ? 0 : _stack[^1].Id;

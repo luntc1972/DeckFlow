@@ -525,7 +525,7 @@ public sealed class GoldfishPhaseTests
             pilot?.UseTablePolicy();
             var attacker = defender.Game.Seats[1];
             var creature = TableTestDecks.AddCreature(attacker, TableTestDecks.Creature("Attacker", 2));
-            defender.Player.Mana.Float(new GoldfishCard.Mana(GoldfishCard.ManaColor.Blue, 1));
+            defender.Player.Board.Add(new GoldfishPlayer.Permanent(TableAnswerTestDecks.Island, 2, 0, true, false, 0));
             TableGame.AnswerAttackingCreatures(defender, attacker, [creature]);
             Assert.False(defender.ProtectedUntilUntap);
             Assert.Contains(1, defender.Player.Hand);

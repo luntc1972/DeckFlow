@@ -202,26 +202,25 @@ internal sealed partial class GoldfishStackPilot
         });
     }
 
-    // Cleanup only gives priority if discarding produces work. Then repeat cleanup after it resolves.
+    // CR 514. Discard first, then remove damage and expire effects before checking for priority.
     internal void Cleanup(TableGame.Seat active)
     {
-        while (!_game.Finished && active.Loss is null)
+        while (!_game.Finished)
         {
             _advancing = true;
             try
             {
                 _root = 0;
-                active.Player.DiscardExcessCards();
-                if (!_stack.HasPending && !_stack.Stopped)
+                if (active.Loss is null)
+                {
+                    active.Player.DiscardExcessCards();
+                }
+                _game.ExpireTurnEffects();
+                if (!_stack.CleanupNeedsPriority())
                 {
                     return;
                 }
                 PassPriority(TurnStep.Cleanup);
-                // Priority during cleanup creates another cleanup step, including a new expiry.
-                foreach (var seat in _game.Seats)
-                {
-                    seat.Player.ExpireCleanupGrants();
-                }
             }
             finally
             {

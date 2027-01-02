@@ -892,6 +892,15 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Clears turn-scoped permissions and effects and removes permanents scheduled to leave.</summary>
     internal void EndTurnState()
     {
+        ExpireTurnEffects();
+        FinishOwnTurn();
+    }
+
+    // Static abilities that apply during your turn remain active through cleanup priority.
+    internal void FinishOwnTurn() => _inOwnTurn = false;
+
+    internal void ExpireTurnEffects()
+    {
         ExpirePlayerEffects();
         _tapCounterBonus = 0;
         // Phasing out keeps the object, but effects lasting until end of turn still expire.
@@ -904,7 +913,6 @@ internal sealed partial class GoldfishPlayer
         }
 
         ClearTemporaryExile(_inOwnTurn);
-        _inOwnTurn = false;
         _milledCards?.Clear();
         _freeExile?.Clear();
         AfterCombat = false;

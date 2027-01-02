@@ -1160,8 +1160,17 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             {
                 _game.StopStackPilot();
             }
-            // Under 800.4j the remaining players still receive priority for the rest of the turn.
-            return Exit is StackExit.AllPassed or StackExit.ActiveDeparted;
+            // A main-phase decision returns priority without ending the phase. Only
+            // consecutive passes on an empty stack end the step for everyone (CR 106.4).
+            if (Exit is not (StackExit.AllPassed or StackExit.ActiveDeparted))
+            {
+                return false;
+            }
+            foreach (var seat in _game.Seats)
+            {
+                seat.Player.Mana.ClearFloating();
+            }
+            return true;
         }
         finally
         {

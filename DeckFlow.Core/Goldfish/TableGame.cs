@@ -510,6 +510,17 @@ internal sealed partial class TableGame
         ? (_lastLossWasFromCombo ? TableLossCause.Combo : _lastLoss.Cause) : null;
 
 
+    /// <summary>Clear marked damage and expiring effects together before the cleanup checkpoint.</summary>
+    internal void ExpireTurnEffects()
+    {
+        StackPilot?.ClearDamage();
+        foreach (Seat seat in Seats)
+        {
+            seat.Player.ExpireTurnEffects();
+            seat.Player.Mana.ClearFloating();
+        }
+    }
+
     /// <summary>Plays the game from the opening hands through elimination or the turn limit.</summary>
     internal void Run(CancellationToken cancellationToken, Action<Seat>? playTurn = null,
         Action<Seat, int>? recordEarly = null)
@@ -596,19 +607,22 @@ internal sealed partial class TableGame
                         FireEndStep(active);
                     }
                 }
-                StackPilot?.ClearDamage();
-                foreach (Seat seat in Seats)
+                if (!Finished && StackPilot is { UseCardModels: true })
                 {
-                    seat.Player.EndTurnState();
-                    seat.Player.Mana.ClearFloating();
-                }
-
-                if (active.Loss is null)
-                {
+                    // The stack repeats the entire cleanup step after a priority window.
                     active.Player.DiscardToHandSize();
+                }
+                else
+                {
+                    ExpireTurnEffects();
+                    if (!Finished && active.Loss is null)
+                    {
+                        active.Player.DiscardToHandSize();
+                    }
                 }
 
                 _queue.Resolve();
+                active.Player.FinishOwnTurn();
                 foreach (Seat seat in Seats)
                 {
                     if (seat.Loss is not null)

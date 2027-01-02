@@ -200,6 +200,130 @@ public sealed class GoldfishStackCapabilityTests
         }, rules);
     }
 
+    [Theory]
+    [InlineData(nameof(GoldfishStackPilot.TurnStep.DeclareAttackers))]
+    [InlineData(nameof(GoldfishStackPilot.TurnStep.DeclareBlockers))]
+    [InlineData(nameof(GoldfishStackPilot.TurnStep.FirstStrikeDamage))]
+    [InlineData(nameof(GoldfishStackPilot.TurnStep.CombatDamage))]
+    [InlineData(nameof(GoldfishStackPilot.TurnStep.EndStep))]
+    public void PassPriority_CompletingStep_ClearsUnspentManaOnlyAfterAllPass(string step)
+    {
+        Action<int>? observe = null;
+        var pilot = new GoldfishStackPilot { UseCardModels = true, BeforePriority = position => observe?.Invoke(position) };
+        var game = Create(pilot, [], []);
+        bool observed = false;
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            var rival = game.Seats[1].Player;
+            observe = position =>
+            {
+                if (position == 0)
+                {
+                    active.Player.Mana.Float(new Mana(ManaColor.Blue, 2));
+                }
+                if (position == 1)
+                {
+                    Assert.Equal(2, active.Player.Mana.Available);
+                    rival.Mana.Float(new Mana(ManaColor.Green, 1));
+                    observed = true;
+                }
+            };
+            Assert.True(pilot.PassPriority(Enum.Parse<GoldfishStackPilot.TurnStep>(step)));
+            observe = null;
+            Assert.Equal(0, active.Player.Mana.Available);
+            Assert.Equal(0, rival.Mana.Available);
+        });
+        Assert.True(observed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cleanup_ExpiryKillsCreature_OffersPriorityOnlyAfterStateAction(bool weakened)
+    {
+        var pilot = new GoldfishStackPilot { UseCardModels = true, RecordTrace = true };
+        var game = Create(pilot, [Body("Scout", 1, 0) with { Toughness = 1 }], []);
+        game.Run(default, seat =>
+        {
+            if (game.Turn == 1)
+            {
+                var p = seat.Player;
+                Assert.True(p.Hand.Remove(1));
+                p.Resolve(1);
+                var piece = Assert.Single(p.Board);
+                piece.TemporaryToughness = 1;
+                if (weakened)
+                {
+                    piece.PowerCounters = -1;
+                    piece.Power--;
+                }
+                Assert.Equal(weakened ? 1 : 2, GoldfishEffects.Toughness(p, piece));
+            }
+        });
+        Assert.Equal(weakened ? 1 : 0, pilot.Trace.Count(item => item == "Priority Cleanup"));
+    }
+
+    [Fact]
+    public void Cleanup_ResponseAddsDamageAndTemporaryEffects_ClearsBothBeforeNextUpkeep()
+    {
+        var listener = Body("Witness", 2, 0) with
+        {
+            Toughness = 2,
+            Effects =
+            [
+                new Effect(EffectKind.LifeGain, Trigger.OwnCardDiscarded, 1),
+                new Effect(EffectKind.HexproofDuringYourTurn, Trigger.Continuous, 1),
+            ],
+        };
+        Action? duringCleanup = null;
+        var pilot = new GoldfishStackPilot { UseCardModels = true, BeforePriority = _ => duringCleanup?.Invoke() };
+        var game = Create(pilot, [listener], []);
+        bool acted = false;
+        bool checkedNext = false;
+        game.Run(default, seat =>
+        {
+            if (game.Turn == 1)
+            {
+                var p = seat.Player;
+                Assert.True(p.Hand.Remove(1));
+                p.Resolve(1);
+                p.Draw(2);
+                duringCleanup = () =>
+                {
+                    if (pilot.CurrentStep != GoldfishStackPilot.TurnStep.Cleanup)
+                    {
+                        return;
+                    }
+                    duringCleanup = null;
+                    var piece = Assert.Single(p.Board);
+                    Assert.True(p.HasTurnHexproof(piece));
+                    pilot.MarkDamage(piece, 1);
+                    piece.TemporaryToughness = 1;
+                    piece.TemporaryDoubleStrike = true;
+                    p.Mana.Float(new Mana(ManaColor.Blue, 1));
+                    acted = true;
+                };
+            }
+            if (game.Turn == 2)
+            {
+                var p = game.Seats[0].Player;
+                var piece = Assert.Single(p.Board);
+                Assert.True(acted);
+                Assert.False(p.HasTurnHexproof(piece));
+                Assert.Equal(0, pilot.MarkedDamage(piece));
+                Assert.Equal(0, piece.TemporaryToughness);
+                Assert.False(piece.TemporaryDoubleStrike);
+                Assert.Equal(0, p.Mana.Available);
+                checkedNext = true;
+            }
+        });
+        Assert.True(checkedNext);
+    }
+
     [Fact]
     public void Cleanup_GrantDuringDiscardPriority_ExpiresBeforeNextTurn()
     {
