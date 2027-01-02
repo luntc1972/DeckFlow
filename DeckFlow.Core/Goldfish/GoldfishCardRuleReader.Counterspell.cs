@@ -12,6 +12,8 @@ internal sealed partial class GoldfishCardRuleReader
         string line = Text(item, "line", At);
         string expected;
         bool uncounterable = false;
+        bool freeWithCommander = false;
+        int controllerTreasures = 0;
         ManaColor sacrifice = ManaColor.None;
         TableControllerToken? token = null;
         TableCounterspell.DeclinedGift? gift = null;
@@ -37,7 +39,8 @@ internal sealed partial class GoldfishCardRuleReader
         }
         else
         {
-            Fields(item, At, "action", "line", "target", "uncounterable", "sacrificeNontokenCreature", "controllerToken", "proliferateAtMost");
+            Fields(item, At, "action", "line", "target", "uncounterable", "sacrificeNontokenCreature",
+                "controllerToken", "proliferateAtMost", "freeWithCommander", "controllerTreasures");
             string target = Text(item, "target", At, "any", "noncreature", "enchantmentInstantSorcery") switch
             {
                 "noncreature" => "noncreature ",
@@ -60,6 +63,29 @@ internal sealed partial class GoldfishCardRuleReader
                     [ManaColor.Blue, ManaColor.Green, ManaColor.Black, ManaColor.Red, ManaColor.White]);
                 expected = $"You may sacrifice a nontoken {RuleName(sacrifice)} creature rather than pay this spell's mana cost.\n" + expected;
             }
+            if (Has(item, "freeWithCommander"))
+            {
+                freeWithCommander = Flag(item, "freeWithCommander", At) == true;
+                if (!freeWithCommander || Has(item, "sacrificeNontokenCreature"))
+                {
+                    Error(At + ".freeWithCommander", "must be true and the only alternative cost");
+                }
+                expected = "If you control a commander, you may cast this spell without paying its mana cost.\n" + expected;
+            }
+            if (Has(item, "controllerTreasures"))
+            {
+                if (Has(item, "controllerToken"))
+                {
+                    Error(At + ".controllerTreasures", "choose one controller token instruction");
+                }
+                string[] quantities = ["", "a", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+                controllerTreasures = Count(item, "controllerTreasures", At, quantities.Length - 1);
+                if (controllerTreasures > 0 && controllerTreasures < quantities.Length)
+                {
+                    string tokenType = controllerTreasures == 1 ? "token" : "tokens";
+                    expected += $" Its controller creates {quantities[controllerTreasures]} Treasure {tokenType}.";
+                }
+            }
             if (Has(item, "controllerToken"))
             {
                 token = ReadControllerToken(Get(item, "controllerToken"), At + ".controllerToken");
@@ -75,7 +101,8 @@ internal sealed partial class GoldfishCardRuleReader
         {
             Error(At + ".line", "expected the exact supported printed instructions for these options");
         }
-        return new(line, uncounterable, sacrifice, token, proliferate, action == "counterOthers", action == "returnToHand", gift);
+        return new(line, uncounterable, sacrifice, token, proliferate, action == "counterOthers", action == "returnToHand", gift,
+            freeWithCommander, controllerTreasures);
     }
 
     private TableControllerToken ReadControllerToken(JsonElement item, string at)

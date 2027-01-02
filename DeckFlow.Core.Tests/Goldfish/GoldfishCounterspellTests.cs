@@ -21,7 +21,161 @@ public sealed class GoldfishCounterspellTests
 
     private const string GiftReminder = "(You may promise an opponent a gift as you cast this spell. If you do, they create a Treasure token before its other effects. It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")";
 
+    private const string Shield = "Fierce Guardianship";
+    private const string ShieldLine = "If you control a commander, you may cast this spell without paying its mana cost.\nCounter target noncreature spell.";
+    private const string Offer = "An Offer You Can't Refuse";
+    private const string OfferLine = "Counter target noncreature spell. Its controller creates two Treasure tokens.";
+    private const string Reminder = " (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")";
+
     [Theory]
+    [InlineData(false, true, false, 0, true)]
+    [InlineData(true, true, false, 0, true)]
+    [InlineData(false, false, false, 3, true)]
+    [InlineData(true, false, false, 3, true)]
+    [InlineData(true, true, true, 2, false)]
+    [InlineData(false, true, true, 2, false)]
+    [InlineData(true, true, true, 3, true)]
+    [InlineData(false, false, false, 2, false)]
+    public void Cast_CommanderAlternative_ChecksLiveBoardAndPaysOnce(bool stack, bool deploy, bool remove, int mana, bool counters)
+    {
+        var answer = Read(Shield, ShieldLine, cost: "{2}{U}", value: 3);
+        var pilot = stack ? Script() : null;
+        pilot?.UseTablePolicy();
+        Run(pilot, Threat(), answer, null, game =>
+        {
+            var responder = game.Seats[1];
+            var player = responder.Player;
+            if (deploy)
+            {
+                player.Resolve(0);
+                if (remove)
+                {
+                    player.Remove(Assert.Single(player.Board));
+                }
+            }
+            bool free = deploy && !remove;
+            var taxed = player.CostToPay(1, out int tax, out _, additionalCost: new Cost { Generic = 1 });
+            Assert.Equal(free ? 1 : 4, GoldfishPlayer.ManaNeeded(taxed, tax));
+            player.Mana.Float(new Mana(ManaColor.Blue, mana));
+
+            Assert.Equal(!counters, game.Seats[0].Player.Cast(1, free: true));
+            Assert.Equal(counters ? 1 : 0, responder.CounterspellsUsed);
+            Assert.Equal(counters ? 1 : 0, game.Seats[0].SpellsCountered);
+            Assert.Equal(!counters, player.Hand.Contains(1));
+            Assert.Equal(counters && !free ? mana - 3 : mana, player.Mana.Available);
+        }, fundFirst: false, commander: Body("Captain", 1, 1));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Cast_ControllerTreasures_CreatesOneBatchAfterPriority(bool stack, bool local)
+    {
+        var line = local ? OfferLine.Replace("two", "three") : OfferLine;
+        var rules = local ? Rules("Bargain", new { action = "counter", target = "noncreature", line, controllerTreasures = 3 }) : null;
+        var answer = Read(local ? "Bargain" : Offer, line + Reminder, rules);
+        Assert.False(TableCounterspell.Matches(answer, Body("Creature", 2, 2)));
+        Assert.Empty(answer.Effects);
+        var observer = Blank with
+        {
+            Name = "Treasurer",
+            IsPermanent = true,
+            Types = CardType.Enchantment,
+            Effects = [new Effect(EffectKind.LifeGain, Trigger.TokenBatchEntered, 1)],
+        };
+        TableGame? current = null;
+        bool responded = false;
+        GoldfishStackPilot? pilot = null;
+        pilot = stack ? new GoldfishStackPilot
+        {
+            UseCardModels = true,
+            BeforePriority = _ =>
+            {
+                if (current is not null && pilot!.Depth == 2 && !responded)
+                {
+                    responded = true;
+                    Assert.Equal(0, current.Seats[0].Player.TokenCount(GoldfishTokenType.Treasure));
+                    Assert.Equal(0, current.Seats[1].Player.Mana.Available);
+                }
+            },
+        } : null;
+        pilot?.UseTablePolicy();
+        Run(pilot, Threat(), answer, null, game =>
+        {
+            current = game;
+            var active = game.Seats[0];
+            Assert.True(active.Player.Hand.Remove(2));
+            active.Player.Resolve(2);
+            double life = active.Life;
+            Assert.False(active.Player.Cast(1, free: true));
+            Assert.Equal(stack, responded);
+            Assert.Equal(1, game.Seats[1].CounterspellsUsed);
+            Assert.Equal(1, active.SpellsCountered);
+            Assert.Equal(local ? 3 : 2, active.Player.TokenCount(GoldfishTokenType.Treasure));
+            Assert.Equal(life + 1, active.Life);
+            Assert.Equal(0, game.Seats[1].Player.TokenCount(GoldfishTokenType.Treasure));
+            Assert.Equal(0, game.Seats[1].Player.Mana.Available);
+        }, rules, defense: observer);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Cast_TargetGoneOrOfferCountered_NoTreasures(int target)
+    {
+        var pilot = Script(new StackAnswer(1, 1, 1), new StackAnswer(2, 1, target));
+        Run(pilot, Threat(), Read(Offer, OfferLine), Interaction("Counter target spell."), game =>
+        {
+            Assert.Equal(target == 2, game.Seats[0].Player.Cast(1, free: true));
+            Assert.Equal(target == 1 ? StackOutcome.AllTargetsIllegal : StackOutcome.Countered, pilot.Outcome(2));
+            Assert.Equal(1, game.Seats[1].CounterspellsUsed);
+            Assert.All(game.Seats, seat => Assert.Equal(0, seat.Player.TokenCount(GoldfishTokenType.Treasure)));
+            Assert.DoesNotContain(1, game.Seats[1].Player.Hand);
+        });
+    }
+
+    [Fact]
+    public void Cast_ProtectedLegalTarget_StillReceivesTreasures()
+    {
+        var pilot = Script(new StackAnswer(1, 1, 1));
+        Run(pilot, TableCounterspell.WithCounterProtection(Threat()), Read(Offer, OfferLine), null, game =>
+        {
+            Assert.True(game.Seats[0].Player.Cast(1, free: true));
+            Assert.Equal(2, game.Seats[0].Player.TokenCount(GoldfishTokenType.Treasure));
+        });
+    }
+
+    [Fact]
+    public void Profile_RenamedCommanderCounter_ValidatesCompleteInstructions()
+    {
+        var rules = Rules("Guard", new { line = ShieldLine, action = "counter", target = "noncreature", freeWithCommander = true });
+        var answer = Read("Guard", ShieldLine, rules);
+        Assert.True(answer.FreeWithCommander);
+        Assert.NotNull(TableCounterspell.Response(answer));
+        Assert.True(TableCounterspell.Matches(answer, Threat()));
+        Assert.False(TableCounterspell.Matches(answer, Body("Creature", 2, 2)));
+        Assert.Throws<InvalidDataException>(() => Read("Guard", ShieldLine + " Draw a card.", rules));
+        Assert.Throws<InvalidDataException>(() => Rules("Guard",
+            new { line = ShieldLine, action = "counter", target = "noncreature", freeWithCommander = false }));
+        Assert.Throws<InvalidDataException>(() => Rules("Guard",
+            new { line = ShieldLine, action = "counter", target = "noncreature", controllerTreasures = 2 }));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(11)]
+    public void Load_ControllerTreasureCount_RequiresMatchingPrintedAmount(int count) =>
+        Assert.Throws<InvalidDataException>(() => Rules("Bargain",
+            new { action = "counter", target = "noncreature", line = OfferLine, controllerTreasures = count }));
+
+    [Theory]
+    [InlineData(Shield, ShieldLine)]
+    [InlineData(Offer, OfferLine)]
+    [InlineData(Offer, OfferLine + Reminder)]
     [InlineData("Dovin's Veto", Veto)]
     [InlineData("Swan Song", Bird)]
     [InlineData("Flare of Denial", Flare)]
@@ -35,6 +189,7 @@ public sealed class GoldfishCounterspellTests
         var disabled = LocalRules(JsonSerializer.Serialize(new { card = name, enabled = false }));
         foreach (var invalid in new[] { Read(name, text, disabled), Read(name, text + " Draw a card."), Read(name, text, type: "Sorcery") })
         {
+            Assert.False(invalid.FreeWithCommander);
             Assert.False(TableCounterspell.IsSupported(invalid));
             Assert.False(TableCounterspell.IsCounter(invalid));
             Assert.False(TableCounterspell.CannotBeCountered(invalid));
@@ -308,17 +463,19 @@ public sealed class GoldfishCounterspellTests
     private static GoldfishCardRules Rules(string name, object counterspell) =>
         LocalRules(JsonSerializer.Serialize(new { card = name, note = "Counterspell test.", counterspell }));
 
-    private static GoldfishCard Read(string name, string text, GoldfishCardRules? rules = null, string type = "Instant")
+    private static GoldfishCard Read(string name, string text, GoldfishCardRules? rules = null, string type = "Instant",
+        string cost = "{U}", int value = 1)
     {
-        var source = Card(name, type, text, "{U}", 1);
+        var source = Card(name, type, text, cost, value);
         var (_, library) = GoldfishCardProfiler.ProfileCards([new DeckCardEntry { Card = source, Quantity = 1 }], rules ?? GoldfishCardRules.Default);
         return Assert.Single(library);
     }
 
     private static void Run(GoldfishStackPilot? pilot, GoldfishCard threat, GoldfishCard answer, GoldfishCard? second,
-        Action<TableGame> act, GoldfishCardRules? rules = null, bool fundFirst = true, GoldfishCard? defense = null)
+        Action<TableGame> act, GoldfishCardRules? rules = null, bool fundFirst = true, GoldfishCard? defense = null,
+        GoldfishCard? commander = null)
     {
-        var defender = Deck([Blank], [answer, Blank]) with { CardRules = rules ?? GoldfishCardRules.Default };
+        var defender = Deck([commander ?? Blank], [answer, Blank]) with { CardRules = rules ?? GoldfishCardRules.Default };
         var game = new TableGame([Deck([Blank], [threat, defense ?? Blank]), defender, Deck([Blank], [second ?? Blank]), Deck([Blank], [])],
             7, 0, [0, 1, 2, 3], new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
         bool played = false;

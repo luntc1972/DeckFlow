@@ -320,7 +320,7 @@ public static partial class GoldfishCardProfiler
             CounterMultiplier = counterMultiplier,
             WarpCost = warpCost,
             TapCounterBonus = permanent && ReadsTapCounterBonus(text, fact.Name) ? 1 : 0,
-            FreeWithCommander = FreeWithCommander.IsMatch(text),
+            FreeWithCommander = managedCounter ? response?.FreeWithCommander == true : FreeWithCommander.IsMatch(text),
             SpacecraftEntryCharge = GoldfishStation.EntryCharge(text),
             IsEvasive = flying || otherEvasion || trampleCharge.HasValue,
             TrampleCharge = trampleCharge,

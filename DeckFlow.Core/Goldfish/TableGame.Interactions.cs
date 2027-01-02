@@ -16,6 +16,10 @@ internal sealed partial class TableGame
         {
             player.Proliferate();
         }
+        if (response is { ControllerTreasures: > 0 } && caster.Loss is null)
+        {
+            caster.Player.MakeTokens(GoldfishTokenType.Treasure, response.ControllerTreasures);
+        }
         if (response?.ControllerToken is { } token && caster.Loss is null)
         {
             token.Create(caster.Player);

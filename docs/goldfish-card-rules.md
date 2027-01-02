@@ -586,6 +586,8 @@ Use `counterspell` with the printed `line`, an `action` and, for targeted action
 
 | Example | Settings |
 | --- | --- |
+| [Fierce Guardianship](../DeckFlow.Core/Goldfish/CardRules/fierce-guardianship.json) | Use `target: "noncreature"` and `freeWithCommander: true`. The alternative requires a commander in play. Taxes still apply. |
+| [An Offer You Can’t Refuse](../DeckFlow.Core/Goldfish/CardRules/an-offer-you-cant-refuse.json) | Set `controllerTreasures` to the printed number from 1 through 10. The target’s controller creates that many Treasures in one batch. A legal target that cannot be countered still earns the Treasures. A missing target does not. |
 | [Dovin’s Veto](../DeckFlow.Core/Goldfish/CardRules/dovins-veto.json) | `action: "counter"`, `target: "noncreature"` and `uncounterable: true`. |
 | [Flare of Denial](../DeckFlow.Core/Goldfish/CardRules/flare-of-denial.json) | `target: "any"` and `sacrificeNontokenCreature: "blue"` give an alternative to paying mana. |
 | [Swan Song](../DeckFlow.Core/Goldfish/CardRules/swan-song.json) | Set `target: "enchantmentInstantSorcery"`. The `controllerToken` object sets `power`, `toughness`, `color`, `subtypes` and `flying` for the targeted spell’s controller. This effect still happens if a legal target becomes uncounterable. |

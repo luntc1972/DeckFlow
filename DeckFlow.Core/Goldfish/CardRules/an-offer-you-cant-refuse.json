@@ -1,0 +1,10 @@
+{
+  "card": "An Offer You Can't Refuse",
+  "note": "The target spell's controller gets two Treasures when this resolves.",
+  "counterspell": {
+    "line": "Counter target noncreature spell. Its controller creates two Treasure tokens.",
+    "action": "counter",
+    "target": "noncreature",
+    "controllerTreasures": 2
+  }
+}

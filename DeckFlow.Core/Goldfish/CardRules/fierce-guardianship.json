@@ -1,0 +1,10 @@
+{
+  "card": "Fierce Guardianship",
+  "note": "Cast for free with a commander in play, otherwise pay the printed cost.",
+  "counterspell": {
+    "line": "If you control a commander, you may cast this spell without paying its mana cost.\nCounter target noncreature spell.",
+    "action": "counter",
+    "target": "noncreature",
+    "freeWithCommander": true
+  }
+}

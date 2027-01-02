@@ -17,7 +17,8 @@ internal static partial class TableCounterspell
 
     /// <summary>Describes only the instructions played by the response policy.</summary>
     internal sealed record Rule(string Line, bool Uncounterable, ManaColor Sacrifice, TableControllerToken? ControllerToken,
-        int? ProliferateAtMost, bool AllOthers, bool ReturnToHand, DeclinedGift? Gift)
+        int? ProliferateAtMost, bool AllOthers, bool ReturnToHand, DeclinedGift? Gift,
+        bool FreeWithCommander, int ControllerTreasures)
     {
         internal bool MatchesText(string text, bool local)
         {
@@ -32,6 +33,11 @@ internal static partial class TableCounterspell
                 return text.StartsWith(Line + "\n• ", StringComparison.Ordinal)
                     && text[Line.Length..].Split('\n', StringSplitOptions.RemoveEmptyEntries)
                         .All(part => part.StartsWith("• ", StringComparison.Ordinal) && part != Line[(Line.IndexOf('\n') + 1)..]);
+            }
+            if (ControllerTreasures > 0)
+            {
+                string subject = ControllerTreasures == 1 ? "It's an artifact" : "They're artifacts";
+                return text == Line + $" ({subject} with \"{{T}}, Sacrifice this token: Add one mana of any color.\")";
             }
             if (Gift is { } gift)
             {

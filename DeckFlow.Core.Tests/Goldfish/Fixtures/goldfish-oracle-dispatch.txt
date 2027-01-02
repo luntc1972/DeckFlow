@@ -195,6 +195,7 @@ Swaps/InteractionReader.cs	overload |= clause.StartsWith("Overload ", StringComp
 Swaps/InteractionReader.cs	&& !clause.Contains("only as a sorcery", StringComparison.OrdinalIgnoreCase);
 TableCounterspell.cs	if (text == Line)
 TableCounterspell.cs	return text.StartsWith(Line + "\n• ", StringComparison.Ordinal)
+TableCounterspell.cs	return text == Line + $" ({subject} with \"{{T}}, Sacrifice this token: Add one mana of any color.\")";
 TableCounterspell.cs	return ProliferateAtMost is not null && text == Line
 TableCounterspell.cs	+ " (Choose any number of permanents and/or players, then give each another counter of each kind already there.)";
 TableCounterspell.cs	&& (rule is not null || card.Answers.HasFlag(Answer.Counterspell) || card.OracleText.Contains("counter target", StringComparison.OrdinalIgnoreCase));
