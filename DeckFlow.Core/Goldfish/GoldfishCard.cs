@@ -46,6 +46,7 @@ public sealed record GoldfishCard
     internal bool SkipsNormalUntap { get; init; }
     internal bool ChargeMana { get; init; }
     internal ManaColor DamageManaColors { get; init; }
+    internal Mana RestrictedSpellMana { get; init; }
     internal ManaCondition ConditionalMana { get; init; }
     internal int ManaArtifactThreshold { get; init; }
     internal ManaColor PermanentColors { get; init; }
@@ -1005,6 +1006,7 @@ public sealed record GoldfishCard
         internal bool OneColorOutput { get; init; }
         internal bool ConsumesCharge { get; init; }
         internal bool LegendaryColorChoice { get; init; }
+        internal bool InstantOrSorceryOnly { get; init; }
         internal bool NoncreatureSpellOnly { get; init; }
         internal bool SacrificesLand { get; init; }
         internal ManaColor NativeTapColors { get; init; }
@@ -1022,6 +1024,7 @@ public sealed record GoldfishCard
     /// <summary>Mana and life required to cast a spell.</summary>
     public sealed record Cost
     {
+        internal bool InstantOrSorcerySpell { get; init; }
         // One-based slot associates a committed payment with its exact noncreature spell.
         internal int NoncreatureSpellSlot { get; init; }
         internal bool LegendarySpell { get; init; }

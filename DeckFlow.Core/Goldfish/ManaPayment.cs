@@ -7,7 +7,29 @@ namespace DeckFlow.Core.Goldfish;
 internal static class ManaPayment
 {
     [Flags]
-    private enum NoncreaturePayments { None = 0, First = 1, Reserve = 2, Both = First | Reserve }
+    private enum Payments { None = 0, First = 1, Reserve = 2, Both = First | Reserve }
+
+    // Instant and sorcery spells also qualify for noncreature-only mana. The two
+    // restrictions are nested, so at most one side can have exclusive access.
+    private readonly record struct Eligibility(Payments Noncreature, Payments InstantOrSorcery)
+    {
+        internal static Eligibility For(Cost first, Cost? reserve = null)
+        {
+            reserve ??= first;
+            return new(Allowed(first.NoncreatureSpellSlot != 0 || first.InstantOrSorcerySpell,
+                    reserve.NoncreatureSpellSlot != 0 || reserve.InstantOrSorcerySpell),
+                Allowed(first.InstantOrSorcerySpell, reserve.InstantOrSorcerySpell));
+
+            static Payments Allowed(bool first, bool second) =>
+                (first ? Payments.First : Payments.None) | (second ? Payments.Reserve : Payments.None);
+        }
+
+        internal Payments ForSource(Mana mana) => mana.InstantOrSorceryOnly ? InstantOrSorcery
+            : mana.NoncreatureSpellOnly ? Noncreature : Payments.Both;
+
+        internal Payments Exclusive => Noncreature is Payments.First or Payments.Reserve
+            ? Noncreature : InstantOrSorcery;
+    }
 
     internal const int StackSourceLimit = 128;
 
@@ -21,7 +43,7 @@ internal static class ManaPayment
         }
 
         long generic = (long)cost.Generic + extraGeneric;
-        var eligible = cost.NoncreatureSpellSlot == 0 ? NoncreaturePayments.None : NoncreaturePayments.Both;
+        var eligible = Eligibility.For(cost);
         long available = AvailableUnits(sources, eligible);
 
         spent.Clear();
@@ -42,8 +64,7 @@ internal static class ManaPayment
         Span<int> joint = sources.Length <= StackSourceLimit ? stackalloc int[sources.Length] : new int[sources.Length];
         joint.Clear();
         spent.Clear();
-        var eligible = (cost.NoncreatureSpellSlot != 0 ? NoncreaturePayments.First : NoncreaturePayments.None)
-            | (reserve.NoncreatureSpellSlot != 0 ? NoncreaturePayments.Reserve : NoncreaturePayments.None);
+        var eligible = Eligibility.For(cost, reserve);
         long available = AvailableUnits(sources, eligible);
 
         long generic = (long)cost.Generic + tax;
@@ -51,13 +72,13 @@ internal static class ManaPayment
     }
 
     /// <summary>Counts the mana units still available for assignment.</summary>
-    private static long AvailableUnits(ReadOnlySpan<Mana> sources, NoncreaturePayments eligible)
+    private static long AvailableUnits(ReadOnlySpan<Mana> sources, Eligibility eligible)
     {
         long available = 0;
         foreach (Mana source in sources)
         {
             if (source.Colors != ManaColor.None && source.Amount > 0
-                && (!source.NoncreatureSpellOnly || eligible != NoncreaturePayments.None))
+                && eligible.ForSource(source) != Payments.None)
             {
                 available += source.Amount;
             }
@@ -69,7 +90,7 @@ internal static class ManaPayment
     /// <summary>Matches a mana requirement to an eligible source.</summary>
     private static bool Match(
         ReadOnlySpan<Mana> sources, IReadOnlyList<Symbol> symbols, Span<int> spent,
-        int index, long generic, long available, NoncreaturePayments eligible,
+        int index, long generic, long available, Eligibility eligible,
         int firstCount = -1, Span<int> firstSpent = default, long firstGeneric = 0,
         Span<int> symbolSources = default)
     {
@@ -80,14 +101,15 @@ internal static class ManaPayment
 
         if (index == symbols.Count)
         {
-            if (generic > 0 && eligible is NoncreaturePayments.First or NoncreaturePayments.Reserve)
+            var exclusive = eligible.Exclusive;
+            if (generic > 0 && exclusive is Payments.First or Payments.Reserve)
             {
                 // Only one payment qualifies. Keep ordinary mana for the other side.
-                long permitted = eligible == NoncreaturePayments.First ? firstGeneric : generic - firstGeneric;
+                long permitted = exclusive == Payments.First ? firstGeneric : generic - firstGeneric;
                 long ordinary = available;
                 for (int i = 0; i < sources.Length; i++)
                 {
-                    if (sources[i].NoncreatureSpellOnly)
+                    if (eligible.ForSource(sources[i]) == exclusive)
                     {
                         ordinary -= sources[i].Amount - spent[i];
                     }
@@ -98,10 +120,10 @@ internal static class ManaPayment
                 }
                 for (int i = 0; i < sources.Length && permitted > 0; i++)
                 {
-                    if (sources[i].NoncreatureSpellOnly)
+                    if (eligible.ForSource(sources[i]) == exclusive)
                     {
                         int used = (int)Math.Min(permitted, sources[i].Amount - spent[i]);
-                        if (eligible == NoncreaturePayments.First)
+                        if (exclusive == Payments.First)
                         {
                             firstSpent[i] += used;
                             firstGeneric -= used;
@@ -119,7 +141,7 @@ internal static class ManaPayment
             {
                 for (int i = 0; i < sources.Length && generic > 0; i++)
                 {
-                    if (sources[i].NoncreatureSpellOnly && eligible != NoncreaturePayments.Both)
+                    if (eligible.ForSource(sources[i]) != Payments.Both)
                     {
                         continue;
                     }
@@ -143,7 +165,7 @@ internal static class ManaPayment
 
         Symbol symbol = symbols[index];
         // Colors are interchangeable only within the same spending restriction.
-        var side = firstCount < 0 || index < firstCount ? NoncreaturePayments.First : NoncreaturePayments.Reserve;
+        var side = firstCount < 0 || index < firstCount ? Payments.First : Payments.Reserve;
         ulong ordinaryTried = 0;
         ulong restrictedTried = 0;
         for (int flexibility = 1; flexibility <= 6; flexibility++)
@@ -151,8 +173,9 @@ internal static class ManaPayment
             for (int i = 0; i < sources.Length; i++)
             {
                 Mana source = sources[i];
-                bool restricted = source.NoncreatureSpellOnly && eligible != NoncreaturePayments.Both;
-                if (restricted && (eligible & side) == 0)
+                var allowed = eligible.ForSource(source);
+                bool restricted = allowed != Payments.Both;
+                if ((allowed & side) == 0)
                 {
                     continue;
                 }

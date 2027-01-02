@@ -235,6 +235,96 @@ public sealed class GoldfishArtifactManaTests
         Assert.False(player.Mana.Pay(Colors(ManaColor.Black), spend: false, reserve: Colors(ManaColor.Green), sacrifice: sacrifice));
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(null, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public void PlanRituals_ArtifactGrantPreservesBlueReserve_LeavesSourcesUntapped(bool? tablePilot, bool measure)
+    {
+        var rules = GoldfishCardRules.Default;
+        var signet = ManaCard("Arcane Signet", "Artifact",
+            "{T}: Add one mana of any color in your commander's color identity.", "{2}", 2, "U", "B");
+        var ritual = ManaCard("Dark Ritual", "Instant", "Add {B}{B}{B}.", "{B}", 1, "B");
+        var swamp = Land with { Name = "Swamp", LandMana = new Mana(ManaColor.Black, 1) };
+        var source = Read(Urza, $"{Construct}\n{Blue}\n{Play}", rules);
+        var deck = Deck([Blank], [source, signet, ritual, swamp]) with { CardRules = rules };
+        var script = new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true };
+        if (tablePilot is bool stack)
+        {
+            var decks = TableTestDecks.Create();
+            decks[0] = deck;
+            var pilot = stack ? new GoldfishStackPilot { UseCardModels = true } : null;
+            var game = new TableGame(decks, 7, 0, [0, 1, 2, 3], script, stackPilot: pilot);
+            game.Run(default, active =>
+            {
+                if (game.Turn == 1)
+                {
+                    Check(active.Player);
+                }
+            });
+        }
+        else
+        {
+            var player = new GoldfishGame(deck, null, 1, 0, new GoldfishStatistics(), script).Player!;
+            player.Open();
+            player.StartOwnTurn();
+            Check(player);
+        }
+
+        void Check(GoldfishPlayer player)
+        {
+            Assert.True(player.Hand.Remove(4));
+            player.EnterLand(4);
+            Assert.True(player.Hand.Remove(1));
+            player.Resolve(1);
+            (player.Driver as TableGame.Seat)?.Game.StackPilot?.FinishModelAction();
+            Assert.Single(player.Board, p => p.Id == -1);
+            Assert.True(player.Hand.Remove(2));
+            player.Resolve(2);
+            var goal = Colors(ManaColor.Black) with { Generic = 3 };
+            var reserve = Colors(ManaColor.Blue);
+            var plan = player.Mana.PlanRituals(goal, reserve: reserve, manaLeft: measure ? new int[32] : default);
+            Assert.Equal([3], plan);
+            Assert.All(player.Board, piece => Assert.False(piece.Tapped));
+            Assert.Contains(3, player.Hand);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Pay_TappedTwoManaArtifact_RemainderCannotPayGrantedColor(bool tapConstruct)
+    {
+        var rules = GoldfishCardRules.Default;
+        var rock = ManaCard("Sol Ring", "Artifact", "{T}: Add {C}{C}.", "{1}", 1, "C");
+        var player = Open(rules, Read(Urza, $"{Construct}\n{Blue}\n{Play}", rules), rock);
+        var token = player.Board.Single(p => p.Id == -1);
+        if (tapConstruct)
+        {
+            Assert.True(player.Mana.Pay(Colors(ManaColor.Blue)));
+            Assert.True(token.Tapped);
+        }
+        else
+        {
+            player.Remove(token);
+        }
+        Assert.True(player.Hand.Remove(2));
+        player.Resolve(2);
+        Assert.True(player.Mana.Pay(new Cost { Generic = 1 }));
+        Assert.True(player.Board.Single(p => p.Id == 2).Tapped);
+        Assert.True(player.Mana.Pay(Colors(ManaColor.Colorless), spend: false));
+        Assert.False(player.Mana.Pay(Colors(ManaColor.Blue)));
+        Assert.True(player.Mana.Pay(Colors(ManaColor.Colorless)));
+    }
+
+    private static GoldfishCard ManaCard(string name, string type, string text, string cost, int value, params string[] colors)
+    {
+        var card = Card(name, type, text, cost, value) with { ProducedMana = colors };
+        return Assert.Single(GoldfishCardProfiler.ProfileCards(
+            [new DeckCardEntry { Card = card, Quantity = 1 }], GoldfishCardRules.Default).Item2);
+    }
+
     private static GoldfishPlayer.Permanent Deploy(GoldfishPlayer player, int id)
     {
         Assert.True(player.Hand.Remove(id));

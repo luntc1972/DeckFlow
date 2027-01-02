@@ -15,7 +15,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         string? ManaOracle = null,
         GoldfishPrintedAbility[]? PrintedAbilities = null, GoldfishLandFetch? LandFetch = null, string? LandText = null,
         OracleClause? Clause = null,
-        ArtifactManaGrant? ArtifactMana = null,
+        RestrictedTap? RestrictedMana = null, ArtifactManaGrant? ArtifactMana = null,
         GoldfishPrintedAbility? Activation = null,
         GoldfishLandChannel? LandChannel = null,
         GoldfishCounterTransform? CounterTransform = null,
@@ -220,6 +220,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             bool channel = Has(root, "landChannel");
             bool land = Has(root, "landEntry") || Has(root, "landTrigger") || Has(root, "landFetch") || Has(root, "landActivation") || Has(root, "landUpkeep");
             bool conditionalMana = Has(root, "conditionalMana");
+            bool restrictedMana = Has(root, "restrictedMana");
             bool mana = Has(root, "manaModes");
             bool charge = Has(root, "chargeMana");
             bool ritual = Has(root, "ritual");
@@ -231,6 +232,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             bool restriction = Has(root, "castingRestriction");
             bool clause = Has(root, "clause");
             Fields(root, "", conditionalMana ? ["card", "note", "enabled", "conditionalMana"]
+                : restrictedMana ? ["card", "note", "enabled", "restrictedMana", "rules"]
                 : counterDamage ? ["card", "note", "enabled", "counterDamage"]
                 : targetedSpell ? ["card", "note", "enabled", "targetedSpell"]
                 : counterspell ? ["card", "note", "enabled", "counterspell"]
@@ -379,11 +381,12 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     LandUpkeep: Has(root, "landUpkeep") ? LandUpkeep(Get(root, "landUpkeep")) : null);
             }
 
+            var restricted = restrictedMana ? ReadRestrictedMana(Get(root, "restrictedMana")) : null;
             var grant = artifactMana ? ReadArtifactMana(Get(root, "artifactMana"), local) : null;
             var activated = activation ? PrintedActivation(Get(root, "activation"), card)
                 : shuffleExile ? ShuffleExile(Get(root, "shuffleExile")) : null;
             var modes = loyalty ? Items(root, "loyalty", "", LoyaltyMode) : null;
-            GoldfishCardRule[] rules = (enabled && !loyalty && grant is null && activated is null) || Has(root, "rules")
+            GoldfishCardRule[] rules = (enabled && !loyalty && grant is null && activated is null && restricted is null) || Has(root, "rules")
                 ? Items(root, "rules", "", (item, at) => Rule(item, at, card)) : [];
             var lines = new HashSet<string>(StringComparer.Ordinal);
             if (modes is not null)
@@ -400,6 +403,11 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             {
                 lines.Add(grant.Line);
             }
+            if (restricted is not null)
+            {
+                lines.Add(restricted.Normal);
+                lines.Add(restricted.Boosted);
+            }
             if (activated is not null && !lines.Add(activated.Line))
             {
                 Error(activation ? "activation.line" : "shuffleExile.line", "duplicate Oracle line");
@@ -412,7 +420,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 }
             }
 
-            return new(path, card, note, enabled, rules, Digest(root), local, ArtifactMana: grant, Activation: activated, Loyalty: modes);
+            return new(path, card, note, enabled, rules, Digest(root), local,
+                RestrictedMana: restricted, ArtifactMana: grant, Activation: activated, Loyalty: modes);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
         {

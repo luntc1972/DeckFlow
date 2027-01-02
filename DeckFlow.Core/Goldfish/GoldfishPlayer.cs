@@ -434,6 +434,10 @@ internal sealed partial class GoldfishPlayer
         discounted = false;
         GoldfishCard card = Card(id);
         Cost cost = alternativeCost ?? card.CastingCost;
+        if (HasRestrictedMana && card.IsInstantOrSorcerySpell)
+        {
+            cost = cost with { InstantOrSorcerySpell = true };
+        }
         if (_models.HasCounterTransform && !card.IsCreature && !card.IsLand)
         {
             cost = cost with { NoncreatureSpellSlot = id + 1 };
@@ -457,11 +461,12 @@ internal sealed partial class GoldfishPlayer
         if (alternativeCost is null && (CastsFreeWithCommander(card) || PlaysFreeFromExile(id)))
         {
             discounted = true;
+            // Casting without the printed cost can still require additional costs or a tax.
+            cost = cost.InstantOrSorcerySpell ? FreeCost with { InstantOrSorcerySpell = true } : FreeCost;
             if (additionalCost is null)
             {
-                return FreeCost;
+                return cost;
             }
-            cost = FreeCost;
         }
 
         if (additionalCost is not null)
@@ -543,6 +548,7 @@ internal sealed partial class GoldfishPlayer
     internal bool HasConvoke { get; }
     internal bool HasLegendaryCreatureMana { get; }
 
+    internal bool HasRestrictedMana => _models.HasRestrictedMana;
     internal bool HasArtifactTapMana { get; }
     internal bool AfterCombat { get; private set; }
 

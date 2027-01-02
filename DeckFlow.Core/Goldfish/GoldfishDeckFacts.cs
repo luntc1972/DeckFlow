@@ -107,6 +107,7 @@ internal sealed class GoldfishDeckFacts
         HasTurnEvents = Cards.Any(card => card.Effects.Any(effect => effect.EndStepDamage?.Event is not null));
         HasEachEndStep = Cards.Any(card => card.Effects.Any(effect => effect.EachEndStep));
         HasDrawStepEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.DrawStep));
+        HasRestrictedMana = Cards.Any(card => card.RestrictedSpellMana.Amount > 0);
         HasCounterTransform = Cards.Any(card => card.CounterTransformFace is not null);
         HasGraveyardDamage = Cards.Any(card => card.Effects.Any(e => e.Kind == EffectKind.DamageByGraveyard)
             || card.CounterTransformFace?.Effects.Any(e => e.Kind == EffectKind.DamageByGraveyard) == true);
@@ -175,6 +176,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasMilledCardPermission { get; }
     internal bool HasChargeOutput { get; }
     internal bool HasTurnHexproof { get; }
+    internal bool HasRestrictedMana { get; }
     internal bool HasCounterTransform { get; }
     internal bool HasGraveyardDamage { get; }
     internal bool HasSelfDeathTriggers { get; }

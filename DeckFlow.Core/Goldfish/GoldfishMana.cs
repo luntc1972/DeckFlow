@@ -260,7 +260,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 continue;
             }
 
-            Mana remaining = _sources[i] with { Amount = _sources[i].Amount - used };
+            Mana remaining = AfterSpending(_sources[i], used);
             if (i < floatingCount)
             {
                 _floating[i] = remaining;
@@ -532,7 +532,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         int floatingCount = _floating.Count;
         bool tracksCreatures = needsVictim || player.Hand.Any(id => player.Card(id).Ritual?.SacrificeCreature == true);
         // Choosing a color for one payment must not bind an untapped source for the next.
-        bool tracksConditions = player.HasPowerMana || player.HasChargeOutput || player.Board.Exists(source =>
+        bool tracksConditions = player.HasRestrictedMana || player.HasPowerMana || player.HasChargeOutput || player.Board.Exists(source =>
             source.Card.ConditionalMana is ManaCondition.LegendaryColors or ManaCondition.MinimumArtifacts);
         RitualSources? forecast = _groups is null && !tracksCreatures && !tracksConditions ? null : new(_floating, Treasure);
         if (forecast is null)
@@ -645,11 +645,21 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         return null;
     }
 
+    // After tapping a source, the excess is mana in the pool. It retains any
+    // spending restriction, but cannot be exchanged for a different tap ability.
+    private static Mana AfterSpending(Mana source, int amount) => source with
+    {
+        Amount = source.Amount - amount,
+        GrantedTapAlternative = amount == 0 ? source.GrantedTapAlternative : ManaColor.None,
+        UsesTapGrant = amount == 0 && source.UsesTapGrant,
+        MergedTapColors = amount == 0 ? source.MergedTapColors : ManaColor.None,
+    };
+
     private void SpendForecastMana(Mana output, ref int floatingCount)
     {
         for (int i = 0; i < _sourceCount; i++)
         {
-            _sources[i] = _sources[i] with { Amount = _sources[i].Amount - _spent[i] };
+            _sources[i] = AfterSpending(_sources[i], _spent[i]);
         }
 
         // Match real payment order: floating mana, Treasure, then untapped permanents.
@@ -671,6 +681,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     private void InsertForecastFloatingMana(int index, int last, Mana mana)
     {
         Array.Copy(_sources, index, _sources, index + 1, last - index);
+        Array.Copy(_owners, index, _owners, index + 1, last - index);
+        _owners[index] = null;
         _sources[index] = mana;
         if (_hasDamageMana)
         {
@@ -820,7 +832,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             return true;
         }
 
-        if (!HasTapGrants)
+        if (!HasTapGrants && !player.HasRestrictedMana)
         {
             return false;
         }
@@ -837,7 +849,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             }
 
             alternatives++;
-            if (native.NoncreatureSpellOnly)
+            if (native.NoncreatureSpellOnly || native.InstantOrSorceryOnly)
             {
                 restricted++;
             }
@@ -853,12 +865,15 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         // Try smaller sets first. Otherwise the first source can consume the search
         // budget even when its printed output is the only way to pay another symbol.
         int limit = cost.Symbols.Count + (reserve?.Symbols.Count ?? 0);
-        if (restricted > 0 && reserve is not null && (cost.NoncreatureSpellSlot == 0) != (reserve.NoncreatureSpellSlot == 0))
+        if (restricted > 0 && reserve is not null && (cost.InstantOrSorcerySpell != reserve.InstantOrSorcerySpell
+            || (cost.NoncreatureSpellSlot == 0) != (reserve.NoncreatureSpellSlot == 0)))
         {
             // The other payment cannot use native spell-only mana even for generic costs.
             // A two-brid symbol already contributes one unit to the bound above.
-            var other = cost.NoncreatureSpellSlot == 0 ? cost : reserve;
-            long generic = (long)other.Generic + (cost.NoncreatureSpellSlot == 0 ? tax : 0);
+            bool firstRestricted = cost.InstantOrSorcerySpell != reserve.InstantOrSorcerySpell
+                ? cost.InstantOrSorcerySpell : cost.NoncreatureSpellSlot != 0;
+            var other = firstRestricted ? reserve : cost;
+            long generic = (long)other.Generic + (firstRestricted ? 0 : tax);
             foreach (var symbol in other.Symbols)
             {
                 generic += Math.Max(0, symbol.GenericAlternative - 1);
@@ -981,6 +996,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                     && (reserve is null || LeavesAnswer(reserve, life - cost.Life, manaSources < 0 ? _sourceCount : manaSources,
                         persistentReserve, floatingCount)))
                 || (reserve is not null && (player.Driver.KeepsReserveUntapped
+                    || cost.InstantOrSorcerySpell != reserve.InstantOrSorcerySpell
                     || (cost.NoncreatureSpellSlot == 0) != (reserve.NoncreatureSpellSlot == 0))
                     && TryPayWithReserve(cost, reserve, tax, life, manaSources, persistentReserve, floatingCount)));
     }
@@ -1253,7 +1269,13 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         Mana left = _sources[index] with { Amount = _sources[index].Amount - _spent[index] };
         if (left.UsesTapGrant)
         {
-            return Retain(TapColors(conditions.Granted, _owners[index]!));
+            var owner = _owners[index]!;
+            var live = TapColors(conditions.Granted, owner);
+            if (owner.Card.RestrictedSpellMana.Amount > 0 && player.Ready(owner))
+            {
+                live |= owner.Card.PermanentMana.Colors;
+            }
+            return Retain(live);
         }
         if (left.MergedTapColors != ManaColor.None)
         {
@@ -1375,6 +1397,13 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 
             bool inTreasurePool = permanent.ResourceToken == GoldfishTokenType.Treasure && !tapTreasures && player.Ready(permanent);
             ManaColor granted = TapColors(grants, permanent);
+            if (card.RestrictedSpellMana.Amount > 0 && player.Ready(permanent)
+                && (cost is null or { InstantOrSorcerySpell: true } || reserve is { InstantOrSorcerySpell: true }))
+            {
+                // The ordinary tap competes with the restricted tap and external grants.
+                granted |= card.PermanentMana.Colors;
+                mana = card.RestrictedSpellMana;
+            }
             if (canTapLegendary && permanent.Creature && card.IsLegendary && card.SacrificeMana.Amount == 0
                 && !inTreasurePool && (mana.Amount <= 1 || !player.Ready(permanent)))
             {

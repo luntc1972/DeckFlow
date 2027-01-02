@@ -1,6 +1,11 @@
 {
   "card": "Tablet of Discovery",
-  "note": "Mill one card on entry and permit playing that graveyard card this turn.",
+  "note": "Mill one card on entry and permit playing it this turn. Tap for one red or two red only for instants and sorceries.",
+  "restrictedMana": {
+    "color": "red",
+    "amount": 2,
+    "spells": "instantOrSorcery"
+  },
   "rules": [
     {
       "line": "When this artifact enters, mill a card. You may play that card this turn.",

@@ -53,7 +53,7 @@ internal sealed partial class GoldfishMana
                 continue;
             }
 
-            Mana remaining = _sources[i] with { Amount = _sources[i].Amount - _spent[i] };
+            Mana remaining = AfterSpending(_sources[i], _spent[i]);
             if (i < floating)
             {
                 forecast.Floating[i] = remaining;

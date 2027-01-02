@@ -267,6 +267,10 @@ public sealed partial class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} artifactMana — disable the whole card or retain its artifact tap ability.");
                         }
+                        if (bundled.RestrictedMana is not null && replacement.RestrictedMana is null)
+                        {
+                            errors.Add($"{replacement.Path} restrictedMana — disable the whole card or retain its restricted tap.");
+                        }
                         if (bundled.ChargeMana && !replacement.ChargeMana)
                         {
                             errors.Add($"{replacement.Path} chargeMana — disable the whole card or retain its charge ability.");
@@ -1024,6 +1028,11 @@ public sealed partial class GoldfishCardRules
             card = StackAbilities.BindHexproof(card, frontOracle, frontCount);
         }
         card = BindArtifactMana(card, definition, frontCount, frontOracle);
+        if (definition is not null && (definition.RestrictedMana
+            ?? (!definition.Enabled ? Default._cards.GetValueOrDefault(card.Name)?.RestrictedMana : null)) is { } restricted)
+        {
+            card = BindRestrictedMana(card, definition, restricted, frontCount, frontOracle);
+        }
         if (definition is null || definition.Counterspell is not null || definition.CoinTransform is not null)
         {
             return card;
@@ -1894,6 +1903,11 @@ public sealed partial class GoldfishCardRules
             if (d.Ritual is not null)
             {
                 result.Add($"{owner} ritual {d.Note}");
+            }
+            if (d.RestrictedMana is { } tap)
+            {
+                string status = card.RestrictedSpellMana == tap.Output ? "bound" : "unmatched";
+                result.Add($"{owner} restrictedMana {status} {tap.Boosted}");
             }
             if (d.ConditionalMana is { } manaMode)
             {

@@ -88,6 +88,7 @@ internal sealed partial class GoldfishPlayer
     private Cost SearchManaCost(int x, int? id = null) => new()
     {
         Generic = x,
+        InstantOrSorcerySpell = HasRestrictedMana,
         NoncreatureSpellSlot = !_models.HasCounterTransform ? 0 : id is int slot ? slot + 1 : -1,
     };
 
