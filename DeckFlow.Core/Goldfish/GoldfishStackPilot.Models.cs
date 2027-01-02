@@ -201,7 +201,7 @@ internal sealed partial class GoldfishStackPilot
             try
             {
                 _root = 0;
-                active.Player.DiscardToHandSize();
+                active.Player.DiscardExcessCards();
                 if (!_stack.HasPending && !_stack.Stopped)
                 {
                     return;

@@ -110,7 +110,10 @@ internal sealed partial class GoldfishPlayer
     internal bool CanPayForLifeDraw(int cards, int fee, int prospectiveGain = 0, int milling = 0)
     {
         double life = Driver.Life + prospectiveGain;
-        if (cards <= 0 || life <= fee || !CanDrawOptionally(cards)
+        // Paying for a replacement at the hand limit forces another discard. With a
+        // graveyard shuffle this optional cycle can continue across many cleanups.
+        if ((_discardingToHandSize && Hand.Count >= PodRules.HandSize)
+            || cards <= 0 || life <= fee || !CanDrawOptionally(cards)
             || Driver is TableGame.Seat { ProtectedUntilUntap: true })
         {
             return false;

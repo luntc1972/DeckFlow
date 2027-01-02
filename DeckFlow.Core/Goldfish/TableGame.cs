@@ -602,14 +602,7 @@ internal sealed partial class TableGame
 
                 if (active.Loss is null)
                 {
-                    if (StackPilot is { UseCardModels: true } models)
-                    {
-                        models.Cleanup(active);
-                    }
-                    else
-                    {
-                        active.Player.DiscardToHandSize();
-                    }
+                    active.Player.DiscardToHandSize();
                 }
 
                 _queue.Resolve();

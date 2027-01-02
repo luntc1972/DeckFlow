@@ -16,6 +16,56 @@ public sealed class TableDiscardTests
         "When Tinybones enters, each opponent discards a card.\nWhenever a player discards one or more cards, Tinybones deals 1 damage to each opponent.", "{B}");
     private static readonly GoldfishCard Cycling = Read("Cycling fixture", "Creature", "Cycling {1}", "{7}");
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false, true)]
+    public void Cleanup_DiscardGainsLife_DeclinesPaidReplacementOnlyForFullActiveHand(bool stack, bool rival, bool shuffle = false)
+    {
+        var listener = Read("Niv-Mizzet, Ghost Counsel", "Legendary Creature — Dragon Spirit",
+            "Whenever you gain life, you may pay that much life. If you do, draw that many cards.\n" +
+            "{T}: Each opponent loses 1 life and you gain 1 life.", "{3}{W}{B}");
+        var decks = TableTestDecks.Create();
+        int owner = rival ? 1 : 0;
+        var filler = Blank with { IsModelled = true };
+        var giant = Read("Ulamog, the Infinite Gyre", "Legendary Creature — Eldrazi", GoldfishGraveyardShuffleTests.Printed, "{11}");
+        decks[owner] = Deck([Blank], [Confessor, listener, shuffle ? giant : filler, .. Enumerable.Repeat(filler, 8)]);
+        var pilot = stack ? new GoldfishStackPilot { UseCardModels = true, TriggerLimit = 12 } : null;
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        int before = 0;
+        bool checkedCleanup = false;
+        game.Run(default, active =>
+        {
+            var seat = game.Seats[owner];
+            var p = seat.Player;
+            if (game.Turn == 1)
+            {
+                Assert.True(p.Hand.Remove(1));
+                Assert.True(p.Hand.Remove(2));
+                Add(p, Confessor, 1);
+                Add(p, listener, 2);
+                p.Draw(2);
+                active.Player.Draw(1);
+                before = p.Library.Length;
+            }
+            if (game.Turn == 2)
+            {
+                Assert.Equal(rival ? 40 : 41, seat.Life);
+                Assert.Equal(before + (shuffle ? 1 : 0) - (rival ? 1 : 0), p.Library.Length);
+                if (shuffle)
+                {
+                    Assert.Contains(3, p.Library.ToArray());
+                }
+                Assert.Equal(7, game.Seats[0].Player.Hand.Count);
+                checkedCleanup = true;
+            }
+        });
+        Assert.True(checkedCleanup, pilot?.StopReason);
+    }
+
     /// <summary>Cleanup discards two cards together but per-card triggers still resolve twice.</summary>
     [Theory]
     [InlineData(true)]

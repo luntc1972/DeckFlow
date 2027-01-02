@@ -899,8 +899,31 @@ internal sealed partial class GoldfishPlayer
         _remaining = 0;
     }
 
-    /// <summary>Discards the excess hand cards together and repeats if cleanup triggers draw more.</summary>
+    private bool _discardingToHandSize;
+
+    /// <summary>Keep the active player's cleanup choices in scope through discard triggers and priority.</summary>
     internal void DiscardToHandSize()
+    {
+        _discardingToHandSize = true;
+        try
+        {
+            if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot } seat)
+            {
+                pilot.Cleanup(seat);
+            }
+            else
+            {
+                DiscardExcessCards();
+            }
+        }
+        finally
+        {
+            _discardingToHandSize = false;
+        }
+    }
+
+    /// <summary>Discard excess cards together. The stack handles its own repeat cleanup steps.</summary>
+    internal void DiscardExcessCards()
     {
         if (_models.HasRalModels && RalUnlimitedHand())
         {
