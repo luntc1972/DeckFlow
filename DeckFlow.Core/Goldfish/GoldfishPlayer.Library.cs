@@ -17,17 +17,23 @@ internal sealed partial class GoldfishPlayer
             return;
         }
 
-        int best = _remaining - 1;
-        for (int i = best; i >= Math.Max(0, _remaining - count); i--)
+        // The library top is the last slot. Preserve the original order on ties.
+        int first = Math.Max(0, _remaining - count);
+        for (int i = _remaining - 1; i >= first; i--)
         {
             int id = _library[i];
             RecordSlotAccess(id);
-            if (Policy.Score(id, Card(id)) > Policy.Score(_library[best], Card(_library[best])))
+            int score = Policy.Score(id, Card(id));
+            for (int j = i; j < _remaining - 1; j++)
             {
-                best = i;
+                int previous = _library[j + 1];
+                if (Policy.Score(previous, Card(previous)) >= score)
+                {
+                    break;
+                }
+                SwapLibraryCards(j, j + 1);
             }
         }
-        SwapLibraryCards(best, _remaining - 1);
     }
 
     internal void DrawThenTop(Permanent source)
@@ -57,11 +63,13 @@ internal sealed partial class GoldfishPlayer
             return;
         }
 
-        // Choosing only the additional draws is legal even after a response changed the hand.
         using var deferred = _triggers!.DeferUntilRuleCompletes();
-        int[] extra = Library[^effect.Amount..].ToArray();
         Draw(effect.Amount);
-        foreach (int id in extra.Where(Hand.Contains).OrderByDescending(id => Policy.Score(id, Card(id))))
+        // Choose among all this turn's draws still in hand. Leave the best unchosen
+        // cards in hand for free, then pay for the best of the chosen cards first.
+        var chosen = Hand.Where(id => _drawnIntoHand?.Contains(id) == true)
+            .OrderBy(id => Policy.Score(id, Card(id))).Take(effect.Amount).Reverse();
+        foreach (int id in chosen)
         {
             if (keep > 0 && Driver.Life > effect.LifeReserve + effect.DrawLifeLoss)
             {

@@ -977,11 +977,24 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    private void DrawIntoHand()
+    private HashSet<int>? _drawnIntoHand;
+
+    internal void PutIntoHand(int id)
+    {
+        // A returned or searched card is a new object, even if this slot was drawn earlier.
+        _drawnIntoHand?.Remove(id);
+        Hand.Add(id);
+    }
+
+    private void DrawIntoHand(bool opening = false)
     {
         int id = _library[--_remaining];
         RecordSlotAccess(id);
         Hand.Add(id);
+        if (!opening && _models.HasDrawStepEvents)
+        {
+            (_drawnIntoHand ??= []).Add(id);
+        }
     }
 
     internal bool WonByLibraryDraw { get; private set; }
@@ -1049,7 +1062,7 @@ internal sealed partial class GoldfishPlayer
                 break;
             }
 
-            DrawIntoHand();
+            DrawIntoHand(opening);
             if (!opening)
             {
                 drawn++;
@@ -1869,7 +1882,7 @@ internal sealed partial class GoldfishPlayer
         // The table pilot chooses the command zone for its commanders. Tokens cease to exist.
         if (permanent.Id >= CommanderCount)
         {
-            Hand.Add(permanent.Id);
+            PutIntoHand(permanent.Id);
         }
     }
 

@@ -54,7 +54,7 @@ internal sealed partial class GoldfishPlayer
         if (slot >= 0)
         {
             SetAside(slot);
-            Hand.Add(target);
+            PutIntoHand(target);
         }
 
         Shuffle();

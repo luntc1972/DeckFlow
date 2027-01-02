@@ -155,7 +155,7 @@ internal sealed partial class GoldfishPlayer
             SetAside(Library.IndexOf(result));
             if (!battlefield)
             {
-                Hand.Add(result);
+                PutIntoHand(result);
             }
         }
         Shuffle();

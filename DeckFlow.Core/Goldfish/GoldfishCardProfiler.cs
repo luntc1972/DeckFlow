@@ -357,17 +357,6 @@ public static partial class GoldfishCardProfiler
             string line = frontLines[index];
             GoldfishOracle.ReadTier(line, spacecraft, ref minimumCharge);
             var profiled = ProfileFrontLine(profile, index, newTargeted);
-            // These policies select only the best top card or the two extra draws,
-            // without enumerating every legal ordering or every card drawn this turn.
-            if (printedAbilitiesBound && profiled.Status == GoldfishLineStatus.Read
-                && effectLineIndexes.Contains(index) && effects.Any(effect => effect.Kind is EffectKind.ReorderLibrary or EffectKind.DrawThenPayOrTop))
-            {
-                if (printedAbilities.Any(ability => ability.Line == line
-                    && ability.Effect.Kind is EffectKind.ReorderLibrary or EffectKind.DrawThenPayOrTop))
-                {
-                    profiled = profiled with { Status = GoldfishLineStatus.PartlyRead };
-                }
-            }
             frontProfiledLines.Add(profiled);
             if (withoutNewRemoval is not null && linesWithoutNewRemoval is not null)
             {

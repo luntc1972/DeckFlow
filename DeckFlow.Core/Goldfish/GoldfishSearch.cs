@@ -89,7 +89,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
             }
             else
             {
-                _player.Hand.Add(id);
+                _player.PutIntoHand(id);
             }
         }
         landSearch?.Resolve();
@@ -304,7 +304,7 @@ internal sealed class GoldfishSearch(GoldfishPlayer _player, GoldfishPolicy _pol
         switch (tutor.Destination)
         {
             case Destination.Hand:
-                _player.Hand.Add(id);
+                _player.PutIntoHand(id);
                 break;
             case Destination.LibraryTop:
                 _player.PutOnTop(id);

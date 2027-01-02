@@ -198,7 +198,7 @@ internal sealed partial class GoldfishPlayer
                     RecordGraveyardCard(id);
                     if (TakeFromGraveyard(id))
                     {
-                        Hand.Add(id);
+                        PutIntoHand(id);
                     }
                 }
                 break;

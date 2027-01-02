@@ -276,7 +276,7 @@ When deciding whether to pay life for cards, the pilot accounts for pending draw
 
 [Token and first-main rewards](docs/goldfish-card-rules.md#token-and-first-main-rewards) distinguish Belladonna Took's individual resolutions from Mister Fantastic's batch draw. JSON also controls Blind Obedience's tapped entries and extort, and the Treasure and draw choices for Black Market Connections.
 
-[Historic plays and library choices](docs/goldfish-card-rules.md#historic-plays-library-choices-and-token-effects) use JSON for The Fourth Doctor's Food trigger, Teshar's graveyard targets, creature searches with X, and choices for Sensei's Divining Top and Sylvan Library.
+[Historic plays and library choices](docs/goldfish-card-rules.md#historic-plays-library-choices-and-token-effects) use JSON for The Fourth Doctor's Food trigger, Teshar's graveyard targets, creature searches with X, and choices for Sensei's Divining Top and Sylvan Library. Top ranks all three cards. Library considers every card drawn this turn that has stayed in hand.
 
 [Artifact combat and casting permissions](docs/goldfish-card-rules.md#artifact-combat-and-casting-permissions) cover Antagonist Incorporator's Borg, Jefferies Tube's evasion ability, Federation Resupply from the graveyard and Zefram Cochrane's top-card casts.
 

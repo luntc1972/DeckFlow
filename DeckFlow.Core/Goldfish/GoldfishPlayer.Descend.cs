@@ -89,7 +89,7 @@ internal sealed partial class GoldfishPlayer
         }
         else
         {
-            Hand.Add(target.CardId);
+            PutIntoHand(target.CardId);
         }
         return true;
     }

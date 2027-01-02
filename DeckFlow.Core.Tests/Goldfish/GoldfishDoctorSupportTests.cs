@@ -52,7 +52,7 @@ public sealed class GoldfishDoctorSupportTests
         }
         if (name is Sylvan or Top)
         {
-            Assert.Equal(GoldfishLineStatus.PartlyRead, printed.Lines[0].Status);
+            Assert.Equal(GoldfishCardStatus.Full, printed.ReadingStatus);
         }
         var disabled = LocalRules(JsonSerializer.Serialize(new { card = name, enabled = false }));
         foreach (var unbound in new[] { Read(name, text, type, cost, disabled), Read(name, "No printed abilities.", type, cost) })
@@ -248,6 +248,68 @@ public sealed class GoldfishDoctorSupportTests
         Assert.True(p.Cast(1, free: true));
         Assert.Equal(12, p.Mana.Available);
         Assert.Equal(9, Assert.Single(p.Board).Id);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReorderLibrary_ThreeDifferentValues_RanksAllThreeAndPreservesTheFourth(bool stack)
+    {
+        var top = Read(Top, TopText, TopType, TopCost);
+        var mana = Blank with { PermanentMana = new Mana(ManaColor.Green, 1) };
+        Run([top, .. Enumerable.Repeat(Blank, 6), mana, Blank, mana with { PermanentMana = new Mana(ManaColor.Green, 2) }, Crew], stack, (p, _) =>
+        {
+            Assert.True(p.Cast(1, free: true));
+            p.ReorderLibrary(Assert.Single(p.Board), 3);
+            Assert.Equal(new[] { 10, 8, 9, 11 }, p.Library[^4..].ToArray().Reverse());
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DrawThenPayOrTop_LowValueEarlierDraw_ReturnsItBeforeEitherExtraDraw(bool stack)
+    {
+        var source = Read(Sylvan, SylvanText, SylvanType, SylvanCost);
+        var mana = Blank with { PermanentMana = new Mana(ManaColor.Green, 1) };
+        Run([source, .. Enumerable.Repeat(Blank, 7), mana, mana], stack, (p, _) =>
+        {
+            ((TableGame.Seat)p.Driver).Life = 14;
+            p.Draw(1);
+            p.DrawThenPayOrTop(Assert.Single(source.Effects));
+            Assert.Equal(10, p.Driver.Life);
+            Assert.Equal(8, p.Library[^1]);
+            Assert.Contains(9, p.Hand);
+            Assert.Contains(10, p.Hand);
+            Assert.Contains(2, p.Hand);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DrawThenPayOrTop_PriorTurnOrReturnedCard_DoesNotChooseThatSlot(bool returned)
+    {
+        var source = Read(Sylvan, SylvanText, SylvanType, SylvanCost);
+        var mana = Blank with { PermanentMana = new Mana(ManaColor.Green, 1) };
+        Run([source, .. Enumerable.Repeat(Blank, 6), Crew, mana, mana], true, (p, _) =>
+        {
+            ((TableGame.Seat)p.Driver).Life = 14;
+            p.Draw(1);
+            if (returned)
+            {
+                Assert.True(p.Cast(8, free: true));
+                p.ReturnToHand(Assert.Single(p.Board));
+            }
+            else
+            {
+                p.BeginTurnState();
+            }
+            p.DrawThenPayOrTop(Assert.Single(source.Effects));
+            Assert.Equal(10, p.Driver.Life);
+            Assert.Contains(8, p.Hand);
+            Assert.Contains(p.Library[^1], new[] { 9, 10 });
+        });
     }
 
     [Theory]

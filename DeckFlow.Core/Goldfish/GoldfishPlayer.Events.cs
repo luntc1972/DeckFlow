@@ -41,6 +41,7 @@ internal sealed partial class GoldfishPlayer
         ClearTemporaryExile();
         _freeExile?.Clear();
         _cardsDrawn = 0;
+        _drawnIntoHand?.Clear();
         _landsEnteredThisTurn = 0;
         PutCounterOnCreature = false;
         PlaneswalkerEntered = false;
@@ -373,7 +374,7 @@ internal sealed partial class GoldfishPlayer
         if (id >= 0 && Card(id).IsLand)
         {
             RemoveTop();
-            Hand.Add(id);
+            PutIntoHand(id);
         }
         else
         {
@@ -1014,7 +1015,7 @@ internal sealed partial class GoldfishPlayer
             }
             if (CardsTakenFromOrigin == taken)
             {
-                Hand.Add(found);
+                PutIntoHand(found);
             }
         }
     }

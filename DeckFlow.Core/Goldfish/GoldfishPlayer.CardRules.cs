@@ -195,7 +195,7 @@ internal sealed partial class GoldfishPlayer
             RemoveTop();
             if (!found && (action.Find is null || action.Find.Matches(Card(id))))
             {
-                Hand.Add(id);
+                PutIntoHand(id);
                 found = true;
             }
             else
@@ -450,7 +450,7 @@ internal sealed partial class GoldfishPlayer
             }
             else
             {
-                Hand.Add(id);
+                PutIntoHand(id);
             }
         }
 

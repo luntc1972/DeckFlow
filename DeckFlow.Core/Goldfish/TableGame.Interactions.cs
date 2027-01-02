@@ -42,7 +42,7 @@ internal sealed partial class TableGame
         {
             if (id >= player.CommanderCount)
             {
-                player.Hand.Add(id);
+                player.PutIntoHand(id);
             }
             return;
         }
