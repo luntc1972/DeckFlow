@@ -45,12 +45,16 @@ GoldfishCardRuleReader.LifePayoffs.cs	&& line == "Whenever you gain life, target
 GoldfishCardRuleReader.LifePayoffs.cs	const string Tail = " dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment.";
 GoldfishCardRuleReader.LifePayoffs.cs	|| (line != $"When {card}{Tail}" && line != $"When {GoldfishOracle.ShortName(card)}{Tail}" && line != "When this creature" + Tail))
 GoldfishCardRuleReader.LifePayoffs.cs	if (line != $"Whenever {subject}{end}" && line != $"Whenever {card}{end}" && line != "Whenever this creature" + end)
+GoldfishCardRuleReader.LifePayoffs.cs	const string Prefix = "At the beginning of your end step, draw a card if you've gained ";
 GoldfishCardRuleReader.Loyalty.cs	|| !line.StartsWith($"{(cost > 0 ? "+" : "")}{cost}: ", StringComparison.Ordinal))
 GoldfishCardRuleReader.Loyalty.cs	if (!line.EndsWith(": Add " + string.Concat(Enumerable.Repeat("{" + symbol + "}", count)) + ".", StringComparison.Ordinal))
 GoldfishCardRuleReader.Loyalty.cs	if (!line.Contains($": Draw {Cards(count)}. Then ", StringComparison.Ordinal))
 GoldfishCardRuleReader.Loyalty.cs	if (!line.Contains(": Surveil 1.", StringComparison.Ordinal))
+GoldfishCardRuleReader.Magecraft.cs	const string Prefix = "Magecraft — Whenever you cast or copy an instant or sorcery spell, ";
+GoldfishCardRuleReader.Magecraft.cs	if (line != Prefix + card + suffix && line != Prefix + GoldfishOracle.ShortName(card) + suffix)
 GoldfishCardRuleReader.PermanentAbilities.cs	if (!line.StartsWith(start, StringComparison.Ordinal) || line[start.Length..] is not ("it." or "her." or "him." or "them."))
 GoldfishCardRuleReader.Reanimation.cs	if (!attached || !text.EndsWith($"-{reduction}/-0.", StringComparison.Ordinal))
+GoldfishCardRuleReader.Rewards.cs	const string Prefix = "Whenever a token you control enters, ";
 GoldfishCardRuleReader.Rewards.cs	string subject = affected switch
 GoldfishCardRuleReader.Rewards.cs	{
 GoldfishCardRuleReader.Rewards.cs	CardType.Artifact => "Artifacts",
@@ -77,6 +81,7 @@ GoldfishCardRuleReader.UntapLoop.cs	_ => line.StartsWith("{T}: Add ", StringComp
 GoldfishCardRuleReader.UntapLoop.cs	};
 GoldfishCardRuleReader.cs	if (!line.StartsWith("At the beginning of your upkeep, if ", StringComparison.Ordinal)
 GoldfishCardRuleReader.cs	|| line.Contains('\n') || line.Contains('\r') || line != line.Trim())
+GoldfishCardRules.cs	const string Prefix = "DeckFlow.Core.Goldfish.CardRules.";
 GoldfishCardRules.cs	if (card.IsCreature && card.OracleText == StackAbilities.FirstStrike && card.Effects.Count == 0)
 GoldfishCardRules.cs	&& raw.All(line => !line.Contains("{T}: Add ", StringComparison.Ordinal)
 GoldfishCardRules.cs	return abilities?.Any(a => (a.WordingPrefix is { } prefix && line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))

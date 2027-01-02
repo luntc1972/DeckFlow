@@ -282,7 +282,7 @@ public sealed class GoldfishOpponentObservationTests
     [InlineData(true)]
     public void Draw_NestedDrawBeforeLibraryLoss_TriggersOpposingSecondDrawOnce(bool stack)
     {
-        var wizard = Blank with { Name = "Wizard Class", IsPermanent = true };
+        var wizard = GoldfishWizardClassTests.PrintedWizard();
         var listener = Creature("Counter listener", 2) with
         {
             Effects = [new GoldfishCard.Effect(GoldfishCard.EffectKind.Draw, GoldfishCard.Trigger.SelfCountersAdded, 2)],

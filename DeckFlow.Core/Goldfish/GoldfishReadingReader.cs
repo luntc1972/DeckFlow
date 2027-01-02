@@ -14,7 +14,8 @@ public static class GoldfishReadingReader
         .Where(trigger => trigger is not (Trigger.AnyTokenMade or Trigger.OwnCardDiscarded or Trigger.AnyCardDiscarded or Trigger.DiscardBatch
             or Trigger.OpponentDrawsCard or Trigger.TokenBatchEntered or Trigger.LegendarySpellCast
             or Trigger.SelfOrOtherNontokenLegendaryEnters or Trigger.HistoricCast or Trigger.DrawStep
-            or Trigger.FirstMain or Trigger.SelfDies or Trigger.DiesAsCreature or Trigger.CreatureOrArtifactEnters or Trigger.PlayerSecondSpell or Trigger.ArtifactCreatureCombatDamage))
+            or Trigger.ClassLevel or Trigger.FirstMain or Trigger.SelfDies or Trigger.CastOrCopyInstantOrSorcery or Trigger.LastTimeCounterRemoved
+            or Trigger.DiesAsCreature or Trigger.CreatureOrArtifactEnters or Trigger.PlayerSecondSpell or Trigger.ArtifactCreatureCombatDamage))
         .ToDictionary(trigger => JsonNamingPolicy.CamelCase.ConvertName(trigger.ToString()), trigger => trigger, StringComparer.Ordinal);
 
     /// <summary>Reads a JSON array, returning no readings if any entry is invalid.</summary>

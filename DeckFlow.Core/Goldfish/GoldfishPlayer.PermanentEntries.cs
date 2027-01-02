@@ -46,7 +46,7 @@ internal sealed partial class GoldfishPlayer
         mill && _hasOtherPermanentEntryEvents ? new EntryMillScope(this, stackTokens) : default;
 
     /// <summary>Queues listeners for permanents entering under the pilot's control.</summary>
-    private bool QueuePermanentEntries(Permanent? entrant, int count = 1)
+    private bool QueuePermanentEntries(Permanent? entrant, int count = 1, int? physicalEntries = null)
     {
         if (_models.HasTurnEvents && entrant is not null)
         {
@@ -54,6 +54,8 @@ internal sealed partial class GoldfishPlayer
             RecordCounterPlacement(entrant, entrant.LoyaltyCounters);
         }
 
+
+        int entrants = physicalEntries ?? count;
         // Creature batches already queue once per trigger in QueueCreatureEntered.
         // Scale only individual noncreature entries and batches of pooled artifacts here.
         if (_models.HasAdditionalEntryTriggers && entrant is not { Creature: true })
@@ -62,14 +64,14 @@ internal sealed partial class GoldfishPlayer
         }
 
         bool queued = _models.HasArtifactEntryRules && (entrant is null || entrant.Artifact)
-            && QueueArtifactEntries(count);
+            && QueueArtifactEntries(count, entrants);
         if (_models.HasLegendaryEntryEvents && entrant is not null
             && (entrant.Card.IsLegendary || entrant.Card.Effects.Any(effect => effect.Trigger == Trigger.SelfOrOtherNontokenLegendaryEnters)))
         {
             int entries = Math.Min(count, _triggers?.RemainingTriggers ?? 0);
             for (int i = 0; i < entries; i++)
             {
-                QueueTrigger(Trigger.SelfOrOtherNontokenLegendaryEnters, entrant);
+                QueueTrigger(Trigger.SelfOrOtherNontokenLegendaryEnters, entrant, physicalEntries: i < entrants ? 1 : 0);
                 queued = true;
             }
         }
@@ -79,7 +81,7 @@ internal sealed partial class GoldfishPlayer
             int entries = Math.Min(count, _triggers?.RemainingTriggers ?? 0);
             for (int i = 0; i < entries; i++)
             {
-                QueueTrigger(Trigger.CreatureOrArtifactEnters, entrant);
+                QueueTrigger(Trigger.CreatureOrArtifactEnters, entrant, physicalEntries: i < entrants ? 1 : 0);
                 queued = true;
             }
         }
@@ -88,11 +90,11 @@ internal sealed partial class GoldfishPlayer
             return queued;
         }
 
-        QueueTrigger(Trigger.OtherPermanentEnters, entrant, amount: count, skipSource: entrant);
+        QueueTrigger(Trigger.OtherPermanentEnters, entrant, amount: count, skipSource: entrant, physicalEntries: entrants);
         return true;
     }
 
-    private bool QueueArtifactEntries(int count)
+    private bool QueueArtifactEntries(int count, int entrants)
     {
         int entries = Math.Min(count, _triggers?.RemainingTriggers ?? 0);
         bool queued = false;
@@ -109,7 +111,8 @@ internal sealed partial class GoldfishPlayer
                 {
                     continue;
                 }
-                for (int j = 0; j < entries && _triggers!.RemainingTriggers > 0; j++)
+                long repetitions = entries + (long)entrants * AdditionalTriggers(source);
+                for (int j = 0; j < repetitions && _triggers!.RemainingTriggers > 0; j++)
                 {
                     _triggers.EnqueueRule(this, source, i);
                     queued = true;

@@ -1,0 +1,23 @@
+{
+  "card": "Veyran, Voice of Duality",
+  "note": "An instant or sorcery cast or copy adds a trigger to each matching ability, including the source’s own magecraft.",
+  "abilities": [
+    {
+      "requires": "creature",
+      "line": "Magecraft — Whenever you cast or copy an instant or sorcery spell, Veyran gets +1/+1 until end of turn.",
+      "when": "castOrCopyInstantOrSorcery",
+      "kind": "pumpSource",
+      "power": 1,
+      "toughness": 1,
+      "until": "endOfTurn"
+    },
+    {
+      "requires": "creature",
+      "line": "If you casting or copying an instant or sorcery spell causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
+      "when": "continuous",
+      "kind": "additionalTrigger",
+      "cause": "castOrCopyInstantOrSorcery",
+      "count": 1
+    }
+  ]
+}

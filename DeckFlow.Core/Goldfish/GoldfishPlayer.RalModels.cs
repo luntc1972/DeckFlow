@@ -6,41 +6,24 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed partial class GoldfishPlayer
 {
     private const string Stella = "Stella Lee, Wild Card";
-    private const string Veyran = "Veyran, Voice of Duality";
-    private const string Whale = "Dreamtide Whale";
 
     private int _delayedSpellCopies;
     private int _delayedCopyTurn = -1;
     private int _ralDiscountUntil;
     private Dictionary<Permanent, int>? _ralUsed;
-    private Dictionary<Permanent, int>? _ralLevels;
 
     /// <summary>Describes the actual modeled choices. Other printed modes remain subject to line coverage.</summary>
     internal static string? RalModel(string name) => name switch
     {
         "Ral, Monsoon Mage // Ral, Leyline Prodigy" => "Transformed loyalty discount and targeted damage with conditional draw.",
-        Whale => "Time counters and second-spell proliferation.",
-        "Harmonic Prodigy" => "Additional magecraft triggers from Shamans and other Wizards.",
-        "Ichormoon Gauntlet" => "Add loyalty or a power counter on noncreature casts.",
-        "Proft's Eidetic Memory" => "No cleanup limit and beginning-of-combat counters.",
         Stella => "Playable exile on the second spell for this turn and tap for copies.",
-        "The Ozolith" => "Store departing power counters and redistribute at combat.",
-        Veyran => "Temporary growth and additional modeled magecraft triggers.",
         "Vivi Ornitier" => "Produce blue or red mana once per own turn.",
-        "Wizard Class" => "No cleanup limit, paid class levels, draw and power counters.",
         _ => null,
     };
-
-    /// <summary>Checks whether this player ignores the maximum hand size.</summary>
-    internal bool RalUnlimitedHand() => Board.Exists(p => !p.Land && p.Card.Name is "Wizard Class" or "Proft's Eidetic Memory");
 
     /// <summary>Applies the temporary transformed Ral discount before cost payment.</summary>
     internal int RalDiscount(GoldfishCard card) =>
         _ralDiscountUntil > Driver.OwnTurns && card.IsInstantOrSorcerySpell ? 1 : 0;
-
-    /// <summary>Selects a creature to receive counters, preferring immediate attackers.</summary>
-    private Permanent? RalTarget() => Board.Where(p => p.Creature && !p.Removed)
-        .OrderByDescending(p => Ready(p) && !p.Tapped).ThenByDescending(p => p.Power).FirstOrDefault();
 
     /// <summary>Tracks delayed copies that expire at the end of this turn.</summary>
     private void ScheduleNextSpellCopy()
@@ -82,28 +65,33 @@ internal sealed partial class GoldfishPlayer
                 }
             }
 
+            // Legacy cast effects and standalone loyalty counters use battlefield order.
+            // The stack schedules the same trigger through the normal noncreature-cast event.
+            if (_models.HasCounterCastEvents && !card.IsCreature
+                && Driver is not TableGame.Seat { Game.StackPilot: { UseCardModels: true } })
+            {
+                foreach (var effect in source.Card.Effects)
+                {
+                    if (effect.Kind == EffectKind.AddExistingCounter && source.IsActive(effect)
+                        && ChooseCounterPermanent(source) is { } target)
+                    {
+                        int extra = AdditionalTriggers(source, spell);
+                        for (int i = 0; i <= extra; i++)
+                        {
+                            AddExistingCounter(source, target);
+                        }
+                    }
+                }
+            }
+
             switch (source.Card.Name)
             {
-                case Whale when SpellsCastThisTurn == 2:
-                    Proliferate();
-                    break;
                 case Stella when SpellsCastThisTurn == 2:
                     ExilePlayableTop();
                     break;
                 case Stella when spell && SpellsCastThisTurn >= 3 && Ready(source) && !source.Tapped:
                     Tap(source);
                     copies++;
-                    break;
-                case "Ichormoon Gauntlet" when !card.IsCreature:
-                    if (Board.Find(p => p.LoyaltyCounters > 0) is { } walker)
-                    {
-                        walker.LoyaltyCounters++;
-                        RecordCounterPlacement(walker, 1);
-                    }
-                    else if (Board.Find(p => p.PowerCounters > 0) is { } grown)
-                    {
-                        GoldfishEffects.AddPowerCounters(this, grown, 1);
-                    }
                     break;
             }
         }
@@ -199,54 +187,43 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Triggers magecraft for each cast or copy, accounting for the controller's trigger multipliers.</summary>
     internal void TriggerMagecraft()
     {
-        int bonus = Board.Count(p => p.Card.Name == Veyran);
-        int prodigies = Board.Count(p => p.Card.Name == "Harmonic Prodigy");
+        if (_models.HasMagecraftRules)
+        {
+            QueueTrigger(Trigger.CastOrCopyInstantOrSorcery);
+        }
+        // A permanent on the battlefield can carry rules absent from this player's starting deck.
         foreach (var source in Board.ToArray())
         {
-            if (Driver.Finished || source.Land || source.Removed)
+            if (Driver.Finished || source.Land || source.Removed || source.Card.Rules.Count == 0)
             {
                 continue;
             }
-
-            int times = 1 + bonus;
-            if (source.Card.CreatureSubtypes.Any(t => t is "Wizard" or "Shaman"))
+            foreach (var rule in source.Card.Rules)
             {
-                times += prodigies;
-            }
-
-            if (source.Card.Rules.Count > 0)
-            {
-                foreach (var rule in source.Card.Rules)
+                if (rule.When != GoldfishRuleEvent.CastOrCopyInstantOrSorcery || source.Charge < rule.MinimumCharge)
                 {
-                    if (rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery && source.Charge >= rule.MinimumCharge)
+                    continue;
+                }
+                var action = rule.Actions[0];
+                int times = 1 + AdditionalTriggers(source, instantOrSorcery: true);
+                for (int i = 0; i < times && !Driver.Finished; i++)
+                {
+                    if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot })
                     {
-                        var action = rule.Actions[0];
-                        if (action.Action != GoldfishOperation.DamageOpponent)
-                        {
-                            ResolveRuleAction(source, action, times);
-                            continue;
-                        }
-                        for (int i = 0; i < times && !Driver.Finished; i++)
-                        {
-                            if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot })
-                            {
-                                pilot.CaptureRule(this, source, action, this);
-                            }
-                            else
-                            {
-                                Driver.DrainOpponents(true, action.Count, null);
-                            }
-                        }
+                        pilot.CaptureRule(this, source, action, this);
+                    }
+                    else if (action.Action == GoldfishOperation.DamageOpponent)
+                    {
+                        Driver.DrainOpponents(true, action.Count, null);
+                    }
+                    else
+                    {
+                        ResolveRuleAction(source, action, 1);
                     }
                 }
             }
-
-            if (source.Card.Name == Veyran)
-            {
-                source.TemporaryPower += times;
-                source.TemporaryToughness += times;
-            }
         }
+        ResolveTriggers();
     }
 
     /// <summary>Moves a card under the library without counting a draw.</summary>
@@ -257,84 +234,7 @@ internal sealed partial class GoldfishPlayer
         _remaining++;
     }
 
-    /// <summary>Resolves the level-three class counter trigger for each draw.</summary>
-    private void DrawRal(int count)
-    {
-        int counters = _ralLevels is null ? 0
-            : count * Board.Count(p => p.Card.Name == "Wizard Class" && _ralLevels.GetValueOrDefault(p) == 3);
-        if (counters > 0 && RalTarget() is { } target)
-        {
-            GoldfishEffects.AddPowerCounters(this, target, counters);
-        }
-    }
-
-    /// <summary>Places the initial time counters.</summary>
-    private void EnterRal(Permanent permanent)
-    {
-        if (permanent.Card.Name == Whale)
-        {
-            permanent.ForeshadowCounters = 2;
-            RecordCounterPlacement(permanent, 2);
-        }
-    }
-
-    /// <summary>Stores power counters on The Ozolith when a creature leaves.</summary>
-    private void LeaveRal(Permanent p)
-    {
-        _ralUsed?.Remove(p);
-        _ralLevels?.Remove(p);
-        if (p.Creature && p.PowerCounters > 0 && Board.Find(x => x != p && x.Card.Name == "The Ozolith") is { } ozolith)
-        {
-            ozolith.PowerCounters += p.PowerCounters;
-            RecordCounterPlacement(ozolith, p.PowerCounters);
-        }
-    }
-
-    /// <summary>Handles vanishing at the beginning of each own turn.</summary>
-    private void UpkeepRal()
-    {
-        foreach (var whale in Board.Where(p => p.Card.Name == Whale && p.ForeshadowCounters > 0).ToArray())
-        {
-            if (--whale.ForeshadowCounters == 0)
-            {
-                Remove(whale);
-            }
-        }
-    }
-
-    /// <summary>Proliferates once per Dreamtide Whale when another player casts their second spell.</summary>
-    internal void OpponentSecondSpellRal()
-    {
-        for (int i = Board.Count(p => p.Card.Name == Whale); i > 0; i--)
-        {
-            Proliferate();
-        }
-    }
-
-    /// <summary>Moves conserved counters and applies the extra-draw bonus before combat.</summary>
-    internal void BeforeCombatRal()
-    {
-        if (RalTarget() is not { } target)
-        {
-            return;
-        }
-
-        foreach (var p in Board.ToArray())
-        {
-            if (p.Card.Name == "The Ozolith" && p.PowerCounters > 0)
-            {
-                int counters = p.PowerCounters;
-                p.PowerCounters = 0;
-                GoldfishEffects.AddPowerCounters(this, target, counters);
-            }
-            else if (p.Card.Name == "Proft's Eidetic Memory" && _lastModelDrawTurn == Driver.Turn && _modelDraws > 1)
-            {
-                GoldfishEffects.AddPowerCounters(this, target, _modelDraws - 1);
-            }
-        }
-    }
-
-    /// <summary>Chooses class upgrades, mana and one loyalty ability per permanent each own turn.</summary>
+    /// <summary>Chooses mana and one loyalty ability per permanent each own turn.</summary>
     private void ActivateRal()
     {
         if (!_inOwnTurn)
@@ -346,12 +246,6 @@ internal sealed partial class GoldfishPlayer
         {
             if (Driver.Finished || p.Removed || p.Land)
             {
-                continue;
-            }
-
-            if (p.Card.Name == "Wizard Class")
-            {
-                UpgradeWizardClass(p);
                 continue;
             }
 
@@ -402,23 +296,6 @@ internal sealed partial class GoldfishPlayer
             {
                 (_ralUsed ??= new())[p] = Driver.Turn;
             }
-        }
-    }
-
-    /// <summary>Pays for the next available level at sorcery speed, applying the draw before the next level.</summary>
-    private void UpgradeWizardClass(Permanent source)
-    {
-        _ralLevels ??= new();
-        int level = _ralLevels.GetValueOrDefault(source, 1);
-        if (level == 1 && Mana.Pay(new Cost { Generic = 2, Symbols = [new Symbol(ManaColor.Blue)] }))
-        {
-            _ralLevels[source] = level = 2;
-            Draw(2);
-        }
-
-        if (level == 2 && !Driver.Finished && Mana.Pay(new Cost { Generic = 4, Symbols = [new Symbol(ManaColor.Blue)] }))
-        {
-            _ralLevels[source] = 3;
         }
     }
 }

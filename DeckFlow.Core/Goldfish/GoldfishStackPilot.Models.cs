@@ -17,10 +17,31 @@ internal sealed partial class GoldfishStackPilot
         ReturnEnchantedCard,
         SacrificeEnchantedCreature,
         CombatExile,
+        GainLevel,
     }
 
     internal void CaptureCastEmblem(GoldfishPlayer owner, Effect effect) =>
         Capture(owner, new Item(-1, Effect: effect));
+
+    internal void CaptureCounters(GoldfishPlayer owner, Permanent source, GoldfishPlayer.CounterSnapshot counters) =>
+        Capture(owner, new Item(source.Id, Source: source, StoredCounters: counters));
+
+    internal bool ActivateLevel(TableGame.Seat seat, Permanent source, Effect level)
+    {
+        if (!CanActivateAtDecision(seat) || !seat.Player.PayLevel(source, level, spend: false))
+        {
+            return false;
+        }
+        return AdvanceRoot(() =>
+        {
+            int id = _stack.Commit(seat.Position, new Item(source.Id, Source: source, Amount: level.Amount, Ability: ModelAbility.GainLevel));
+            if (id != 0 && !seat.Player.PayLevel(source, level, spend: true))
+            {
+                throw new InvalidOperationException("A preflighted Class level payment became unavailable.");
+            }
+            return id;
+        });
+    }
 
     internal bool ActivateLoyalty(TableGame.Seat seat, Permanent source, GoldfishLoyaltyMode mode, Permanent? target)
     {

@@ -8,7 +8,6 @@ internal static class GoldfishCombat
     /// <summary>Applies attack triggers and damage for the current combat.</summary>
     internal static void Attack(GoldfishPlayer player)
     {
-        player.StartModelCombat();
         player.Fire(Trigger.CombatStart);
         var stack = (player.Driver as TableGame.Seat)?.Game.StackPilot;
         if (player.Driver.Finished || stack?.PassPriority(GoldfishStackPilot.TurnStep.BeginningOfCombat) == false)

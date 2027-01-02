@@ -49,6 +49,8 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
+        // Vanishing can trigger during payment, but no donor may be sacrificed until the full cost is paid.
+        using var paymentScope = spend && payments is not null ? _triggers?.DeferUntilRuleCompletes() : null;
         if (!Mana.Pay(cost, spend: spend, reserve: reserve, reserved: reserved, effectLife: effectLife))
         {
             return false;
@@ -67,7 +69,7 @@ internal sealed partial class GoldfishPlayer
         {
             foreach (var payment in payments)
             {
-                payment.Spend();
+                payment.Spend(this);
             }
             List<Permanent>? dying = null;
             foreach (var payment in payments)
@@ -100,24 +102,29 @@ internal sealed partial class GoldfishPlayer
     private static bool ConsumesManaSource(Permanent donor) =>
         donor.Card.ChargeMana || donor.Card.SacrificeMana.Amount > 0 || donor.ResourceToken == GoldfishTokenType.Treasure;
 
-    private readonly record struct CounterPayment(Permanent Donor, int Power, int Foreshadow, int Loyalty, int Lore, int Charge)
+    private readonly record struct CounterPayment(Permanent Donor, int Power, int Foreshadow, int Loyalty, int Lore, int Charge, int Time = 0)
     {
-        internal int Count => Math.Abs(Power) + Foreshadow + Loyalty + Lore + Charge;
+        internal int Count => Math.Abs(Power) + Foreshadow + Loyalty + Lore + Charge + Time;
 
-        internal void Spend()
+        internal void Spend(GoldfishPlayer player)
         {
             Donor.PowerCounters -= Power;
             Donor.Power -= Power;
             Donor.ForeshadowCounters -= Foreshadow;
             Donor.LoyaltyCounters -= Loyalty;
-            if (Donor.Saga is { } saga)
-            {
-                saga.Lore -= Lore;
-            }
+            Donor.LoreCounters -= Lore;
             if (Charge != 0)
             {
                 // Losing a charge counter can stop a Spacecraft from being a creature.
                 Donor.Charge -= Charge;
+            }
+            if (Time > 0)
+            {
+                Donor.TimeCounters -= Time;
+                if (Donor.TimeCounters == 0)
+                {
+                    player.FireSourceEvent(Donor, GoldfishCard.Trigger.LastTimeCounterRemoved);
+                }
             }
         }
     }
@@ -185,10 +192,11 @@ internal sealed partial class GoldfishPlayer
         int keepCharge = preserve ? donor.Card.Station?.CreatureTier ?? 0 : 0;
         int foreshadow = Take(donor.ForeshadowCounters, bonuses);
         int loyalty = Take(donor.LoyaltyCounters - keepLoyalty, bonuses);
-        int lore = Take(donor.Saga?.Lore ?? 0, bonuses);
+        int lore = Take(donor.LoreCounters, bonuses);
         int charge = Take(donor.Charge - keepCharge, bonuses);
+        int time = Take(donor.TimeCounters - (preserve ? 1 : 0), bonuses);
         power += Take(donor.PowerCounters, bonuses + 1);
-        return new(donor, power, foreshadow, loyalty, lore, charge);
+        return new(donor, power, foreshadow, loyalty, lore, charge, time);
 
         int Take(int available, int toughnessLoss)
         {

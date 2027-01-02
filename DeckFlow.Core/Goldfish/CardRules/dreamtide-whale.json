@@ -1,0 +1,20 @@
+{
+  "card": "Dreamtide Whale",
+  "note": "Enter with time counters, remove one on upkeep, and sacrifice on a separate last-counter trigger.",
+  "abilities": [
+    {
+      "requires": "creature",
+      "line": "Vanishing 2",
+      "when": "enters",
+      "kind": "vanishing",
+      "count": 2
+    },
+    {
+      "requires": "creature",
+      "line": "Whenever a player casts their second spell each turn, proliferate.",
+      "when": "playerSecondSpell",
+      "kind": "proliferate",
+      "count": 1
+    }
+  ]
+}

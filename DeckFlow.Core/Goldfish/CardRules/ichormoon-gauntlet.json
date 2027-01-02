@@ -1,0 +1,15 @@
+{
+  "card": "Ichormoon Gauntlet",
+  "note": "Target a controlled permanent and choose one of its current supported counter kinds on resolution. Granted planeswalker abilities are unsupported.",
+  "abilities": [
+    {
+      "requires": "artifact",
+      "line": "Whenever you cast a noncreature spell, choose a counter on target permanent. Put an additional counter of that kind on that permanent.",
+      "when": "noncreatureCast",
+      "kind": "addExistingCounter",
+      "target": "permanent",
+      "count": 1,
+      "policy": "loyaltyThenPower"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "card": "Wizard Class",
+  "note": "No cleanup limit, paid class levels, draw and power counters.",
+  "abilities": [
+    {
+      "line": "You have no maximum hand size.",
+      "requires": "enchantment",
+      "when": "continuous",
+      "kind": "noMaximumHandSize"
+    },
+    {
+      "line": "{2}{U}: Level 2",
+      "requires": "enchantment",
+      "when": "activation",
+      "kind": "gainLevel",
+      "level": 2,
+      "cost": "{2}{U}"
+    },
+    {
+      "line": "When this Class becomes level 2, draw two cards.",
+      "requires": "enchantment",
+      "when": "classLevel",
+      "kind": "draw",
+      "level": 2,
+      "count": 2
+    },
+    {
+      "line": "{4}{U}: Level 3",
+      "requires": "enchantment",
+      "when": "activation",
+      "kind": "gainLevel",
+      "level": 3,
+      "cost": "{4}{U}"
+    },
+    {
+      "line": "Whenever you draw a card, put a +1/+1 counter on target creature you control.",
+      "requires": "enchantment",
+      "when": "cardDrawn",
+      "kind": "targetCreatureCounter",
+      "level": 3,
+      "count": 1
+    }
+  ]
+}

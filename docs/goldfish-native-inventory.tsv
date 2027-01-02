@@ -11,17 +11,8 @@ Doctor Doom, Unrivaled	policy	Declines a lethal draw unless the library win is a
 Doctor Doom, Unrivaled	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Doctor Doom, Unrivaled	activation	Publish a dedicated draw ability frame	GoldfishStackPilot.Models.cs	Reusable activation payload	missing	open	0	Ability: ModelAbility.DoctorDoom
 Doctor Doom, Unrivaled	resolution	Dispatch queued draw and alternate win	GoldfishStackPilot.cs	Ordered draw and win conditions	missing	open	0	if (item.Ability == ModelAbility.DoctorDoom)
-Dreamtide Whale	trigger	Proliferates on a second spell	GoldfishPlayer.RalModels.cs	second spell	missing	open	1	-
-Dreamtide Whale	trigger	Tracks time counters through upkeep	GoldfishPlayer.RalModels.cs	vanishing	missing	open	-	-
-Dreamtide Whale	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Harmonic Prodigy	replacement	Additional magecraft triggers from Shamans and other Wizards	GoldfishPlayer.RalModels.cs	trigger multiplier by subtype	GoldfishMagecraftRuleTests.cs	open	2	-
-Harmonic Prodigy	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Ichormoon Gauntlet	trigger	Add loyalty or a power counter on noncreature casts	GoldfishPlayer.RalModels.cs	noncreature cast counters	GoldfishSourceCounterTests.cs	open	2	-
 K'rrik, Son of Yawgmoth	mana	Can pay life for black mana symbols on spells	GoldfishPlayer.Counsel.cs	alternate life payment	missing	open	2	-
 Malakir Rebirth // Malakir Mire	response	Protects a creature against death for the current turn	GoldfishPlayer.Counsel.cs	delayed death return	missing	open	2	-
-Proft's Eidetic Memory	continuous	Removes the cleanup hand limit	GoldfishPlayer.RalModels.cs	hand size	missing	open	3	-
-Proft's Eidetic Memory	trigger	Grants counters for extra draws before combat	GoldfishPlayer.RalModels.cs	combat counters	missing	open	-	-
-Proft's Eidetic Memory	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Ral, Leyline Prodigy	activation	Adds loyalty and applies a temporary spell discount	GoldfishPlayer.RalModels.cs	loyalty discount	missing	open	1	-
 Ral, Leyline Prodigy	activation	Deals targeted damage with a conditional draw	GoldfishPlayer.RalModels.cs	loyalty damage	missing	open	-	-
 Ral, Leyline Prodigy	policy	Spends two loyalty only with another blue permanent	GoldfishPlayer.RalModels.cs	loyalty choice	missing	open	-	-
@@ -38,16 +29,7 @@ Stella Lee, Wild Card	trigger	Exiles a playable card after the second spell	Gold
 The Mind Stone	activation	Pays to harness the Stone	GoldfishPlayer.Counsel.cs	harness cost	missing	open	2	-
 The Mind Stone	trigger	Blinks a nonland creature at end step	GoldfishPlayer.Counsel.cs	end step blink	missing	open	-	-
 The Mind Stone	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-The Ozolith	trigger	Redistributes stored counters before combat	GoldfishPlayer.RalModels.cs	combat distribution	missing	open	3	-
-The Ozolith	trigger	Stores power counters from departing creatures	GoldfishPlayer.RalModels.cs	counter storage	missing	open	-	-
-The Ozolith	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 The Soul Stone	activation	Pays mana and exiles a creature to harness	GoldfishPlayer.Counsel.cs	harness cost	missing	open	2	-
 The Soul Stone	trigger	Returns a creature during upkeep while harnessed	GoldfishPlayer.Counsel.cs	upkeep reanimation	missing	open	-	-
 The Soul Stone	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Veyran, Voice of Duality	replacement	Adds a modeled magecraft trigger	GoldfishPlayer.RalModels.cs	trigger multiplier	GoldfishMagecraftRuleTests.cs	open	1	-
-Veyran, Voice of Duality	trigger	Grows temporarily on instant or sorcery casts and copies	GoldfishPlayer.RalModels.cs	magecraft growth	missing	open	-	-
 Vivi Ornitier	mana	Produce blue or red mana once per own turn	GoldfishPlayer.RalModels.cs	power based mana	missing	open	2	-
-Wizard Class	activation	Pays to level up and draw	GoldfishPlayer.RalModels.cs	class level	missing	open	4	-
-Wizard Class	continuous	Removes the cleanup hand limit	GoldfishPlayer.RalModels.cs	hand size	missing	open	-	-
-Wizard Class	trigger	Places power counters for draws after leveling up	GoldfishPlayer.RalModels.cs	draw counters	missing	open	-	-
-Wizard Class	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-

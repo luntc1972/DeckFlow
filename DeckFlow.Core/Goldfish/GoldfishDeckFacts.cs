@@ -22,7 +22,11 @@ internal sealed class GoldfishDeckFacts
         HasAdditionalEntryTriggers = Cards.Any(card => card.AdditionalEntryTriggers > 0);
         HasFlashGrants = Cards.Any(card => card.GrantsFlash || card.GrantsRestrictedFlash);
         HasEntryReplacements = Cards.Any(c => c.TapsOpposingCreatures || c.Effects.Any(e => e.Kind == EffectKind.OpposingEntryTapped));
-        HasMagecraftRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery));
+        HasAdditionalTriggers = Cards.Any(c => c.Effects.Any(e => e.Kind == EffectKind.AdditionalTrigger));
+        HasVanishing = Cards.Any(c => c.Effects.Any(e => e.Kind == EffectKind.RemoveTimeCounter));
+        HasCounterCastEvents = Cards.Any(c => c.Effects.Any(e => e.Kind == EffectKind.AddExistingCounter));
+        HasMagecraftRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery)
+            || c.Effects.Any(e => e.Trigger == Trigger.CastOrCopyInstantOrSorcery));
         HasCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastSpell && rule.Controller != "opponent"));
         HasRivalCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastSpell && rule.Controller != "you"));
         HasRivalSearchRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OpponentSearchesLibrary));
@@ -41,7 +45,7 @@ internal sealed class GoldfishDeckFacts
             .Select(card => card.Name)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-        HasRalModels = Cards.Any(c => c.Storm is not null || c.LoyaltyModes.Count > 0 || GoldfishPlayer.RalModel(c.Name) is not null
+        HasRalModels = HasCounterCastEvents || Cards.Any(c => c.Storm is not null || c.LoyaltyModes.Count > 0 || GoldfishPlayer.RalModel(c.Name) is not null
             || c.Rules.Any(rule => rule.Actions.Any(action => action.Action == GoldfishOperation.CopyNextSpell)));
         HasFlashback = Cards.Any(card => card.FlashbackCost is not null);
         HasHandExchange = Cards.Any(card => card.Rules.Any(rule => rule.Actions is [{ Action: GoldfishOperation.ExchangeHand }]));
@@ -93,11 +97,15 @@ internal sealed class GoldfishDeckFacts
         HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
         HasSelfDeathTriggers = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.SelfDies));
         HasReanimation = Cards.Any(card => card.Reanimation is not null);
+        HasLevels = Cards.Any(c => c.Effects.Any(e => e.Kind == EffectKind.GainLevel));
+        HasHandGrant = Cards.Any(c => c.Effects.Any(e => e.Kind == EffectKind.NoMaximumHandSize));
+        HasCounterStorage = Cards.Any(c => c.Effects.Any(e => e.Kind == EffectKind.StoreCounters));
         HasTurnEvents = Cards.Any(card => card.Effects.Any(effect => effect.EndStepDamage?.Event is not null));
         HasEachEndStep = Cards.Any(card => card.Effects.Any(effect => effect.EachEndStep));
         HasDrawStepEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.DrawStep));
         HasCounterTransform = Cards.Any(card => card.CounterTransformFace is not null);
-        NeedsTriggerQueue = HasCounterTransform || HasLegendaryEntryEvents || HasDrawStepEvents || Cards.Any(card => card.VariableSearch is not null)
+        NeedsTriggerQueue = HasLevels || HasCounterStorage || HasAdditionalTriggers || HasMagecraftRules || HasVanishing || HasCounterCastEvents
+            || HasCounterTransform || HasLegendaryEntryEvents || HasDrawStepEvents || Cards.Any(card => card.VariableSearch is not null)
             || HasSelfDeathTriggers || HasFirstMainEvents || HasReanimation || HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents || HasHistoricFromTop
             || HasArtifactEntryRules || HasCreatureOrArtifactEntry || HasSecondSpellEvents || HasDeathReturn
             || HasOpponentDrawEvents || HasOtherPermanentEntryEvents || HasLegendaryCastEvents || HasTokenBatchEvents || HasCreatureEntryRules
@@ -107,6 +115,7 @@ internal sealed class GoldfishDeckFacts
                 or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge or Trigger.SelfCountersAdded
                 or >= Trigger.ClueSacrificed and <= Trigger.OpponentCastsSpell
             || effect.Kind == EffectKind.PayForDrain || effect.MinimumArtifacts > 0
+            || effect.Kind is EffectKind.ExtraDrawCounters or EffectKind.MoveCounters
             || effect.Kind is EffectKind.TargetCreatureCounter or EffectKind.Echo or EffectKind.RalCoinFlip
             || (effect.Kind is EffectKind.Discover or EffectKind.RevealLandOrDraw
                 && effect.Trigger is not (Trigger.Resolution or Trigger.Activation))));
@@ -189,6 +198,9 @@ internal sealed class GoldfishDeckFacts
     internal bool HasAdditionalEntryTriggers { get; }
     internal bool HasFlashGrants { get; }
     internal bool HasEntryReplacements { get; }
+    internal bool HasAdditionalTriggers { get; }
+    internal bool HasVanishing { get; }
+    internal bool HasCounterCastEvents { get; }
     internal bool HasMagecraftRules { get; }
     internal bool HasCastRules { get; }
     internal bool HasRivalCastRules { get; }
@@ -201,6 +213,9 @@ internal sealed class GoldfishDeckFacts
     internal bool HasTapForEvasion { get; }
     internal bool HasGraveyardReturnCost { get; }
     internal IReadOnlyList<string> TransmuteSources { get; }
+    internal bool HasLevels { get; }
+    internal bool HasHandGrant { get; }
+    internal bool HasCounterStorage { get; }
     internal bool HasRalModels { get; }
     internal bool HasFlashback { get; }
     internal bool HasHandExchange { get; }

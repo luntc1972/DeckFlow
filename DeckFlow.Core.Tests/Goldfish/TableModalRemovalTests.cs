@@ -214,7 +214,7 @@ public sealed class TableModalRemovalTests
         Land with { LandMana = new(ManaColor.Blue, 1) },
         Land with { LandMana = new(ManaColor.Red, 1) },
         Spell("Galvanic Iteration", 0) with { Types = CardType.Instant },
-        Body(2, 2) with { Name = "Veyran, Voice of Duality" },
+        GoldfishMagecraftEngineTests.ReadDuality(),
     ];
 
     private static GoldfishPlayer.Permanent PrepareFlameCopy(GoldfishPlayer player)

@@ -1271,7 +1271,7 @@ public sealed partial class GoldfishCardRules
             }
             if (card.PrintedAbilitiesBound && declared.Any(IsPartialGrant))
             {
-                // Flash is limited to selected responses, and the entry multiplier does not cover leaves.
+                // Partial grants and counter transfers cover only the modeled events and counter kinds.
                 var coverage = card.Lines.ToArray();
                 for (int i = 0; i < frontCount; i++)
                 {
@@ -1285,8 +1285,10 @@ public sealed partial class GoldfishCardRules
             return card;
 
             static bool IsPartialGrant(GoldfishPrintedAbility ability) =>
-                ability.Effect.Kind is GoldfishCard.EffectKind.GrantFlash or GoldfishCard.EffectKind.GrantFlashLegendaryOrArtifact
-                    or GoldfishCard.EffectKind.AdditionalLegendaryOrArtifactEntry;
+                ability.Effect.Kind is GoldfishCard.EffectKind.StoreCounters or GoldfishCard.EffectKind.MoveCounters
+                    or GoldfishCard.EffectKind.GrantFlash or GoldfishCard.EffectKind.GrantFlashLegendaryOrArtifact
+                    or GoldfishCard.EffectKind.AdditionalLegendaryOrArtifactEntry or GoldfishCard.EffectKind.AdditionalTrigger
+                    or GoldfishCard.EffectKind.AddExistingCounter;
         }
 
         if (definition.Saga is not null)

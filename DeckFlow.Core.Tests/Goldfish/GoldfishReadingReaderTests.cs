@@ -30,6 +30,12 @@ public sealed class GoldfishReadingReaderTests
         AssertError(prefix + "[] ", "$");
     }
 
+    [Fact]
+    public void Triggers_ClassLevel_RequiresPrintedLevelAbility()
+    {
+        Assert.DoesNotContain(GoldfishCard.Trigger.ClassLevel, GoldfishReadingReader.Triggers.Values);
+    }
+
     public static TheoryData<GoldfishCard.Trigger> AcceptedTriggers => new(GoldfishReadingReader.Triggers.Values);
     public static TheoryData<GoldfishCard.Trigger> AllTriggers => new(Enum.GetValues<GoldfishCard.Trigger>());
 

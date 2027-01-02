@@ -58,7 +58,8 @@ internal sealed partial class GoldfishPlayer
                 }
 
                 queued = true;
-                for (int i = 0; i < triggers; i++)
+                int count = triggers + AdditionalTriggers(source);
+                for (int i = 0; i < count; i++)
                 {
                     _triggers.EnqueueRule(this, source, index);
                 }

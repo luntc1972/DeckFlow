@@ -770,6 +770,31 @@ public sealed record GoldfishCard
         DrawThenPayOrTop,
         /// <summary>Search for a creature within the chosen mana value.</summary>
         SearchForCreature,
+
+        /// <summary>Skips discarding down to hand size.</summary>
+        NoMaximumHandSize,
+        /// <summary>Pays to gain the next class level.</summary>
+        GainLevel,
+        /// <summary>Puts power counters on a controlled creature after a draw.</summary>
+        DrawCounters,
+        /// <summary>Places power counters based on draws above a threshold.</summary>
+        ExtraDrawCounters,
+        /// <summary>Stores counters that were on a departing creature.</summary>
+        StoreCounters,
+        /// <summary>Moves the source's counters to a target creature.</summary>
+        MoveCounters,
+
+        /// <summary>Add one occurrence to a qualifying triggered ability.</summary>
+        AdditionalTrigger,
+
+        /// <summary>Choose an existing counter on a target permanent and add another.</summary>
+        AddExistingCounter,
+
+        /// <summary>Enter with time counters and remove one each upkeep while any remain.</summary>
+        RemoveTimeCounter,
+
+        /// <summary>Sacrifice this permanent if it remains on the battlefield.</summary>
+        SacrificeSource,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -928,6 +953,15 @@ public sealed record GoldfishCard
 
         /// <summary>At the beginning of the controller's draw step.</summary>
         DrawStep,
+
+        /// <summary>When a Class reaches the specified level.</summary>
+        ClassLevel,
+
+        /// <summary>When the controller casts or copies an instant or sorcery spell.</summary>
+        CastOrCopyInstantOrSorcery,
+
+        /// <summary>When the final time counter leaves this source.</summary>
+        LastTimeCounterRemoved,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>
@@ -1027,6 +1061,8 @@ public sealed record GoldfishCard
         internal GoldfishLandActivation? TargetedTap { get; init; }
         internal GoldfishCard? GrantedToken { get; init; }
         internal Cost? PrintedMana { get; init; }
+        internal int RequiredClassLevel { get; init; }
+        internal Cost? LevelCost { get; init; }
         internal Cost? DiscardManaSeed { get; init; }
         internal int TriggerLifeLoss { get; init; }
         internal PrintedCosts? PrintedActivation { get; init; }
@@ -1101,6 +1137,10 @@ public sealed record GoldfishCard
         internal int ModeLifeReserve { get; init; }
         internal Cost? TriggerPayment { get; init; }
         internal CardType AffectedTypes { get; init; }
+
+        internal bool TriggeredByInstantOrSorcery { get; init; }
+        internal string? TriggerSourceType { get; init; }
+        internal string? OtherTriggerSourceType { get; init; }
 
         /// <summary>Mana cost of an activated effect.</summary>
         public Cost? ActivationCost { get; init; }

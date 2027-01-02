@@ -51,7 +51,8 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Queues eligible battlefield listeners for the given event and context.</summary>
     internal void QueueTrigger(Trigger trigger, Permanent? subject = null, int amount = 0, GoldfishTokenType? tokenType = null,
-        int? casterPosition = null, Permanent? skipSource = null, bool rivalEndStep = false, int manaSpent = 0)
+        int? casterPosition = null, Permanent? skipSource = null, bool rivalEndStep = false,
+        int manaSpent = 0, bool instantOrSorcery = false, int? physicalEntries = null)
     {
         if (_triggers is null || Driver.Finished || !_triggers.BeginEvent())
         {
@@ -62,7 +63,7 @@ internal sealed partial class GoldfishPlayer
         {
             if (source != skipSource)
             {
-                QueueListener(source, trigger, subject, amount, tokenType, casterPosition, rivalEndStep, manaSpent);
+                QueueListener(source, trigger, subject, amount, tokenType, casterPosition, rivalEndStep, manaSpent, instantOrSorcery, physicalEntries);
             }
         }
     }
@@ -100,6 +101,8 @@ internal sealed partial class GoldfishPlayer
         Permanent? subject, GoldfishTokenType? tokenType = null)
     {
         if ((source.Land && effect.MinimumArtifacts == 0)
+            || (effect.Kind == EffectKind.RemoveTimeCounter && source.TimeCounters == 0)
+            || (effect.Kind == EffectKind.AddExistingCounter && Driver is not TableGame.Seat { Game.StackPilot: { UseCardModels: true } })
             || (trigger == Trigger.EndStep && effect.EndStepDamage?.MeetsCondition(this) == false)
             || (effect.MinimumArtifacts > 0 && ArtifactCount < effect.MinimumArtifacts)
             || !HasDescend(effect.MinimumGraveyardPermanents)
@@ -129,7 +132,8 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Matches a single source's effects to the event and queues their resolution context.</summary>
     private void QueueListener(Permanent source, Trigger trigger, Permanent? subject, int amount = 0,
-        GoldfishTokenType? tokenType = null, int? casterPosition = null, bool rivalEndStep = false, int manaSpent = 0)
+        GoldfishTokenType? tokenType = null, int? casterPosition = null, bool rivalEndStep = false,
+        int manaSpent = 0, bool instantOrSorcery = false, int? physicalEntries = null)
     {
         if (source.Land && trigger != Trigger.TurnStart)
         {
@@ -152,7 +156,22 @@ internal sealed partial class GoldfishPlayer
                     source.LastHistoricCastTurn = Driver.Turn;
                 }
 
+                if ((effect.RequiredClassLevel > 0 && (trigger == Trigger.ClassLevel
+                        ? source.ClassLevel != effect.RequiredClassLevel : source.ClassLevel < effect.RequiredClassLevel))
+                    || (effect.Kind == EffectKind.ExtraDrawCounters && DrawsThisTurn <= effect.Amount)
+                    || (effect.Kind == EffectKind.MoveCounters && source.CounterCount == 0))
+                {
+                    continue;
+                }
                 Permanent? target = subject;
+                if (NeedsCounterRecipient(effect) && Driver is not TableGame.Seat { Game.StackPilot: { UseCardModels: true } })
+                {
+                    target = CounterRecipient(source, effect);
+                    if (target is null)
+                    {
+                        continue;
+                    }
+                }
                 if (effect.Kind is EffectKind.OtherCreatureCounter or EffectKind.TargetCreatureCounter)
                 {
                     target = PickCounterTarget(source, effect);
@@ -191,7 +210,14 @@ internal sealed partial class GoldfishPlayer
                     }
                     int captured = effect.Kind == EffectKind.ChooseLifeModes && Driver is not TableGame.Seat { Game.StackPilot: not null }
                         ? ChooseLifeModes(effect) : amount;
-                    _triggers!.Enqueue(this, source, index, target, captured, targetPosition);
+                    // A repeated entry trigger does not create another physical entrant.
+                    int extra = physicalEntries == 0 ? 0 : AdditionalTriggers(source, instantOrSorcery
+                        || trigger is Trigger.InstantOrSorceryCast or Trigger.CastOrCopyInstantOrSorcery);
+                    for (int i = 0; i <= extra; i++)
+                    {
+                        int eventAmount = i > 0 && trigger == Trigger.OtherPermanentEnters ? physicalEntries ?? amount : captured;
+                        _triggers!.Enqueue(this, source, index, target, eventAmount, targetPosition);
+                    }
                 }
             }
         }
@@ -266,9 +292,9 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Checks whether a paid proliferation can increase any supported counter.</summary>
     internal bool WouldProliferateChangeAnything() => Board.Exists(permanent => !permanent.Removed
-        && (permanent.Saga is { Lore: > 0 } || permanent.LoyaltyCounters > 0 || permanent.ForeshadowCounters > 0
-            || ((permanent.Card.Types & CardType.Spacecraft) != 0 && permanent.Charge > 0)
-            || (permanent.Creature && permanent.PowerCounters > 0)))
+        && (permanent.TimeCounters > 0 || permanent.LoreCounters > 0 || permanent.LoyaltyCounters > 0 || permanent.ForeshadowCounters > 0
+            || (permanent.Charge > 0 && ((permanent.Card.Types & CardType.Spacecraft) != 0 || permanent.StoresCounters))
+            || ((permanent.Creature || permanent.StoresCounters) && permanent.PowerCounters > 0)))
         || Driver.HasPoisonedOpponent;
 
     /// <summary>Adds to existing supported counter types on the pilot's permanents and to modeled poison.</summary>
@@ -298,9 +324,9 @@ internal sealed partial class GoldfishPlayer
                     continue;
                 }
 
-                if (permanent.Saga is { Lore: > 0 })
+                if (permanent.LoreCounters > 0)
                 {
-                    AddLore(permanent);
+                    PlaceLore(permanent, 1);
                 }
 
                 if (permanent.LoyaltyCounters > 0)
@@ -309,16 +335,21 @@ internal sealed partial class GoldfishPlayer
                     RecordCounterPlacement(permanent, 1);
                 }
 
-                if ((permanent.Card.Types & CardType.Spacecraft) != 0 && permanent.Charge > 0)
+                if (permanent.Charge > 0 && ((permanent.Card.Types & CardType.Spacecraft) != 0 || permanent.StoresCounters))
                 {
                     AddCharge(permanent, 1);
                 }
 
-                if (permanent.Creature && permanent.PowerCounters > 0 && Board.Contains(permanent))
+                if ((permanent.Creature || permanent.StoresCounters) && permanent.PowerCounters > 0 && Board.Contains(permanent))
                 {
                     GoldfishEffects.AddPowerCounters(this, permanent, 1);
                 }
 
+                if (!permanent.Removed && permanent.TimeCounters > 0)
+                {
+                    permanent.TimeCounters += CounterAmount(permanent.Card, 1);
+                    RecordCounterPlacement(permanent, 1);
+                }
                 if (!permanent.Removed && permanent.ForeshadowCounters > 0)
                 {
                     permanent.ForeshadowCounters += CounterAmount(permanent.Card, 1);
@@ -779,7 +810,7 @@ internal sealed partial class GoldfishPlayer
         }
         for (int i = 0; i < triggers; i++)
         {
-            QueueNativeCreatureEntered(permanent, isToken);
+            QueueNativeCreatureEntered(permanent, isToken, i == 0 ? 1 : 0);
         }
         if (permanent.Card.Rules.Count > 0)
         {
@@ -787,18 +818,18 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    private void QueueNativeCreatureEntered(Permanent permanent, bool isToken)
+    private void QueueNativeCreatureEntered(Permanent permanent, bool isToken, int physicalEntries)
     {
-        QueuePermanentEntries(permanent);
-        QueueTrigger(Trigger.CreatureEnters, permanent);
+        QueuePermanentEntries(permanent, physicalEntries: physicalEntries);
+        QueueTrigger(Trigger.CreatureEnters, permanent, physicalEntries: physicalEntries);
         if (!isToken && _hasNontokenCreatureEntryEvents)
         {
-            QueueTrigger(Trigger.OtherNontokenCreatureEnters, permanent);
+            QueueTrigger(Trigger.OtherNontokenCreatureEnters, permanent, physicalEntries: physicalEntries);
         }
 
         if (isToken && _hasAnyTokenEvents)
         {
-            QueueTrigger(Trigger.AnyTokenMade);
+            QueueTrigger(Trigger.AnyTokenMade, physicalEntries: physicalEntries);
         }
     }
 
@@ -868,7 +899,11 @@ internal sealed partial class GoldfishPlayer
                 var rule = rules[index];
                 if (rule.When == GoldfishRuleEvent.CreatureDealsCombatDamageToYou && source.Charge >= rule.MinimumCharge)
                 {
-                    _triggers.EnqueueRule(this, source, index);
+                    int extra = AdditionalTriggers(source);
+                    for (int i = 0; i <= extra; i++)
+                    {
+                        _triggers.EnqueueRule(this, source, index);
+                    }
                 }
             }
         }

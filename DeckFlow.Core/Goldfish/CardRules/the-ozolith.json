@@ -1,0 +1,18 @@
+{
+  "card": "The Ozolith",
+  "note": "Store supported counters from departing creatures and redistribute at combat.",
+  "abilities": [
+    {
+      "line": "Whenever a creature you control leaves the battlefield, if it had counters on it, put those counters on The Ozolith.",
+      "requires": "artifact",
+      "when": "creatureLeaves",
+      "kind": "storeCounters"
+    },
+    {
+      "line": "At the beginning of combat on your turn, if The Ozolith has counters on it, you may move all counters from The Ozolith onto target creature.",
+      "requires": "artifact",
+      "when": "combatStart",
+      "kind": "moveCounters"
+    }
+  ]
+}

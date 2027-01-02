@@ -97,7 +97,7 @@ public static class GoldfishKeywordTable
         new("Ripple", "702.60", Section.Ability, Status.NotPlayed),
         new("Split Second", "702.61", Section.Ability, Status.NotPlayed),
         new("Suspend", "702.62", Section.Ability, Status.NotPlayed),
-        new("Vanishing", "702.63", Section.Ability, Status.NotPlayed),
+        new("Vanishing", "702.63", Section.Ability, Status.Played, "Supported sources remove time counters on upkeep and sacrifice on the last removal."),
         new("Absorb", "702.64", Section.Ability, Status.NotPlayed),
         new("Aura Swap", "702.65", Section.Ability, Status.NotPlayed),
         new("Delve", "702.66", Section.Ability, Status.NotPlayed),

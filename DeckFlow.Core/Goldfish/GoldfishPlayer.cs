@@ -65,8 +65,8 @@ internal sealed partial class GoldfishPlayer
         internal static bool IsCreatureAtCharge(GoldfishCard card, int charge) =>
             card.IsCreature || (card.Station?.CreatureTier is int tier && charge >= tier);
         internal GoldfishPlayer? ScalingController { get; init; }
-        internal long CounterCount => Math.Abs((long)PowerCounters) + Math.Max(0, ForeshadowCounters)
-            + Math.Max(0, Charge) + Math.Max(0, LoyaltyCounters) + Math.Max(0, Saga?.Lore ?? 0);
+        internal long CounterCount => Math.Abs((long)PowerCounters) + Math.Max(0, ForeshadowCounters) + Math.Max(0, TimeCounters)
+            + Math.Max(0, Charge) + Math.Max(0, LoyaltyCounters) + Math.Max(0, LoreCounters);
         private int ScalingBonus => (ScalingController is { } owner && Card.ScalingToken is { } kind
             ? owner.ScalingTokenBonus(kind)
             : 0) + CounterEquipmentBonus;
@@ -83,6 +83,7 @@ internal sealed partial class GoldfishPlayer
         }
         internal int PowerCounters { get; set; }
         internal int ForeshadowCounters { get; set; }
+        internal int TimeCounters { get; set; }
         internal int LoyaltyCounters { get; set; } = card.StartingLoyalty ?? 0;
         internal int LastChargeTurn { get; set; } = -1;
         internal int LastHistoricCastTurn { get; set; } = -1;
@@ -925,7 +926,8 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Discard excess cards together. The stack handles its own repeat cleanup steps.</summary>
     internal void DiscardExcessCards()
     {
-        if (_models.HasRalModels && RalUnlimitedHand())
+        if (_models.HasHandGrant && Board.Exists(p => !p.Removed && !p.Land
+            && p.Card.Effects.Any(e => e.Kind == EffectKind.NoMaximumHandSize && p.IsActive(e))))
         {
             return;
         }
@@ -1265,11 +1267,11 @@ internal sealed partial class GoldfishPlayer
             QueueTrigger(trigger, manaSpent: manaSpent);
             if (_hasLegendaryCastEvents && card.IsLegendary && !card.IsLand)
             {
-                QueueTrigger(Trigger.LegendarySpellCast);
+                QueueTrigger(Trigger.LegendarySpellCast, instantOrSorcery: instantOrSorcery);
             }
             if (_hasHistoricCastEvents && card.IsHistoric)
             {
-                QueueTrigger(Trigger.HistoricCast);
+                QueueTrigger(Trigger.HistoricCast, instantOrSorcery: instantOrSorcery);
             }
             ResolveTriggers();
             return sweepX;
@@ -1679,7 +1681,11 @@ internal sealed partial class GoldfishPlayer
         }
         if (_models.HasRalModels)
         {
-            LeaveRal(permanent);
+            _ralUsed?.Remove(permanent);
+        }
+        if (_models.HasCounterStorage && permanent.Creature && permanent.CounterCount > 0)
+        {
+            StoreDepartingCounters(permanent);
         }
 
         // Equipment can temporarily remove the planeswalker type. When it leaves,

@@ -37,10 +37,6 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Processes upkeep triggers before the draw step.</summary>
     private void StartCardModels()
     {
-        if (_models.HasRalModels)
-        {
-            UpkeepRal();
-        }
         if (_models.HasCounselModels)
         {
             UpkeepCounsel();
@@ -97,10 +93,6 @@ internal sealed partial class GoldfishPlayer
         {
             do
             {
-                if (_models.HasRalModels && Driver is not TableGame.Seat { Loss: not null })
-                {
-                    DrawRal(count);
-                }
                 if (reactions is not null && Driver is TableGame.Seat self)
                 {
                     foreach (var rival in self.Game.Seats)
@@ -141,7 +133,7 @@ internal sealed partial class GoldfishPlayer
         }
         if (_models.HasSecondSpellEvents && SpellsCastThisTurn == 2)
         {
-            QueueTrigger(Trigger.PlayerSecondSpell);
+            QueueTrigger(Trigger.PlayerSecondSpell, instantOrSorcery: Card(id).IsInstantOrSorcerySpell);
         }
         if (Driver is not TableGame.Seat self)
         {
@@ -162,10 +154,6 @@ internal sealed partial class GoldfishPlayer
             if (other._models.HasSecondSpellEvents && SpellsCastThisTurn == 2)
             {
                 other.QueueTrigger(Trigger.PlayerSecondSpell);
-            }
-            if (other._models.HasRalModels && SpellsCastThisTurn == 2)
-            {
-                other.OpponentSecondSpellRal();
             }
             if (other._models.HasCounselModels || other._models.HasOpponentCastRules)
             {
@@ -203,9 +191,16 @@ internal sealed partial class GoldfishPlayer
         {
             EnterLandModel(permanent);
         }
-        if (_models.HasRalModels)
+        if (_models.HasVanishing)
         {
-            EnterRal(permanent);
+            foreach (var effect in permanent.Card.Effects)
+            {
+                if (effect.Kind == EffectKind.RemoveTimeCounter)
+                {
+                    permanent.TimeCounters += CounterAmount(permanent.Card, effect.Amount);
+                    RecordCounterPlacement(permanent, effect.Amount);
+                }
+            }
         }
         if (!permanent.Creature && !permanent.Land && permanent.Card.Rules.Count > 0)
         {
@@ -322,6 +317,10 @@ internal sealed partial class GoldfishPlayer
         {
             CastFromGraveyard();
         }
+        if (_models.HasLevels)
+        {
+            ActivateLevels();
+        }
         if (_models.HasRalModels)
         {
             ActivateRal();
@@ -329,15 +328,6 @@ internal sealed partial class GoldfishPlayer
         if (_models.HasCounselModels)
         {
             ActivateCounsel();
-        }
-    }
-
-    /// <summary>Applies combat-start effects before attackers are chosen.</summary>
-    internal void StartModelCombat()
-    {
-        if (_models.HasRalModels)
-        {
-            BeforeCombatRal();
         }
     }
 }

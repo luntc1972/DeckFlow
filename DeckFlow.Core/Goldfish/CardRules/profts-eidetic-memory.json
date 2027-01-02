@@ -1,0 +1,19 @@
+{
+  "card": "Proft's Eidetic Memory",
+  "note": "No cleanup limit and beginning-of-combat counters.",
+  "abilities": [
+    {
+      "line": "You have no maximum hand size.",
+      "requires": "enchantment",
+      "when": "continuous",
+      "kind": "noMaximumHandSize"
+    },
+    {
+      "line": "At the beginning of combat on your turn, if you've drawn more than one card this turn, put X +1/+1 counters on target creature you control, where X is the number of cards you've drawn this turn minus one.",
+      "requires": "enchantment",
+      "when": "combatStart",
+      "kind": "extraDrawCounters",
+      "after": 1
+    }
+  ]
+}

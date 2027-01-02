@@ -220,6 +220,14 @@ internal static class GoldfishEffects
                     AddPowerCounters(player, commander, amount);
                 }
                 break;
+            case EffectKind.DrawCounters:
+            case EffectKind.ExtraDrawCounters:
+            case EffectKind.MoveCounters:
+                if (source is not null && eventTarget is not null && player.LegalCounterRecipient(source, eventTarget, effect))
+                {
+                    player.ResolveCounterGrant(source, eventTarget, effect);
+                }
+                break;
             case EffectKind.OtherCreatureCounter:
             case EffectKind.TargetCreatureCounter:
             case EffectKind.SacrificeArtifactForCounter:
@@ -387,6 +395,24 @@ internal static class GoldfishEffects
                 if (!deferPoisonOutcome)
                 {
                     player.Driver.ResolvePoisonOutcome();
+                }
+                break;
+            case EffectKind.RemoveTimeCounter:
+                if (source is not null)
+                {
+                    player.RemoveTimeCounter(source);
+                }
+                break;
+            case EffectKind.SacrificeSource:
+                if (source is { Removed: false } && player.Board.Contains(source))
+                {
+                    player.Remove(source);
+                }
+                break;
+            case EffectKind.AddExistingCounter:
+                if (source is not null && eventTarget is not null)
+                {
+                    player.AddExistingCounter(source, eventTarget);
                 }
                 break;
             case EffectKind.Proliferate:

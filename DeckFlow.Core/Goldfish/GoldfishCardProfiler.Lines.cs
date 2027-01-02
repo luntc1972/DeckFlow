@@ -195,7 +195,7 @@ public static partial class GoldfishCardProfiler
         GoldfishKeywordTable.Find(text) is
         {
             // These keywords require a validated front-face ability.
-            Name: not "Transmute" and not "Extort",
+            Name: not "Transmute" and not "Vanishing" and not "Extort",
             Section: GoldfishKeywordTable.Section.Ability,
             Status: GoldfishKeywordTable.Status.Played or GoldfishKeywordTable.Status.NoEffectHere,
         };

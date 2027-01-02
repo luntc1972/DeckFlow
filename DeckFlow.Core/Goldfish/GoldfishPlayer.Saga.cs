@@ -65,11 +65,11 @@ internal sealed partial class GoldfishPlayer
         AddLore(source);
     }
 
-    private void AddLore(Permanent source)
+    private void AddLore(Permanent source, int count = 1)
     {
         var state = source.Saga!;
         int old = state.Lore;
-        state.Lore = (int)Math.Min(int.MaxValue, (long)old + CounterAmount(source.Card, 1));
+        state.Lore = (int)Math.Min(int.MaxValue, (long)old + CounterAmount(source.Card, count));
         RecordCounterPlacement(source, state.Lore - old);
         for (int i = old; i < state.Lore && i < state.Rules.Chapters.Count; i++)
         {

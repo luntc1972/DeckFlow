@@ -785,6 +785,14 @@ Use `spellMode` with both printed lines and a matching supported template. [Diab
 
 [The Emperor of Palamecia](../DeckFlow.Core/Goldfish/CardRules/the-emperor-of-palamecia.json) uses `counterTransform`. Its tap ability makes blue or red mana restricted to casting noncreature spells. The trigger checks the mana actually spent to cast a noncreature spell, including taxes. Spending at least four grants a counter. At three or more +1/+1 counters the same permanent transforms. The back face counts noncreature, nonland cards in the graveyard when its attack trigger resolves and deals that much damage to each opponent.
 
+## Class levels and counters
+
+- [Wizard Class](../DeckFlow.Core/Goldfish/CardRules/wizard-class.json) combines `noMaximumHandSize` with paid `gainLevel` activations. Reaching level two triggers the draw. At level three, each draw can put a +1/+1 counter on a creature you control.
+- [Proft’s Eidetic Memory](../DeckFlow.Core/Goldfish/CardRules/profts-eidetic-memory.json) uses the same hand-size permission. At combat start, `extraDrawCounters` counts cards drawn beyond the first this turn.
+- [The Ozolith](../DeckFlow.Core/Goldfish/CardRules/the-ozolith.json) uses `storeCounters` when a creature leaves and `moveCounters` at combat start. [Ichormoon Gauntlet](../DeckFlow.Core/Goldfish/CardRules/ichormoon-gauntlet.json) uses `addExistingCounter` on a controlled permanent. Both support only tracked counters. The granted planeswalker abilities remain unsupported.
+- [Dreamtide Whale](../DeckFlow.Core/Goldfish/CardRules/dreamtide-whale.json) pairs `vanishing` with `playerSecondSpell`. Each player counts their own casts. Removing the last time counter triggers a separate sacrifice.
+- [Harmonic Prodigy](../DeckFlow.Core/Goldfish/CardRules/harmonic-prodigy.json) and [Veyran](../DeckFlow.Core/Goldfish/CardRules/veyran-voice-of-duality.json) use `additionalTrigger`. A source matching both of the Prodigy’s type conditions receives one extra trigger. Veyran can repeat its own magecraft trigger.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

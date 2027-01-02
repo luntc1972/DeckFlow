@@ -1,0 +1,22 @@
+{
+  "card": "Harmonic Prodigy",
+  "note": "A Shaman can include the source. A Wizard must be another permanent. Matching both adds one trigger.",
+  "abilities": [
+    {
+      "requires": "creature",
+      "line": "Prowess",
+      "when": "noncreatureCast",
+      "kind": "prowess",
+      "count": 1
+    },
+    {
+      "requires": "creature",
+      "line": "If a triggered ability of a Shaman or another Wizard you control triggers, that ability triggers an additional time.",
+      "when": "continuous",
+      "kind": "additionalTrigger",
+      "sourceType": "Shaman",
+      "otherSourceType": "Wizard",
+      "count": 1
+    }
+  ]
+}

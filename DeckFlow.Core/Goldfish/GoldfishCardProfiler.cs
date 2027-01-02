@@ -140,7 +140,10 @@ public static partial class GoldfishCardProfiler
         IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities, fact.Name, hasXCost,
             out IReadOnlyList<int> effectLineIndexes, out var reads, cardRules, out int? clauseLine);
         var printedAbilities = cardRules.ProfileAbilities(fact.Name, frontLines);
-        bool printedAbilitiesBound = GoldfishCounterEngineCards.Read(printedAbilities,
+        // Position under a Class level changes the ability's meaning. A set of matching lines is insufficient.
+        bool classMatches = !printedAbilities.Any(a => a.Effect.Kind == EffectKind.GainLevel)
+            || (subtypes.Contains("Class") && frontLines.SequenceEqual(printedAbilities.Select(a => a.Line)));
+        bool printedAbilitiesBound = classMatches && GoldfishCounterEngineCards.Read(printedAbilities,
             types, frontLines, fact.FrontOracleText, ref effects, ref effectLineIndexes, reads, fact.ManaCost);
         bool hasRalReturn = GoldfishRal.Read(card, frontLines, ref effects, ref effectLineIndexes, reads);
         if (search is not null || toBattlefield + toHand > 0)

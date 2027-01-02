@@ -280,6 +280,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             if (printed)
             {
                 var abilities = Items(root, "abilities", "", (item, at) => PrintedAbility(item, at, card, local));
+                ValidateLevels(abilities);
                 if (clause && abilities is not [{ Effect.Kind: EffectKind.GraveyardToHand }])
                 {
                     Error("abilities", "a clause may be paired with exactly one graveyardToHand ability");

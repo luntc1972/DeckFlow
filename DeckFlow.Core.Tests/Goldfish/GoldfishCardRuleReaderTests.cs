@@ -453,6 +453,13 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
     [InlineData("Gandalf the White")]
     [InlineData("High Fae Trickster")]
     [InlineData("Chimil, the Inner Sun")]
+    [InlineData("Wizard Class")]
+    [InlineData("Proft's Eidetic Memory")]
+    [InlineData("The Ozolith")]
+    [InlineData("Dreamtide Whale")]
+    [InlineData("Harmonic Prodigy")]
+    [InlineData("Veyran, Voice of Duality")]
+    [InlineData("Ichormoon Gauntlet")]
     public void Read_PartialOverride_RequiresEveryPrintedAbility(string name)
     {
         var error = Assert.Throws<InvalidDataException>(() => Read(FileText.Replace("Scout", name)));
@@ -460,7 +467,7 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Wizard Class")]
+    [InlineData("The Mind Stone")]
     public void Profile_NativeOrDirectHook_RejectsRule(string name)
     {
         var rules = Read(FileText.Replace("Scout", name));

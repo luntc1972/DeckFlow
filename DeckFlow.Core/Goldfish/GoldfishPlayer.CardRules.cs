@@ -7,7 +7,7 @@ internal sealed partial class GoldfishPlayer
     private void TriggerEntryRules(Permanent source, int? snapshot = null)
     {
         int charge = source.Charge;
-        int triggers = snapshot ?? EntryTriggerCount(source);
+        int triggers = (snapshot ?? EntryTriggerCount(source)) + AdditionalTriggers(source);
         foreach (var rule in source.Card.Rules)
         {
             if (rule.When != GoldfishRuleEvent.Enters || charge < rule.MinimumCharge)
@@ -278,21 +278,25 @@ internal sealed partial class GoldfishPlayer
                     && (rule.Controller == "any" || rule.Controller == (opponent ? "opponent" : "you"))
                     && rule.Spell!.Matches(spell))
                 {
-                    if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } stack })
+                    int count = 1 + AdditionalTriggers(source, !opponent && spell.IsInstantOrSorcerySpell);
+                    for (int i = 0; i < count; i++)
                     {
-                        stack.CaptureAbility(this, source, rule);
-                        continue;
-                    }
+                        if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } stack })
+                        {
+                            stack.CaptureAbility(this, source, rule);
+                            continue;
+                        }
 
-                    // Standalone loyalty triggers share battlefield order with native counter effects.
-                    // Keep multi-action rules intact so an independent draw can survive source removal.
-                    if (!opponent && _models.HasRalModels && rule.Actions is [{ Counter: GoldfishSourceCounter.Loyalty } action])
-                    {
-                        (loyalty ??= []).Add(new(source, action));
-                    }
-                    else
-                    {
-                        (triggers ??= []).Add((source, rule));
+                        // Standalone loyalty triggers share battlefield order with native counter effects.
+                        // Keep multi-action rules intact so an independent draw can survive source removal.
+                        if (!opponent && _models.HasRalModels && rule.Actions is [{ Counter: GoldfishSourceCounter.Loyalty } action])
+                        {
+                            (loyalty ??= []).Add(new(source, action));
+                        }
+                        else
+                        {
+                            (triggers ??= []).Add((source, rule));
+                        }
                     }
                 }
             }

@@ -16,7 +16,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         GoldfishPlayer.LandActivationChoice? LandActivation = null,
         GoldfishPlayer.GraveyardTarget? GraveyardTarget = null, GoldfishPlayer.ChannelChoice? Channel = null,
         GoldfishSagaChapter? Chapter = null, GoldfishSearch.EntryTrigger? EntrySearch = null,
-        GoldfishLoyaltyMode? Loyalty = null, PendingCopy? CopyTrigger = null)
+        GoldfishLoyaltyMode? Loyalty = null, PendingCopy? CopyTrigger = null,
+        GoldfishPlayer.CounterSnapshot? StoredCounters = null)
     {
         // Channel and graveyard triggers lack a battlefield source. Neither moves a second card on completion.
         internal bool IsAbility => Source is not null || Effect is not null || Station is not null
@@ -615,6 +616,17 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             payload = payload with { Subject = _game.Seats[frame.Controller].Player.ChooseChapterToken(payload.Source!) };
             return payload.Subject is not null;
         }
+        if (payload is { Source: { } grantSource, Effect: { } grant } && GoldfishPlayer.NeedsCounterRecipient(grant))
+        {
+            var recipient = _game.Seats[frame.Controller].Player.CounterRecipient(grantSource, grant);
+            payload = payload with { Subject = recipient };
+            return recipient is not null;
+        }
+        if (payload.Effect is { Kind: EffectKind.AddExistingCounter } && payload.Source is { } counterSource)
+        {
+            payload = payload with { Subject = _game.Seats[frame.Controller].Player.ChooseCounterPermanent(counterSource) };
+            return payload.Subject is not null;
+        }
         if (payload.Effect is { Kind: EffectKind.PhaseOutWithAlly } phase && payload.Source is { } ship)
         {
             payload = payload with { Subject = _game.Seats[frame.Controller].Player.ChoosePhaseAlly(ship, phase) };
@@ -753,6 +765,16 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             return player.ResolveEquip(item.Source!, item.Subject!, item.Ability == ModelAbility.EquipPlaneswalker)
                 ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
         }
+        if (item.StoredCounters is { } stored)
+        {
+            player.PlaceCounters(item.Source!, stored);
+            return StackOutcome.Resolved;
+        }
+        if (item.Ability == ModelAbility.GainLevel)
+        {
+            player.ResolveLevel(item.Source!, item.Amount);
+            return StackOutcome.Resolved;
+        }
         if (item.Ability == ModelAbility.LandFetch)
         {
             player.ResolveLandFetch(item.Source!);
@@ -791,6 +813,13 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         else if (item.Effect is { } effect)
         {
+            if (GoldfishPlayer.NeedsCounterRecipient(effect)
+                && (item.Subject is null || !player.LegalCounterRecipient(item.Source!, item.Subject, effect))
+                || effect.Kind == EffectKind.AddExistingCounter
+                && (item.Subject is null || !player.LegalCounterPermanent(item.Source!, item.Subject)))
+            {
+                return StackOutcome.AllTargetsIllegal;
+            }
             if (effect.Kind == EffectKind.DamageAnyTarget && (item.Caster is not int chosen
                 || !_game.CanTargetPlayer(_game.Seats[frame.Controller], _game.Seats[chosen])))
             {

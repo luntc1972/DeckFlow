@@ -227,7 +227,7 @@ public sealed class GoldfishSourceCounterTests
     [InlineData(false, 2)]
     public void Cast_LoyaltyAndGauntlet_RespectBattlefieldOrder(bool gauntletFirst, int loyalty)
     {
-        var gauntlet = Relic with { Name = "Ichormoon Gauntlet" };
+        var gauntlet = GoldfishMagecraftEngineTests.ReadGauntlet();
         var ral = Read("Ral, Crackling Wit", "Legendary Planeswalker — Ral", RalText);
         var (owner, _) = Open([gauntlet, ral, Instant]);
         Deploy(owner, gauntletFirst ? 1 : 2);

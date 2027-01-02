@@ -51,6 +51,17 @@ internal sealed partial class GoldfishCardRuleReader
         {
             return LibraryAbility(item, at, line, required, when, kind);
         }
+        if (kind is "noMaximumHandSize" or "gainLevel" or "extraDrawCounters" or "storeCounters" or "moveCounters"
+            || when == "classLevel" || (when == "cardDrawn" && kind == "targetCreatureCounter"))
+        {
+            return HandAbility(item, at, card, line, required, when, kind);
+        }
+        if (kind is "additionalTrigger" or "addExistingCounter" or "vanishing" or "prowess"
+            || (kind == "pumpSource" && when == "castOrCopyInstantOrSorcery")
+            || (kind == "proliferate" && when == "playerSecondSpell"))
+        {
+            return MagecraftAbility(item, at, card, line, required, when, kind);
+        }
         if (kind is "replaceTokens" or "addFoodToTokenCreation" or "chooseResource" or "chooseClueFoodTreasure" or "noncreatureTokenPump")
         {
             return ResourceAbility(item, at, card, line, required, when, kind, local);

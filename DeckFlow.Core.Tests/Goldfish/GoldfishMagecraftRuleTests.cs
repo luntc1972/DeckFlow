@@ -60,8 +60,8 @@ public sealed class GoldfishMagecraftRuleTests
             "This creature gets +1/+0 for each artifact you control.\n" + TreasureLine);
         Assert.Single(archmage.Rules);
         Assert.Equal(2, artist.Rules.Count);
-        var (owner, _) = Open([archmage, artist, Creature("Harmonic Prodigy", 2),
-            Creature("Veyran, Voice of Duality", 2), Instant with { Name = "Galvanic Iteration" }, Sorcery]);
+        var (owner, _) = Open([archmage, artist, GoldfishMagecraftEngineTests.ReadProdigy(),
+            GoldfishMagecraftEngineTests.ReadDuality(), Instant with { Name = "Galvanic Iteration" }, Sorcery]);
         for (int id = 1; id <= 4; id++)
         {
             Deploy(owner, id);
@@ -89,7 +89,7 @@ public sealed class GoldfishMagecraftRuleTests
         Assert.Equal(0, owner.TokenCount(GoldfishTokenType.Treasure));
     }
 
-    private static GoldfishCardRules LocalRules(params string[] files)
+    internal static GoldfishCardRules LocalRules(params string[] files)
     {
         var folder = Directory.CreateTempSubdirectory();
         try
