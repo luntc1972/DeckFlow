@@ -576,8 +576,8 @@ public sealed record GoldfishCard
         /// <summary>Creates the controller's choice of a Clue, Food, or Treasure.</summary>
         ChooseResource,
 
-        /// <summary>Rewards the first three token-entry triggers resolved each turn.</summary>
-        BelladonnaTokenEntry,
+        /// <summary>Applies the next reward in a per-turn sequence when this trigger resolves.</summary>
+        ResolutionSequence,
 
         /// <summary>Put a counter on this creature if an entering creature has greater power or toughness.</summary>
         Evolve,
@@ -723,6 +723,15 @@ public sealed record GoldfishCard
 
         /// <summary>Deal combat damage only in the first damage step when combat is split.</summary>
         FirstStrike,
+
+        /// <summary>Offer a payment on resolution to drain opponents.</summary>
+        PayForDrain,
+
+        /// <summary>Make matching permanents enter tapped under opposing control.</summary>
+        OpposingEntryTapped,
+
+        /// <summary>Choose one or more modes with life loss and resolve them in printed order.</summary>
+        ChooseLifeModes,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -866,6 +875,9 @@ public sealed record GoldfishCard
 
         /// <summary>When this permanent moves from the battlefield to its owner's graveyard.</summary>
         SelfDies,
+
+        /// <summary>At the beginning of the first main phase.</summary>
+        FirstMain,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>
@@ -1011,6 +1023,10 @@ public sealed record GoldfishCard
 
         /// <summary>Minimum life gained this turn to draw the cards.</summary>
         internal int MinimumLifeGained { get; init; }
+        internal GoldfishReward[]? Rewards { get; init; }
+        internal int ModeLifeReserve { get; init; }
+        internal Cost? TriggerPayment { get; init; }
+        internal CardType AffectedTypes { get; init; }
 
         /// <summary>Mana cost of an activated effect.</summary>
         public Cost? ActivationCost { get; init; }

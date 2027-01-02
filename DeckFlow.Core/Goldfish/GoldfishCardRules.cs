@@ -745,7 +745,8 @@ public sealed partial class GoldfishCardRules
             return false;
         }
         var abilities = definition.Enabled ? definition.PrintedAbilities : Default._cards.GetValueOrDefault(name)?.PrintedAbilities;
-        return abilities?.Any(a => a.WordingPrefix is { } prefix && line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) == true;
+        return abilities?.Any(a => (a.WordingPrefix is { } prefix && line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            || (a.FollowingLines is not null && line.StartsWith("• ", StringComparison.Ordinal))) == true;
     }
 
     internal IReadOnlyList<GoldfishPrintedAbility> ProfileAbilities(string name, string[] lines)

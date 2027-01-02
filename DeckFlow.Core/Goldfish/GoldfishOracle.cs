@@ -273,12 +273,6 @@ internal static class GoldfishOracle
                 continue;
             }
 
-            if (cardName == "Black Market Connections")
-            {
-                // Resolve the selected modes together at the first main phase, including their life costs.
-                continue;
-            }
-
             if (timing == Trigger.Continuous && rules.StackAbilities.TryDiscount(text, out int discount))
             {
                 effects.Add(new Effect(EffectKind.SpellsCostLess, timing, discount)
@@ -291,25 +285,6 @@ internal static class GoldfishOracle
             if (timing == Trigger.Continuous && HistoricFromTop.IsMatch(text))
             {
                 effects.Add(new Effect(EffectKind.HistoricFromTop, timing, 1) { MinimumCharge = charge });
-                indexes.Add(lineIndex);
-                reads.Add(lineIndex, [(0, text.Length)]);
-                continue;
-            }
-
-            if (timing == Trigger.AnyTokenMade && cardName.Equals("Belladonna Took", StringComparison.OrdinalIgnoreCase)
-                && text.Equals("you gain 1 life if this is the first time this ability has resolved this turn. "
-                    + "If it's the second time, draw a card. If it's the third time, put a +1/+1 counter on each creature you control.",
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                effects.Add(new Effect(EffectKind.BelladonnaTokenEntry, timing, 1));
-                indexes.Add(lineIndex);
-                reads.Add(lineIndex, [(0, text.Length)]);
-                continue;
-            }
-
-            if (timing == Trigger.TokenBatchEntered && text.Equals("you may draw a card.", StringComparison.OrdinalIgnoreCase))
-            {
-                effects.Add(new Effect(EffectKind.Draw, timing, 1) { MinimumCharge = charge, OptionalDraw = true });
                 indexes.Add(lineIndex);
                 reads.Add(lineIndex, [(0, text.Length)]);
                 continue;
@@ -910,11 +885,6 @@ internal static class GoldfishOracle
         bool self = condition.StartsWith(subject + " ", StringComparison.Ordinal)
             || condition.StartsWith(shortName + " ", StringComparison.Ordinal)
             || condition.StartsWith("this ", StringComparison.Ordinal);
-        if (condition == "one or more tokens you control enter" && subject == "mister fantastic, reed richards")
-        {
-            return Trigger.TokenBatchEntered;
-        }
-
         if (condition == "an opponent draws a card")
         {
             // Other draw instructions may have unsupported riders or payment choices.
@@ -927,11 +897,6 @@ internal static class GoldfishOracle
         if (condition == "you sacrifice a clue")
         {
             return Trigger.ClueSacrificed;
-        }
-
-        if (condition == "a token you control enters" && subject == "belladonna took")
-        {
-            return Trigger.AnyTokenMade;
         }
 
         if (condition is "a commander you control enters or attacks" or "a commander you control enters the battlefield or attacks")

@@ -194,8 +194,8 @@ public static partial class GoldfishCardProfiler
     private static bool IsCoveredKeyword(string text) =>
         GoldfishKeywordTable.Find(text) is
         {
-            // Only the exact front-face ability validated by ReadTransmute is executable.
-            Name: not "Transmute",
+            // These keywords require a validated front-face ability.
+            Name: not "Transmute" and not "Extort",
             Section: GoldfishKeywordTable.Section.Ability,
             Status: GoldfishKeywordTable.Status.Played or GoldfishKeywordTable.Status.NoEffectHere,
         };

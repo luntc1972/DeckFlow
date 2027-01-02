@@ -21,7 +21,7 @@ internal sealed class GoldfishDeckFacts
         HasCreatureEntryRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OtherCreatureEnters));
         HasAdditionalEntryTriggers = Cards.Any(card => card.AdditionalEntryTriggers > 0);
         HasFlashGrants = Cards.Any(card => card.GrantsFlash || card.GrantsRestrictedFlash);
-        HasEntryReplacements = Cards.Any(c => c.TapsOpposingCreatures || c.Name == "Blind Obedience");
+        HasEntryReplacements = Cards.Any(c => c.TapsOpposingCreatures || c.Effects.Any(e => e.Kind == EffectKind.OpposingEntryTapped));
         HasMagecraftRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastOrCopyInstantOrSorcery));
         HasCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastSpell && rule.Controller != "opponent"));
         HasRivalCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.CastSpell && rule.Controller != "you"));
@@ -87,14 +87,15 @@ internal sealed class GoldfishDeckFacts
         HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
         HasSelfDeathTriggers = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.SelfDies));
         HasReanimation = Cards.Any(card => card.Reanimation is not null);
-        NeedsTriggerQueue = HasSelfDeathTriggers || HasReanimation || HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents
+        HasFirstMainEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.FirstMain));
+        NeedsTriggerQueue = HasSelfDeathTriggers || HasFirstMainEvents || HasReanimation || HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents
             || HasArtifactEntryRules || HasCreatureOrArtifactEntry || HasSecondSpellEvents || HasDeathReturn
             || HasOpponentDrawEvents || HasOtherPermanentEntryEvents || HasLegendaryCastEvents || HasTokenBatchEvents || HasCreatureEntryRules
             || Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
                 or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge or Trigger.SelfCountersAdded
                 or >= Trigger.ClueSacrificed and <= Trigger.OpponentCastsSpell
-            || effect.MinimumArtifacts > 0
+            || effect.Kind == EffectKind.PayForDrain || effect.MinimumArtifacts > 0
             || effect.Kind is EffectKind.TargetCreatureCounter or EffectKind.Echo or EffectKind.RalCoinFlip
             || (effect.Kind is EffectKind.Discover or EffectKind.RevealLandOrDraw
                 && effect.Trigger is not (Trigger.Resolution or Trigger.Activation))));
@@ -227,6 +228,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasTokenTapMana { get; }
     internal bool HasArtifactManaGroups { get; }
     internal bool HasBatchAdditions { get; }
+    internal bool HasFirstMainEvents { get; }
     internal bool NeedsTriggerQueue { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> ComboAttempts { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> TableComboAttempts { get; }

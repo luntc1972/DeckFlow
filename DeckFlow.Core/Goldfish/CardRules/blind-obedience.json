@@ -1,0 +1,27 @@
+{
+  "card": "Blind Obedience",
+  "note": "Tap opposing artifacts and creatures on entry. The pilot pays extort when affordable and gains only life actually lost.",
+  "abilities": [
+    {
+      "requires": "enchantment",
+      "line": "Extort",
+      "when": "spellCast",
+      "kind": "payForDrain",
+      "cost": "{W/B}",
+      "count": 1,
+      "target": "eachOpponent",
+      "gain": "lifeLost"
+    },
+    {
+      "requires": "enchantment",
+      "line": "Artifacts and creatures your opponents control enter tapped.",
+      "when": "continuous",
+      "kind": "enterTapped",
+      "controller": "opponent",
+      "types": [
+        "artifact",
+        "creature"
+      ]
+    }
+  ]
+}

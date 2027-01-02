@@ -1,0 +1,14 @@
+{
+  "card": "Mister Fantastic, Reed Richards",
+  "note": "One optional draw per simultaneous batch, regardless of the number of tokens.",
+  "abilities": [
+    {
+      "requires": "creature",
+      "line": "Whenever one or more tokens you control enter, you may draw a card.",
+      "when": "tokenBatchEntered",
+      "kind": "draw",
+      "count": 1,
+      "optional": true
+    }
+  ]
+}

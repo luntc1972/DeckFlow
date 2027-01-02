@@ -86,8 +86,16 @@ internal sealed partial class GoldfishPlayer
         internal int LoyaltyCounters { get; set; } = card.StartingLoyalty ?? 0;
         internal int LastChargeTurn { get; set; } = -1;
         internal int LastHistoricCastTurn { get; set; } = -1;
-        internal int LastBelladonnaTurn { get; set; } = -1;
-        internal int BelladonnaResolutions { get; set; }
+        private Dictionary<Effect, (int Turn, int Count)>? _resolutionCounts;
+
+        internal int NextResolution(Effect effect, int turn)
+        {
+            _resolutionCounts ??= new(ReferenceEqualityComparer.Instance);
+            int index = _resolutionCounts.TryGetValue(effect, out var previous) && previous.Turn == turn
+                ? previous.Count : 0;
+            _resolutionCounts[effect] = (turn, index + 1);
+            return index;
+        }
         internal bool TemporaryUnblockable { get; set; }
         internal int LastHistoricPlayTurn { get; set; } = -1;
         internal int LastGraveyardCastTurn { get; set; } = -1;
@@ -641,10 +649,6 @@ internal sealed partial class GoldfishPlayer
             return;
         }
         Driver.AfterDraw();
-        if (_models.HasCounselModels && !Driver.Finished)
-        {
-            StartCounselMain();
-        }
         if (_models.HasDoctorModels)
         {
             MainDoctor();

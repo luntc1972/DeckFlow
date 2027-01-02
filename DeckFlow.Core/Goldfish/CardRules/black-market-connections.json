@@ -1,0 +1,32 @@
+{
+  "card": "Black Market Connections",
+  "note": "The pilot always chooses the first mode and also draws when the combined loss leaves more than one life. The Shapeshifter mode is unsupported.",
+  "abilities": [
+    {
+      "requires": "enchantment",
+      "line": "At the beginning of your first main phase, choose one or more —",
+      "when": "firstMain",
+      "kind": "chooseLifeModes",
+      "policy": "affordablePrefix",
+      "reserve": 1,
+      "modes": [
+        {
+          "line": "• Sell Contraband — Create a Treasure token. You lose 1 life.",
+          "kind": "createToken",
+          "token": "treasure",
+          "count": 1,
+          "lifeLoss": 1
+        },
+        {
+          "line": "• Buy Information — Draw a card. You lose 2 life.",
+          "kind": "draw",
+          "count": 1,
+          "lifeLoss": 2
+        }
+      ],
+      "unsupported": [
+        "• Hire a Mercenary — Create a 3/2 colorless Shapeshifter creature token with changeling. You lose 3 life."
+      ]
+    }
+  ]
+}

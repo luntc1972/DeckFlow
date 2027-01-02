@@ -170,9 +170,60 @@ internal sealed partial class GoldfishPlayer
                             continue;
                         }
                     }
-                    _triggers!.Enqueue(this, source, index, target, amount, targetPosition);
+                    int captured = effect.Kind == EffectKind.ChooseLifeModes && Driver is not TableGame.Seat { Game.StackPilot: not null }
+                        ? ChooseLifeModes(effect) : amount;
+                    _triggers!.Enqueue(this, source, index, target, captured, targetPosition);
                 }
             }
+        }
+    }
+
+    private int _firstMainLoss;
+
+    // All sources choose before the first resolves. Set aside each mandatory
+    // first mode, then charge only the optional modes as they are selected.
+    private void QueueFirstMain()
+    {
+        _firstMainLoss = 0;
+        foreach (var source in Board)
+        {
+            foreach (var effect in source.Card.Effects)
+            {
+                if (!source.Removed && effect.Kind == EffectKind.ChooseLifeModes && source.IsActive(effect))
+                {
+                    _firstMainLoss += effect.Rewards![0].LifeLoss;
+                }
+            }
+        }
+        QueueTrigger(Trigger.FirstMain);
+    }
+
+    // A mode is mandatory. Prefer the first, then add affordable modes in order.
+    internal int ChooseLifeModes(Effect effect)
+    {
+        var modes = effect.Rewards!;
+        int selected = 1;
+        while (selected < modes.Length)
+        {
+            var next = modes[selected];
+            if (Driver.Life <= effect.ModeLifeReserve + _firstMainLoss + next.LifeLoss
+                || (next.Kind == GoldfishRewardKind.Draw && !CanDrawOptionally(next.Count)))
+            {
+                break;
+            }
+            _firstMainLoss += next.LifeLoss;
+            selected++;
+        }
+        return selected;
+    }
+
+    internal void ResolveLifeModes(Effect effect, int selected)
+    {
+        using var deferred = _triggers!.DeferUntilRuleCompletes();
+        foreach (var reward in effect.Rewards!.Take(selected))
+        {
+            GoldfishEffects.ResolveReward(this, reward);
+            Driver.ChangeLife(-reward.LifeLoss, checkForLoss: true);
         }
     }
 

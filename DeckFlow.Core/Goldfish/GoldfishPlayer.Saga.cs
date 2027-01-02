@@ -39,7 +39,7 @@ internal sealed partial class GoldfishPlayer
     // in that phase get their entry counter only.
     internal void AdvanceSagaChapters()
     {
-        if (!HasLandSagas || !Board.Exists(piece => piece.Saga is not null))
+        if (!_models.HasFirstMainEvents && (!HasLandSagas || !Board.Exists(piece => piece.Saga is not null)))
         {
             return;
         }
@@ -50,6 +50,10 @@ internal sealed partial class GoldfishPlayer
             {
                 AddLore(piece);
             }
+        }
+        if (_models.HasFirstMainEvents)
+        {
+            QueueFirstMain();
         }
         ResolveTriggers();
         (Driver as TableGame.Seat)?.Game.StackPilot?.FinishModelAction();

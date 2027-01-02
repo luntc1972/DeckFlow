@@ -743,6 +743,12 @@ Use `spellMode` with both printed lines and a matching supported template. [Diab
 
 [March of Wretched Sorrow](../DeckFlow.Core/Goldfish/CardRules/march-of-wretched-sorrow.json) uses `damageAndGainLife` with an opposing creature or planeswalker as the target. It declines the optional exile cost and selects X = 2 when paying mana or 0 when cast without paying. The pilot prefers a lethal target but may deal nonlethal damage to gain life. [Revival // Revenge](../DeckFlow.Core/Goldfish/CardRules/revival-revenge.json) uses `doubleAndHalveLife` for the second half only. It targets the legal opponent with the most life at announcement. Copies retain the chosen mode, X and target.
 
+## Token and first-main rewards
+
+[Belladonna Took](../DeckFlow.Core/Goldfish/CardRules/belladonna-took.json) uses `resolutionSequence` on `anyTokenMade`. Each permanent counts its own resolutions each turn. Its first three give life, draw a card and put counters on the team, in that order. [Mister Fantastic](../DeckFlow.Core/Goldfish/CardRules/mister-fantastic-reed-richards.json) uses `tokenBatchEntered` with an optional draw once for the whole batch.
+
+[Black Market Connections](../DeckFlow.Core/Goldfish/CardRules/black-market-connections.json) uses `chooseLifeModes` at `firstMain`. The pilot chooses Treasure even at one life. It reserves the mandatory loss across all such sources before adding draws that leave more than one life. It omits the Shapeshifter. [Blind Obedience](../DeckFlow.Core/Goldfish/CardRules/blind-obedience.json) makes opposing artifacts and creatures enter tapped, including tokens. Its separate `payForDrain` trigger offers the hybrid payment on resolution.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

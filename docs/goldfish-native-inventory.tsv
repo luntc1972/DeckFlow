@@ -1,15 +1,6 @@
 card	category	behavior	source	mechanic	test	status	fileLiterals	anchor
 Antagonist Incorporator	trigger	Pays one for a Borg when an artifact creature deals combat damage	GoldfishPlayer.Spock.cs	artifact creature combat damage	missing	open	2	-
 Antagonist Incorporator	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
-Belladonna Took	resolution	Reset the ordinal each turn and apply life, draw or team counters	GoldfishEffects.cs	Per-source resolution count	GoldfishWordingTests.cs	open	0	BelladonnaTokenEntry
-Belladonna Took	trigger	Select the first three token outcomes by resolution count this turn	GoldfishOracle.cs	Per-source ordinal trigger	GoldfishWordingTests.cs	open	2	text.Equals("you gain 1 life if this is the first time this ability has resolved this turn. "
-Black Market Connections	ownership	Suppress generic effects for the native modal model	GoldfishOracle.cs	Exclusive ability ownership	missing	open	1	-
-Black Market Connections	policy	Selects Treasure and draw above four life	GoldfishPlayer.Counsel.cs	life reserve	missing	open	2	-
-Black Market Connections	trigger	Uses the Treasure and draw modes while life permits	GoldfishPlayer.Counsel.cs	first main mode choice	missing	open	-	-
-Blind Obedience	profile	Enable the entry replacement path when present	GoldfishDeckFacts.cs	Compiled replacement capability	missing	open	1	-
-Blind Obedience	replacement	Tap opposing artifacts and creatures on entry	GoldfishPlayer.CardModels.cs	Opponent entry filter	missing	open	1	-
-Blind Obedience	replacement	Taps opposing creatures and artifacts on entry	GoldfishPlayer.Counsel.cs	opposing entry tapped	missing	open	2	-
-Blind Obedience	trigger	Offers a hybrid mana payment to drain opponents on cast	GoldfishPlayer.Counsel.cs	extort	missing	open	-	-
 Casal, Lurkwood Pathfinder	profile	Require exact front and back rules before enabling transformation	GoldfishCasal.cs	Two-face ability binding	TableCasalTrampleTests.cs	open	1	-
 Casal, Lurkwood Pathfinder	trigger	Pay mana when attacking to transform the same permanent	GoldfishCasal.cs	Optional paid transformation	TableCasalTrampleTests.cs	open	-	-
 Casal, Lurkwood Pathfinder	ownership	Reserves the entire card when its custom back face is available	GoldfishRuleOwnership.cs	face-specific ownership	missing	open	0	card.CasalBackFace is not null
@@ -39,7 +30,6 @@ Jadzia Dax, Living Legacy	trigger	Adds a counter and produces green mana at the 
 Jefferies Tube	activation	Can spend three mana and tap to make an attacker unblockable	GoldfishPlayer.Spock.cs	temporary evasion	missing	open	3	-
 K'rrik, Son of Yawgmoth	mana	Can pay life for black mana symbols on spells	GoldfishPlayer.Counsel.cs	alternate life payment	missing	open	2	-
 Malakir Rebirth // Malakir Mire	response	Protects a creature against death for the current turn	GoldfishPlayer.Counsel.cs	delayed death return	missing	open	2	-
-Mister Fantastic, Reed Richards	trigger	Bind one event for a simultaneous token entry batch	GoldfishOracle.cs	Token batch trigger	DoctorDrawEngineTests.cs	open	1	Trigger.TokenBatchEntered && text.Equals("you may draw a card."
 Nature's Rhythm	resolution	Pays X from spare mana to recruit a creature from the library	GoldfishPlayer.Doctor.cs	X creature search	missing	open	2	-
 Oko, Thief of Crowns	activation	Uses +2 to create Food once per turn	GoldfishPlayer.Doctor.cs	loyalty Food creation	DoctorCardModelTests.cs	open	2	-
 Proft's Eidetic Memory	continuous	Removes the cleanup hand limit	GoldfishPlayer.RalModels.cs	hand size	missing	open	3	-

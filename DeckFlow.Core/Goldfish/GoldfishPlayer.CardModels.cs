@@ -152,10 +152,6 @@ internal sealed partial class GoldfishPlayer
         {
             QueueTrigger(Trigger.PlayerSecondSpell);
         }
-        if (_models.HasCounselModels)
-        {
-            CastCounsel(id);
-        }
         if (Driver is not TableGame.Seat self)
         {
             return;
@@ -233,10 +229,16 @@ internal sealed partial class GoldfishPlayer
     // Tapped entry changes the permanent before any player responds to the entry.
     private void ApplyEntryReplacements(Permanent entering)
     {
-        if (Driver is not TableGame.Seat self || !self.Game.HasEntryReplacements || entering.Tapped
-            || (!entering.Creature && !entering.Artifact))
+        CardType types = (entering.Creature ? CardType.Creature : CardType.None)
+            | (entering.Artifact ? CardType.Artifact : CardType.None);
+        entering.Tapped = entering.Tapped || OpponentsTapEntering(types);
+    }
+
+    private bool OpponentsTapEntering(CardType types)
+    {
+        if (types == CardType.None || Driver is not TableGame.Seat self || !self.Game.HasEntryReplacements)
         {
-            return;
+            return false;
         }
 
         foreach (var seat in self.Game.Seats)
@@ -248,14 +250,15 @@ internal sealed partial class GoldfishPlayer
 
             foreach (var source in seat.Player.Board)
             {
-                if (!source.Removed && !source.Land && (source.Card.Name == "Blind Obedience"
-                    || (entering.Creature && source.Card.TapsOpposingCreatures)))
+                if (!source.Removed && !source.Land && (((types & CardType.Creature) != 0 && source.Card.TapsOpposingCreatures)
+                    || source.Card.Effects.Any(effect => effect.Kind == EffectKind.OpposingEntryTapped
+                        && (effect.AffectedTypes & types) != 0)))
                 {
-                    entering.Tapped = true;
-                    return;
+                    return true;
                 }
             }
         }
+        return false;
     }
 
     /// <summary>Records specialized death events after all cards in the batch have moved.</summary>

@@ -301,10 +301,24 @@ internal static class GoldfishEffects
                     eventTarget.TemporaryUnblockable = true;
                 }
                 break;
-            case EffectKind.BelladonnaTokenEntry:
-                if (source is not null)
+            case EffectKind.ResolutionSequence:
+                if (source is not null && effect.Rewards is { } ordered)
                 {
-                    ResolveBelladonnaToken(player, source);
+                    int ordinal = source.NextResolution(effect, player.Driver.Turn);
+                    if (ordinal < ordered.Length)
+                    {
+                        ResolveReward(player, ordered[ordinal]);
+                    }
+                }
+                break;
+            case EffectKind.ChooseLifeModes:
+                player.ResolveLifeModes(effect, eventAmount);
+                break;
+            case EffectKind.PayForDrain:
+                if (player.Mana.Pay(effect.TriggerPayment!, reserve: player.Policy.TableReserve())
+                    && player.Driver.DrainOpponents(false, amount, null) is int lost && lost > 0)
+                {
+                    player.GainLife(lost);
                 }
                 break;
             case EffectKind.ChooseResource:
@@ -529,31 +543,25 @@ internal static class GoldfishEffects
         }
     }
 
-    /// <summary>Creates Bella's available token choice for the current game state.</summary>
-    private static void ResolveBelladonnaToken(GoldfishPlayer player, GoldfishPlayer.Permanent source)
+    internal static void ResolveReward(GoldfishPlayer player, GoldfishReward reward)
     {
-        if (source.LastBelladonnaTurn != player.Driver.Turn)
+        switch (reward.Kind)
         {
-            source.LastBelladonnaTurn = player.Driver.Turn;
-            source.BelladonnaResolutions = 0;
-        }
-
-        switch (++source.BelladonnaResolutions)
-        {
-            case 1:
-                player.GainLife(1);
+            case GoldfishRewardKind.GainLife:
+                player.GainLife(reward.Count);
                 break;
-            case 2:
-                player.Draw(1);
+            case GoldfishRewardKind.Draw:
+                player.Draw(reward.Count);
                 break;
-            case 3:
-                foreach (var creature in player.Board)
+            case GoldfishRewardKind.CreateToken:
+                player.MakeTokens(reward.Token!.Value, reward.Count);
+                break;
+            case GoldfishRewardKind.TeamCounters:
+                foreach (var creature in player.Board.Where(p => p.Creature && !p.Removed).ToArray())
                 {
-                    if (creature.Creature && !creature.Removed)
-                    {
-                        AddPowerCounters(player, creature, 1);
-                    }
+                    AddPowerCounters(player, creature, reward.Count, resolve: false);
                 }
+                player.ResolveTriggers();
                 break;
         }
     }

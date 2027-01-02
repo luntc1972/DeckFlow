@@ -27,6 +27,15 @@ internal sealed partial class GoldfishCardRuleReader
         };
         string when = Text(item, "when", at);
         string kind = Text(item, "kind", at);
+        if (kind is "resolutionSequence" or "payForDrain" or "enterTapped" or "chooseLifeModes"
+            || (when == "tokenBatchEntered" && kind == "draw"))
+        {
+            if (required is not (CardType.Creature or CardType.Enchantment or CardType.Artifact))
+            {
+                Error(at + ".requires", "expected a permanent source");
+            }
+            return RewardAbility(item, at, line, required, when, kind);
+        }
         if (kind is "replaceTokens" or "addFoodToTokenCreation" or "chooseResource" or "chooseClueFoodTreasure" or "noncreatureTokenPump")
         {
             return ResourceAbility(item, at, card, line, required, when, kind, local);

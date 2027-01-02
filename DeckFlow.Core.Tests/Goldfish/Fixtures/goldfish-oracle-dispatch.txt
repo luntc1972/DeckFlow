@@ -50,6 +50,13 @@ GoldfishCardRuleReader.Loyalty.cs	if (!line.EndsWith(": Add " + string.Concat(En
 GoldfishCardRuleReader.Loyalty.cs	if (!line.Contains($": Draw {Cards(count)}. Then ", StringComparison.Ordinal))
 GoldfishCardRuleReader.Loyalty.cs	if (!line.Contains(": Surveil 1.", StringComparison.Ordinal))
 GoldfishCardRuleReader.Reanimation.cs	if (!attached || !text.EndsWith($"-{reduction}/-0.", StringComparison.Ordinal))
+GoldfishCardRuleReader.Rewards.cs	string subject = affected switch
+GoldfishCardRuleReader.Rewards.cs	{
+GoldfishCardRuleReader.Rewards.cs	CardType.Artifact => "Artifacts",
+GoldfishCardRuleReader.Rewards.cs	CardType.Creature => "Creatures",
+GoldfishCardRuleReader.Rewards.cs	_ => "Artifacts and creatures",
+GoldfishCardRuleReader.Rewards.cs	};
+GoldfishCardRuleReader.Rewards.cs	|| continuation.Any(text => !text.StartsWith("• ", StringComparison.Ordinal) || text.Contains('\n')))
 GoldfishCardRuleReader.Saga.cs	if (line != line.Trim() || line.Contains('\r') || line.Contains('\n'))
 GoldfishCardRuleReader.SpellMode.cs	if (lines.Length < 3 || lines[0] != "Choose one —" || lines.Skip(1).Any(line => !line.StartsWith("• ", StringComparison.Ordinal))
 GoldfishCardRuleReader.SpellMode.cs	|| lines.Skip(1).Any(line => !line.StartsWith("• ", StringComparison.Ordinal))
@@ -71,7 +78,8 @@ GoldfishCardRuleReader.cs	if (!line.StartsWith("At the beginning of your upkeep,
 GoldfishCardRuleReader.cs	|| line.Contains('\n') || line.Contains('\r') || line != line.Trim())
 GoldfishCardRules.cs	if (card.IsCreature && card.OracleText == StackAbilities.FirstStrike && card.Effects.Count == 0)
 GoldfishCardRules.cs	&& raw.All(line => !line.Contains("{T}: Add ", StringComparison.Ordinal)
-GoldfishCardRules.cs	return abilities?.Any(a => a.WordingPrefix is { } prefix && line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) == true;
+GoldfishCardRules.cs	return abilities?.Any(a => (a.WordingPrefix is { } prefix && line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+GoldfishCardRules.cs	|| (a.FollowingLines is not null && line.StartsWith("• ", StringComparison.Ordinal))) == true;
 GoldfishCardStackAbilities.cs	|| !line.StartsWith(_discount[0], StringComparison.OrdinalIgnoreCase)
 GoldfishCardStackAbilities.cs	|| !line.EndsWith(_discount[1], StringComparison.OrdinalIgnoreCase))
 GoldfishCardStackAbilities.cs	if (line == Flash)
@@ -83,10 +91,6 @@ GoldfishCounterEngineCards.cs	if (grant.Removed || !grant.Card.OracleText.Contai
 GoldfishEffects.cs	ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack)
 GoldfishEffects.cs	|| (ability == Trigger.EntersAndUpkeep && trigger == Trigger.TurnStart);
 GoldfishOracle.cs	if (text.StartsWith("if ", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	&& text.Equals("you gain 1 life if this is the first time this ability has resolved this turn. "
-GoldfishOracle.cs	+ "If it's the second time, draw a card. If it's the third time, put a +1/+1 counter on each creature you control.",
-GoldfishOracle.cs	StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	if (timing == Trigger.TokenBatchEntered && text.Equals("you may draw a card.", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	bool grantFlying = text.Equals("Other artifact creatures you control have flying.", StringComparison.OrdinalIgnoreCase);
 GoldfishOracle.cs	bool animateArtifacts = text.Equals(
 GoldfishOracle.cs	"Each noncreature artifact you control becomes a 4/4 artifact creature until end of turn.", StringComparison.OrdinalIgnoreCase);
@@ -110,11 +114,9 @@ GoldfishOracle.cs	};
 GoldfishOracle.cs	bool self = condition.StartsWith(subject + " ", StringComparison.Ordinal)
 GoldfishOracle.cs	|| condition.StartsWith(shortName + " ", StringComparison.Ordinal)
 GoldfishOracle.cs	|| condition.StartsWith("this ", StringComparison.Ordinal);
-GoldfishOracle.cs	if (condition == "one or more tokens you control enter" && subject == "mister fantastic, reed richards")
 GoldfishOracle.cs	if (condition == "an opponent draws a card")
 GoldfishOracle.cs	string action = instruction.EndsWith('.') ? instruction[..^1] : instruction;
 GoldfishOracle.cs	if (condition == "you sacrifice a clue")
-GoldfishOracle.cs	if (condition == "a token you control enters" && subject == "belladonna took")
 GoldfishOracle.cs	if (condition is "a commander you control enters or attacks" or "a commander you control enters the battlefield or attacks")
 GoldfishOracle.cs	if (charge.Success && (charged == subject || charged == shortName || charged.StartsWith("this ", StringComparison.Ordinal)))
 GoldfishOracle.cs	if (self && (condition.EndsWith(" enters and at the beginning of your upkeep", StringComparison.Ordinal)
@@ -160,8 +162,6 @@ GoldfishOracle.cs	"ten" => 10,
 GoldfishOracle.cs	_ => int.Parse(text, CultureInfo.InvariantCulture),
 GoldfishOracle.cs	};
 GoldfishPlayer.Counsel.cs	if (cost.Symbols.Count > 0 && ControlsCounsel("K'rrik, Son of Yawgmoth"))
-GoldfishPlayer.Counsel.cs	if (ControlsCounsel("Blind Obedience") && Mana.Pay(new Cost { Symbols = [new(ManaColor.White | ManaColor.Black)] }))
-GoldfishPlayer.Counsel.cs	if (Driver.Life > 4 && ControlsCounsel("Black Market Connections"))
 GoldfishPlayer.Discard.cs	&& (!ability.ActivationTaps || (!source.Tapped && Ready(source) && !unavailable.Contains(source.Id)));
 GoldfishPlayer.Discard.cs	if (!Board.Contains(source) || !source.Card.Effects.Contains(ability) || !Hand.Contains(id)
 GoldfishPlayer.Doctor.cs	private const string DoctorSpot = "Spot, Felis catus";

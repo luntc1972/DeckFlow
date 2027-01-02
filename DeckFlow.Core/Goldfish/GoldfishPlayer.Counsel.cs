@@ -16,8 +16,6 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Describes card-specific policies independently of generic parser coverage.</summary>
     internal static string? CounselModel(string name) => name switch
     {
-        "Black Market Connections" => "Uses the Treasure and draw modes while life permits.",
-        "Blind Obedience" => "Taps rival creatures and artifacts and offers extort.",
         "Chain of Smog" => "Can target self to fuel Descend or discard from a rival.",
         "Dawn's Truce" => "Gifts a rival a draw and protects the pilot's battlefield.",
         "Doctor Doom, Unrivaled" => "Taps for cards and checks the remaining library.",
@@ -84,18 +82,6 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Processes the pilot's cast triggers.</summary>
-    private void CastCounsel(int id)
-    {
-        if (ControlsCounsel("Blind Obedience") && Mana.Pay(new Cost { Symbols = [new(ManaColor.White | ManaColor.Black)] }))
-        {
-            if (Driver.DrainOpponents(false, 1, null) is int lost)
-            {
-                GainLife(lost);
-            }
-        }
-    }
-
     /// <summary>Return a creature protected by a rebirth effect after it dies.</summary>
     private void LeaveCounsel(Permanent permanent)
     {
@@ -151,7 +137,7 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Handles upkeep reanimation and the first-main resource choice.</summary>
+    /// <summary>Handles upkeep reanimation.</summary>
     private void UpkeepCounsel()
     {
         if (_soulStone is { Removed: false })
@@ -160,16 +146,6 @@ internal sealed partial class GoldfishPlayer
             {
                 Resolve(target.CardId);
             }
-        }
-    }
-
-    /// <summary>Chooses the Treasure and card modes once at the first main phase.</summary>
-    private void StartCounselMain()
-    {
-        if (Driver.Life > 4 && ControlsCounsel("Black Market Connections"))
-        {
-            MakeTokens(GoldfishTokenType.Treasure, 1);
-            Draw(1, lifeLoss: 3);
         }
     }
 

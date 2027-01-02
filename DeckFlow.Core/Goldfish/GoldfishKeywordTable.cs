@@ -135,7 +135,7 @@ public static class GoldfishKeywordTable
         new("Unleash", "702.98", Section.Ability, Status.NotPlayed),
         new("Cipher", "702.99", Section.Ability, Status.NotPlayed),
         new("Evolve", "702.100", Section.Ability, Status.NotPlayed),
-        new("Extort", "702.101", Section.Ability, Status.NotPlayed),
+        new("Extort", "702.101", Section.Ability, Status.Played, "Supported printed sources may pay on resolution."),
         new("Fuse", "702.102", Section.Ability, Status.NotPlayed),
         new("Bestow", "702.103", Section.Ability, Status.NotPlayed),
         new("Tribute", "702.104", Section.Ability, Status.NotPlayed),

@@ -347,6 +347,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Places each typed token in the batch and queues the resulting creation events.</summary>
     private void MakeArtifactTokens(ReadOnlySpan<int> counts, bool tapped, bool reportBatch)
     {
+        tapped = tapped || OpponentsTapEntering(GoldfishCard.CardType.Artifact);
         if (tapped && !_trackArtifactTokens)
         {
             TrackExistingResourceTokens();

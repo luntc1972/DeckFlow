@@ -8,6 +8,7 @@ internal sealed record GoldfishPrintedAbility(string Line, CardType RequiredType
     // The printed rule owns this form even when disabled or superseding a generic partial reading.
     internal bool ShareResource { get; init; }
     internal string? WordingPrefix { get; init; }
+    internal string[]? FollowingLines { get; init; }
     internal string? AlternateLine { get; init; }
     internal bool AllowQuotedReminder { get; init; }
 }

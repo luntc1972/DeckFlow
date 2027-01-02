@@ -581,6 +581,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             payload = payload with { Subject = _game.Seats[frame.Controller].Player.ChoosePermanentTarget(optional) };
             return true;
         }
+        if (payload.Effect is { Kind: EffectKind.ChooseLifeModes } modes)
+        {
+            payload = payload with { Amount = _game.Seats[frame.Controller].Player.ChooseLifeModes(modes) };
+            return true;
+        }
         if (payload.Effect is { Kind: EffectKind.PhaseOutWithAlly } phase && payload.Source is { } ship)
         {
             payload = payload with { Subject = _game.Seats[frame.Controller].Player.ChoosePhaseAlly(ship, phase) };

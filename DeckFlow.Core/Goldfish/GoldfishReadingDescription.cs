@@ -104,7 +104,10 @@ public static class GoldfishReadingDescription
         EffectKind.GrantEvasion => effect.Evasion?.OptionalAlly == true
             ? "this creature and up to one other target creature can't be blocked this turn"
             : "this creature can't be blocked this turn",
-        EffectKind.BelladonnaTokenEntry => "the first three token entries each turn gain 1 life, draw a card, then give each of your creatures a +1/+1 counter",
+        EffectKind.ResolutionSequence => "apply the next reward each time this ability resolves this turn",
+        EffectKind.PayForDrain => "pay to drain each opponent and gain that much life",
+        EffectKind.OpposingEntryTapped => "matching opposing permanents enter tapped",
+        EffectKind.ChooseLifeModes => "choose one or more modes and lose life for each",
         EffectKind.ChooseResource => "you create your choice of a Clue, Food, or Treasure",
         EffectKind.Food => $"you create {Amount(effect, estimate, "Food")}",
         EffectKind.SpellsCostLess => $"your {SpellGroup(effect.SpellFilter)} cost {Amount(effect, estimate, "less generic mana")}",
@@ -177,6 +180,7 @@ public static class GoldfishReadingDescription
         Trigger.CreatureOrArtifactEnters => "when a creature or artifact enters under your control",
         Trigger.SelfDies => "when this permanent dies",
         Trigger.DiesAsCreature => "when it dies as a creature",
+        Trigger.FirstMain => "at the beginning of your first main phase",
         Trigger.PlayerSecondSpell => "when a player casts their second spell this turn",
         Trigger.EndStep => "at your end step",
         Trigger.SelfAttack => "when this creature attacks",

@@ -58,6 +58,15 @@ internal static class GoldfishCounterEngineCards
             {
                 return false;
             }
+            if (ability.FollowingLines is { } following)
+            {
+                // Keep the full instruction together. Only supported modes count as read.
+                if (lines.Length != index + 1 + following.Length || !lines.AsSpan(index + 1).SequenceEqual(following)
+                    || effectLines.Any(i => i > index))
+                {
+                    return false;
+                }
+            }
             if (ability.RequiredTypes == CardType.Instant)
             {
                 const string Reminder = " (While they're phased out, they're treated as though they don't exist. They phase in before you untap during your untap step.)";
@@ -108,6 +117,17 @@ internal static class GoldfishCounterEngineCards
         }
         effects = combined.ToArray();
         effectLines = [.. effectLines.Concat(matched).Order()];
+        for (int i = 0; i < abilities.Count; i++)
+        {
+            if (abilities[i].FollowingLines is not null)
+            {
+                for (int j = 0; j < abilities[i].Effect.Rewards!.Length; j++)
+                {
+                    int mode = matched[i] + 1 + j;
+                    reads[mode] = [(0, lines[mode].Length)];
+                }
+            }
+        }
         foreach (int index in matched)
         {
             int length = (types & CardType.Spacecraft) != 0 && GoldfishStation.TryTier(lines[index], out _, out string body)

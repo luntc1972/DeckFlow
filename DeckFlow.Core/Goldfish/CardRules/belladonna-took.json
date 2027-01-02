@@ -1,0 +1,27 @@
+{
+  "card": "Belladonna Took",
+  "note": "The source counts its own resolutions each turn, including separate entries from the same batch.",
+  "abilities": [
+    {
+      "requires": "creature",
+      "line": "Whenever a token you control enters, you gain 1 life if this is the first time this ability has resolved this turn. If it's the second time, draw a card. If it's the third time, put a +1/+1 counter on each creature you control.",
+      "when": "anyTokenMade",
+      "kind": "resolutionSequence",
+      "reset": "turn",
+      "steps": [
+        {
+          "kind": "gainLife",
+          "count": 1
+        },
+        {
+          "kind": "draw",
+          "count": 1
+        },
+        {
+          "kind": "teamCounters",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}
