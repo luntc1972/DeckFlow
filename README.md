@@ -170,6 +170,8 @@ The Goldfisher reads [printed permanent abilities](docs/goldfish-card-rules.md#p
 
 Both table schedulers can cast [counterspells](docs/goldfish-card-rules.md#counterspells) for free with a commander in play when the printed rule allows it. An Offer You Can’t Refuse gives the targeted spell’s controller two Treasures on resolution.
 
+The table stack pilot considers countering overloaded bounce when it would return a commander or combo piece. The overload cost does not change the spell’s mana value.
+
 The table stack pilot collects attack effects and searches from all declared attackers before resolving them. A spell cast by an attack trigger can resolve before the next trigger. A creature that enters during that sequence misses the attack declaration.
 
 The internal solo stack pilot schedules spells, entry and attack triggers, and responses. A free spell cast during a trigger waits for that trigger to finish. New listeners miss earlier entries and attacks. The pilot treats a rival counter attempt as an instant with unknown mana value. The attempt spends the rival’s modeled answer without creating a card or firing cast triggers. A real protection spell must resolve to stop it.

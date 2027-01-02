@@ -144,13 +144,17 @@ public sealed class TableCyclonicRiftTests
     }
 
     /// <summary>Verifies that overload changes the payment while the counterspell uses Rift's printed mana value.</summary>
-    [Fact]
-    public void CastNext_OverloadedRiftCanBeCounteredAtItsPrintedManaValue()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CastNext_OverloadedRiftCanBeCounteredAtItsPrintedManaValue(bool stack)
     {
         var decks = TableTestDecks.Create();
         decks[2] = Deck([Blank], [Rift(), .. Enumerable.Repeat(Island, 7)]);
         decks[0] = Deck([Body("Shielded commander", 2, 2)], [Interaction("Counter target spell with mana value 2 or less."), Island]);
-        TableGame game = Game(decks);
+        var pilot = stack ? new GoldfishStackPilot { UseCardModels = true } : null;
+        pilot?.UseTablePolicy();
+        var game = new TableGame(decks, 7, 0, [2, 0, 3, 1], new GoldfishScript { KeepOpeningHand = true }, stackPilot: pilot);
         game.Run(default, caster =>
         {
             if (game.Turn != 1)
@@ -175,8 +179,59 @@ public sealed class TableCyclonicRiftTests
             Assert.Equal(0, caster.SweepersCast);
             Assert.Equal(1, caster.SpellsCountered);
             Assert.Equal(1, defender.CounterspellsUsed);
+            // Overload threatens the board without targeting a specific core permanent.
+            Assert.Equal(0, defender.CoreRemovalCounterspellsUsed);
             Assert.True(counterMana.Tapped);
             Assert.Empty(defender.Player.Hand);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CastNext_OverloadDoesNotInviteSelfCounterOrDefendAnotherSeatsCommander(bool noncore)
+    {
+        var counter = Interaction("Counter target spell with mana value 2 or less.");
+        var decks = TableTestDecks.Create();
+        decks[2] = Deck([Body("Own commander", 2, 2)], [Rift(), counter, .. Enumerable.Repeat(Island, 8)]);
+        decks[0] = Deck([Blank], [counter, Island, Body("Ordinary creature", 1, 1)]);
+        decks[3] = Deck([Body("Other commander", 2, 2)], []);
+        var pilot = new GoldfishStackPilot { UseCardModels = true };
+        pilot.UseTablePolicy();
+        var game = new TableGame(decks, 7, 0, [2, 0, 3, 1], new GoldfishScript { KeepOpeningHand = true }, stackPilot: pilot);
+        game.Run(default, caster =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+
+            var observer = game.Seats[0];
+            var mana = Prepare(observer, hand: 1, land: 2);
+            if (noncore)
+            {
+                Place(observer, 3);
+            }
+            var defender = game.Seats[3];
+            var commander = Place(defender, 0);
+            TableProtection.Grant(defender.Player);
+            Place(caster, 0);
+            caster.Player.Hand.Clear();
+            caster.Player.Hand.AddRange([1, 2]);
+            for (int id = 3; id <= 10; id++)
+            {
+                caster.Player.EnterLand(id);
+            }
+
+            Assert.Equal(GoldfishCastResult.Progress, caster.Player.Policy.CastNext());
+
+            Assert.True(commander.Removed);
+            Assert.Equal(1, caster.SweepersCast);
+            Assert.Equal(0, caster.CounterspellsUsed);
+            Assert.Contains(2, caster.Player.Hand);
+            Assert.Equal(0, observer.CounterspellsUsed);
+            Assert.Contains(1, observer.Player.Hand);
+            Assert.False(mana.Tapped);
         });
     }
 

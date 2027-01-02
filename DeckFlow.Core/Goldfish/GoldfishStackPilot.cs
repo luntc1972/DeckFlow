@@ -472,6 +472,9 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             aim.Controller == seat && aim.Permanent is { } permanent && TableGame.IsCorePermanent(seat, permanent));
         protectsCore |= target.Payload.Model?.Target is { Controller: { } owner, Permanent: { } piece }
             && owner == seat && TableGame.IsCorePermanent(seat, piece);
+        // Overload threatens our nonlands without selecting a target or changing the spell's mana value.
+        bool protectsBoard = target.Payload.Model?.Target.Removal.Kind == TableRemoval.Kind.OpponentsBounce
+            && seat.Player.Board.Any(permanent => !permanent.Land && TableGame.IsCorePermanent(seat, permanent));
         bool defendingSpell = false;
         bool wouldCounterOwnSpell = false;
         if (target.Payload.TargetId != 0 && _stack.TryGet(target.Payload.TargetId, out var defended)
@@ -481,7 +484,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             wouldCounterOwnSpell = !CannotCounter(defended);
         }
         bool protectedSpell = CannotCounter(target);
-        if (target.Payload.Model?.Wins != true && !protectsCore && !defendingSpell
+        if (target.Payload.Model?.Wins != true && !protectsCore && !protectsBoard && !defendingSpell
             && (!TableGame.IsCounterThreat(spell) || _game.OpponentWithHighestThreat(seat) != caster))
         {
             return false;
