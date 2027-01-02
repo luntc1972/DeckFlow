@@ -18,7 +18,8 @@ internal sealed class GoldfishGame : IGoldfishDriver
     internal GoldfishGame(
         GoldfishDeck? deck, PodProfile? profile, int seed, int game, GoldfishStatistics? statistics,
         GoldfishScript? script = null, int rivalDelay = 0, IReadOnlyList<PodProfile>? lineup = null,
-        GoldfishHealthRecorder? health = null, bool playLeftovers = false, GoldfishWipeProbe? wipeProbe = null, GoldfishChooser? chooser = null)
+        GoldfishHealthRecorder? health = null, bool playLeftovers = false, GoldfishWipeProbe? wipeProbe = null, GoldfishChooser? chooser = null,
+        bool useStack = false)
     {
         RivalDelay = rivalDelay;
         Statistics = statistics;
@@ -34,7 +35,9 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
 
         _player = deck is null ? null : new GoldfishPlayer(this, deck, PodRules.Stream(seed, game, PodRules.DeckStream), policy,
-            PodRules.StreamSeed(seed, game, PodRules.ApproximationStream), script, health: health, playLeftovers: playLeftovers, chooser: chooser)
+            PodRules.StreamSeed(seed, game, PodRules.ApproximationStream), script,
+            triggers: useStack ? new GoldfishTriggerQueue(this) : null,
+            health: health, playLeftovers: playLeftovers, chooser: chooser)
         {
             SlotAccess = statistics is { TracksSlotAccess: true } ? statistics : null,
         };
@@ -55,7 +58,8 @@ internal sealed class GoldfishGame : IGoldfishDriver
     internal double Life { get; set; } = PodRules.StartingLife;
     internal Outcome Result { get; set; }
     internal PodArchetype? LosingOpponent { get; private set; }
-    internal bool Finished => Result != Outcome.None;
+    internal string? StackStopReason { get; set; }
+    internal bool Finished => Result != Outcome.None || StackStopReason is not null;
 
     int IGoldfishDriver.Turn => Turn;
     double IGoldfishDriver.Life => Life;
@@ -732,6 +736,10 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
 
         Turn--;
+        if (StackStopReason is not null)
+        {
+            return;
+        }
         _health?.EndGame(Turn, Result);
         Statistics?.AddGame(Result, Turn, Rivals, LosingOpponent);
         _chooser?.Complete();

@@ -27,7 +27,7 @@ internal sealed partial class GoldfishPlayer
 
     private bool QueueEntryListeners(Permanent entering, bool opponent)
     {
-        if (!_models.HasCreatureEntryRules || _triggers is not { HasRoom: true } || Driver.Finished)
+        if (!_models.HasCreatureEntryRules || _triggers is not { CanSubmitEvent: true } || Driver.Finished)
         {
             return false;
         }

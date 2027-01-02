@@ -372,7 +372,7 @@ internal sealed partial class GoldfishPlayer
             queued |= QueueTokenEvents(Trigger.TokenMade, (GoldfishTokenType)index, counts[index]);
             if (_hasAnyTokenEvents)
             {
-                for (int token = 0; token < counts[index] && _triggers?.HasRoom == true; token++)
+                for (int token = 0; token < counts[index] && _triggers?.CanSubmitEvent == true; token++)
                 {
                     QueueTrigger(Trigger.AnyTokenMade);
                     queued = true;
@@ -397,7 +397,7 @@ internal sealed partial class GoldfishPlayer
     {
         if (type == GoldfishTokenType.Clue)
         {
-            for (int index = 0; index < count && _triggers?.HasRoom != false; index++)
+            for (int index = 0; index < count && _triggers?.CanSubmitEvent != false; index++)
             {
                 QueueTrigger(Trigger.ClueSacrificed, tokenType: type);
             }
@@ -534,7 +534,7 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        for (int i = 0; i < count && _triggers?.HasRoom == true; i++)
+        for (int i = 0; i < count && _triggers?.CanSubmitEvent == true; i++)
         {
             QueueTrigger(trigger, tokenType: type);
         }

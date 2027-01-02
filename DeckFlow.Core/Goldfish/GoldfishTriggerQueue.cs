@@ -1,7 +1,7 @@
 namespace DeckFlow.Core.Goldfish;
 
 /// <summary>Queues and resolves simulator triggers within the current turn's event budget.</summary>
-internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDrain = null, GoldfishStackPilot? stackPilot = null)
+internal sealed partial class GoldfishTriggerQueue(bool shared = false, Action? afterDrain = null, GoldfishStackPilot? stackPilot = null)
 {
     internal const int Limit = 1_000;
     /// <summary>Stores a pending effect, its source and controller, and the details of the triggering event.</summary>
@@ -74,6 +74,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             stackPilot.ReserveDrawCosts(payer, ref costs);
             return;
         }
+        _solo?.ReserveDrawCosts(payer, ref costs);
         Reserve(_pending, payer, ref costs);
         if (_deferredCasts is not null)
         {
@@ -84,16 +85,25 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
         {
             foreach (var entry in queue)
             {
-                if (entry.EffectIndex >= 0)
-                {
-                    costs.AddPending(payer, entry.Controller, entry.Captured ?? entry.Source.Card.Effects[entry.EffectIndex], entry.CasterPosition, entry.Source);
-                }
+                ReserveEntry(entry, payer, ref costs);
             }
+        }
+    }
+
+    private static void ReserveEntry(Entry entry, GoldfishPlayer payer, ref GoldfishPlayer.DrawCosts costs)
+    {
+        if (entry.EffectIndex >= 0)
+        {
+            costs.AddPending(payer, entry.Controller, entry.Captured ?? entry.Source.Card.Effects[entry.EffectIndex], entry.CasterPosition, entry.Source);
         }
     }
 
     internal bool HasRoom => _used < Limit;
     internal int RemainingTriggers => stackPilot?.RemainingTriggers ?? Limit - _used;
+    // Mandatory batches must attempt the first excess event so the solo pilot
+    // can report incomplete work. Optional choices still use the exact budget.
+    internal int EventProbeLimit => _solo is null ? RemainingTriggers : _solo.Finished ? 0 : RemainingTriggers + 1;
+    internal bool CanSubmitEvent => _solo is null ? HasRoom : !_solo.Finished;
     internal bool IsResolving => _path >= 0;
 
     /// <summary>Charges a table reaction directly without displacing an already reserved cast trigger.</summary>
@@ -110,13 +120,18 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     }
 
     /// <summary>Resets the trigger budget at the beginning of a turn.</summary>
-    internal void BeginTurn() => _used = 0;
+    internal void BeginTurn()
+    {
+        _used = 0;
+        _solo?.BeginTurn();
+    }
 
     /// <summary>Checks the trigger budget and accounts for an event in solo simulation.</summary>
     internal bool BeginEvent()
     {
         if (!HasRoom)
         {
+            _solo?.ExhaustBudget();
             return false;
         }
 
@@ -171,7 +186,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             return;
         }
 
-        for (int path = _path; path >= 0;)
+        for (int path = _path; _solo is null && path >= 0;)
         {
             Entry ancestor = _paths[path];
             if (source == ancestor.Source && index == ancestor.EffectIndex)
@@ -293,62 +308,78 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             return;
         }
 
+        if (_solo is not null)
+        {
+            _solo.Drain();
+            return;
+        }
+
         while (_pending.TryDequeue(out Entry entry))
         {
             if (entry.Controller.Driver.Finished)
             {
-                if (entry.Chapter is not null)
-                {
-                    entry.Source.Saga!.Complete(entry.Chapter);
-                }
+                Abandon(entry);
                 continue;
             }
 
             _path = _paths.Count;
             _paths.Add(entry);
-            if (entry.Chapter is { } chapter)
-            {
-                entry.Controller.RespondBeforeSagaExpires(entry.Source);
-                entry.Controller.ResolveChapter(entry.Source, chapter, entry.Subject);
-                entry.Source.Saga!.Complete(entry.Chapter);
-                entry.Controller.SacrificeCompletedSagas();
-                continue;
-            }
-            if (entry.DeathReturn is { } death)
-            {
-                entry.Controller.ReturnTapped(death);
-                continue;
-            }
-            if (entry.EntrySearch is { } search)
-            {
-                search.Resolve(entry.Controller);
-                continue;
-            }
-            if (entry.EffectIndex < 0)
-            {
-                var rule = entry.Source.Card.Rules[~entry.EffectIndex];
-                entry.Controller.ResolveRuleAction(entry.Source, rule.Actions[0], 1);
-                continue;
-            }
-
-            var effect = entry.Captured ?? entry.Source.Card.Effects[entry.EffectIndex];
-            if (entry.GraveyardTarget is { } target)
-            {
-                if (effect.Kind == GoldfishCard.EffectKind.ReturnCreatureCard)
-                {
-                    entry.Controller.ReturnCreatureCard(target);
-                }
-                else
-                {
-                    entry.Controller.ResolveRecovery(effect, target);
-                }
-                continue;
-            }
-            GoldfishEffects.ApplyEffect(entry.Controller, effect, entry.Source, entry.Amount, entry.CasterPosition, entry.Subject);
+            ResolveEntry(entry);
         }
 
         _path = -1;
         _paths.Clear();
         afterDrain?.Invoke();
+    }
+
+    private static void Abandon(Entry entry)
+    {
+        if (entry.Chapter is not null)
+        {
+            entry.Source.Saga!.Complete(entry.Chapter);
+        }
+    }
+
+    private static void ResolveEntry(Entry entry)
+    {
+        if (entry.Chapter is { } chapter)
+        {
+            entry.Controller.RespondBeforeSagaExpires(entry.Source);
+            entry.Controller.ResolveChapter(entry.Source, chapter, entry.Subject);
+            entry.Source.Saga!.Complete(entry.Chapter);
+            entry.Controller.SacrificeCompletedSagas();
+            return;
+        }
+        if (entry.DeathReturn is { } death)
+        {
+            entry.Controller.ReturnTapped(death);
+            return;
+        }
+        if (entry.EntrySearch is { } search)
+        {
+            search.Resolve(entry.Controller);
+            return;
+        }
+        if (entry.EffectIndex < 0)
+        {
+            var rule = entry.Source.Card.Rules[~entry.EffectIndex];
+            entry.Controller.ResolveRuleAction(entry.Source, rule.Actions[0], 1);
+            return;
+        }
+
+        var effect = entry.Captured ?? entry.Source.Card.Effects[entry.EffectIndex];
+        if (entry.GraveyardTarget is { } target)
+        {
+            if (effect.Kind == GoldfishCard.EffectKind.ReturnCreatureCard)
+            {
+                entry.Controller.ReturnCreatureCard(target);
+            }
+            else
+            {
+                entry.Controller.ResolveRecovery(effect, target);
+            }
+            return;
+        }
+        GoldfishEffects.ApplyEffect(entry.Controller, effect, entry.Source, entry.Amount, entry.CasterPosition, entry.Subject);
     }
 }

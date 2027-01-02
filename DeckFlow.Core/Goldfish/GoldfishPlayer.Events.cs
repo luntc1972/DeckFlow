@@ -876,7 +876,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Queues eligible death listeners against the battlefield state before removal.</summary>
     internal void QueueCreatureDeaths(IReadOnlyList<Permanent> dying)
     {
-        if (_triggers?.HasRoom != false && !Driver.Finished)
+        if (_triggers?.CanSubmitEvent != false && !Driver.Finished)
         {
             // Queue every listener before anything leaves, including the creatures about to die.
             Comparison<Permanent> byCard = (left, right) => Policy.Compare(left.Id, right.Id);

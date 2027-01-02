@@ -68,7 +68,7 @@ internal sealed partial class GoldfishPlayer
         if (_models.HasLegendaryEntryEvents && entrant is not null
             && (entrant.Card.IsLegendary || entrant.Card.Effects.Any(effect => effect.Trigger == Trigger.SelfOrOtherNontokenLegendaryEnters)))
         {
-            int entries = Math.Min(count, _triggers?.RemainingTriggers ?? 0);
+            int entries = Math.Min(count, _triggers?.EventProbeLimit ?? 0);
             for (int i = 0; i < entries; i++)
             {
                 QueueTrigger(Trigger.SelfOrOtherNontokenLegendaryEnters, entrant, physicalEntries: i < entrants ? 1 : 0);
@@ -78,7 +78,7 @@ internal sealed partial class GoldfishPlayer
         if (_models.HasCreatureOrArtifactEntry && entrant is null or { Creature: true } or { Artifact: true })
         {
             // Resource tokens are artifacts. An artifact creature still causes only one event.
-            int entries = Math.Min(count, _triggers?.RemainingTriggers ?? 0);
+            int entries = Math.Min(count, _triggers?.EventProbeLimit ?? 0);
             for (int i = 0; i < entries; i++)
             {
                 QueueTrigger(Trigger.CreatureOrArtifactEnters, entrant, physicalEntries: i < entrants ? 1 : 0);
@@ -96,7 +96,7 @@ internal sealed partial class GoldfishPlayer
 
     private bool QueueArtifactEntries(int count, int entrants)
     {
-        int entries = Math.Min(count, _triggers?.RemainingTriggers ?? 0);
+        int entries = Math.Min(count, _triggers?.EventProbeLimit ?? 0);
         bool queued = false;
         foreach (var source in Board)
         {
@@ -112,7 +112,7 @@ internal sealed partial class GoldfishPlayer
                     continue;
                 }
                 long repetitions = entries + (long)entrants * AdditionalTriggers(source);
-                for (int j = 0; j < repetitions && _triggers!.RemainingTriggers > 0; j++)
+                for (int j = 0; j < repetitions && _triggers!.EventProbeLimit > 0; j++)
                 {
                     _triggers.EnqueueRule(this, source, i);
                     queued = true;
