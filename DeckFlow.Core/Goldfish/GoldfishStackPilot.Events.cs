@@ -87,6 +87,11 @@ internal sealed partial class GoldfishStackPilot
                 {
                     continue;
                 }
+                if (rule.When == GoldfishRuleEvent.OpponentSearchesLibrary && card.IsCreature
+                    && action is { Action: GoldfishOperation.AddSourceCounters, Counter: GoldfishSourceCounter.Power, Count: > 0, Effect: null })
+                {
+                    continue;
+                }
                 if (rule.When == GoldfishRuleEvent.OpponentDrawsSecondCard
                     && action is { Action: GoldfishOperation.CreateToken, Resource: GoldfishTokenType.Treasure, Effect: null })
                 {

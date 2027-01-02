@@ -1,0 +1,22 @@
+{
+  "card": "Wan Shi Tong, Librarian",
+  "note": "An opponent's library search puts a +1/+1 counter on this creature and draws a card. The X entry ability is unmodeled.",
+  "rules": [
+    {
+      "line": "Whenever an opponent searches their library, put a +1/+1 counter on Wan Shi Tong and draw a card.",
+      "when": "opponentSearchesLibrary",
+      "do": [
+        {
+          "action": "addSourceCounters",
+          "counter": "power",
+          "count": 1
+        },
+        {
+          "action": "draw",
+          "count": 1,
+          "choice": "required"
+        }
+      ]
+    }
+  ]
+}

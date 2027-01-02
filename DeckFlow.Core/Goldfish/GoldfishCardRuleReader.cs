@@ -670,8 +670,9 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             GoldfishRuleEvent.OpponentDrawStep => [GoldfishOperation.Draw],
             GoldfishRuleEvent.CastOrCopyInstantOrSorcery => [GoldfishOperation.Draw, GoldfishOperation.GainLife,
                 GoldfishOperation.CreateToken, GoldfishOperation.DamageOpponent],
-            GoldfishRuleEvent.OpponentSearchesLibrary
-                or GoldfishRuleEvent.OpponentDrawsSecondCard => [GoldfishOperation.Draw, GoldfishOperation.GainLife,
+            GoldfishRuleEvent.OpponentSearchesLibrary => [GoldfishOperation.Draw, GoldfishOperation.GainLife,
+                GoldfishOperation.CreateToken, GoldfishOperation.AddSourceCounters],
+            GoldfishRuleEvent.OpponentDrawsSecondCard => [GoldfishOperation.Draw, GoldfishOperation.GainLife,
                 GoldfishOperation.CreateToken],
             GoldfishRuleEvent.OpponentCastsSpell => [GoldfishOperation.DrawUnlessPaid, GoldfishOperation.DrainCaster,
                 GoldfishOperation.Recruit, GoldfishOperation.Draw, GoldfishOperation.GainLife, GoldfishOperation.CreateToken],
@@ -769,7 +770,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 Fields(item, at, "action", "counter", "count");
                 return new(name, Count: Count(item, "count", at, 100))
                 {
-                    Counter = TypedChoice(item, "counter", at, Enum.GetValues<GoldfishSourceCounter>()),
+                    Counter = TypedChoice<GoldfishSourceCounter>(item, "counter", at, when == GoldfishRuleEvent.OpponentSearchesLibrary
+                        ? [GoldfishSourceCounter.Power] : Enum.GetValues<GoldfishSourceCounter>()),
                 };
             case GoldfishOperation.DamageOpponent:
                 Fields(item, at, "action", "count");

@@ -341,7 +341,9 @@ In table games, `opponentCastsSpell` listens for `any` spell, a `noncreature` sp
 
 ## Opponent searches and draws
 
-These table-only events watch each opponent separately. Omit `controller` and `scope`. Each qualifying permanent on the battlefield gets one reaction. The simulator reserves all listeners before resolving any of them in seat order.
+These table-only events watch each opponent separately. Omit `controller` and `scope`. Each qualifying permanent on the battlefield gets one reaction. The legacy scheduler reserves reactions in seat order until its reaction budget runs out. The stack pilot queues these abilities through its separate stack limits.
+
+[Wan Shi Tong, Librarian](../DeckFlow.Core/Goldfish/CardRules/wan-shi-tong-librarian.json) puts a +1/+1 counter on itself before drawing. Use `{"action":"addSourceCounters","counter":"power","count":1}` on a creature for this search trigger. Removing the original creature prevents the counter while the draw still resolves. Wan Shi Tong’s X entry ability is outside this rule.
 
 [Archivist of Oghma](../DeckFlow.Core/Goldfish/CardRules/archivist-of-oghma.json) responds to an opponent searching their own library in any phase. A failed find counts. Finding multiple cards in one search still counts once. Looking at the top cards, declining a search and shuffling without a search do not count.
 
@@ -807,6 +809,7 @@ Each rule contains a printed `line`, a `when` event and an ordered `do` array. T
 | `castSpell` | `addPowerCounters` | Put `spell` on the rule. Supply `count` from 1 to 100 and `target: "strongestOwnCreature"` on the action. |
 | `enters` | `draw` or `gainLife` | Supply `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |
 | `otherCreatureEnters` | `draw` or `gainLife` | Set `controller` on the rule. Supply exactly one action with `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |
+| `opponentSearchesLibrary` | `addSourceCounters` | Creature source only. Set `counter` to `power` and `count` from 1 to 100. Put this before any final draw. |
 | `opponentSearchesLibrary` or `opponentDrawsSecondCard` | `gainLife`, `createToken` or `draw` | Each action needs `count` from 1 to 100. For tokens set `token` to `treasure` or `food`. Otherwise set `choice` to `required`, `accept` or `decline`. Draw must be last. |
 | `opponentCastsSpell` | `drawUnlessPaid` | Set `scope` to `any`, `noncreature` or `firstNoncreatureEachTurn`. Supply one action with `cost` of 1 through 100 or `"sourcePower"` and `choice` of `required`, `accept` or `decline`. |
 | `castOrCopyInstantOrSorcery` or `opponentCastsSpell` | `draw` or `gainLife` | One action. Supply `count` from 1 to 100 and `choice` of `required`, `accept` or `decline`. |
