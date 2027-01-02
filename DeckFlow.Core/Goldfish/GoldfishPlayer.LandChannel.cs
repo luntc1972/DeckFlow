@@ -164,7 +164,7 @@ internal sealed partial class GoldfishPlayer
         // chooses to search whenever a land with a basic land type remains in the library.
         if (choice.Ability.OfferLandSearch && controller.Loss is null && !Driver.Finished)
         {
-            int replacement = owner.DoctorChoice(owner.Library.ToArray(), card => card.IsLand && card.LandTypes != ManaColor.None);
+            int replacement = owner.ChooseHighestValueCard(owner.Library.ToArray(), card => card.IsLand && card.LandTypes != ManaColor.None);
             if (replacement >= 0)
             {
                 var search = owner.CaptureLibrarySearch();

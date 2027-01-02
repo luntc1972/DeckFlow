@@ -622,6 +622,11 @@ internal sealed partial class GoldfishPlayer
     // Beginning-of-draw-step triggers wait until after the turn-based draw.
     private void DrawForTurn()
     {
+        using var deferred = _models.HasDrawStepEvents ? _triggers!.DeferUntilRuleCompletes() : default;
+        if (_models.HasDrawStepEvents)
+        {
+            QueueTrigger(Trigger.DrawStep);
+        }
         var pending = CaptureRivalReactions(GoldfishRuleEvent.OpponentDrawStep);
         Draw(1);
         pending?.Resolve();
@@ -646,16 +651,12 @@ internal sealed partial class GoldfishPlayer
             }
         }
         Driver.SetMainPhase(true);
-        AdvanceSagaChapters();
+        BeginFirstMain();
         if (Driver.Finished)
         {
             return;
         }
         Driver.AfterDraw();
-        if (_models.HasDoctorModels)
-        {
-            MainDoctor();
-        }
 
         int landPlays = !Driver.Finished && Policy.PlayLand() ? 1 : 0;
         _health?.AfterFirstLand(this);
@@ -1023,7 +1024,8 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Commits a cast from its permitted origin and resolves it if the table does not stop it.</summary>
     internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false,
         bool fromTop = false, Permanent? historicPermission = null, int counterX = 1,
-        GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null, int? selectedX = null, Permanent? ritualVictim = null)
+        GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null, int? selectedX = null, Permanent? ritualVictim = null,
+        Cost? searchReserve = null)
     {
         free |= PlaysFreeFromExile(id);
         if (Driver.Finished || !MayCast(id, fromTop || historicPermission is not null) || Driver.Life <= GoldfishPolicy.LifeLoss(this, id)
@@ -1082,11 +1084,12 @@ internal sealed partial class GoldfishPlayer
         {
             int powerCounters = !free && TableGame.IsCounterDamageSource(spell) ? counterX : 0;
             return models.CastModel(caster, id, stackSpell, free, target, powerCounters,
-                fromTop || historicPermission is not null, historicPermission, graveyardCost: graveyardCost, modeTarget: modeTarget,
+                fromTop || historicPermission is not null, historicPermission, remaining: searchReserve,
+                graveyardCost: graveyardCost, modeTarget: modeTarget,
                 reanimation: reanimation, selectedX: selectedX, ritualVictim: ritualVictim);
         }
 
-        stackSpell = AnnounceCast(stackSpell, free);
+        stackSpell = AnnounceCast(stackSpell, free, searchReserve);
         int charge = SunburstCharge(spell, free);
         using var castScope = Driver.DeferCastTriggers();
         if (fromTop || historicPermission is not null)
@@ -1094,12 +1097,12 @@ internal sealed partial class GoldfishPlayer
             TakeTopForPlay(historicPermission);
         }
 
-        int sweepX = TakeFromOrigin(id, graveyardCost: graveyardCost, modeTarget: modeTarget,
+        int sweepX = TakeFromOrigin(id, searchReserve, graveyardCost: graveyardCost, modeTarget: modeTarget,
             reanimation: reanimation, playerTarget: playerTarget, selectedX: selectedX, ritualVictim: ritualVictim,
             interaction: target, announced: stackSpell);
         if (historicPermission is not null)
         {
-            MakeTokens(GoldfishTokenType.Food, 1);
+            ResolveTriggers();
         }
 
         bool outlet = Driver is TableGame.Seat && TableGame.IsCounterDamageSource(spell);
@@ -1135,7 +1138,12 @@ internal sealed partial class GoldfishPlayer
         GraveyardTarget? reanimation = null, int? playerTarget = null, Permanent? ritualVictim = null,
         TableRemoval.Target interaction = default, GoldfishCard? announced = null)
     {
-        int sweepX = selectedX ?? ChooseSweepX(id);
+        int sweepX = announced?.ChosenSearchX ?? selectedX ?? ChooseSweepX(id);
+        if (announced?.ChosenSearchX is > 0
+            && !Mana.Pay(new Cost { Generic = sweepX }, reserve: pending, unavailable: unavailable))
+        {
+            throw new InvalidOperationException("The committed search must retain its announced mana payment.");
+        }
         // Snapshot before cast triggers or responses can announce another spell. Departed seats still count.
         int priorCasts = Driver is TableGame.Seat caster ? caster.Game.SpellsCastThisTurn : SpellsCastThisTurn;
         if (Card(id).SpellMode is { SacrificeCreature: true }
@@ -1191,7 +1199,10 @@ internal sealed partial class GoldfishPlayer
             PayManaModelCost(id, ritualVictim);
         }
         using var pendingDraws = interaction.IsModal ? default : ReserveResolution(card);
-        PaySweepCost(card, sweepX);
+        if (card.VariableSweep is not null)
+        {
+            PaySweepCost(card, sweepX);
+        }
         if (card.SpellMode is { SacrificeCreature: true })
         {
             Remove(modeTarget!);
@@ -1203,22 +1214,16 @@ internal sealed partial class GoldfishPlayer
             Trigger trigger = card.IsCreature ? Trigger.CreatureCast
                 : (types & CardType.Spacecraft) != 0 ? Trigger.CreatureOrSpacecraftCast
                 : instantOrSorcery ? Trigger.InstantOrSorceryCast : Trigger.NoncreatureCast;
+            QueueTrigger(trigger);
             if (_hasLegendaryCastEvents && card.IsLegendary && !card.IsLand)
             {
-                QueueTrigger(trigger);
                 QueueTrigger(Trigger.LegendarySpellCast);
-                ResolveTriggers();
             }
-            else
-            {
-                Fire(trigger);
-            }
-
             if (_hasHistoricCastEvents && card.IsHistoric)
             {
-                Fire(Trigger.HistoricCastOnceEachTurn);
+                QueueTrigger(Trigger.HistoricCast);
             }
-
+            ResolveTriggers();
             return sweepX;
         }
 
@@ -1332,7 +1337,7 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        if (permanent is { Creature: false } && QueuePermanentEntries(permanent))
+        if (permanent is { Creature: false } && (QueuePermanentEntries(permanent) || permanent.Saga is not null))
         {
             ResolveTriggers();
         }
@@ -1358,7 +1363,11 @@ internal sealed partial class GoldfishPlayer
         {
             GoldfishEffects.Apply(this, card, Trigger.Resolution, permanent, free: free, entryCount: entryCount);
         }
-        if (queueEntryEffects || !_models.HasDoctorModels || !TryDoctorSearch(id, free))
+        if (card.VariableSearch is { } search)
+        {
+            ResolveVariableSearch(search, free ? 0 : sweepX);
+        }
+        else
         {
             ResolveEntrySearch(card, permanent, entryCount, free, queueEntryEffects);
         }
@@ -1718,18 +1727,33 @@ internal sealed partial class GoldfishPlayer
             return null;
         }
 
-        return Board.Find(permanent => permanent.LastHistoricPlayTurn != Driver.Turn
-            && permanent.Card.Effects.Any(effect => effect.Kind == EffectKind.HistoricFromTop && permanent.IsActive(effect)));
+        return Board.Find(permanent => !permanent.Removed && !permanent.Land && permanent.LastHistoricPlayTurn != Driver.Turn
+            && HistoricPermissionIndex(permanent) >= 0);
     }
 
-    /// <summary>Consumes the top-card permission, plays the land, and grants Food for historic play.</summary>
+    private static int HistoricPermissionIndex(Permanent source)
+    {
+        var effects = source.Card.Effects;
+        for (int index = 0; index < effects.Count; index++)
+        {
+            var effect = effects[index];
+            if (effect is { Kind: EffectKind.HistoricFromTop, Trigger: Trigger.Continuous, TokenType: not null }
+                && source.IsActive(effect))
+            {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>Consumes the top-card permission and plays the land before resolving its linked trigger.</summary>
     internal void PlayLandFromTop(int id, Permanent? historicPermission)
     {
         TakeTopForPlay(historicPermission);
         EnterLand(id);
         if (historicPermission is not null)
         {
-            MakeTokens(GoldfishTokenType.Food, 1);
+            ResolveTriggers();
         }
     }
 
@@ -1740,6 +1764,8 @@ internal sealed partial class GoldfishPlayer
         if (historicPermission is not null)
         {
             historicPermission.LastHistoricPlayTurn = Driver.Turn;
+            // Capture the reflexive trigger now. It survives both removal of the grant and a countered spell.
+            _triggers!.Enqueue(this, historicPermission, HistoricPermissionIndex(historicPermission), null, 0);
         }
     }
 

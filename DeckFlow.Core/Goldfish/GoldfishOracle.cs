@@ -69,8 +69,6 @@ internal static class GoldfishOracle
         $@"^(?:it|that card|the card) (?<where>into your hand|on top(?: of your library)?|{ToBattlefield})(?:,? then shuffle)?$");
     private static readonly Regex TargetCharge = Pattern(
         $@"^put (?<count>{Number}) charge counters? on target (?:spacecraft|artifact)$");
-    private static readonly Regex HistoricFromTop = Pattern(
-        @"^(?:would you like a\.\.\.\? — )?once each turn, you may play a historic land or cast a historic spell from the top of your library\. When you do, create a Food token\.?$");
     private static readonly Regex HistoricInvestigation = Pattern(
         @"^whenever you cast a historic spell, investigate\. This ability triggers only once each turn\.?$");
     private static readonly Regex SourceCounter = Pattern($@"^put (?<count>{Number}) \+1/\+1 counters? on (?<target>.+)$");
@@ -277,28 +275,6 @@ internal static class GoldfishOracle
             {
                 effects.Add(new Effect(EffectKind.SpellsCostLess, timing, discount)
                 { SpellFilter = GoldfishSpellFilter.InstantOrSorcery, MinimumCharge = charge });
-                indexes.Add(lineIndex);
-                reads.Add(lineIndex, [(0, text.Length)]);
-                continue;
-            }
-
-            if (timing == Trigger.Continuous && HistoricFromTop.IsMatch(text))
-            {
-                effects.Add(new Effect(EffectKind.HistoricFromTop, timing, 1) { MinimumCharge = charge });
-                indexes.Add(lineIndex);
-                reads.Add(lineIndex, [(0, text.Length)]);
-                continue;
-            }
-
-            bool grantFlying = text.Equals("Other artifact creatures you control have flying.", StringComparison.OrdinalIgnoreCase);
-            bool animateArtifacts = text.Equals(
-                "Each noncreature artifact you control becomes a 4/4 artifact creature until end of turn.", StringComparison.OrdinalIgnoreCase);
-            if (timing == Trigger.Resolution && (grantFlying || animateArtifacts))
-            {
-                var artifactCombat = grantFlying
-                    ? new Effect(EffectKind.GrantArtifactFlying, Trigger.Continuous, 0)
-                    : new Effect(EffectKind.AnimateArtifacts, Trigger.Resolution, 4);
-                effects.Add(artifactCombat with { MinimumCharge = charge });
                 indexes.Add(lineIndex);
                 reads.Add(lineIndex, [(0, text.Length)]);
                 continue;
@@ -542,7 +518,7 @@ internal static class GoldfishOracle
                 continue;
             }
 
-            if (permanent && (HistoricFromTop.IsMatch(ability) || rules.StackAbilities.TryDiscount(ability, out _)))
+            if (permanent && rules.StackAbilities.TryDiscount(ability, out _))
             {
                 yield return (Trigger.Continuous, ability, charge, lineIndex, false);
                 continue;

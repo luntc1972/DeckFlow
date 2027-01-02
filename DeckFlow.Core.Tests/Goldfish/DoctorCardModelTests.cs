@@ -12,7 +12,7 @@ public sealed class DoctorCardModelTests
     [Fact]
     public void Resolve_SpotAndLegendaryEntries_MakesFoodForEachLegend()
     {
-        Play([Creature("Spot, Felis catus", 2) with { IsLegendary = true },
+        Play([GoldfishDoctorEntryTests.ReadSpot(),
             Creature("Friend", 3) with { IsLegendary = true }, Creature("Visitor", 1)], player =>
         {
             player.Resolve(1);
@@ -26,13 +26,13 @@ public sealed class DoctorCardModelTests
     [Fact]
     public void Activate_OkoTwiceInOneTurn_MakesOneFood()
     {
-        Play([Spell("Oko, Thief of Crowns", 3) with { IsPermanent = true }], player =>
+        Play([GoldfishDoctorPermissionTests.PrintedOko], player =>
         {
             player.Resolve(1);
             player.Policy.Activate();
             player.Policy.Activate();
             Assert.Equal(1, player.TokenCount(GoldfishTokenType.Food));
-            Assert.Equal(2, player.Board[0].LoyaltyCounters);
+            Assert.Equal(6, player.Board[0].LoyaltyCounters);
         });
     }
 

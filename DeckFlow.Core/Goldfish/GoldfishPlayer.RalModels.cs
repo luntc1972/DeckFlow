@@ -185,6 +185,11 @@ internal sealed partial class GoldfishPlayer
             }
             return;
         }
+        if (card.VariableSearch is { } search)
+        {
+            ResolveVariableSearch(search, sweepX);
+            return;
+        }
         if (card.VariableSweep is not null)
         {
             ResolveVariableSweep(card, sweepX);

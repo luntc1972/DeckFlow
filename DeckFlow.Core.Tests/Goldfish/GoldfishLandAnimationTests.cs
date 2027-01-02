@@ -113,7 +113,7 @@ public sealed class GoldfishLandAnimationTests
     [Fact]
     public void EndTurnState_TemporaryHasteOnAnimatedLand_RestoresOriginalLand()
     {
-        var player = Open(GoldfishCardRules.Default, Land with { Name = Nexus }, Spell("Finale of Devastation", 2), Creature("Scout", 2));
+        var player = Open(GoldfishCardRules.Default, Land with { Name = Nexus }, GoldfishDoctorSupportTests.ReadFinale(), Creature("Scout", 2));
         var land = Place(player, turn: player.Driver.Turn);
         var original = land.Card;
         var choice = new GoldfishPlayer.LandActivationChoice(land, land.Card.LandActivation!, null, null);
@@ -125,9 +125,9 @@ public sealed class GoldfishLandAnimationTests
         player.Resolve(3);
         var scout = Assert.Single(player.Board, p => p.Id == 3);
         Assert.False(player.Ready(scout));
-        Assert.True(player.Hand.Remove(2));
-        player.Mana.Float(new Mana(ManaColor.Colorless, 10));
-        player.Resolve(2);
+        player.Mana.Float(new Mana(ManaColor.Green, 12));
+        Assert.True(player.Mana.Pay(player.CostToPay(2, out int tax), tax));
+        Assert.True(player.Cast(2));
         Assert.True(player.Ready(land));
         Assert.True(player.Ready(scout));
 

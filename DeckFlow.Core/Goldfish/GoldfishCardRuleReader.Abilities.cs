@@ -14,10 +14,11 @@ internal sealed partial class GoldfishCardRuleReader
             Error(at + ".line", "expected one nonempty, trimmed Oracle line");
         }
 
-        CardType required = Text(item, "requires", at, "artifact", "creature", "artifactCreature", "artifactEquipment", "enchantment", "enchantmentCreature", "spacecraft", "instant") switch
+        CardType required = Text(item, "requires", at, "artifact", "creature", "artifactCreature", "artifactEquipment", "enchantment", "enchantmentCreature", "spacecraft", "instant", "sorcery") switch
         {
             "enchantmentCreature" => CardType.Enchantment | CardType.Creature,
             "instant" => CardType.Instant,
+            "sorcery" => CardType.Sorcery,
             "spacecraft" => CardType.Artifact | CardType.Spacecraft,
             "enchantment" => CardType.Enchantment,
             "artifactEquipment" => CardType.Artifact | CardType.Equipment,
@@ -35,6 +36,15 @@ internal sealed partial class GoldfishCardRuleReader
                 Error(at + ".requires", "expected a permanent source");
             }
             return RewardAbility(item, at, line, required, when, kind);
+        }
+        if (when is "selfOrOtherNontokenLegendaryEnters" or "firstMain" or "historicCast"
+            || kind is "grantFlying" or "animate")
+        {
+            return PermanentAbility(item, at, card, line, required, when, kind);
+        }
+        if (required == CardType.Sorcery || kind is "drawThenPayOrTop" or "drawThenTop" or "reorderLibrary")
+        {
+            return LibraryAbility(item, at, line, required, when, kind);
         }
         if (kind is "replaceTokens" or "addFoodToTokenCreation" or "chooseResource" or "chooseClueFoodTreasure" or "noncreatureTokenPump")
         {
@@ -62,6 +72,20 @@ internal sealed partial class GoldfishCardRuleReader
             {
                 ExileLine = exileSelf == true ? $"Exile {card}." : null,
             });
+        }
+        if (when == "continuous" && kind == "historicFromTop")
+        {
+            Fields(item, at, "line", "requires", "when", "kind", "token", "count");
+            var token = TypedChoice(item, "token", at, Enum.GetValues<GoldfishTokenType>());
+            int count = Count(item, "count", at, 10);
+            const string permission = "Once each turn, you may play a historic land or cast a historic spell from the top of your library. When you do, create ";
+            int label = line.IndexOf(" — ", StringComparison.Ordinal);
+            string text = label > 0 ? line[(label + 3)..] : line;
+            if (text != permission + CountedPhrase(count, token + " token") + ".")
+            {
+                Error(at + ".line", "expected the historic play permission and matching token reward");
+            }
+            return new(line, required, new Effect(EffectKind.HistoricFromTop, Trigger.Continuous, count) { TokenType = token });
         }
         if (when is "endStep" or "eachEndStep" && kind == "damageEachOpponent")
         {

@@ -36,7 +36,7 @@ internal sealed partial class GoldfishPlayer
 
     private void Transmute(int id, double manaValue, GoldfishCard.Cost cost)
     {
-        int target = DoctorChoice(Library.ToArray(), card => card.ManaValue == manaValue);
+        int target = ChooseHighestValueCard(Library.ToArray(), card => card.ManaValue == manaValue);
         if (target < 0 || !Mana.Pay(cost, reserve: Policy.TableReserve(excluded: id)))
         {
             return;

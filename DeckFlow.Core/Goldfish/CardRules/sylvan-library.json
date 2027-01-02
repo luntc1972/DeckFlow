@@ -1,0 +1,16 @@
+{
+  "card": "Sylvan Library",
+  "note": "After the turn draw, may draw two extra cards and pay life to keep either or both above the life reserve.",
+  "abilities": [
+    {
+      "line": "At the beginning of your draw step, you may draw two additional cards. If you do, choose two cards in your hand drawn this turn. For each of those cards, pay 4 life or put the card on top of your library.",
+      "requires": "enchantment",
+      "when": "drawStep",
+      "kind": "drawThenPayOrTop",
+      "count": 2,
+      "lifePerCard": 4,
+      "reserve": 8,
+      "policy": "keepBestExtra"
+    }
+  ]
+}

@@ -760,6 +760,20 @@ Use `spellMode` with both printed lines and a matching supported template. [Diab
 
 [Black Market Connections](../DeckFlow.Core/Goldfish/CardRules/black-market-connections.json) uses `chooseLifeModes` at `firstMain`. The pilot chooses Treasure even at one life. It reserves the mandatory loss across all such sources before adding draws that leave more than one life. It omits the Shapeshifter. [Blind Obedience](../DeckFlow.Core/Goldfish/CardRules/blind-obedience.json) makes opposing artifacts and creatures enter tapped, including tokens. Its separate `payForDrain` trigger offers the hybrid payment on resolution.
 
+## Historic plays, library choices and token effects
+
+| Example | Rule and pilot choice |
+| --- | --- |
+| [The Fourth Doctor](../DeckFlow.Core/Goldfish/CardRules/the-fourth-doctor.json) | `historicFromTop` permits one historic play from the top each turn and queues a Food trigger for using that permission. Countering the spell leaves the trigger intact. |
+| [Teshar](../DeckFlow.Core/Goldfish/CardRules/teshar-ancestors-apostle.json) | `historicCast` targets a creature card of mana value three or less in the graveyard. Prefer a combo piece, then mana value. |
+| [Finale of Devastation](../DeckFlow.Core/Goldfish/CardRules/finale-of-devastation.json) and [Nature's Rhythm](../DeckFlow.Core/Goldfish/CardRules/natures-rhythm.json) | `searchToBattlefield` announces X using spare mana, up to 100. Only Finale includes the graveyard and grants +X/+X and haste at X of ten or more. Harmonize remains unsupported. |
+| [Sensei's Divining Top](../DeckFlow.Core/Goldfish/CardRules/senseis-divining-top.json) | Pay one to reorder the top three once per turn. The pilot uses the tap ability to draw a combo piece and put Top on the library. |
+| [Sylvan Library](../DeckFlow.Core/Goldfish/CardRules/sylvan-library.json) | `drawThenPayOrTop` keeps the best extra cards using an eight-life reserve. It includes known draw-trigger losses even for cards that go back on top. |
+| [Seven of Nine](../DeckFlow.Core/Goldfish/CardRules/seven-of-nine-unassimilated.json) and [Jadzia Dax](../DeckFlow.Core/Goldfish/CardRules/jadzia-dax-living-legacy.json) | `firstMain` supports drawing then conditionally discarding, or adding a counter then getting mana for all counters. Their activated abilities remain unsupported. |
+| [Spot](../DeckFlow.Core/Goldfish/CardRules/spot-felis-catus.json) and [Oko](../DeckFlow.Core/Goldfish/CardRules/oko-thief-of-crowns.json) | Spot makes Food on its own entry or another nontoken legendary entry. Oko makes Food with +2. Other activated abilities remain unsupported. |
+| [City of Death](../DeckFlow.Core/Goldfish/CardRules/city-of-death.json) | The first chapter creates Treasure. Later chapters copy a scaling creature token or an artifact resource token. |
+| [Cyberdrive Awakener](../DeckFlow.Core/Goldfish/CardRules/cyberdrive-awakener.json) | Other artifact creatures gain flying. Entry makes noncreature artifacts 4/4 creatures until end of turn. |
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

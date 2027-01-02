@@ -256,13 +256,13 @@ public sealed class GoldfishStackTableTests
         }
     }
 
-    /// <summary>The scripted scheduler must reject unsupported generic and native effects before dealing.</summary>
+    /// <summary>The scripted scheduler must reject unsupported generic effects and mana abilities before dealing.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void CreateGame_UnsupportedAbility_RejectsEntireDeckBeforePlay(bool native)
+    public void CreateGame_UnsupportedAbility_RejectsEntireDeckBeforePlay(bool manaSource)
     {
-        var card = native ? Creature("Spot, Felis catus", 1)
+        var card = manaSource ? Creature("Mana source", 1) with { PermanentMana = new Mana(ManaColor.Blue, 1) }
             : Creature("Draw watcher", 1, new Effect(EffectKind.Draw, Trigger.OpponentCastsSpell, 1));
         var pilot = Pilot();
 

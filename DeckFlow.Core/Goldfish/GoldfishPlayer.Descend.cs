@@ -14,7 +14,7 @@ internal sealed partial class GoldfishPlayer
 
     private GraveyardTarget? ChooseGraveyardTarget(Func<GoldfishCard, bool> eligible)
     {
-        int id = DoctorChoice(Graveyard, eligible);
+        int id = ChooseHighestValueCard(Graveyard, eligible);
         if (id < 0)
         {
             return null;
@@ -47,7 +47,7 @@ internal sealed partial class GoldfishPlayer
         {
             return false;
         }
-        var target = ChooseGraveyardTarget(card => MatchesRecoveryTarget(card, effect.RecoveryTarget));
+        var target = ChooseRecoveryTarget(effect);
         if (target is null || Driver.Finished || source.Removed || !Board.Contains(source)
             || !source.IsActive(effect) || !source.Card.Effects.Contains(effect))
         {
@@ -68,15 +68,29 @@ internal sealed partial class GoldfishPlayer
         return true;
     }
 
+    internal GraveyardTarget? ChooseRecoveryTarget(Effect effect) =>
+        ChooseGraveyardTarget(card => CanRecover(card, effect));
+
+    private static bool CanRecover(GoldfishCard card, Effect effect) =>
+        MatchesRecoveryTarget(card, effect.RecoveryTarget)
+        && (effect.MaximumTargetManaValue == 0 || card.ManaValue <= effect.MaximumTargetManaValue);
+
     /// <summary>Returning the same card slot to the graveyard does not restore the old target.</summary>
     internal bool ResolveRecovery(Effect effect, GraveyardTarget target)
     {
-        if (!IsCurrentGraveyardTarget(target) || !MatchesRecoveryTarget(Card(target.CardId), effect.RecoveryTarget)
+        if (!IsCurrentGraveyardTarget(target) || !CanRecover(Card(target.CardId), effect)
             || !TakeFromGraveyard(target.CardId))
         {
             return false;
         }
-        Hand.Add(target.CardId);
+        if (effect.Kind == EffectKind.GraveyardToBattlefield)
+        {
+            Resolve(target.CardId);
+        }
+        else
+        {
+            Hand.Add(target.CardId);
+        }
         return true;
     }
 
@@ -132,7 +146,7 @@ internal sealed partial class GoldfishPlayer
     private bool TracksGraveyard => _models.HasReanimation || _models.HasGraveyardCasting || _models.HasMilledCardPermission
         || _models.HasDeathReturn || _models.HasGraveyardShuffle || _models.HasGraveyardRecovery || _models.HasActivatedSacrifice
         || HasManaModels || HasCounterDamage || _models.HasLandModels || _tracksDescend
-        || _models.TransmuteSources.Count > 0 || _models.HasDoctorModels || _models.HasSpockModels
+        || _models.TransmuteSources.Count > 0 || _models.HasSpockModels
         || _models.HasRalModels || _models.HasCounselModels || _models.HasHandExchange || _models.HasVariableSweeps || Driver is TableGame.Seat { Game.StackPilot: not null };
 
     /// <summary>Commanders can trigger the move before the command-zone choice, but never stay in this graveyard.</summary>

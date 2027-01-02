@@ -1,0 +1,13 @@
+{
+  "card": "Spot, Felis catus",
+  "note": "Creates Food when this creature or another nontoken legendary permanent enters. The activated artifact destruction is not modeled.",
+  "abilities": [
+    {
+      "line": "Whenever Spot or another nontoken legendary permanent you control enters, create a Food token.",
+      "requires": "creature",
+      "when": "selfOrOtherNontokenLegendaryEnters",
+      "kind": "food",
+      "count": 1
+    }
+  ]
+}

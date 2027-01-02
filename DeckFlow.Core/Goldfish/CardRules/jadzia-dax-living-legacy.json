@@ -1,0 +1,20 @@
+{
+  "card": "Jadzia Dax, Living Legacy",
+  "note": "Adds a +1/+1 counter and produces green mana for all its counters at the first main phase. The discard activation is not modeled.",
+  "abilities": [
+    {
+      "line": "At the beginning of your first main phase, put a +1/+1 counter on Jadzia Dax, then add an amount of {G} equal to the number of counters on her.",
+      "requires": "creature",
+      "when": "firstMain",
+      "kind": "addCounters",
+      "count": 1,
+      "counter": "+1/+1",
+      "to": "self",
+      "then": {
+        "kind": "mana",
+        "color": "green",
+        "amount": "counterCount"
+      }
+    }
+  ]
+}

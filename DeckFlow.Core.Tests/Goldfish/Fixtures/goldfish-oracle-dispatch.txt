@@ -5,7 +5,7 @@ GoldfishCardProfiler.Lines.cs	sentence.Equals("You may look at the top card of y
 GoldfishCardProfiler.Saga.cs	if (line.Length == "{T}: Add {C}.".Length && line.StartsWith("{T}: Add {", StringComparison.Ordinal)
 GoldfishCardProfiler.Saga.cs	&& line.EndsWith("}.", StringComparison.Ordinal))
 GoldfishCardProfiler.Saga.cs	&& !raw.Any(line => line.StartsWith("Read ahead", StringComparison.OrdinalIgnoreCase))
-GoldfishCardProfiler.Saga.cs	&& raw.Count(line => line.Contains(" — ", StringComparison.Ordinal)) == saga.Chapters.Count;
+GoldfishCardProfiler.Saga.cs	&& raw.Count(line => line.Contains(" — ", StringComparison.Ordinal)) == saga.Chapters.Select(chapter => chapter.Line).Distinct().Count();
 GoldfishCardProfiler.cs	internal const string TappedEntryLine = "Creatures your opponents control enter tapped.";
 GoldfishCardProfiler.cs	.Where(line => !line.Contains('.') && !line.Contains(':') && line.Length <= 80));
 GoldfishCardProfiler.cs	&& !(text.StartsWith("Choose one —", StringComparison.Ordinal)
@@ -49,6 +49,7 @@ GoldfishCardRuleReader.Loyalty.cs	|| !line.StartsWith($"{(cost > 0 ? "+" : "")}{
 GoldfishCardRuleReader.Loyalty.cs	if (!line.EndsWith(": Add " + string.Concat(Enumerable.Repeat("{" + symbol + "}", count)) + ".", StringComparison.Ordinal))
 GoldfishCardRuleReader.Loyalty.cs	if (!line.Contains($": Draw {Cards(count)}. Then ", StringComparison.Ordinal))
 GoldfishCardRuleReader.Loyalty.cs	if (!line.Contains(": Surveil 1.", StringComparison.Ordinal))
+GoldfishCardRuleReader.PermanentAbilities.cs	if (!line.StartsWith(start, StringComparison.Ordinal) || line[start.Length..] is not ("it." or "her." or "him." or "them."))
 GoldfishCardRuleReader.Reanimation.cs	if (!attached || !text.EndsWith($"-{reduction}/-0.", StringComparison.Ordinal))
 GoldfishCardRuleReader.Rewards.cs	string subject = affected switch
 GoldfishCardRuleReader.Rewards.cs	{
@@ -91,9 +92,6 @@ GoldfishCounterEngineCards.cs	if (grant.Removed || !grant.Card.OracleText.Contai
 GoldfishEffects.cs	ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack)
 GoldfishEffects.cs	|| (ability == Trigger.EntersAndUpkeep && trigger == Trigger.TurnStart);
 GoldfishOracle.cs	if (text.StartsWith("if ", StringComparison.OrdinalIgnoreCase))
-GoldfishOracle.cs	bool grantFlying = text.Equals("Other artifact creatures you control have flying.", StringComparison.OrdinalIgnoreCase);
-GoldfishOracle.cs	bool animateArtifacts = text.Equals(
-GoldfishOracle.cs	"Each noncreature artifact you control becomes a 4/4 artifact creature until end of turn.", StringComparison.OrdinalIgnoreCase);
 GoldfishOracle.cs	if (text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
 GoldfishOracle.cs	|| text.Equals("proliferate", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	EffectKind kind = text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
@@ -164,10 +162,6 @@ GoldfishOracle.cs	};
 GoldfishPlayer.Counsel.cs	if (cost.Symbols.Count > 0 && ControlsCounsel("K'rrik, Son of Yawgmoth"))
 GoldfishPlayer.Discard.cs	&& (!ability.ActivationTaps || (!source.Tapped && Ready(source) && !unavailable.Contains(source.Id)));
 GoldfishPlayer.Discard.cs	if (!Board.Contains(source) || !source.Card.Effects.Contains(ability) || !Hand.Contains(id)
-GoldfishPlayer.Doctor.cs	private const string DoctorSpot = "Spot, Felis catus";
-GoldfishPlayer.Doctor.cs	if (legend && permanent.Id >= 0 && ControlsDoctorCard(DoctorSpot))
-GoldfishPlayer.Doctor.cs	if (!Card(id).IsHistoric || !ControlsDoctorCard("Teshar, Ancestor's Apostle"))
-GoldfishPlayer.Doctor.cs	if (ControlsDoctorCard("Sylvan Library"))
 GoldfishPlayer.LandActivations.cs	bool eligible = ability.Target switch
 GoldfishPlayer.LandActivations.cs	{
 GoldfishPlayer.LandActivations.cs	GoldfishLandTarget.Creature => piece.Creature,

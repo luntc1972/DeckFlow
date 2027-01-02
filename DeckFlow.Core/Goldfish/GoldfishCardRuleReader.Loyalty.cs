@@ -42,6 +42,7 @@ internal sealed partial class GoldfishCardRuleReader
         int toughness = 0;
         ManaColor color = ManaColor.None;
         string? subtype = null;
+        GoldfishTokenType? token = null;
         switch (action)
         {
             case Operation.SearchLibrary:
@@ -71,6 +72,12 @@ internal sealed partial class GoldfishCardRuleReader
                 {
                     Error(at + ".line", "expected the configured amount of mana in the printed color");
                 }
+                break;
+            case Operation.CreateToken:
+                Fields(item, at, [.. common, "token", "count"]);
+                token = TypedChoice(item, "token", at, Enum.GetValues<GoldfishTokenType>());
+                count = Count(item, "count", at, 10);
+                CheckBody($"Create {CountedPhrase(count, token.Value + " token")}.");
                 break;
             case Operation.CreateCreatureToken:
             case Operation.CreateProwessToken:
@@ -155,6 +162,7 @@ internal sealed partial class GoldfishCardRuleReader
 
         return new(line, cost, action, count, discard, color, subtype, power, toughness, keep, maxHand, Require: require, TeamCounters: team)
         {
+            Token = token,
             Find = find,
             MaximumManaValue = maximum,
             Target = target,
@@ -191,10 +199,12 @@ internal sealed partial class GoldfishCardRuleReader
             }
         }
 
-        static string Cards(int number)
-        {
-            string[] words = ["", "a", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-            return words[number] + (number == 1 ? " card" : " cards");
-        }
+        static string Cards(int number) => CountedPhrase(number, "card");
+    }
+
+    private static string CountedPhrase(int number, string noun)
+    {
+        string[] words = ["", "a", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+        return words[number] + " " + noun + (number == 1 ? "" : "s");
     }
 }

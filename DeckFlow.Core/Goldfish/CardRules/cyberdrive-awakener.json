@@ -1,0 +1,23 @@
+{
+  "card": "Cyberdrive Awakener",
+  "note": "Other artifact creatures have flying. Animates noncreature artifacts as 4/4 creatures until end of turn.",
+  "abilities": [
+    {
+      "line": "Other artifact creatures you control have flying.",
+      "requires": "artifactCreature",
+      "when": "continuous",
+      "kind": "grantFlying",
+      "to": "otherArtifactCreatures"
+    },
+    {
+      "line": "When this creature enters, each noncreature artifact you control becomes a 4/4 artifact creature until end of turn.",
+      "requires": "artifactCreature",
+      "when": "selfEnters",
+      "kind": "animate",
+      "objects": "noncreatureArtifacts",
+      "power": 4,
+      "toughness": 4,
+      "until": "endOfTurn"
+    }
+  ]
+}

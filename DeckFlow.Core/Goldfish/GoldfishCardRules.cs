@@ -500,7 +500,7 @@ public sealed partial class GoldfishCardRules
         }
         if (card.IsLand && (definition.Saga is not null || Default.HasSagaDefinition(card.Name)))
         {
-            var saga = !definition.Local && definition.Enabled ? definition.Saga : null;
+            var saga = !definition.Local && definition.Enabled && definition.Saga is { Land: true } ? definition.Saga : null;
             return card with { LandMana = default, Saga = saga, IsSaga = saga is not null || card.IsSaga };
         }
         if (definition.Local || !definition.Enabled)
@@ -745,6 +745,11 @@ public sealed partial class GoldfishCardRules
             return false;
         }
         var abilities = definition.Enabled ? definition.PrintedAbilities : Default._cards.GetValueOrDefault(name)?.PrintedAbilities;
+        var saga = definition.Enabled ? definition.Saga : Default._cards.GetValueOrDefault(name)?.Saga;
+        if (saga is { Land: false } && saga.Chapters.Any(chapter => chapter.Line == line))
+        {
+            return true;
+        }
         return abilities?.Any(a => (a.WordingPrefix is { } prefix && line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             || (a.FollowingLines is not null && line.StartsWith("• ", StringComparison.Ordinal))) == true;
     }
@@ -1375,7 +1380,7 @@ public sealed partial class GoldfishCardRules
             foreach (var candidate in modes)
             {
                 int[] matching = Enumerable.Range(0, raw.Length)
-                    .Where(i => GoldfishLoyaltyMode.Normalize(raw[i]) == candidate.Line).ToArray();
+                    .Where(i => candidate.MatchesLine(raw[i])).ToArray();
                 if (card.IsPlaneswalker && !card.IsLand && !GoldfishRuleOwnership.HasExclusiveModel(card)
                     && matching is [int index] && index < frontCount
                     && GoldfishCardProfiler.RuleLine(raw[index]) == GoldfishCardProfiler.RuleLine(lines[index].Text)

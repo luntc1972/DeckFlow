@@ -8,6 +8,7 @@ internal sealed record GoldfishLoyaltyMode(string Line, int Cost, GoldfishLoyalt
     int Power = 0, int Toughness = 0, int KeepLoyalty = 0, int? MaxHand = null, int LineIndex = -1,
     GoldfishLoyaltyMode.Requirement Require = GoldfishLoyaltyMode.Requirement.None, bool TeamCounters = false)
 {
+    internal GoldfishTokenType? Token { get; init; }
     internal GoldfishCardFilter? Find { get; init; }
     internal int? MaximumManaValue { get; init; }
     internal GoldfishCardFilter? Target { get; init; }
@@ -35,10 +36,18 @@ internal sealed record GoldfishLoyaltyMode(string Line, int Cost, GoldfishLoyalt
         SurveilToHand,
         Draw,
         CreateCreatureToken,
+        CreateToken,
         Scry,
         CopyNextInstantOrSorcery,
         SearchLibrary,
         Untap,
+    }
+
+    internal bool MatchesLine(string raw)
+    {
+        string printed = Normalize(raw);
+        return printed == Line || (Kind == Action.CreateToken && printed.StartsWith(Line + " (", StringComparison.Ordinal)
+            && printed.EndsWith(')') && GoldfishCardProfiler.RuleLine(printed) == Line);
     }
 
     internal static string Normalize(string line) =>

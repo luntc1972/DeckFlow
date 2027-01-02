@@ -150,6 +150,9 @@ internal sealed partial class GoldfishPlayer
             case LoyaltyAction.CopyNextInstantOrSorcery:
                 ScheduleNextSpellCopy();
                 break;
+            case LoyaltyAction.CreateToken:
+                MakeTokens(mode.Token!.Value, mode.Count);
+                break;
             case LoyaltyAction.CreateCreatureToken:
             case LoyaltyAction.CreateProwessToken:
                 GoldfishEffects.CreateToken(this, mode.Power, subtypes: [mode.Subtype!], toughness: mode.Toughness,

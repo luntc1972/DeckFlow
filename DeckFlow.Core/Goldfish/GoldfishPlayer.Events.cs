@@ -107,6 +107,8 @@ internal sealed partial class GoldfishPlayer
             || (trigger is Trigger.TokenSacrificed or Trigger.ClueSacrificed && subject is { Id: >= 0 }
                 && effect.Trigger == Trigger.TokenSacrificed && effect.TokenType is null)
             || (effect.Kind == EffectKind.Afterlife && source != subject)
+            || (effect.Trigger == Trigger.SelfOrOtherNontokenLegendaryEnters && source != subject
+                && subject is not { Id: >= 0, Card.IsLegendary: true })
             || (effect.Trigger == Trigger.OtherNontokenCreatureEnters && source == subject))
         {
             return false;
@@ -114,7 +116,8 @@ internal sealed partial class GoldfishPlayer
 
         bool matches = GoldfishEffects.Matches(effect.Trigger, trigger)
             || (effect.Trigger, trigger) is
-                (Trigger.TokenSacrificed, Trigger.ClueSacrificed)
+                (Trigger.HistoricCastOnceEachTurn, Trigger.HistoricCast)
+                or (Trigger.TokenSacrificed, Trigger.ClueSacrificed)
                 or (Trigger.CardDrawn, Trigger.SecondCardDrawn)
                 or (Trigger.SpellCast, Trigger.CreatureCast or Trigger.CreatureOrSpacecraftCast or Trigger.InstantOrSorceryCast or Trigger.NoncreatureCast)
                 or (Trigger.NoncreatureCast, Trigger.CreatureOrSpacecraftCast or Trigger.InstantOrSorceryCast)

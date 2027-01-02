@@ -553,7 +553,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             var frame = _stack.FrameAt(i);
             if (frame.Controller == seat && frame.Payload.CardId == cardId && !frame.Payload.IsAbility && frame.Payload.CopyOf is null)
             {
-                var copy = new PendingCopy(frame.Payload with { CopyOf = spell }, count,
+                var announced = spell.VariableSearch is null ? spell : frame.Payload.Model!.Spell;
+                var copy = new PendingCopy(frame.Payload with { CopyOf = announced }, count,
                     spell.Storm is { ChooseNewTargets: true } ? frame.Id : null);
                 return Capture(owner, new Item(cardId, CopyTrigger: copy));
             }
@@ -609,6 +610,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             payload = payload with { Amount = _game.Seats[frame.Controller].Player.ChooseLifeModes(modes) };
             return true;
         }
+        if (payload.Chapter?.Action == GoldfishChapterAction.CopyToken)
+        {
+            payload = payload with { Subject = _game.Seats[frame.Controller].Player.ChooseChapterToken(payload.Source!) };
+            return payload.Subject is not null;
+        }
         if (payload.Effect is { Kind: EffectKind.PhaseOutWithAlly } phase && payload.Source is { } ship)
         {
             payload = payload with { Subject = _game.Seats[frame.Controller].Player.ChoosePhaseAlly(ship, phase) };
@@ -631,6 +637,12 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             payload = payload with { Subject = _game.Seats[frame.Controller].Player.PickEvasionTarget(source) };
             return true;
+        }
+        if (payload.Effect is { Kind: EffectKind.GraveyardToBattlefield } recovery)
+        {
+            var graveyard = _game.Seats[frame.Controller].Player.ChooseRecoveryTarget(recovery);
+            payload = payload with { GraveyardTarget = graveyard };
+            return graveyard is not null;
         }
         if (payload.Rule?.Actions is not [{ Action: GoldfishOperation.GraveyardToTop } action])
         {
@@ -683,7 +695,12 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         if (item.Chapter is { } chapter)
         {
-            player.ResolveChapter(item.Source!, chapter);
+            if (chapter.Action == GoldfishChapterAction.CopyToken
+                && (item.Subject is null || !player.CanCopyToken(item.Source!, item.Subject)))
+            {
+                return StackOutcome.AllTargetsIllegal;
+            }
+            player.ResolveChapter(item.Source!, chapter, item.Subject);
             return StackOutcome.Resolved;
         }
         if (item.Ability == ModelAbility.CounterShot)
@@ -784,9 +801,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             {
                 return StackOutcome.AllTargetsIllegal;
             }
-            if (effect.Kind == EffectKind.GraveyardToHand && item.GraveyardTarget is { } recovery)
+            if (effect.Kind is EffectKind.GraveyardToHand or EffectKind.GraveyardToBattlefield)
             {
-                return player.ResolveRecovery(effect, recovery) ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
+                return item.GraveyardTarget is { } recovery && player.ResolveRecovery(effect, recovery)
+                    ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
             }
             if (effect.OptionalTarget != TableRemoval.Victims.None && item.Subject is { } victim
                 && player.LegalPermanentTarget(effect, victim) is null)

@@ -139,8 +139,9 @@ public static partial class GoldfishCardProfiler
         bool hasXCost = fact.ManaCost?.Contains("{X}", StringComparison.OrdinalIgnoreCase) == true;
         IReadOnlyList<Effect> effects = GoldfishOracle.Effects(abilities, fact.Name, hasXCost,
             out IReadOnlyList<int> effectLineIndexes, out var reads, cardRules, out int? clauseLine);
-        bool printedAbilitiesBound = GoldfishCounterEngineCards.Read(cardRules.ProfileAbilities(fact.Name, frontLines),
-            types, frontLines, fact.FrontOracleText, ref effects, ref effectLineIndexes, reads);
+        var printedAbilities = cardRules.ProfileAbilities(fact.Name, frontLines);
+        bool printedAbilitiesBound = GoldfishCounterEngineCards.Read(printedAbilities,
+            types, frontLines, fact.FrontOracleText, ref effects, ref effectLineIndexes, reads, fact.ManaCost);
         bool hasRalReturn = GoldfishRal.Read(card, frontLines, ref effects, ref effectLineIndexes, reads);
         if (search is not null || toBattlefield + toHand > 0)
         {
@@ -349,7 +350,19 @@ public static partial class GoldfishCardProfiler
         {
             string line = frontLines[index];
             GoldfishOracle.ReadTier(line, spacecraft, ref minimumCharge);
-            frontProfiledLines.Add(ProfileFrontLine(profile, index, newTargeted));
+            var profiled = ProfileFrontLine(profile, index, newTargeted);
+            // These policies select only the best top card or the two extra draws,
+            // without enumerating every legal ordering or every card drawn this turn.
+            if (printedAbilitiesBound && profiled.Status == GoldfishLineStatus.Read
+                && effectLineIndexes.Contains(index) && effects.Any(effect => effect.Kind is EffectKind.ReorderLibrary or EffectKind.DrawThenPayOrTop))
+            {
+                if (printedAbilities.Any(ability => ability.Line == line
+                    && ability.Effect.Kind is EffectKind.ReorderLibrary or EffectKind.DrawThenPayOrTop))
+                {
+                    profiled = profiled with { Status = GoldfishLineStatus.PartlyRead };
+                }
+            }
+            frontProfiledLines.Add(profiled);
             if (withoutNewRemoval is not null && linesWithoutNewRemoval is not null)
             {
                 linesWithoutNewRemoval[index] = ProfileFrontLine(withoutNewRemoval, index, false);

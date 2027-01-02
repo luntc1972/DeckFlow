@@ -63,6 +63,16 @@ internal sealed partial class GoldfishPlayer
 
         bool queued = _models.HasArtifactEntryRules && (entrant is null || entrant.Artifact)
             && QueueArtifactEntries(count);
+        if (_models.HasLegendaryEntryEvents && entrant is not null
+            && (entrant.Card.IsLegendary || entrant.Card.Effects.Any(effect => effect.Trigger == Trigger.SelfOrOtherNontokenLegendaryEnters)))
+        {
+            int entries = Math.Min(count, _triggers?.RemainingTriggers ?? 0);
+            for (int i = 0; i < entries; i++)
+            {
+                QueueTrigger(Trigger.SelfOrOtherNontokenLegendaryEnters, entrant);
+                queued = true;
+            }
+        }
         if (_models.HasCreatureOrArtifactEntry && entrant is null or { Creature: true } or { Artifact: true })
         {
             // Resource tokens are artifacts. An artifact creature still causes only one event.

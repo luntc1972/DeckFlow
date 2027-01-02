@@ -212,7 +212,7 @@ internal sealed partial class TableGame
                 continue;
             }
 
-            spell = player.AnnounceCast(spell);
+            spell = player.AnnounceCast(spell, reserve: remaining, unavailable: tapPieces);
             int charge = player.SunburstCharge(spell);
             int sweepX = player.TakeFromOrigin(id, remaining, tapPieces, modeTarget: modeTarget,
                 reanimation: reanimation, playerTarget: playerTarget, interaction: target, announced: spell);

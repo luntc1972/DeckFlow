@@ -1,0 +1,13 @@
+{
+  "card": "Oko, Thief of Crowns",
+  "note": "Uses the +2 ability to create a Food. Other loyalty modes are not modeled.",
+  "loyalty": [
+    {
+      "line": "+2: Create a Food token.",
+      "cost": 2,
+      "action": "createToken",
+      "token": "food",
+      "count": 1
+    }
+  ]
+}

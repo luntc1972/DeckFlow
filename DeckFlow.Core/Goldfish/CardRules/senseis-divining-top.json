@@ -1,0 +1,24 @@
+{
+  "card": "Sensei's Divining Top",
+  "note": "Prioritizes the best of the top three cards once per turn and exchanges this for a combo piece when possible.",
+  "abilities": [
+    {
+      "line": "{1}: Look at the top three cards of your library, then put them back in any order.",
+      "requires": "artifact",
+      "when": "activation",
+      "kind": "reorderLibrary",
+      "count": 3,
+      "cost": "{1}",
+      "policy": "highestScore"
+    },
+    {
+      "line": "{T}: Draw a card, then put this artifact on top of its owner's library.",
+      "requires": "artifact",
+      "when": "activation",
+      "kind": "drawThenTop",
+      "count": 1,
+      "cost": "{T}",
+      "policy": "comboPiece"
+    }
+  ]
+}

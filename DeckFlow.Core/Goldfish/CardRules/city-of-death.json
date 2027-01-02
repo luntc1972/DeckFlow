@@ -1,0 +1,24 @@
+{
+  "card": "City of Death",
+  "note": "Creates Treasure, then copies a scaling creature token or an artifact resource token at each later chapter.",
+  "saga": {
+    "requires": "enchantment",
+    "chapters": [
+      {
+        "number": 1,
+        "through": 1,
+        "line": "I — Create a Treasure token.",
+        "action": "createToken",
+        "token": "treasure"
+      },
+      {
+        "number": 2,
+        "through": 6,
+        "line": "II, III, IV, V, VI — Create a token that's a copy of target non-Saga token you control.",
+        "action": "copyToken",
+        "target": "yourNonSagaToken",
+        "policy": "scalingThenResource"
+      }
+    ]
+  }
+}

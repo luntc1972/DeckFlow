@@ -13,6 +13,7 @@ public static class GoldfishReadingReader
     internal static readonly IReadOnlyDictionary<string, Trigger> Triggers = Enum.GetValues<Trigger>()
         .Where(trigger => trigger is not (Trigger.AnyTokenMade or Trigger.OwnCardDiscarded or Trigger.AnyCardDiscarded or Trigger.DiscardBatch
             or Trigger.OpponentDrawsCard or Trigger.TokenBatchEntered or Trigger.LegendarySpellCast
+            or Trigger.SelfOrOtherNontokenLegendaryEnters or Trigger.HistoricCast or Trigger.DrawStep
             or Trigger.FirstMain or Trigger.SelfDies or Trigger.DiesAsCreature or Trigger.CreatureOrArtifactEnters or Trigger.PlayerSecondSpell))
         .ToDictionary(trigger => JsonNamingPolicy.CamelCase.ConvertName(trigger.ToString()), trigger => trigger, StringComparer.Ordinal);
 

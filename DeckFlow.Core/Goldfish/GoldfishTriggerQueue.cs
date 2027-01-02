@@ -7,7 +7,8 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     /// <summary>Stores a pending effect, its source and controller, and the details of the triggering event.</summary>
     private readonly record struct Entry(
         GoldfishPlayer Controller, GoldfishPlayer.Permanent Source, int EffectIndex, GoldfishPlayer.Permanent? Subject, int Amount,
-        int Parent, int? CasterPosition, GoldfishSagaChapter? Chapter = null, GoldfishSearch.EntryTrigger? EntrySearch = null);
+        int Parent, int? CasterPosition, GoldfishSagaChapter? Chapter = null, GoldfishSearch.EntryTrigger? EntrySearch = null,
+        GoldfishPlayer.GraveyardTarget? GraveyardTarget = null);
 
     private readonly Queue<Entry> _pending = new();
     private Queue<Entry>? _deferredCasts;
@@ -185,14 +186,23 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             path = ancestor.Parent;
         }
 
+        GoldfishPlayer.GraveyardTarget? graveyard = null;
+        if (index >= 0 && source.Card.Effects[index] is { Kind: GoldfishCard.EffectKind.GraveyardToBattlefield } recovery)
+        {
+            graveyard = controller.ChooseRecoveryTarget(recovery);
+            if (graveyard is null)
+            {
+                return;
+            }
+        }
         if (casterPosition is not null && _castDepth > 0)
         {
             // Why: A cast can queue reactions before its payment, answers and combo step have settled.
-            (_deferredCasts ??= new()).Enqueue(new Entry(controller, source, index, subject, amount, -1, casterPosition));
+            (_deferredCasts ??= new()).Enqueue(new Entry(controller, source, index, subject, amount, -1, casterPosition, GraveyardTarget: graveyard));
         }
         else
         {
-            _pending.Enqueue(new Entry(controller, source, index, subject, amount, _path, casterPosition));
+            _pending.Enqueue(new Entry(controller, source, index, subject, amount, _path, casterPosition, GraveyardTarget: graveyard));
         }
         if (shared)
         {
@@ -204,7 +214,9 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     // current face or zone. Count it as pending only after scheduling succeeds.
     internal bool EnqueueChapter(GoldfishPlayer controller, GoldfishPlayer.Permanent source, GoldfishSagaChapter chapter) =>
         stackPilot is not null ? stackPilot.CaptureChapter(controller, source, chapter)
-            : EnqueueCaptured(new Entry(controller, source, int.MinValue, null, 0, _path, null, Chapter: chapter));
+            : EnqueueCaptured(new Entry(controller, source, int.MinValue,
+                chapter.Action == GoldfishChapterAction.CopyToken ? controller.ChooseChapterToken(source) : null,
+                0, _path, null, Chapter: chapter));
 
     internal void EnqueueEntrySearch(GoldfishPlayer controller, GoldfishPlayer.Permanent source, GoldfishSearch.EntryTrigger search)
     {
@@ -272,7 +284,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             if (entry.Chapter is { } chapter)
             {
                 entry.Controller.RespondBeforeSagaExpires(entry.Source);
-                entry.Controller.ResolveChapter(entry.Source, chapter);
+                entry.Controller.ResolveChapter(entry.Source, chapter, entry.Subject);
                 entry.Source.Saga!.Complete(entry.Chapter);
                 entry.Controller.SacrificeCompletedSagas();
                 continue;
@@ -290,6 +302,11 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             }
 
             var effect = entry.Source.Card.Effects[entry.EffectIndex];
+            if (entry.GraveyardTarget is { } target)
+            {
+                entry.Controller.ResolveRecovery(effect, target);
+                continue;
+            }
             GoldfishEffects.ApplyEffect(entry.Controller, effect, entry.Source, entry.Amount, entry.CasterPosition, entry.Subject);
         }
 

@@ -17,7 +17,7 @@ internal static class GoldfishCounterEngineCards
 
     /// <summary>Bind all listed effects together so partial Oracle matches leave coverage untouched.</summary>
     internal static bool Read(IReadOnlyList<GoldfishPrintedAbility> abilities, CardType types, string[] lines, string rawOracle,
-        ref IReadOnlyList<Effect> effects, ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads)
+        ref IReadOnlyList<Effect> effects, ref IReadOnlyList<int> effectLines, Dictionary<int, List<(int Start, int End)>> reads, string? printedCost = null)
     {
         if (abilities.Count == 0)
         {
@@ -29,7 +29,8 @@ internal static class GoldfishCounterEngineCards
         for (int i = 0; i < abilities.Count; i++)
         {
             var ability = abilities[i];
-            if ((types & ability.RequiredTypes) != ability.RequiredTypes)
+            if ((types & ability.RequiredTypes) != ability.RequiredTypes
+                || ability.Effect.VariableSearch is { } search && search.Cost != printedCost)
             {
                 return false;
             }

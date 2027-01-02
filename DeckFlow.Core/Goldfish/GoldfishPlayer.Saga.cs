@@ -37,7 +37,7 @@ internal sealed partial class GoldfishPlayer
 
     // This turn-based action precedes the first main-phase decision. Lands played later
     // in that phase get their entry counter only.
-    internal void AdvanceSagaChapters()
+    internal void BeginFirstMain()
     {
         if (!_models.HasFirstMainEvents && (!HasLandSagas || !Board.Exists(piece => piece.Saga is not null)))
         {
@@ -81,8 +81,50 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    internal void ResolveChapter(Permanent source, GoldfishSagaChapter chapter)
+    internal Permanent? ChooseChapterToken(Permanent source)
     {
+        var scaled = Board.Find(p => p.Card.ScalingToken.HasValue && CanCopyToken(source, p));
+        if (scaled is not null)
+        {
+            return scaled;
+        }
+        foreach (var type in Enum.GetValues<GoldfishTokenType>())
+        {
+            if (Board.Find(p => p.ResourceToken == type && CanCopyToken(source, p)) is { } resource)
+            {
+                return resource;
+            }
+        }
+        return null;
+    }
+
+    internal bool CanCopyToken(Permanent source, Permanent target) =>
+        target.Id < 0 && !target.Removed && Board.Contains(target) && !target.Card.IsSaga
+        && (target.Card.ScalingToken.HasValue || target.ResourceToken.HasValue)
+        && GoldfishCounterEngineCards.CanTargetForCounter(source, target);
+
+    internal void ResolveChapter(Permanent source, GoldfishSagaChapter chapter, Permanent? target = null)
+    {
+        if (chapter.Action == GoldfishChapterAction.CreateToken)
+        {
+            MakeTokens(chapter.Token!.Value, 1);
+            return;
+        }
+        if (chapter.Action == GoldfishChapterAction.CopyToken)
+        {
+            if (target is not null && CanCopyToken(source, target))
+            {
+                if (target.Card.ScalingToken is { } kind)
+                {
+                    MakeScalingToken(kind);
+                }
+                else if (target.ResourceToken is { } type)
+                {
+                    MakeTokens(type, 1);
+                }
+            }
+            return;
+        }
         if (chapter.Action == GoldfishChapterAction.SearchToBattlefield)
         {
             SearchFromLand(card => (card.Types & chapter.SearchType) != 0
@@ -107,7 +149,7 @@ internal sealed partial class GoldfishPlayer
     private void SearchFromLand(Func<GoldfishCard, bool> matches, bool battlefield)
     {
         var search = CaptureLibrarySearch();
-        int result = DoctorChoice(Library.ToArray(), matches);
+        int result = ChooseHighestValueCard(Library.ToArray(), matches);
         if (result >= 0)
         {
             SetAside(Library.IndexOf(result));

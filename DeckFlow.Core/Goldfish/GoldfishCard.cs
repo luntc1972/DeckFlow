@@ -202,6 +202,10 @@ public sealed record GoldfishCard
     internal bool CombatResponse { get; private set; }
     internal bool ExileOnResolution { get; private set; }
 
+    internal sealed record CreatureSearch(string Cost, int MaxX, bool Graveyard, int? TeamThreshold);
+    internal CreatureSearch? VariableSearch { get; private set; }
+    internal int? ChosenSearchX { get; init; }
+
     private IReadOnlyList<Effect> _effects = Array.Empty<Effect>();
 
     /// <summary>Supported effects and their triggers.</summary>
@@ -211,6 +215,7 @@ public sealed record GoldfishCard
         init
         {
             _effects = value;
+            VariableSearch = value.FirstOrDefault(e => e.Kind == EffectKind.SearchForCreature)?.VariableSearch;
             CombatResponse = value.Any(effect => effect.Kind is EffectKind.ProtectUntilUntap or EffectKind.ReturnAttackers);
             ExileOnResolution = value.Any(effect => effect.ExileLine is not null);
             HasApproximateEffects = value.Any(effect => effect.Approximation is not null);
@@ -735,6 +740,17 @@ public sealed record GoldfishCard
 
         /// <summary>Resolve ordered rewards for each opponent meeting a turn threshold.</summary>
         PerOpponentRewards,
+
+        /// <summary>Return a targeted permanent card from the graveyard to the battlefield.</summary>
+        GraveyardToBattlefield,
+        /// <summary>Look at the next cards of the library and order them.</summary>
+        ReorderLibrary,
+        /// <summary>Draw and put the source on top of the library.</summary>
+        DrawThenTop,
+        /// <summary>Draw, then pay life or put drawn cards back.</summary>
+        DrawThenPayOrTop,
+        /// <summary>Search for a creature within the chosen mana value.</summary>
+        SearchForCreature,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -881,6 +897,15 @@ public sealed record GoldfishCard
 
         /// <summary>At the beginning of the first main phase.</summary>
         FirstMain,
+
+        /// <summary>When this source or another nontoken legendary permanent enters under its controller.</summary>
+        SelfOrOtherNontokenLegendaryEnters,
+
+        /// <summary>When the controller casts a historic spell.</summary>
+        HistoricCast,
+
+        /// <summary>At the beginning of the controller's draw step.</summary>
+        DrawStep,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>
@@ -982,6 +1007,9 @@ public sealed record GoldfishCard
         internal IReadOnlyList<GoldfishResourceChoice>? Choices { get; init; }
         internal int ActivationFoodCost { get; init; }
         internal RecoveryFilter RecoveryTarget { get; init; }
+        internal int MaximumTargetManaValue { get; init; }
+        internal ManaColor CounterManaColor { get; init; }
+        internal int DiscardUnlessDifferentLandNames { get; init; }
         internal bool OptionalDraw { get; init; }
         internal GoldfishSpellFilter SpellFilter { get; init; }
 
@@ -1020,6 +1048,8 @@ public sealed record GoldfishCard
 
         /// <summary>Mandatory life loss after drawing the cards.</summary>
         public int DrawLifeLoss { get; init; }
+        internal CreatureSearch? VariableSearch { get; init; }
+        internal int LifeReserve { get; init; }
 
         /// <summary>Whether this end-step ability also observes rival turns.</summary>
         internal bool EachEndStep { get; init; }

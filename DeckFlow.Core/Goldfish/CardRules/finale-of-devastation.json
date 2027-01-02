@@ -1,0 +1,25 @@
+{
+  "card": "Finale of Devastation",
+  "note": "Searches for a creature with mana value up to X from the library or graveyard and grants a team bonus for large X.",
+  "abilities": [
+    {
+      "line": "Search your library and/or graveyard for a creature card with mana value X or less and put it onto the battlefield. If you search your library this way, shuffle. If X is 10 or more, creatures you control get +X/+X and gain haste until end of turn.",
+      "requires": "sorcery",
+      "when": "resolve",
+      "kind": "searchToBattlefield",
+      "find": "creature",
+      "fromZone": "libraryOrGraveyard",
+      "cost": "{X}{G}{G}",
+      "maximumManaValue": "x",
+      "policy": "spareMana",
+      "maxX": 100,
+      "bonus": {
+        "minimumX": 10,
+        "power": "x",
+        "toughness": "x",
+        "haste": true,
+        "until": "endOfTurn"
+      }
+    }
+  ]
+}

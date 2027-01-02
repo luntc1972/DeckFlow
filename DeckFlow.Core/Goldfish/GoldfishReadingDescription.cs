@@ -49,6 +49,17 @@ public static class GoldfishReadingDescription
     private static string Action(Effect effect, bool estimate = false) => effect.Kind switch
     {
         EffectKind.PerOpponentRewards => string.Join(", then ", effect.EndStepRewards!.Select(r => r.Instruction)),
+        EffectKind.Draw when effect.DiscardUnlessDifferentLandNames > 0 =>
+            $"draw a card, then discard unless you control {effect.DiscardUnlessDifferentLandNames} differently named lands",
+        EffectKind.SourceCounter when effect.CounterManaColor != ManaColor.None =>
+            $"put a +1/+1 counter on this and add {effect.CounterManaColor.ToString().ToLowerInvariant()} mana for each counter",
+        EffectKind.GraveyardToBattlefield => $"return a target creature with mana value up to {effect.MaximumTargetManaValue} from your graveyard",
+        EffectKind.GrantArtifactFlying => "other artifact creatures you control have flying",
+        EffectKind.AnimateArtifacts => $"noncreature artifacts you control become {effect.Amount}/{effect.Amount} creatures until end of turn",
+        EffectKind.ReorderLibrary => $"look at the top {effect.Amount} cards and reorder them",
+        EffectKind.DrawThenTop => "draw a card and put the source on top",
+        EffectKind.DrawThenPayOrTop => $"draw {effect.Amount} cards, then pay life or put cards back",
+        EffectKind.SearchForCreature => "put a creature with mana value X or less onto the battlefield",
         EffectKind.Draw when effect.MinimumLifeGained > 0 =>
             $"you draw {Amount(effect, estimate, effect.Amount == 1 ? "card" : "cards")} if you've gained {effect.MinimumLifeGained} or more life this turn",
         EffectKind.ReturnAsEnchantment => "return this card as an enchantment",
@@ -185,6 +196,9 @@ public static class GoldfishReadingDescription
         Trigger.TurnStart => "at your upkeep",
         Trigger.CombatStart => "at the beginning of combat on your turn",
         Trigger.CreatureOrArtifactEnters => "when a creature or artifact enters under your control",
+        Trigger.DrawStep => "at the beginning of your draw step",
+        Trigger.SelfOrOtherNontokenLegendaryEnters => "when this or another nontoken legendary permanent enters",
+        Trigger.HistoricCast => "when you cast a historic spell",
         Trigger.SelfDies => "when this permanent dies",
         Trigger.DiesAsCreature => "when it dies as a creature",
         Trigger.FirstMain => "at the beginning of your first main phase",

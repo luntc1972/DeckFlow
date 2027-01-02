@@ -39,7 +39,6 @@ internal sealed class GoldfishDeckFacts
             .Select(card => card.Name)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-        HasDoctorModels = Cards.Any(c => GoldfishPlayer.DoctorModel(c.Name) is not null);
         HasRalModels = Cards.Any(c => c.Storm is not null || c.LoyaltyModes.Count > 0 || GoldfishPlayer.RalModel(c.Name) is not null
             || c.Rules.Any(rule => rule.Actions.Any(action => action.Action == GoldfishOperation.CopyNextSpell)));
         HasFlashback = Cards.Any(card => card.FlashbackCost is not null);
@@ -64,7 +63,7 @@ internal sealed class GoldfishDeckFacts
         HasTokenTapMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.GrantTokenMana));
         HasArtifactManaGroups = Cards.Any(card => card.Rules.Any(rule =>
             rule.Actions[0].Action == GoldfishOperation.TapArtifactsForMana));
-        TracksArtifactTokens = HasArtifactManaGroups || TokenReplacements.Any(rule => !rule.Batch) || HasArtifactTapMana || HasTokenTapMana || Cards.Any(card => card.Effects.Any(effect =>
+        TracksArtifactTokens = Cards.Any(card => card.Saga is { Land: false }) || HasArtifactManaGroups || TokenReplacements.Any(rule => !rule.Batch) || HasArtifactTapMana || HasTokenTapMana || Cards.Any(card => card.Effects.Any(effect =>
             effect.Kind == EffectKind.AnimateArtifacts || effect.TokensEnterTapped));
         HasTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.TokenMade or Trigger.TokenSacrificed));
         _descendThresholds = Cards.SelectMany(card => card.Effects).Select(effect => effect.MinimumGraveyardPermanents)
@@ -77,7 +76,10 @@ internal sealed class GoldfishDeckFacts
         HasLifeDrawPayments = Cards.Any(card => card.Effects.Any(effect =>
             effect.Kind is EffectKind.DrawWithGainedLife or EffectKind.SurveilThenDraw || effect.OptionalDraw && effect.DrawLifeLoss > 0));
         HasOpponentDrawEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentDrawsCard));
-        HasHistoricCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.HistoricCastOnceEachTurn));
+        HasHistoricFromTop = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.HistoricFromTop));
+        HasHistoricCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.HistoricCastOnceEachTurn or Trigger.HistoricCast));
+        HasFirstMainEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.FirstMain));
+        HasLegendaryEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.SelfOrOtherNontokenLegendaryEnters));
         HasArtifactEntryRules = Cards.Any(card => card.Rules.Any(rule => rule.When == GoldfishRuleEvent.ArtifactEnters));
         HasCreatureOrArtifactEntry = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CreatureOrArtifactEnters));
         HasSecondSpellEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.PlayerSecondSpell));
@@ -91,8 +93,9 @@ internal sealed class GoldfishDeckFacts
         HasReanimation = Cards.Any(card => card.Reanimation is not null);
         HasTurnEvents = Cards.Any(card => card.Effects.Any(effect => effect.EndStepDamage?.Event is not null));
         HasEachEndStep = Cards.Any(card => card.Effects.Any(effect => effect.EachEndStep));
-        HasFirstMainEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.FirstMain));
-        NeedsTriggerQueue = HasSelfDeathTriggers || HasFirstMainEvents || HasReanimation || HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents
+        HasDrawStepEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.DrawStep));
+        NeedsTriggerQueue = HasLegendaryEntryEvents || HasDrawStepEvents || Cards.Any(card => card.VariableSearch is not null)
+            || HasSelfDeathTriggers || HasFirstMainEvents || HasReanimation || HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents || HasHistoricFromTop
             || HasArtifactEntryRules || HasCreatureOrArtifactEntry || HasSecondSpellEvents || HasDeathReturn
             || HasOpponentDrawEvents || HasOtherPermanentEntryEvents || HasLegendaryCastEvents || HasTokenBatchEvents || HasCreatureEntryRules
             || Cards.Any(card => card.Effects.Any(effect =>
@@ -112,7 +115,6 @@ internal sealed class GoldfishDeckFacts
         HasFreeWithCommander = Cards.Any(card => card.FreeWithCommander);
         HasCreatureTapActivations = Cards.Any(card => card.Effects.Any(effect => effect.ActivationSubtype is not null));
         HasLandsFromTop = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.LandsFromTop));
-        HasHistoricFromTop = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.HistoricFromTop));
         HasCombatKeywords = Cards.Any(card => card.LandActivation?.Animation?.Infect == true
             || card.Effects.Any(effect => effect.Kind is >= EffectKind.DoubleStrike and <= EffectKind.Fabricate));
         HasGraveyardShuffle = Cards.Any(card => card.ShufflesGraveyard);
@@ -120,7 +122,8 @@ internal sealed class GoldfishDeckFacts
         HasMilledCardPermission = Cards.Any(c => c.Rules.Any(r => r.Actions[0].Action == GoldfishOperation.Mill));
         HasChargeOutput = Cards.Any(c => c.Effects.Any(e => e.Kind == EffectKind.ManaEqualToCharge));
         HasTurnHexproof = Cards.Any(c => c.Effects.Any(e => e.Kind == EffectKind.HexproofDuringYourTurn));
-        HasGraveyardRecovery = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.GraveyardToHand));
+        HasGraveyardRecovery = Cards.Any(card => card.VariableSearch is { Graveyard: true }
+            || card.Effects.Any(effect => effect.Kind is EffectKind.GraveyardToHand or EffectKind.GraveyardToBattlefield));
         HasActivatedSacrifice = Cards.Any(card => card.Effects.Any(effect =>
             effect.PrintedActivation is { SacrificeSelf: true } or { SacrificeLandAtLife: not null }));
         HasActivations = Cards.Any(card => card.Effects.Any(effect => effect.ActivationCost is not null));
@@ -191,7 +194,6 @@ internal sealed class GoldfishDeckFacts
     internal bool HasContinuousRules { get; }
     internal bool HasSpockModels { get; }
     internal IReadOnlyList<string> TransmuteSources { get; }
-    internal bool HasDoctorModels { get; }
     internal bool HasRalModels { get; }
     internal bool HasFlashback { get; }
     internal bool HasHandExchange { get; }
@@ -226,6 +228,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasNontokenCreatureEntryEvents { get; }
     internal bool HasHistoricCastEvents { get; }
     internal bool HasArtifactEntryRules { get; }
+    internal bool HasLegendaryEntryEvents { get; }
     internal bool HasCreatureOrArtifactEntry { get; }
     internal bool HasSecondSpellEvents { get; }
     internal bool HasDeathReturn { get; }
@@ -236,6 +239,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasFirstMainEvents { get; }
     internal bool HasEachEndStep { get; }
     internal bool HasTurnEvents { get; }
+    internal bool HasDrawStepEvents { get; }
     internal bool NeedsTriggerQueue { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> ComboAttempts { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> TableComboAttempts { get; }

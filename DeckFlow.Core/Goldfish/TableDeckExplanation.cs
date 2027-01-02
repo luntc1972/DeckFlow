@@ -73,8 +73,8 @@ public sealed record TableDeckExplanation(
             $"{effect.TokenPower}/{effect.Toughness ?? effect.TokenPower} {effect.TokenSubtypes} tokens for {effect.ActivationForeshadowCost} foreshadow counters",
         EffectKind.Tokens or EffectKind.Afterlife => "creature tokens",
         EffectKind.Mobilize or EffectKind.Myriad => "attacking tokens",
-        EffectKind.AnimateArtifacts => "turns noncreature artifacts into 4/4 attackers for the turn",
-        EffectKind.HistoricFromTop => "plays one historic card from the library and makes Food",
+        EffectKind.AnimateArtifacts => $"turns noncreature artifacts into {effect.Amount}/{effect.Amount} attackers for the turn",
+        EffectKind.HistoricFromTop => $"plays one historic card from the library and makes {effect.TokenType}",
         EffectKind.TeamPump or EffectKind.SourceCounter or EffectKind.Prowess or EffectKind.Exalted
             or EffectKind.BattleCry or EffectKind.DoubleStrike => "stronger attacks",
         EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss or EffectKind.DamageAnyTarget => "direct life loss",

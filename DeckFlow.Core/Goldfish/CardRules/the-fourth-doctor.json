@@ -1,0 +1,14 @@
+{
+  "card": "The Fourth Doctor",
+  "note": "Play a historic card from the top once each turn. Using this permission triggers Food creation.",
+  "abilities": [
+    {
+      "line": "Would You Like A...? — Once each turn, you may play a historic land or cast a historic spell from the top of your library. When you do, create a Food token.",
+      "requires": "creature",
+      "when": "continuous",
+      "kind": "historicFromTop",
+      "token": "food",
+      "count": 1
+    }
+  ]
+}

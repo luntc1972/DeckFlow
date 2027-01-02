@@ -411,6 +411,21 @@ internal static class GoldfishEffects
                     player.Draw(amount);
                 }
                 break;
+            case EffectKind.ReorderLibrary:
+                if (source is not null)
+                {
+                    player.ReorderLibrary(source, effect.Amount);
+                }
+                break;
+            case EffectKind.DrawThenTop:
+                if (source is not null)
+                {
+                    player.DrawThenTop(source);
+                }
+                break;
+            case EffectKind.DrawThenPayOrTop:
+                player.DrawThenPayOrTop(effect);
+                break;
             case EffectKind.Draw:
             case EffectKind.SacrificeFoodForDraw:
                 if ((effect.MinimumLifeGained == 0 || player.LifeGainedThisTurn >= effect.MinimumLifeGained)
@@ -418,6 +433,11 @@ internal static class GoldfishEffects
                         ? player.CanPayForLifeDraw(amount, effect.DrawLifeLoss) : player.CanDrawOptionally(amount))))
                 {
                     player.Draw(amount, lifeLoss: effect.DrawLifeLoss);
+                    if (!player.Driver.Finished && effect.DiscardUnlessDifferentLandNames > 0
+                        && player.Policy.DistinctLandNames() < effect.DiscardUnlessDifferentLandNames)
+                    {
+                        player.DiscardCards(1);
+                    }
                 }
                 if (!player.Driver.Finished && effect.LandFollowup is { } lands)
                 {
@@ -428,6 +448,17 @@ internal static class GoldfishEffects
                 if (GoldfishStation.ChooseChargeTarget(player) is { } target)
                 {
                     player.AddCharge(target, amount);
+                }
+                break;
+            case EffectKind.SourceCounter when effect.CounterManaColor != ManaColor.None:
+                if (source is not null)
+                {
+                    if (!source.Removed && player.Board.Contains(source))
+                    {
+                        AddPowerCounters(player, source, amount, resolve: false);
+                    }
+                    // A departed source keeps the counters it had when last on the battlefield.
+                    player.Mana.Float(new Mana(effect.CounterManaColor, (int)Math.Min(int.MaxValue, source.CounterCount)));
                 }
                 break;
             case EffectKind.SourceCounter:
@@ -498,6 +529,9 @@ internal static class GoldfishEffects
                 {
                     collector.ResolveOpponentDrawTax(payer, fixedAmount);
                 }
+                break;
+            case EffectKind.HistoricFromTop:
+                player.MakeTokens(effect.TokenType!.Value, fixedAmount);
                 break;
             case EffectKind.Treasure:
                 player.MakeTokens(GoldfishTokenType.Treasure, fixedAmount, effect.TokensEnterTapped);

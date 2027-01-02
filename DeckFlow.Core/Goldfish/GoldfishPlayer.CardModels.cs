@@ -17,7 +17,7 @@ internal sealed partial class GoldfishPlayer
     private Queue<(int Count, OpponentReactions? Reactions)>? _nestedDraws;
 
     /// <summary>Describes specialized behavior separately from text recognized by the line parser.</summary>
-    internal static string? ModelFor(string name) => SpockModel(name) ?? DoctorModel(name) ?? RalModel(name)
+    internal static string? ModelFor(string name) => SpockModel(name) ?? RalModel(name)
         ?? CounselModel(name);
 
     /// <summary>Visits opponents still in the game, using seat order for deterministic choices.</summary>
@@ -38,10 +38,6 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Processes upkeep triggers before the draw step.</summary>
     private void StartCardModels()
     {
-        if (_models.HasDoctorModels)
-        {
-            UpkeepDoctor();
-        }
         if (_models.HasRalModels)
         {
             UpkeepRal();
@@ -134,10 +130,6 @@ internal sealed partial class GoldfishPlayer
     private void CastCardModels(int id, Cost? pending, ReadOnlySpan<int> unavailable, Permanent? modeTarget, int sweepX,
         GraveyardTarget? reanimation, int? playerTarget, int priorCasts, TableRemoval.Target interaction, GoldfishCard? announced)
     {
-        if (_models.HasDoctorModels)
-        {
-            CastDoctor(id);
-        }
         var loyalty = _models.HasCastRules ? TriggerCastRules(Card(id), opponent: false) : null;
         if (_models.HasRalModels)
         {
@@ -211,10 +203,6 @@ internal sealed partial class GoldfishPlayer
         if (permanent.Land && _models.HasLandModels)
         {
             EnterLandModel(permanent);
-        }
-        if (_models.HasDoctorModels)
-        {
-            EnterDoctor(permanent);
         }
         if (_models.HasRalModels)
         {
@@ -313,10 +301,6 @@ internal sealed partial class GoldfishPlayer
         if (_models.TransmuteSources.Count > 0)
         {
             ActivateTransmute();
-        }
-        if (_models.HasDoctorModels)
-        {
-            ActivateDoctor();
         }
         if (_models.HasSpockModels)
         {

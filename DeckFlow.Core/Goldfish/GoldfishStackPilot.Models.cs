@@ -255,7 +255,8 @@ internal sealed partial class GoldfishStackPilot
         GoldfishPlayer.GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null,
         GoldfishPlayer.GraveyardTarget? reanimation = null, int? selectedX = null, Permanent? ritualVictim = null)
     {
-        if (!seat.Player.PrepareReanimation(spell, ref reanimation))
+        if ((historicPermission is not null && (!fromTop || seat.Player.HistoricTopSource(cardId) != historicPermission))
+            || !seat.Player.PrepareReanimation(spell, ref reanimation))
         {
             return false;
         }
@@ -268,7 +269,6 @@ internal sealed partial class GoldfishStackPilot
         {
             return false;
         }
-        spell = seat.Player.AnnounceCast(spell, free);
         if (counters > 0)
         {
             spell = spell.WithCounterX(counters);
@@ -277,7 +277,8 @@ internal sealed partial class GoldfishStackPilot
         {
             return false;
         }
-        int sweepX = selectedX ?? seat.Player.ChooseSweepX(cardId);
+        spell = seat.Player.AnnounceCast(spell, free, remaining, unavailable);
+        int sweepX = spell.ChosenSearchX ?? selectedX ?? seat.Player.ChooseSweepX(cardId);
         var model = new ModelSpell(spell, target, counters, wins, seat.Player.SunburstCharge(spell, free), playerTarget);
 
         int Publish()
@@ -300,10 +301,6 @@ internal sealed partial class GoldfishStackPilot
             }
             seat.Player.TakeFromOrigin(cardId, remaining, unavailable, graveyardCost, modeTarget, sweepX, reanimation, playerTarget,
                 ritualVictim, interaction: target, announced: spell);
-            if (historicPermission is not null)
-            {
-                seat.Player.MakeTokens(GoldfishTokenType.Food, 1);
-            }
             return id;
         }
 

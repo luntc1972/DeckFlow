@@ -1,0 +1,15 @@
+{
+  "card": "Teshar, Ancestor's Apostle",
+  "note": "Returns a targeted creature card with mana value up to three from the graveyard for each historic spell cast.",
+  "abilities": [
+    {
+      "line": "Whenever you cast a historic spell, return target creature card with mana value 3 or less from your graveyard to the battlefield.",
+      "requires": "creature",
+      "when": "historicCast",
+      "kind": "graveyardToBattlefield",
+      "target": "creature",
+      "maximumManaValue": 3,
+      "policy": "comboThenHighestValue"
+    }
+  ]
+}

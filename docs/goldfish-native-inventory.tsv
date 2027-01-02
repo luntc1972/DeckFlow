@@ -7,11 +7,6 @@ Casal, Lurkwood Pathfinder	ownership	Reserves the entire card when its custom ba
 Casal, Pathbreaker Owlbear	trigger	Give other legendary creatures +2/+2 and trample after transformation	GoldfishCasal.cs	Temporary filtered team bonus	TableCasalTrampleTests.cs	open	1	-
 Chain of Smog	policy	Chooses self to fuel Descend or discards from a rival	GoldfishPlayer.Counsel.cs	discard outlet	missing	open	2	-
 Chain of Smog	targeting	Can target self to fuel Descend or discard from a rival	GoldfishPlayer.Counsel.cs	self or opponent discard	missing	open	-	-
-City of Death	trigger	Copies an available non-Saga resource or scaled artifact token in chapters II–VI	GoldfishPlayer.Doctor.cs	saga token copy	missing	open	2	-
-Cyberdrive Awakener	continuous	Check other sources for artifact creature flying	GoldfishEffects.cs	Filtered keyword grant	CyberdriveAwakenerTests.cs	open	0	2x GrantArtifactFlying
-Cyberdrive Awakener	resolution	Animate noncreature artifacts as 4/4 until turn end	GoldfishEffects.cs	Temporary type and stat replacement	CyberdriveAwakenerTests.cs	open	-	-
-Cyberdrive Awakener	continuous	Grant flying to other artifact creatures	GoldfishOracle.cs	Filtered keyword grant	CyberdriveAwakenerTests.cs	open	0	text.Equals("Other artifact creatures you control have flying."
-Cyberdrive Awakener	trigger	Animate noncreature artifacts as 4/4 creatures until turn end	GoldfishOracle.cs	Temporary type and stat replacement	CyberdriveAwakenerTests.cs	open	-	"Each noncreature artifact you control becomes a 4/4 artifact creature until end of turn."
 Dawn's Truce	response	Gifts a rival a draw and protects the pilot's battlefield	GoldfishPlayer.Counsel.cs	gift and team protection	missing	open	2	-
 Doctor Doom, Unrivaled	activation	Taps for cards and checks the remaining library	GoldfishPlayer.Counsel.cs	draw with alternate win check	GhostCounselTests.cs	open	2	-
 Doctor Doom, Unrivaled	policy	Declines a lethal draw unless the library win is available	GoldfishPlayer.Counsel.cs	conditional draw	missing	open	-	-
@@ -22,16 +17,12 @@ Dreamtide Whale	trigger	Proliferates on a second spell	GoldfishPlayer.RalModels.
 Dreamtide Whale	trigger	Tracks time counters through upkeep	GoldfishPlayer.RalModels.cs	vanishing	missing	open	-	-
 Dreamtide Whale	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Federation Resupply	activation	Can pay the graveyard cost and return a creature to reuse the tutor	GoldfishPlayer.Spock.cs	graveyard recast cost	missing	open	1	-
-Finale of Devastation	resolution	Pays X from spare mana to recruit a creature, with the team bonus at ten	GoldfishPlayer.Doctor.cs	X creature search and team bonus	missing	open	2	-
 Harmonic Prodigy	replacement	Additional magecraft triggers from Shamans and other Wizards	GoldfishPlayer.RalModels.cs	trigger multiplier by subtype	GoldfishMagecraftRuleTests.cs	open	2	-
 Harmonic Prodigy	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Ichormoon Gauntlet	trigger	Add loyalty or a power counter on noncreature casts	GoldfishPlayer.RalModels.cs	noncreature cast counters	GoldfishSourceCounterTests.cs	open	2	-
-Jadzia Dax, Living Legacy	trigger	Adds a counter and produces green mana at the first main phase	GoldfishPlayer.Doctor.cs	first main counters and mana	missing	open	1	-
 Jefferies Tube	activation	Can spend three mana and tap to make an attacker unblockable	GoldfishPlayer.Spock.cs	temporary evasion	missing	open	3	-
 K'rrik, Son of Yawgmoth	mana	Can pay life for black mana symbols on spells	GoldfishPlayer.Counsel.cs	alternate life payment	missing	open	2	-
 Malakir Rebirth // Malakir Mire	response	Protects a creature against death for the current turn	GoldfishPlayer.Counsel.cs	delayed death return	missing	open	2	-
-Nature's Rhythm	resolution	Pays X from spare mana to recruit a creature from the library	GoldfishPlayer.Doctor.cs	X creature search	missing	open	2	-
-Oko, Thief of Crowns	activation	Uses +2 to create Food once per turn	GoldfishPlayer.Doctor.cs	loyalty Food creation	DoctorCardModelTests.cs	open	2	-
 Proft's Eidetic Memory	continuous	Removes the cleanup hand limit	GoldfishPlayer.RalModels.cs	hand size	missing	open	3	-
 Proft's Eidetic Memory	trigger	Grants counters for extra draws before combat	GoldfishPlayer.RalModels.cs	combat counters	missing	open	-	-
 Proft's Eidetic Memory	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
@@ -44,18 +35,11 @@ Ral, Monsoon Mage	resolution	Exile and return transformed as a new object after 
 Ral, Monsoon Mage	trigger	Flip a coin on an own-turn spell and take damage on a loss	GoldfishRal.cs	Coin flip with conditional outcomes	TableRalTransformTests.cs	open	-	-
 Ral, Monsoon Mage	ownership	Reserves the entire card when its custom back face is available	GoldfishRuleOwnership.cs	face-specific ownership	missing	open	0	card.RalBackFace is not null
 Ral, Monsoon Mage // Ral, Leyline Prodigy	continuous	Discounts spells after transformation	GoldfishPlayer.RalModels.cs	loyalty discount	missing	open	1	-
-Sensei's Divining Top	activation	Exchanges itself for a draw	GoldfishPlayer.Doctor.cs	library exchange	missing	open	1	-
-Sensei's Divining Top	activation	Orders the best of the top three first	GoldfishPlayer.Doctor.cs	library ordering	missing	open	-	-
-Seven of Nine, Unassimilated	trigger	Draws and conditionally discards based on differently named lands	GoldfishPlayer.Doctor.cs	land name check	missing	open	1	-
 Silence	resolution	Blocks opposing spell casts for the rest of the turn	GoldfishPlayer.Counsel.cs	temporary casting restriction	TableCastingRestrictionsTests.cs	open	2	-
-Spot, Felis catus	trigger	Creates Food for nontoken legendary entries, including itself	GoldfishPlayer.Doctor.cs	legendary entry Food	DoctorCardModelTests.cs	open	1	-
 Starscape Cleric	activation	Can pay offspring to add a second drain source	GoldfishPlayer.Counsel.cs	offspring cost	missing	open	2	-
 Stella Lee, Wild Card	activation	Taps to copy an instant or sorcery after three casts	GoldfishPlayer.RalModels.cs	copy	missing	open	1	-
 Stella Lee, Wild Card	trigger	Exiles a playable card after the second spell	GoldfishPlayer.RalModels.cs	second spell	missing	open	-	-
-Sylvan Library	policy	Buys up to two extra cards above the pilot's life reserve	GoldfishPlayer.Doctor.cs	draw for life	missing	open	2	-
-Teshar, Ancestor's Apostle	trigger	Returns a small creature on a historic cast	GoldfishPlayer.Doctor.cs	historic cast return	missing	open	2	-
 The Emperor of Palamecia // The Lord Master of Hell	trigger	Transforms after accumulating three counters	GoldfishPlayer.RalModels.cs	transform	missing	open	1	-
-The Fourth Doctor	trigger	Create Food on use of a historic top-card permission	GoldfishStackPilot.Models.cs	Play permission with linked reward	missing	open	0	MakeTokens(GoldfishTokenType.Food
 The Lord Master of Hell	trigger	Drains on attack after transformation	GoldfishPlayer.RalModels.cs	attack drain	missing	open	2	-
 The Lord Master of Hell	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 The Mind Stone	activation	Pays to harness the Stone	GoldfishPlayer.Counsel.cs	harness cost	missing	open	2	-

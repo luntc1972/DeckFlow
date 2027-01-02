@@ -379,7 +379,7 @@ internal sealed partial class GoldfishPolicy
 
         _player.Cast(best, target: target, paidSweep: spell.TableInteraction.Kind == TableRemoval.Kind.Sweep,
             historicPermission: historicPermission, counterX: counterX, graveyardCost: graveyard, modeTarget: modeTarget,
-            selectedX: sweepX);
+            selectedX: sweepX, searchReserve: spell.VariableSearch is null ? null : castReserve);
         return ProgressAfterPayment(available);
 
         // Each payment-only retry consumes a creature or life the refused spell or its payment needs,
@@ -405,13 +405,17 @@ internal sealed partial class GoldfishPolicy
                 continue;
             }
 
+            Cost cost = _player.CostToPay(id, out int tax);
+            if (!IncludeSearchMinimum(id, card, ref cost))
+            {
+                continue;
+            }
             int score = Score(id, card);
             if (score <= 0 || score < bestScore || (score == bestScore && Compare(id, best) >= 0))
             {
                 continue;
             }
 
-            Cost cost = _player.CostToPay(id, out int tax);
             Cost? keep = ReserveForCast(id, card, reserve);
             SweepPlan choice = default;
             if (card.VariableSweep is not null)
@@ -437,8 +441,9 @@ internal sealed partial class GoldfishPolicy
 
         var spell = _player.Card(best);
         var targetCost = _player.CostToPay(best, out int targetTax);
-        return _player.Mana.TryActivateDiscardManaFor(targetCost, targetTax, ReserveForCast(best, spell, reserve), best,
-            effectLife: selectedSweep.X > 0 ? selectedSweep.Life : LifeLoss(_player, best) + selectedDeathLoss, reserveCards: selectedSweep.Cards);
+        return IncludeSearchMinimum(best, spell, ref targetCost)
+            && _player.Mana.TryActivateDiscardManaFor(targetCost, targetTax, ReserveForCast(best, spell, reserve), best,
+                effectLife: selectedSweep.X > 0 ? selectedSweep.Life : LifeLoss(_player, best) + selectedDeathLoss, reserveCards: selectedSweep.Cards);
     }
 
     /// <summary>Finds the largest payable X while preserving the selected reserve.</summary>
@@ -593,6 +598,10 @@ internal sealed partial class GoldfishPolicy
             return;
         }
 
+        if (!IncludeSearchMinimum(id, card, ref cost))
+        {
+            return;
+        }
         int score = overload.HasValue ? 800 : Score(id, card);
         if (score <= 0)
         {
@@ -675,6 +684,10 @@ internal sealed partial class GoldfishPolicy
         if (!IsModelledForDriver(card) || !CanConsider(id, card))
         {
             return false;
+        }
+        if (card.VariableSearch is { } search)
+        {
+            return MinimumSearchX(search) == 0;
         }
         if (card.VariableSweep is null)
         {
@@ -845,6 +858,13 @@ internal sealed partial class GoldfishPolicy
                         break;
                     }
 
+                    if ((effect.Kind == EffectKind.ReorderLibrary
+                        && (permanent.LastLibraryOrderTurn == Driver.Turn || _player.TopCard < 0))
+                        || (effect.Kind == EffectKind.DrawThenTop && (_player.TopCard < 0 || !IsPiece(_player.TopCard))))
+                    {
+                        break;
+                    }
+
                     if (effect.Kind == EffectKind.ShuffleExile && _player.TopCard < 0)
                     {
                         break;
@@ -916,7 +936,7 @@ internal sealed partial class GoldfishPolicy
                     bool doubling = effect.Kind == EffectKind.DoubleCreatureCounters;
                     bool tapDrain = effect is { Kind: EffectKind.OpponentLifeLoss, ActivationTaps: true, DrainLifeGain: > 0 };
                     if ((doubling || tapDrain || effect.PrintedActivation is not null || effect.ActivationForeshadowCost > 0
-                        || effect.Kind is EffectKind.Proliferate or EffectKind.ShuffleExile)
+                        || effect.Kind is EffectKind.Proliferate or EffectKind.ShuffleExile or EffectKind.ReorderLibrary or EffectKind.DrawThenTop)
                         && Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } models } seat)
                     {
                         bool finish = false;
@@ -1237,6 +1257,50 @@ internal sealed partial class GoldfishPolicy
         return null;
     }
 
+    // Forecast enough mana to produce an effect, then use spare mana up to the
+    // configured cap at announcement. Explicit casts can still choose to find nothing.
+    private bool IncludeSearchMinimum(int id, GoldfishCard card, ref Cost cost)
+    {
+        if (card.VariableSearch is not { } search)
+        {
+            return true;
+        }
+        int x = MinimumSearchX(search);
+        if (x > search.MaxX || (x > 0 && _player.PlaysFreeFromExile(id)))
+        {
+            return false;
+        }
+        cost = cost with { Generic = cost.Generic + x };
+        return true;
+    }
+
+    private int MinimumSearchX(CreatureSearch search)
+    {
+        int minimum = search.TeamThreshold is int threshold && _player.Board.Exists(piece => piece.Creature && !piece.Removed)
+            ? threshold : int.MaxValue;
+        foreach (int id in _player.Library)
+        {
+            ConsiderCreature(id);
+        }
+        if (search.Graveyard)
+        {
+            foreach (int id in _player.Graveyard)
+            {
+                ConsiderCreature(id);
+            }
+        }
+        return minimum;
+
+        void ConsiderCreature(int id)
+        {
+            var card = _player.Card(id);
+            if (card.IsCreature && card.ManaValue < minimum)
+            {
+                minimum = (int)Math.Ceiling(card.ManaValue);
+            }
+        }
+    }
+
     /// <summary>Ranks a spell by its current role, interaction value, or combo priority.</summary>
     internal int Score(int id, GoldfishCard card)
     {
@@ -1282,12 +1346,14 @@ internal sealed partial class GoldfishPolicy
             }
         }
 
-        if (card.Search is not null)
+        if (card.Search is not null || card.VariableSearch is not null)
         {
             return 400;
         }
 
-        return IsPiece(id) ? 350 : Math.Max(Threat(card), IsMana(card) || HasHelpfulApproximation(card) ? 1 : 0);
+        // The linked token is worth casting an otherwise blank card, only from the library.
+        bool contributes = IsMana(card) || HasHelpfulApproximation(card) || _player.HistoricTopSource(id) is not null;
+        return IsPiece(id) ? 350 : Math.Max(Threat(card), contributes ? 1 : 0);
     }
 
     /// <summary>Checks for an approximate effect that can contribute to the pilot's plan.</summary>

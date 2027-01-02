@@ -1,0 +1,15 @@
+{
+  "card": "Seven of Nine, Unassimilated",
+  "note": "Draws in the first main phase, then discards unless five lands have different names. The activated base-stat change is not modeled.",
+  "abilities": [
+    {
+      "line": "At the beginning of your first main phase, draw a card. Then discard a card unless you control five or more differently named lands.",
+      "requires": "artifactCreature",
+      "when": "firstMain",
+      "kind": "draw",
+      "count": 1,
+      "discard": 1,
+      "unlessDifferentLandNames": 5
+    }
+  ]
+}

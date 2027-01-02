@@ -5,7 +5,8 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed partial class GoldfishPlayer
 {
     // Keep the chosen face, opponent and X on the announced spell and on copies of that spell.
-    internal GoldfishCard AnnounceCast(GoldfishCard spell, bool free = false)
+    internal GoldfishCard AnnounceCast(GoldfishCard spell, bool free = false,
+        GoldfishCard.Cost? reserve = null, ReadOnlySpan<int> unavailable = default)
     {
         if (spell.SpellMode is { Action: GoldfishSpellAction.DoubleAndHalveLife } half)
         {
@@ -20,7 +21,7 @@ internal sealed partial class GoldfishPlayer
             int x = free ? 0 : damage.Amount;
             return spell with { ManaValue = spell.ManaValue + x, SpellMode = damage with { Amount = x } };
         }
-        return spell;
+        return AnnounceSearch(spell, free, reserve, unavailable);
     }
 
     private int? HighestLifeOpponent()

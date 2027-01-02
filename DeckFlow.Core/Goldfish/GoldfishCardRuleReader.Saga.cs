@@ -8,6 +8,10 @@ internal sealed partial class GoldfishCardRuleReader
 {
     private GoldfishSaga Saga(JsonElement value)
     {
+        if (Has(value, "requires"))
+        {
+            return TokenSaga(value);
+        }
         Fields(value, "saga", "chapters");
         var chapters = Items(value, "chapters", "saga", SagaChapter);
         string[] numerals = ["I", "II", "III", "IV", "V"];
@@ -27,6 +31,54 @@ internal sealed partial class GoldfishCardRuleReader
             }
         }
         return new(Array.AsReadOnly(chapters));
+    }
+
+    private GoldfishSaga TokenSaga(JsonElement value)
+    {
+        Fields(value, "saga", "requires", "chapters");
+        Text(value, "requires", "saga", "enchantment");
+        string[] numerals = ["I", "II", "III", "IV", "V", "VI"];
+        var chapters = new List<GoldfishSagaChapter>();
+        _ = Items(value, "chapters", "saga", (item, at) =>
+        {
+            int first = Count(item, "number", at, numerals.Length);
+            int last = Count(item, "through", at, numerals.Length);
+            if (first != chapters.Count + 1 || last < first || first < 1)
+            {
+                Error(at, "expected consecutive chapters starting with I");
+                return false;
+            }
+            string line = Text(item, "line", at);
+            string labels = string.Join(", ", numerals[(first - 1)..last]);
+            var action = TypedChoice<GoldfishChapterAction>(item, "action", at,
+                [GoldfishChapterAction.CreateToken, GoldfishChapterAction.CopyToken]);
+            GoldfishTokenType? token = null;
+            string instruction;
+            if (action == GoldfishChapterAction.CreateToken)
+            {
+                Fields(item, at, "number", "through", "line", "action", "token");
+                token = TypedChoice<GoldfishTokenType>(item, "token", at,
+                    [GoldfishTokenType.Treasure, GoldfishTokenType.Food, GoldfishTokenType.Clue]);
+                instruction = $"Create a {token} token.";
+            }
+            else
+            {
+                Fields(item, at, "number", "through", "line", "action", "target", "policy");
+                Text(item, "target", at, "yourNonSagaToken");
+                Text(item, "policy", at, "scalingThenResource");
+                instruction = "Create a token that's a copy of target non-Saga token you control.";
+            }
+            if (line != $"{labels} — {instruction}")
+            {
+                Error(at + ".line", "expected matching chapter numbers and token instruction");
+            }
+            for (int index = first; index <= last; index++)
+            {
+                chapters.Add(new(index, line, action, Token: token));
+            }
+            return true;
+        });
+        return new(chapters.AsReadOnly(), Land: false);
     }
 
     internal static void ValidateSagaGrants(string path, GoldfishSaga saga,
@@ -52,7 +104,8 @@ internal sealed partial class GoldfishCardRuleReader
             Error(at + ".line", "expected one printed chapter");
         }
         string instruction = line.Split(" — ", 2).Last();
-        var action = TypedChoice(item, "action", at, Enum.GetValues<GoldfishChapterAction>());
+        var action = TypedChoice<GoldfishChapterAction>(item, "action", at,
+            [GoldfishChapterAction.GrantTapMana, GoldfishChapterAction.GrantLandActivation, GoldfishChapterAction.SearchToBattlefield]);
         switch (action)
         {
             case GoldfishChapterAction.GrantTapMana:

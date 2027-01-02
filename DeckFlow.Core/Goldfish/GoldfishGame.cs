@@ -309,14 +309,15 @@ internal sealed class GoldfishGame : IGoldfishDriver
         for (int i = 0; i < pending.Length && !Finished; i++)
         {
             int id = pending[i];
-            var spell = player.AnnounceCast(player.Card(id));
+            var spell = player.AnnounceCast(player.Card(id), unavailable: tapPieces);
             int? target = targets[i];
             if (!player.TrySelectSpellTarget(spell, out var mode, boardPieces))
             {
                 return false;
             }
 
-            int x = player.TakeFromOrigin(id, modeTarget: mode, playerTarget: target, announced: spell);
+            int x = player.TakeFromOrigin(id, unavailable: tapPieces, modeTarget: mode,
+                playerTarget: target, announced: spell);
             if (i == 0)
             {
                 stopped = Answer();
