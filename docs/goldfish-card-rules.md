@@ -785,6 +785,8 @@ Use `spellMode` with both printed lines and a matching supported template. [Diab
 
 [The Emperor of Palamecia](../DeckFlow.Core/Goldfish/CardRules/the-emperor-of-palamecia.json) uses `counterTransform`. Its tap ability makes blue or red mana restricted to casting noncreature spells. The trigger checks the mana actually spent to cast a noncreature spell, including taxes. Spending at least four grants a counter. At three or more +1/+1 counters the same permanent transforms. The back face counts noncreature, nonland cards in the graveyard when its attack trigger resolves and deals that much damage to each opponent.
 
+Use `back.colors` and one printed `back.ability` with `requires: "creature"` and `when: "selfAttack"`. Set `kind` to `draw` with a `count` from 1 to 10, or to `damageEachOpponent` with `amount: "noncreatureNonlandCardsInGraveyard"`. Include the complete printed line and any `abilityWord`. Existing local rules with a flat attack description still load.
+
 ## Class levels and counters
 
 - [Wizard Class](../DeckFlow.Core/Goldfish/CardRules/wizard-class.json) combines `noMaximumHandSize` with paid `gainLevel` activations. Reaching level two triggers the draw. At level three, each draw can put a +1/+1 counter on a creature you control.
@@ -794,6 +796,8 @@ Use `spellMode` with both printed lines and a matching supported template. [Diab
 - [Harmonic Prodigy](../DeckFlow.Core/Goldfish/CardRules/harmonic-prodigy.json) and [Veyran](../DeckFlow.Core/Goldfish/CardRules/veyran-voice-of-duality.json) use `additionalTrigger`. A source matching both of the Prodigy’s type conditions receives one extra trigger. Veyran can repeat its own magecraft trigger.
 
 ## Transforming and copying spells
+
+For a legendary creature returning as a planeswalker, set `coinTransform.when` to `castSpell`, `castNoncreature` or `castInstantOrSorcery`, and `turn` to `own` or `any`. Exactly one of `win` and `lose` must specify `{ "kind": "returnTransformed", "optional": true }`. The pilot takes the option when legal. The other outcome uses `damageSelf` or `gainLife` with a `count`. Set `entryBonus.per` to `spell`, `noncreature` or `instantOrSorcery` and give the loyalty `count` per matching cast this turn. The printed trigger and entry lines must match. The older `lossDamage` form remains available for local overrides.
 
 - [Ral](../DeckFlow.Core/Goldfish/CardRules/ral-monsoon-mage.json) uses `coinTransform` on instant or sorcery casts during your turn. Losing the flip deals one damage to you. Winning can exile Ral and return him as a new planeswalker with extra loyalty for those casts. The pilot supports the +1 discount and assigns the −2 damage to one opponent. The −8 remains unsupported.
 - [Casal](../DeckFlow.Core/Goldfish/CardRules/casal-lurkwood-pathfinder.json) uses `attackTransform`. The front face finds a Forest on entry. Paying {1}{G} on attack changes the same permanent. The back face grants other legendary creatures +2/+2 and trample for the turn and transforms back on upkeep.

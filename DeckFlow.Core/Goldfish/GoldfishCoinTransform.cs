@@ -5,12 +5,27 @@ using ManaColor = DeckFlow.Core.Goldfish.GoldfishCard.ManaColor;
 
 namespace DeckFlow.Core.Goldfish;
 
+internal enum GoldfishFlipAction { DamageSelf, GainLife, ReturnTransformed }
+
+internal sealed record GoldfishFlipOutcome(GoldfishFlipAction Kind, int Count = 0)
+{
+    internal string Description => Kind switch
+    {
+        GoldfishFlipAction.DamageSelf => $"take {Count} damage",
+        GoldfishFlipAction.GainLife => $"gain {Count} life",
+        _ => "return transformed",
+    };
+}
+
+internal sealed record GoldfishCoinFlip(Trigger When, bool OwnTurnOnly, GoldfishFlipOutcome Lose, GoldfishFlipOutcome Win,
+    Trigger BonusFor, int BonusCount);
+
 /// <summary>A cast-triggered coin flip with a transformed planeswalker return.</summary>
-internal sealed record GoldfishCoinTransform(string Line, string Entry, int Damage, int Loyalty,
+internal sealed record GoldfishCoinTransform(string Line, string Entry, GoldfishCoinFlip Flip, int Loyalty,
     ManaColor Colors, GoldfishLoyaltyMode[] Modes)
 {
     internal bool Matches(GoldfishCoinTransform other) =>
-        Line == other.Line && Entry == other.Entry && Loyalty == other.Loyalty && Colors == other.Colors
+        Line == other.Line && Entry == other.Entry && Flip == other.Flip && Loyalty == other.Loyalty && Colors == other.Colors
         && Modes.All(m => other.Modes.Any(next => m.Line == next.Line));
 
     internal GoldfishCard? Bind(ScryfallCardData raw, GoldfishCard card)
@@ -83,7 +98,7 @@ internal sealed record GoldfishCoinTransform(string Line, string Entry, int Dama
         {
             ReturnedPlaneswalker = walker,
             Lines = Array.AsReadOnly(lines),
-            Effects = [.. card.Effects, new Effect(EffectKind.CoinTransform, Trigger.InstantOrSorceryCast, Damage)],
+            Effects = [.. card.Effects, new Effect(EffectKind.CoinTransform, Flip.When, 1) { CoinFlip = Flip }],
             EffectLineIndexes = [.. card.EffectLineIndexes, trigger],
         };
     }

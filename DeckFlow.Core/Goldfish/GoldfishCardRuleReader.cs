@@ -185,7 +185,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 Fields(root, "", "card", "note", "counterTransform");
                 string name = Text(root, "card", "");
                 return new(path, name, Text(root, "note", ""), true, [], Digest(root), local,
-                    CounterTransform: ReadCounterTransform(Get(root, "counterTransform"), name));
+                    CounterTransform: ReadCounterTransform(Get(root, "counterTransform"), name, local));
             }
             if (Has(root, "storm"))
             {

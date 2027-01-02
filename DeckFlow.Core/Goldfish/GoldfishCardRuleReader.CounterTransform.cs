@@ -5,7 +5,7 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed partial class GoldfishCardRuleReader
 {
-    private GoldfishCounterTransform ReadCounterTransform(JsonElement item, string name)
+    private GoldfishCounterTransform ReadCounterTransform(JsonElement item, string name, bool local)
     {
         const string At = "counterTransform";
         string[] faces = name.Split(" // ");
@@ -36,23 +36,23 @@ internal sealed partial class GoldfishCardRuleReader
 
         const string BackPath = At + ".back";
         var back = Get(item, "back");
-        Fields(back, BackPath, "line", "when", "effect", "amount", "colors", "abilityWord");
-        Text(back, "when", BackPath, "attacks");
-        Text(back, "effect", BackPath, "damageEachOpponent");
-        Text(back, "amount", BackPath, "noncreatureNonlandCardsInGraveyard");
         var backColors = TransformColors(back, BackPath);
-        string attack = $"Whenever {faces[1]} attacks, it deals X damage to each opponent, where X is the number of noncreature, nonland cards in your graveyard.";
-        if (Has(back, "abilityWord"))
+        GoldfishPrintedAbility ability;
+        if (Has(back, "ability"))
         {
-            string label = Text(back, "abilityWord", BackPath);
-            if (label.Length > 32 || !label.All(char.IsLetter))
+            Fields(back, BackPath, "colors", "ability");
+            ability = PrintedAbility(Get(back, "ability"), BackPath + ".ability", faces[1], local);
+            if (ability.RequiredTypes != CardType.Creature || ability.Effect.Trigger != Trigger.SelfAttack
+                || ability.AdditionalEffect is not null || ability.FollowingLines is not null)
             {
-                Error(BackPath + ".abilityWord", "expected a single ability word");
+                Error(BackPath + ".ability", "expected one attack trigger on the transformed creature");
             }
-            attack = label + " — " + attack;
         }
-        string attackLine = Text(back, "line", BackPath, attack);
-        return new(manaLine, line, attackLine, colors.Aggregate((x, y) => x | y),
+        else
+        {
+            ability = LegacyAttack(back, BackPath, faces[1]);
+        }
+        return new(manaLine, line, ability, colors.Aggregate((x, y) => x | y),
             backColors.Aggregate((x, y) => x | y), minimum, count, threshold);
     }
 

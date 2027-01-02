@@ -108,6 +108,8 @@ internal sealed class GoldfishDeckFacts
         HasEachEndStep = Cards.Any(card => card.Effects.Any(effect => effect.EachEndStep));
         HasDrawStepEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.DrawStep));
         HasCounterTransform = Cards.Any(card => card.CounterTransformFace is not null);
+        HasGraveyardDamage = Cards.Any(card => card.Effects.Any(e => e.Kind == EffectKind.DamageByGraveyard)
+            || card.CounterTransformFace?.Effects.Any(e => e.Kind == EffectKind.DamageByGraveyard) == true);
         NeedsTriggerQueue = Cards.Any(card => card.Effects.Any(effect => effect.RequiresHarness))
             || HasOwnSecondSpellEvents || HasPowerMana || HasLevels || HasCounterStorage || HasAdditionalTriggers || HasMagecraftRules || HasVanishing || HasCounterCastEvents
             || HasCounterTransform || HasLegendaryEntryEvents || HasDrawStepEvents || Cards.Any(card => card.VariableSearch is not null)
@@ -174,6 +176,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasChargeOutput { get; }
     internal bool HasTurnHexproof { get; }
     internal bool HasCounterTransform { get; }
+    internal bool HasGraveyardDamage { get; }
     internal bool HasSelfDeathTriggers { get; }
     internal bool HasGraveyardRecovery { get; }
     internal bool HasReanimation { get; }

@@ -13,12 +13,15 @@
     "count": 1,
     "transformAt": 3,
     "back": {
-      "abilityWord": "Starfall",
-      "line": "Starfall — Whenever The Lord Master of Hell attacks, it deals X damage to each opponent, where X is the number of noncreature, nonland cards in your graveyard.",
-      "when": "attacks",
-      "effect": "damageEachOpponent",
-      "amount": "noncreatureNonlandCardsInGraveyard",
-      "colors": ["blue", "red"]
+      "colors": ["blue", "red"],
+      "ability": {
+        "line": "Starfall — Whenever The Lord Master of Hell attacks, it deals X damage to each opponent, where X is the number of noncreature, nonland cards in your graveyard.",
+        "abilityWord": "Starfall",
+        "requires": "creature",
+        "when": "selfAttack",
+        "kind": "damageEachOpponent",
+        "amount": "noncreatureNonlandCardsInGraveyard"
+      }
     }
   }
 }

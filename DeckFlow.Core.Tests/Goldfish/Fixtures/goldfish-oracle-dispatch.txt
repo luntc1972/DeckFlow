@@ -94,7 +94,7 @@ GoldfishCounterEngineCards.cs	&& !(ability.AllowQuotedReminder && line.StartsWit
 GoldfishCounterEngineCards.cs	if (index < 0 || Array.LastIndexOf(lines, text) != index || matched.AsSpan(0, i).Contains(index)
 GoldfishCounterEngineCards.cs	private static bool HasQuotes(string text) => text.Contains('"') || text.Contains('“') || text.Contains('”');
 GoldfishCounterEngineCards.cs	if (grant.Removed || !grant.Card.OracleText.Contains("creatures you control", StringComparison.OrdinalIgnoreCase))
-GoldfishCounterTransform.cs	|| card.Name != $"{front.Name} // {back.Name}" || front.OracleText is null || back.OracleText != AttackLine
+GoldfishCounterTransform.cs	|| card.Name != $"{front.Name} // {back.Name}" || front.OracleText is null || back.OracleText != BackAbility.Line
 GoldfishEffects.cs	ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack)
 GoldfishEffects.cs	|| (ability == Trigger.EntersAndUpkeep && trigger == Trigger.TurnStart);
 GoldfishOracle.cs	if (text.StartsWith("if ", StringComparison.OrdinalIgnoreCase))

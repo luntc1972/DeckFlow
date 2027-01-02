@@ -193,6 +193,97 @@ public sealed class GoldfishRalCoinTests
     }
 
     [Fact]
+    public void Read_LegacyLocalCopyOfBundledRule_StillBinds()
+    {
+        var rules = LocalRules($$"""
+            {"card":"{{FullName}}","note":"Original local syntax.","coinTransform":{
+              "line":"{{Flip}}","lossDamage":1,"entry":"{{Extra}}","startingLoyalty":2,"colors":["blue","red"],
+              "loyalty":[
+                {"line":"{{Minus}}","cost":-2,"action":"damageThenDrawIfColor","count":2,"color":"blue","require":"otherPermanentOfColor","pick":"oneOpponent"},
+                {"line":"{{Plus}}","cost":1,"action":"reduceInstantSorceryCost","count":1,"until":"yourNextTurn"}
+              ]
+            }
+            }
+            """);
+        Assert.Equal(Back, Read(rules).ReturnedPlaneswalker?.Name);
+    }
+
+    private const string AlternateFlip = "Whenever you cast a noncreature spell, flip a coin. If you lose the flip, you may exile Ari. If you do, return her to the battlefield transformed under her owner's control. If you win the flip, you gain 2 life.";
+    private const string AlternateEntry = "Ari enters with two additional loyalty counters on her for each spell you've cast this turn.";
+
+    private static GoldfishCardRules AlternateRules(int bonus = 2, string turn = "any", string win = "gainLife") => LocalRules($$"""
+        {"card":"{{AliasName}}","note":"Choose which flip transforms and count every spell this turn.","coinTransform":{
+          "line":"{{AlternateFlip}}","turn":"{{turn}}","when":"castNoncreature",
+          "lose":{"kind":"returnTransformed","optional":true},"win":{"kind":"{{win}}","count":2},
+          "entry":"{{AlternateEntry}}","entryBonus":{"per":"spell","count":{{bonus}}},
+          "startingLoyalty":3,"colors":["red","green"],
+          "loyalty":[
+            {"line":"{{Minus.Replace("Ral", "Ari").Replace("blue", "green")}}","cost":-2,"action":"damageThenDrawIfColor","count":2,"color":"green","require":"otherPermanentOfColor","pick":"oneOpponent"},
+            {"line":"{{Plus.Replace("{1}", "{2}")}}","cost":1,"action":"reduceInstantSorceryCost","count":2,"until":"yourNextTurn"}
+          ]
+        }
+        }
+        """);
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Cast_AlternateFlipOnLoss_CountsOnlySpellsFromThisTurn(bool stack, bool opponentTurn)
+    {
+        var card = Read(AlternateRules(), alias: true, flip: AlternateFlip, bonus: AlternateEntry);
+        var body = TableAnswerTestDecks.Body("Early creature", 2, 1);
+        bool transformed = false;
+        Play(card, stack, false, (game, seat) =>
+        {
+            var player = game.Seats[0].Player;
+            if (game.Turn == 1)
+            {
+                Assert.True(player.Cast(1, free: true));
+                Assert.Contains(player.Board, source => source.Card.Name == AliasName);
+            }
+            if (game.Turn != (opponentTurn ? 2 : 1))
+            {
+                return;
+            }
+            Assert.True(player.Cast(2, free: true));
+            var walker = Assert.Single(player.Board, source => source.Card.Name == "Ari, Returned");
+            Assert.Equal(opponentTurn ? 5 : 7, walker.LoyaltyCounters);
+            Assert.Equal(40, game.Seats[0].Life);
+            transformed = true;
+        }, first: body);
+        Assert.True(transformed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cast_AlternateFlipOnWin_GainsLifeAndKeepsSource(bool stack)
+    {
+        var card = Read(AlternateRules(), alias: true, flip: AlternateFlip, bonus: AlternateEntry);
+        Play(card, stack, true, (game, seat) =>
+        {
+            if (game.Turn == 1)
+            {
+                Assert.True(seat.Player.Cast(1, free: true));
+                Assert.Equal(42, seat.Life);
+                Assert.Equal(AliasName, Assert.Single(seat.Player.Board).Card.Name);
+            }
+        });
+    }
+
+    [Fact]
+    public void Read_AlternateRuleRejectsMismatchedTimingBonusAndOutcomes()
+    {
+        Assert.Throws<InvalidDataException>(() => AlternateRules(bonus: 1));
+        Assert.Throws<InvalidDataException>(() => AlternateRules(turn: "own"));
+        Assert.Throws<InvalidDataException>(() => AlternateRules(win: "damageSelf"));
+        Assert.Throws<InvalidDataException>(() => AlternateRules(win: "returnTransformed"));
+        Assert.Throws<InvalidDataException>(() => Read(AlternateRules(), alias: true));
+    }
+
+    [Fact]
     public void Read_MismatchedCostDamageOrFace_RejectsLocalRule()
     {
         Assert.Throws<InvalidDataException>(() => Rules(invalid: true));
@@ -222,14 +313,14 @@ public sealed class GoldfishRalCoinTests
     }
 
     private static GoldfishCard Read(GoldfishCardRules rules, bool alias = false, bool stale = false,
-        string? layout = "transform", bool oldText = false)
+        string? layout = "transform", bool oldText = false, string? flip = null, string? bonus = null)
     {
         string[] names = (alias ? AliasName : FullName).Split(" // ");
         string name = names[0].Split(',')[0];
-        string attack = Flip.Replace("Ral", name).Replace("1 damage", alias ? "2 damage" : "1 damage");
+        string attack = flip ?? Flip.Replace("Ral", name).Replace("1 damage", alias ? "2 damage" : "1 damage");
         string plus = Plus.Replace("{1}", alias ? "{2}" : "{1}");
         string minus = Minus.Replace("Ral", name).Replace("blue", alias ? "green" : "blue");
-        string entry = Extra.Replace("Ral", name);
+        string entry = bonus ?? Extra.Replace("Ral", name);
         if (oldText)
         {
             attack = attack.Replace(name, names[0]);
@@ -261,11 +352,11 @@ public sealed class GoldfishRalCoinTests
     }
 
     private static void Play(GoldfishCard card, bool stack, bool win, Action<TableGame, TableGame.Seat> check,
-        Action<GoldfishStackPilot>? response = null)
+        Action<GoldfishStackPilot>? response = null, GoldfishCard? first = null)
     {
         var spell = Profile(Card("Spell", "Instant", "", "{3}{U}", 4)).Library.First(c => c.Name == "Spell");
         var blue = Blank with { Name = "Blue permanent", IsPermanent = true, PermanentColors = ManaColor.Blue };
-        var deck = Deck([card], [spell, spell, blue]);
+        var deck = Deck([card], [first ?? spell, spell, blue]);
         GoldfishStackPilot? pilot = null;
         if (stack)
         {

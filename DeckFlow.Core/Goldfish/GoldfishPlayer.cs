@@ -222,6 +222,7 @@ internal sealed partial class GoldfishPlayer
     private int _remaining;
     private int _lastTurn;
     internal int SpellsCastThisTurn { get; private set; }
+    private int _instantSorceryCastsThisTurn;
     internal int NoncreatureSpellsCastThisTurn { get; private set; }
     internal int NonartifactSpellsCastThisTurn { get; private set; }
     private readonly int _approximationSeed;
@@ -641,7 +642,6 @@ internal sealed partial class GoldfishPlayer
         Policy.StartTurn();
         AfterCombat = false;
         _lastTurn = Driver.Turn;
-        _ownInstantSorceryCasts = 0;
         _temporarySpellDiscount = 0;
         foreach (Permanent permanent in Board)
         {
@@ -1287,9 +1287,9 @@ internal sealed partial class GoldfishPlayer
 
         CardType types = card.Types;
         bool instantOrSorcery = card.IsInstantOrSorcerySpell;
-        if (instantOrSorcery && _inOwnTurn)
+        if (instantOrSorcery)
         {
-            _ownInstantSorceryCasts++;
+            _instantSorceryCastsThisTurn++;
         }
 
         if (HasManaModels)

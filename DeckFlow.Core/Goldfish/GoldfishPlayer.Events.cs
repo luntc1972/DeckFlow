@@ -46,6 +46,7 @@ internal sealed partial class GoldfishPlayer
         PlaneswalkerEntered = false;
         SpellsCastThisTurn = 0;
         NoncreatureSpellsCastThisTurn = 0;
+        _instantSorceryCastsThisTurn = 0;
         NonartifactSpellsCastThisTurn = 0;
     }
 
@@ -101,7 +102,7 @@ internal sealed partial class GoldfishPlayer
         Permanent? subject, GoldfishTokenType? tokenType = null)
     {
         if ((source.Land && effect.MinimumArtifacts == 0)
-            || (effect.Kind == EffectKind.CoinTransform && !_inOwnTurn)
+            || (effect.CoinFlip is { OwnTurnOnly: true } && !_inOwnTurn)
             || (effect.Kind == EffectKind.RemoveTimeCounter && source.TimeCounters == 0)
             || (effect.Kind == EffectKind.AddExistingCounter && Driver is not TableGame.Seat { Game.StackPilot: { UseCardModels: true } })
             || (trigger == Trigger.EndStep && effect.EndStepDamage?.MeetsCondition(this) == false)

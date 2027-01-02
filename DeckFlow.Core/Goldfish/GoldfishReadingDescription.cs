@@ -83,6 +83,7 @@ public static class GoldfishReadingDescription
         EffectKind.MillOpponents => "mill each opponent for each entering permanent",
         EffectKind.GrantTokenMana => $"your tokens can tap for {GoldfishCardRuleReader.RuleName(effect.TokenTapColor)} mana",
         EffectKind.ReplaceTokens => "apply a replacement to token creation",
+        EffectKind.DamageByGraveyard => "deal damage to each opponent equal to the number of noncreature, nonland cards in your graveyard",
         EffectKind.Annihilator => $"the defending player sacrifices {effect.Amount} permanents",
         EffectKind.ShuffleGraveyard => "shuffle your graveyard into your library",
         EffectKind.GraveyardToHand => $"sacrifice {effect.ActivationFoodCost} Food to return a target {GoldfishCardRuleReader.RuleName(effect.RecoveryTarget)} card from your graveyard to your hand",
@@ -126,7 +127,8 @@ public static class GoldfishReadingDescription
         EffectKind.PlayExiledTop when effect.ThroughNextOwnTurn =>
             "exile the top card of your library and allow it to be played through your next turn",
         EffectKind.CopyControlledSpell => $"tap to copy an instant or sorcery you control after casting at least {effect.Amount} spells this turn",
-        EffectKind.CoinTransform => $"on your turn, flip a coin to return transformed or take {effect.Amount} damage",
+        EffectKind.CoinTransform when effect.CoinFlip is { } flip => (flip.OwnTurnOnly ? "on your turn, " : "")
+            + $"flip a coin, {flip.Lose.Description} on a loss or {flip.Win.Description} on a win",
         EffectKind.OpponentsDiscard => effect.Amount == 1 ? "each opponent discards a card" : $"each opponent discards {effect.Amount} cards",
         EffectKind.DamageAnyTarget => $"deal {effect.Amount} damage to a targeted player and gain {effect.DrainLifeGain} life",
         EffectKind.ArtifactFromTop => "cast an artifact spell from the top of your library once each own turn",

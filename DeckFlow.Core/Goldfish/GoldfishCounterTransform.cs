@@ -5,13 +5,13 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 namespace DeckFlow.Core.Goldfish;
 
 /// <summary>A creature that transforms on the battlefield without changing objects.</summary>
-internal sealed record GoldfishCounterTransform(string ManaLine, string CastLine, string AttackLine, ManaColor ManaColors,
+internal sealed record GoldfishCounterTransform(string ManaLine, string CastLine, GoldfishPrintedAbility BackAbility, ManaColor ManaColors,
     ManaColor BackColors, int MinimumManaSpent, int Count, int TransformAt)
 {
     internal GoldfishCard? Bind(ScryfallCardData raw, GoldfishCard card)
     {
         if (raw.Layout != "transform" || raw.CardFaces is not [var front, var back] || !card.IsCreature || !card.IsLegendary
-            || card.Name != $"{front.Name} // {back.Name}" || front.OracleText is null || back.OracleText != AttackLine
+            || card.Name != $"{front.Name} // {back.Name}" || front.OracleText is null || back.OracleText != BackAbility.Line
             || front.TypeLine?.StartsWith("Legendary Creature — ", StringComparison.Ordinal) != true
             || back.TypeLine?.StartsWith("Legendary Creature — ", StringComparison.Ordinal) != true
             || !int.TryParse(back.Power, NumberStyles.None, CultureInfo.InvariantCulture, out int power)
@@ -39,9 +39,10 @@ internal sealed record GoldfishCounterTransform(string ManaLine, string CastLine
             Subtypes = subtypes,
             PermanentColors = BackColors,
             Lines = Array.AsReadOnly(lines[2..]),
-            OracleText = AttackLine,
+            OracleText = BackAbility.Line,
             IsModelled = true,
-            Effects = [new Effect(EffectKind.DamageByGraveyard, Trigger.SelfAttack, 1)],
+            PrintedAbilitiesBound = true,
+            Effects = [BackAbility.Effect],
             EffectLineIndexes = [0],
         };
         return card with

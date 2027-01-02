@@ -98,10 +98,11 @@ internal static class GoldfishEffects
 
             int? defender = effect.Kind is EffectKind.Annihilator or EffectKind.DamageOtherOpponents ? defendingSeat : null;
             bool entry = trigger == Trigger.Resolution && source is not null && card.IsEntryTrigger(index);
+            bool printedAttack = trigger == Trigger.SelfAttack && effect.Trigger == Trigger.SelfAttack && card.PrintedAbilitiesBound;
             int count = entry ? entryCount : 1;
             for (int i = 0; i < count && !player.Driver.Finished; i++)
             {
-                if ((entry || defender is not null || effect.Kind == EffectKind.DamageByGraveyard) && source is not null
+                if ((entry || defender is not null || printedAttack) && source is not null
                     && player.Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot })
                 {
                     pilot.CaptureEffect(player, source, index, null, damage, defender);
@@ -407,9 +408,9 @@ internal static class GoldfishEffects
                 player.MakeTokens(GoldfishTokenType.Blood, amount);
                 break;
             case EffectKind.CoinTransform:
-                if (source is not null)
+                if (source is not null && effect.CoinFlip is { } flip)
                 {
-                    player.ResolveCoinTransform(source, amount);
+                    player.ResolveCoinTransform(source, flip);
                 }
                 break;
             case EffectKind.PoisonEachOpponent:

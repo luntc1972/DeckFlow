@@ -143,7 +143,7 @@ internal sealed partial class GoldfishPlayer
                 && effect.Trigger == GoldfishCard.Trigger.LifeGained && piece.IsActive(effect)))
         && CanPayForLifeDraw(amount, amount, prospectiveGain: amount);
 
-    private bool TracksGraveyard => _models.HasCounterTransform || _models.HasReanimation || _models.HasGraveyardCasting || _models.HasMilledCardPermission
+    private bool TracksGraveyard => _models.HasGraveyardDamage || _models.HasReanimation || _models.HasGraveyardCasting || _models.HasMilledCardPermission
         || _models.HasDeathReturn || _models.HasGraveyardShuffle || _models.HasGraveyardRecovery || _models.HasActivatedSacrifice
         || HasManaModels || HasCounterDamage || _models.HasLandModels || _tracksDescend
         || _models.TransmuteSources.Count > 0 || _models.HasGraveyardReturnCost

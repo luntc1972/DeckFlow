@@ -1079,6 +1079,7 @@ public sealed record GoldfishCard
         internal TableRemoval.Victims OptionalTarget { get; init; }
         internal bool TappedCreaturesOnly { get; init; }
 
+        internal GoldfishCoinFlip? CoinFlip { get; init; }
         internal GoldfishApproximation? Approximation { get; init; }
         internal GoldfishTokenType? TokenType { get; init; }
         internal string? ExileLine { get; init; }

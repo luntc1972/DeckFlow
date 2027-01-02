@@ -400,6 +400,118 @@ public sealed class GoldfishCounterTransformTests
     }
 
     [Fact]
+    public void Profile_LegacyLocalCopyOfBundledRule_RetainsBothFaces()
+    {
+        var rules = LocalRules(JsonSerializer.Serialize(new
+        {
+            card = Name,
+            note = "Legacy syntax for the original bundled card.",
+            counterTransform = new
+            {
+                mana = new { line = ManaLine, colors = new[] { "blue", "red" }, spend = "noncreatureSpell" },
+                line = CastLine,
+                when = "castNoncreature",
+                minimumManaSpent = 4,
+                count = 1,
+                transformAt = 3,
+                back = new
+                {
+                    abilityWord = "Starfall",
+                    line = AttackLine,
+                    when = "attacks",
+                    effect = "damageEachOpponent",
+                    amount = "noncreatureNonlandCardsInGraveyard",
+                    colors = new[] { "blue", "red" },
+                },
+            },
+        }));
+        Assert.Equal(Back, Read(rules).CounterTransformFace?.Name);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Attack_SingleFacedCreature_UsesTheSameGraveyardAction(bool stack)
+    {
+        const string Attacker = "Grave Reader";
+        string line = AttackLine.Replace("Starfall — ", "").Replace(Back, Attacker);
+        var rules = LocalRules(JsonSerializer.Serialize(new
+        {
+            card = Attacker,
+            note = "Attack without a transform.",
+            abilities = new[]
+            {
+                new
+                {
+                    line,
+                    requires = "creature",
+                    when = "selfAttack",
+                    kind = "damageEachOpponent",
+                    amount = "noncreatureNonlandCardsInGraveyard",
+                },
+            },
+        }));
+        var raw = Card(Attacker, "Creature — Wizard", line, "{1}{U}", 2) with { Power = "2", Toughness = "2" };
+        var (_, cards) = GoldfishCardProfiler.ProfileCards([new DeckCardEntry { Card = raw, Quantity = 1 }], rules);
+        Run(Assert.Single(cards), stack, (game, player, source) =>
+        {
+            Assert.True(source.Card.PrintedAbilitiesBound);
+            Assert.True(player.Hand.Remove(2));
+            player.RecordGraveyardCard(2);
+            player.FireAttackTriggers(source);
+            game.StackPilot?.FinishModelAction();
+            Assert.Equal(39, game.Seats[1].Life);
+        }, rules: rules);
+    }
+
+    private const string DrawLine = "Whenever Transformed attacks, draw a card.";
+
+    private static object DrawBack(int count = 1) => new
+    {
+        colors = new[] { "blue", "red" },
+        ability = new { line = DrawLine, when = "selfAttack", requires = "creature", kind = "draw", count },
+    };
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Attack_AlternatePrintedAction_DrawsOnceEvenAfterSourceLeaves(bool stack)
+    {
+        var rules = Alias(reverse: DrawBack());
+        Permanent? tracked = null;
+        int before = 0;
+        bool responded = false;
+        Run(Read(rules, alias: true, attack: DrawLine), stack, (game, player, source) =>
+        {
+            Pay(player, 3, 2);
+            Assert.True(player.Cast(3));
+            Assert.Equal("Transformed", source.Card.Name);
+            before = player.Hand.Count;
+            tracked = source;
+            player.FireAttackTriggers(source);
+            game.StackPilot?.FinishModelAction();
+            Assert.Equal(stack, responded);
+            Assert.Equal(before + 1, player.Hand.Count);
+            Assert.Equal(40, game.Seats[1].Life);
+        }, (player, depth) =>
+        {
+            if (!responded && depth == 1 && tracked is not null)
+            {
+                responded = true;
+                Assert.Equal(before, player.Hand.Count);
+                player.Remove(tracked);
+            }
+        }, rules: rules);
+    }
+
+    [Fact]
+    public void Profile_AlternateActionRequiresExactLineAndCount()
+    {
+        Assert.Throws<InvalidDataException>(() => Read(Alias(reverse: DrawBack()), alias: true));
+        Assert.Throws<InvalidDataException>(() => Alias(reverse: DrawBack(2)));
+    }
+
+    [Fact]
     public void Profile_StaleOrMismatchedLocalInstructions_RejectsDefinition()
     {
         Assert.Throws<InvalidDataException>(() => Read(Alias(), alias: true, stale: true));
@@ -412,7 +524,7 @@ public sealed class GoldfishCounterTransformTests
         Assert.True(player.Mana.Pay(player.CostToPay(id, out _) with { Generic = amount }, tax));
     }
 
-    private static GoldfishCardRules Alias(int minimum = 2) => LocalRules(JsonSerializer.Serialize(new
+    private static GoldfishCardRules Alias(int minimum = 2, object? reverse = null) => LocalRules(JsonSerializer.Serialize(new
     {
         card = "Student // Transformed",
         note = "Count paid mana and transform in place.",
@@ -424,7 +536,7 @@ public sealed class GoldfishCounterTransformTests
             line = CastLine.Replace(Front, "Student").Replace("four mana", "two mana").Replace("three or more", "one or more"),
             count = 1,
             transformAt = 1,
-            back = new
+            back = reverse ?? new
             {
                 abilityWord = "Starfall",
                 line = AttackLine.Replace(Back, "Transformed"),
@@ -436,7 +548,7 @@ public sealed class GoldfishCounterTransformTests
         },
     }));
 
-    private static GoldfishCard Read(GoldfishCardRules? rules = null, bool alias = false, bool stale = false)
+    private static GoldfishCard Read(GoldfishCardRules? rules = null, bool alias = false, bool stale = false, string? attack = null)
     {
         string name = alias ? "Student" : Front;
         string back = alias ? "Transformed" : Back;
@@ -457,7 +569,7 @@ public sealed class GoldfishCounterTransformTests
                 new ScryfallFaceData
                 {
                     Name = back, Power = alias ? "4" : "3", Toughness = "3", TypeLine = "Legendary Creature — Demon Noble Wizard",
-                    OracleText = AttackLine.Replace(Back, back) + (stale ? " Draw a card." : ""),
+                    OracleText = (attack ?? AttackLine.Replace(Back, back)) + (stale ? " Draw a card." : ""),
                 },
             ],
         };

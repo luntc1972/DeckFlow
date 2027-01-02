@@ -225,6 +225,11 @@ internal sealed partial class GoldfishCardRuleReader
         {
             Error(at + ".requires", "expected an artifact or creature for this ability");
         }
+        if (when == "selfAttack" && kind is "draw" or "damageEachOpponent")
+        {
+            Fields(item, at, "line", "requires", "when", "kind", "abilityWord", kind == "draw" ? "count" : "amount");
+            return ReadAttack(item, at, card, required, kind);
+        }
         if (when == "selfAttack" && kind == "annihilator")
         {
             Fields(item, at, "line", "requires", "when", "kind", "count");
