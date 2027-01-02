@@ -49,7 +49,14 @@ GoldfishCardRuleReader.Loyalty.cs	if (!line.Contains($": Draw {Cards(count)}. Th
 GoldfishCardRuleReader.Loyalty.cs	if (!line.Contains(": Surveil 1.", StringComparison.Ordinal))
 GoldfishCardRuleReader.Reanimation.cs	if (!attached || !text.EndsWith($"-{reduction}/-0.", StringComparison.Ordinal))
 GoldfishCardRuleReader.Saga.cs	if (line != line.Trim() || line.Contains('\r') || line.Contains('\n'))
+GoldfishCardRuleReader.SpellMode.cs	if (lines.Length < 3 || lines[0] != "Choose one —" || lines.Skip(1).Any(line => !line.StartsWith("• ", StringComparison.Ordinal))
 GoldfishCardRuleReader.SpellMode.cs	|| lines.Skip(1).Any(line => !line.StartsWith("• ", StringComparison.Ordinal))
+GoldfishCardRuleReader.SpellMode.cs	var target = subject switch
+GoldfishCardRuleReader.SpellMode.cs	{
+GoldfishCardRuleReader.SpellMode.cs	"artifact" => TableRemoval.Victims.Artifact,
+GoldfishCardRuleReader.SpellMode.cs	"enchantment" => TableRemoval.Victims.Enchantment,
+GoldfishCardRuleReader.SpellMode.cs	_ => TableRemoval.Victims.Creature,
+GoldfishCardRuleReader.SpellMode.cs	};
 GoldfishCardRuleReader.Targeted.cs	|| !text.EndsWith($"\nOverload {overload}", StringComparison.Ordinal))
 GoldfishCardRuleReader.Targeted.cs	if (!text.Split('\n').Contains(mode, StringComparer.Ordinal))
 GoldfishCardRuleReader.UntapLoop.cs	&& line.Contains("target creature you control", StringComparison.Ordinal),

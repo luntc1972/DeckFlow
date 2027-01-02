@@ -259,7 +259,11 @@ internal sealed partial class GoldfishStackPilot
         {
             return false;
         }
-        if (spell.SpellMode is not null && (target != default || (modeTarget is null
+        if (target.IsModal && (target.Caster != seat || target.Removal.ModalSource?.SpellMode != spell.SpellMode || !target.IsLegal))
+        {
+            return false;
+        }
+        if (spell.SpellMode is not null && !target.IsModal && (target != default || (modeTarget is null
             ? !seat.Player.TrySelectSpellTarget(spell, out modeTarget) : !seat.Player.LegalSpellTarget(spell, modeTarget))))
         {
             return false;

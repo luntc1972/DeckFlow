@@ -5,7 +5,7 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed partial class GoldfishCardRuleReader
 {
-    private GoldfishCardSpellMode SpellMode(JsonElement item)
+    private GoldfishCardSpellMode SpellMode(JsonElement item, string card)
     {
         const string At = "spellMode";
         string[] common = ["type", "lines", "action"];
@@ -20,11 +20,31 @@ internal sealed partial class GoldfishCardRuleReader
 
         int amount = 0;
         int choice = 0;
+        int? lifeAtMost = null;
         string[] words = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-        if (action is GoldfishSpellAction.Draw or GoldfishSpellAction.GainLife)
+        if (action == GoldfishSpellAction.Hold)
+        {
+            Fields(item, At, [.. common, "removal"]);
+            choice = -1;
+            if (lines.Length < 3 || lines[0] != "Choose one —" || lines.Skip(1).Any(line => !line.StartsWith("• ", StringComparison.Ordinal))
+                || !Has(item, "removal"))
+            {
+                Error(At, "hold requires a printed choice of removal modes");
+            }
+        }
+        else if (action is GoldfishSpellAction.Draw or GoldfishSpellAction.GainLife)
         {
             bool draw = action == GoldfishSpellAction.Draw;
-            Fields(item, At, draw ? [.. common, "count", "choice", "target"] : [.. common, "count", "choice"]);
+            Fields(item, At, draw ? [.. common, "count", "choice", "target", "removal"]
+                : [.. common, "count", "choice", "removal", "lifeAtMost"]);
+            if (Has(item, "lifeAtMost"))
+            {
+                lifeAtMost = Count(item, "lifeAtMost", At, 100);
+                if (!Has(item, "removal"))
+                {
+                    Error(At + ".lifeAtMost", "expected removal modes before a life fallback");
+                }
+            }
             amount = Count(item, "count", At, draw ? 10 : 100);
             choice = Count(item, "choice", At, Math.Max(0, lines.Length - 1));
             if (draw)
@@ -74,6 +94,41 @@ internal sealed partial class GoldfishCardRuleReader
             }
         }
 
-        return new(type, Array.AsReadOnly(lines), action, amount, choice);
+        GoldfishCardSpellMode.RemovalOption[] removal = Has(item, "removal")
+            ? Items(item, "removal", At, (entry, path) => RemovalOption(entry, path, lines, card))
+            : [];
+        if (Has(item, "removal") && (type != CardType.Instant || removal.Length == 0
+            || removal.Any(option => option.Choice == choice)
+            || removal.DistinctBy(option => option.Choice).Count() != removal.Length))
+        {
+            Error(At + ".removal", "expected distinct printed instant modes separate from the fallback");
+        }
+
+        return new(type, Array.AsReadOnly(lines), action, amount, choice)
+        {
+            LifeAtMost = lifeAtMost,
+            Removal = Array.AsReadOnly(removal),
+        };
+    }
+
+    private GoldfishCardSpellMode.RemovalOption RemovalOption(JsonElement item, string at, string[] lines, string card)
+    {
+        int index = Count(item, "choice", at, Math.Max(0, lines.Length - 1));
+        bool damage = Text(item, "action", at, "damage", "destroy") == "damage";
+        Fields(item, at, damage ? ["action", "target", "count", "choice"] : ["action", "target", "choice"]);
+        int amount = damage ? Count(item, "count", at, 100) : 0;
+        string subject = damage ? Text(item, "target", at, "creature") : Text(item, "target", at, "artifact", "enchantment");
+        string expected = damage ? $"• {card} deals {amount} damage to target creature." : $"• Destroy target {subject}.";
+        if (index <= 0 || index >= lines.Length || lines[index] != expected)
+        {
+            Error(at + ".choice", "expected the printed removal instruction at this mode");
+        }
+        var target = subject switch
+        {
+            "artifact" => TableRemoval.Victims.Artifact,
+            "enchantment" => TableRemoval.Victims.Enchantment,
+            _ => TableRemoval.Victims.Creature,
+        };
+        return new(index, target, amount);
     }
 }

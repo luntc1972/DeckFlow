@@ -1,0 +1,22 @@
+{
+  "card": "Izzet Charm",
+  "note": "Deal lethal damage to a creature or hold the spell. Looting is not modeled.",
+  "spellMode": {
+    "type": "instant",
+    "action": "hold",
+    "removal": [
+      {
+        "choice": 2,
+        "action": "damage",
+        "target": "creature",
+        "count": 2
+      }
+    ],
+    "lines": [
+      "Choose one —",
+      "• Counter target noncreature spell unless its controller pays {2}.",
+      "• Izzet Charm deals 2 damage to target creature.",
+      "• Draw two cards, then discard two cards."
+    ]
+  }
+}

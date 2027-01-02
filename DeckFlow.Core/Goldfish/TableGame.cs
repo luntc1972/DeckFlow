@@ -260,7 +260,8 @@ internal sealed partial class TableGame
         /// <summary>Checks whether the card is playable for this seat in the current state.</summary>
         bool IGoldfishDriver.CanPlay(GoldfishCard card) =>
             (_game.StackPilot is not { UseCardModels: false } || card.IsPermanent)
-            && !TableCounterspell.IsCounter(card) && (!GoldfishPolicy.IsHeldAnswer(card) || card.TableInteraction.IsSupported);
+            && (!TableCounterspell.IsCounter(card) || card.SpellMode is { HasRemoval: true })
+            && (!GoldfishPolicy.IsHeldAnswer(card) || card.TableInteraction.IsSupported);
 
         /// <summary>Determines whether the pilot should consider reserving mana for this card.</summary>
         bool IGoldfishDriver.CanReserveFor(GoldfishCard card, int amount, int available) =>
@@ -275,6 +276,31 @@ internal sealed partial class TableGame
         /// <summary>Selects the removal or sweep mode available for a spell this seat can cast.</summary>
         bool IGoldfishDriver.ChooseInteraction(GoldfishCard card, ref TableRemoval.Target target, bool paidSweep)
         {
+            if (card.SpellMode is { HasRemoval: true })
+            {
+                if (target == default)
+                {
+                    target = FindRemoval(card);
+                    if (target == default)
+                    {
+                        return Player.LegalSpellTarget(card, null);
+                    }
+                }
+                if (target.Controller is not { } owner || target.Permanent is not { } victim
+                    || !ReferenceEquals(owner.Game, Game) || target.Caster != this)
+                {
+                    return false;
+                }
+                var selected = target.Removal is { SelectedChoice: > 0 } && target.Removal.ModalSource?.SpellMode == card.SpellMode
+                    ? target.Removal
+                    : card.TableInteraction.ForTarget(owner, victim, this);
+                if (selected == default)
+                {
+                    selected = card.TableInteraction.ForTarget(owner, victim, this, onlyEffective: false);
+                }
+                target = new TableRemoval.Target(owner, victim, selected, this);
+                return target.IsModal && target.IsLegal;
+            }
             if (target.Removal.Kind == TableRemoval.Kind.OpponentsBounce)
             {
                 return target.Caster == this && card.TableInteraction.OverloadCost is not null;
@@ -301,6 +327,15 @@ internal sealed partial class TableGame
         /// <summary>Scores the current valid interaction for this seat's cast decision.</summary>
         int? IGoldfishDriver.InteractionScore(GoldfishCard card)
         {
+            if (card.SpellMode is { HasRemoval: true } mode)
+            {
+                if (FindRemoval(card).Controller is not null)
+                {
+                    return 550;
+                }
+                return !Player.LegalSpellTarget(card, null) || (mode.LifeAtMost is int limit && Life > limit)
+                    ? 0 : mode.Action == GoldfishSpellAction.Draw ? 500 : 300;
+            }
             if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep)
             {
                 return CanSweepWith(card.TableInteraction) ? 800 : 0;

@@ -53,7 +53,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Handles cast events only. Copies cannot count as new casts or consume other delayed copies.</summary>
     private void CastRal(int id, List<PendingLoyalty>? loyalty, Permanent? modeTarget, int sweepX,
-        GraveyardTarget? reanimation, int? playerTarget, int priorCasts)
+        GraveyardTarget? reanimation, int? playerTarget, int priorCasts, TableRemoval.Target interaction)
     {
         GoldfishCard card = Card(id);
         TriggerCastEmblems();
@@ -144,6 +144,14 @@ internal sealed partial class GoldfishPlayer
             for (int j = count - 1; j >= 0 && !Driver.Finished; j--)
             {
                 TriggerMagecraft();
+                if (interaction.IsModal)
+                {
+                    if (interaction.IsLegal)
+                    {
+                        interaction.Resolve();
+                    }
+                    continue;
+                }
                 ResolveModeledCopy(id, card, modeTarget, sweepX, reanimation, targets?[j] ?? playerTarget);
             }
         }

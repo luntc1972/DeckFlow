@@ -125,10 +125,10 @@ public static class GoldfishReadingApplicator
     private static GoldfishCard ReplaceLines(GoldfishCard card, Dictionary<int, GoldfishReading> replacements)
     {
         var lines = card.Lines.ToArray();
-        if (card.SpellMode is { Choice: > 0 } && replacements.Values.Any(reading => reading.Effects.Count > 0))
+        if (card.SpellMode is { Choice: not 0 } && replacements.Values.Any(reading => reading.Effects.Count > 0))
         {
             // A saved mode takes precedence over the bundled policy. Never execute both.
-            card = card with { SpellMode = null };
+            card = card with { SpellMode = null, TableInteraction = default, IsTargetedRemoval = false };
         }
         if (card.WithoutNewRemoval is { } baseline && replacements.Values.Any(reading => reading.Effects.Count > 0))
         {

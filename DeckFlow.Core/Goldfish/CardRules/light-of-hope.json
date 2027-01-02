@@ -1,11 +1,19 @@
 {
   "card": "Light of Hope",
-  "note": "Chooses only the life gain mode.",
+  "note": "Prefer destroying an enchantment. With no target, gain four life at 10 life or less.",
   "spellMode": {
     "type": "instant",
     "action": "gainLife",
     "count": 4,
     "choice": 1,
+    "removal": [
+      {
+        "choice": 2,
+        "action": "destroy",
+        "target": "enchantment"
+      }
+    ],
+    "lifeAtMost": 10,
     "lines": [
       "Choose one —",
       "• You gain 4 life.",

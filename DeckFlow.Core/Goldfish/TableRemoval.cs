@@ -39,11 +39,54 @@ internal static class TableRemoval
         GoldfishTargetProfile? TargetRule = null, bool ReducesToughness = false,
         bool Bounces = false, Cost? OverloadCost = null)
     {
+        internal GoldfishCard? ModalSource { get; init; }
+        internal int SelectedChoice { get; init; }
+        internal int SpellDamage { get; init; }
+
+        // Toughness and indestructible affect our initial preference, not target legality.
+        // Freeze the type of the selected instruction so a copy cannot switch modes.
+        internal Interaction ForTarget(Seat owner, Permanent permanent, Seat? caster, bool onlyEffective = true)
+        {
+            if (ModalSource?.SpellMode is not { } mode || SelectedChoice != 0)
+            {
+                return this;
+            }
+            if (onlyEffective && TableProtection.IsIndestructible(owner.Player, permanent))
+            {
+                return default;
+            }
+            foreach (var option in mode.Removal)
+            {
+                var selected = this with { SelectedChoice = option.Choice, Types = option.Target, SpellDamage = option.Damage };
+                if (!selected.Matches(owner, permanent, caster))
+                {
+                    continue;
+                }
+                if (!onlyEffective || option.Damage == 0 || TableCombat.HasLethalDamage(owner.Player, permanent,
+                    option.Damage + (owner.Game.StackPilot?.MarkedDamage(permanent) ?? permanent.LegacyDamage)))
+                {
+                    return selected;
+                }
+            }
+            return default;
+        }
+
         internal bool IsSupported => Kind is TableRemoval.Kind.Targeted or TableRemoval.Kind.Sweep or TableRemoval.Kind.PlayerBounce;
 
         /// <summary>Checks the permanent's types and protections against the removal's requirements.</summary>
         internal bool Matches(Seat owner, Permanent permanent, Seat? caster = null, GoldfishEffects.BoardStats? stats = null)
         {
+            if (ModalSource is { } spell)
+            {
+                if (SelectedChoice == 0)
+                {
+                    return ForTarget(owner, permanent, caster).Kind == TableRemoval.Kind.Targeted;
+                }
+                if (!GoldfishCounterEngineCards.CanTargetFromHand(spell, permanent, opposing: owner != caster))
+                {
+                    return false;
+                }
+            }
             if (TargetRule?.Overload is not null && owner == caster)
             {
                 return false;
@@ -81,6 +124,8 @@ internal static class TableRemoval
     /// <summary>Holds the selected seat or permanent and the removal mode that will resolve against it.</summary>
     internal readonly record struct Target(Seat? Controller, Permanent? Permanent, Interaction Removal, Seat? Caster = null)
     {
+        internal bool IsModal => Removal.ModalSource is not null;
+
         // Losing all targets also cancels instructions such as drawing a card.
         internal bool IsLegal => Removal.Kind switch
         {
@@ -91,6 +136,7 @@ internal static class TableRemoval
 
         internal bool LegalPermanentTarget =>
             Controller is { Loss: null } owner && Permanent is { Removed: false } permanent
+            && (!IsModal || Removal.SelectedChoice > 0)
             && owner.Player.Board.Contains(permanent) && Removal.Matches(owner, permanent, Caster);
 
         /// <summary>Rechecks the chosen objects and applies their supported destruction, exile, or bounce effect.</summary>
@@ -134,6 +180,21 @@ internal static class TableRemoval
                 return;
             }
 
+            if (IsModal && !LegalPermanentTarget)
+            {
+                return;
+            }
+            if (Removal.SpellDamage > 0)
+            {
+                int marked = controller.Game.StackPilot is { } stack
+                    ? stack.MarkDamage(permanent, Removal.SpellDamage)
+                    : (permanent.LegacyDamage += Removal.SpellDamage);
+                if (TableCombat.HasLethalDamage(player, permanent, marked))
+                {
+                    player.Remove(permanent);
+                }
+                return;
+            }
             var riders = Removal.TargetRule?.Removal;
             if (Removal.TargetRule?.Action == GoldfishTargetProfile.Operation.Shuffle)
             {
@@ -421,7 +482,7 @@ internal static class TableRemoval
 
             if (target is not null)
             {
-                best = new Target(opponent, target, spell.TableInteraction, caster);
+                best = new Target(opponent, target, spell.TableInteraction.ForTarget(opponent, target, caster), caster);
                 bestThreat = threat;
             }
         }

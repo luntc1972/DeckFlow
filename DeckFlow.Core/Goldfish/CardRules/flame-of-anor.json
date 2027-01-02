@@ -1,12 +1,25 @@
 {
   "card": "Flame of Anor",
-  "note": "Chooses only the draw mode and targets its controller, even with a Wizard.",
+  "note": "Choose one mode. Prefer destroying an artifact or dealing lethal damage to a creature. Otherwise draw two cards.",
   "spellMode": {
     "type": "instant",
     "action": "draw",
     "count": 2,
     "choice": 1,
     "target": "you",
+    "removal": [
+      {
+        "choice": 2,
+        "action": "destroy",
+        "target": "artifact"
+      },
+      {
+        "choice": 3,
+        "action": "damage",
+        "target": "creature",
+        "count": 5
+      }
+    ],
     "lines": [
       "Choose one. If you control a Wizard as you cast this spell, you may choose two instead.",
       "• Target player draws two cards.",

@@ -118,7 +118,9 @@ internal sealed class GoldfishGame : IGoldfishDriver
     /// <summary>Reports that the abstract game has no concrete table interactions.</summary>
     bool IGoldfishDriver.SupportsInteraction(GoldfishCard card) => false;
     /// <summary>Allows proactive spells while keeping held answers available for responses.</summary>
-    bool IGoldfishDriver.CanPlay(GoldfishCard card) => !GoldfishPolicy.IsHeldAnswer(card);
+    bool IGoldfishDriver.CanPlay(GoldfishCard card) => card.SpellMode is { HasRemoval: true } mode
+        ? !HasActiveOpponents && mode.Action == GoldfishSpellAction.Draw
+        : !GoldfishPolicy.IsHeldAnswer(card);
     /// <summary>Checks whether the pilot may reserve mana for an abstract-game answer.</summary>
     bool IGoldfishDriver.CanReserveFor(GoldfishCard card, int amount, int available) =>
         GoldfishPolicy.IsHeldAnswer(card) && card.IsInstantSpeed && amount <= available - 2;

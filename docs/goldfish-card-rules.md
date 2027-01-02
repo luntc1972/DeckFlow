@@ -312,11 +312,14 @@ Use a top-level `spellMode` with `type` (`instant` or `sorcery`), the full front
 
 | Action | Fields and behavior |
 | --- | --- |
-| `draw` | [Flame of Anor](../DeckFlow.Core/Goldfish/CardRules/flame-of-anor.json) chooses the draw mode. Use `target: "you"` and `count` from 1 to 10. |
-| `gainLife` | [Light of Hope](../DeckFlow.Core/Goldfish/CardRules/light-of-hope.json) chooses life gain. Set `count` from 1 to 100. |
+| `draw` | [Flame of Anor](../DeckFlow.Core/Goldfish/CardRules/flame-of-anor.json) draws when it has no suitable removal target. Use `target: "you"` and `count` from 1 to 10. |
+| `gainLife` | [Light of Hope](../DeckFlow.Core/Goldfish/CardRules/light-of-hope.json) chooses life gain as a fallback. Set `count` from 1 to 100. Use `lifeAtMost` to limit automatic use to a low life total. |
+| `hold` | [Izzet Charm](../DeckFlow.Core/Goldfish/CardRules/izzet-charm.json) waits for a removal target. Its draw and discard mode remains unmodeled. |
 | `addCountersAndEvade` | [Stealth Mission](../DeckFlow.Core/Goldfish/CardRules/stealth-mission.json) adds `count` (1–10) +1/+1 counters and prevents blocking that creature for the turn. |
 | `grantDoubleStrike` | [Temur Battle Rage](../DeckFlow.Core/Goldfish/CardRules/temur-battle-rage.json) checks for a creature with power at least `trampleThreshold` (1–100) on resolution. |
 | `damageOthersByPower` | [Chandra’s Ignition](../DeckFlow.Core/Goldfish/CardRules/chandras-ignition.json) uses the target’s power at resolution to deal damage to each other creature and each opponent. |
+
+Add a `removal` array to offer removal alongside a fallback. Each option has a numbered `choice`, an `action` of `destroy` or `damage` and a supported target type. Damage also takes a `count`. For example, Flame of Anor can destroy an artifact or deal five damage to a creature. The pilot picks one mode even if a Wizard allows two. Copies keep the chosen mode and target. If that target becomes illegal, the spell gets no fallback effect.
 
 The three creature actions use `target: "strongestReadyAlly"`. The target is chosen before payment and checked again at resolution. A creature returning after leaving play is a new object. The policy can tap the target for mana when necessary, except when that would use the intended attacker to pay for its own temporary double strike. It will not sacrifice the target for mana.
 

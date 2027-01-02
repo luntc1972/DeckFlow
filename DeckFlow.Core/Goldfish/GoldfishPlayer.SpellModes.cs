@@ -7,7 +7,9 @@ internal sealed partial class GoldfishPlayer
         target = null;
         if (card.SpellMode is not { RequiresCreature: true })
         {
-            return LegalSpellTarget(card, null);
+            return LegalSpellTarget(card, null) || card.SpellMode is { HasRemoval: true }
+                && (Driver is not TableGame.Seat seat || TableCounterspell.IsCounter(card)
+                    || TableRemoval.Find(seat.Game, seat, card).Controller is not null);
         }
 
         target = Board.Where(piece => CanTargetAlly(card, piece))
@@ -22,6 +24,7 @@ internal sealed partial class GoldfishPlayer
     internal bool LegalSpellTarget(GoldfishCard card, Permanent? target) =>
         card.SpellMode switch
         {
+            { Action: GoldfishSpellAction.Hold } => false,
             { Action: GoldfishSpellAction.Draw } => Driver is not TableGame.Seat seat || seat.Game.CanTargetPlayer(seat, seat),
             { RequiresCreature: true } => target is not null && Board.Contains(target) && CanTargetAlly(card, target),
             _ => true,

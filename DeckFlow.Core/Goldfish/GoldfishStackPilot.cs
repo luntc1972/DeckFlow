@@ -832,7 +832,9 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             {
                 return StackOutcome.AllTargetsIllegal;
             }
-            if ((item.CopyOf ?? item.Model?.Spell) is { SpellMode: not null } mode && !player.LegalSpellTarget(mode, item.Subject))
+            bool removalMode = item.Model?.Target.IsModal == true;
+            if (!removalMode && (item.CopyOf ?? item.Model?.Spell) is { SpellMode: not null } mode
+                && !player.LegalSpellTarget(mode, item.Subject))
             {
                 return StackOutcome.AllTargetsIllegal;
             }
@@ -847,13 +849,16 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             item.Model?.Target.Resolve();
             if (item.CopyOf is { } copy)
             {
-                player.ResolveModeledCopy(item.CardId, copy, item.Subject, item.Amount, item.GraveyardTarget,
-                    item.Model?.PlayerTarget);
+                if (!removalMode)
+                {
+                    player.ResolveModeledCopy(item.CardId, copy, item.Subject, item.Amount, item.GraveyardTarget,
+                        item.Model?.PlayerTarget);
+                }
                 return StackOutcome.Resolved;
             }
             player.Resolve(item.CardId, free: item.Free, charge: item.Model?.Charge ?? 0,
                 powerCounters: item.Model?.Counters ?? 0, modeTarget: item.Subject, sweepX: item.Amount,
-                reanimation: item.GraveyardTarget, playerTarget: item.Model?.PlayerTarget);
+                reanimation: item.GraveyardTarget, playerTarget: item.Model?.PlayerTarget, removalMode: removalMode);
             if (!player.Card(item.CardId).IsPermanent)
             {
                 return StackOutcome.Resolved;

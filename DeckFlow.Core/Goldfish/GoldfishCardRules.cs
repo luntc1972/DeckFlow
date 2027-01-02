@@ -1079,6 +1079,10 @@ public sealed class GoldfishCardRules
                 TableInteraction = default,
             };
         }
+        if (!definition.Enabled && Default._cards.GetValueOrDefault(card.Name)?.SpellMode is { HasRemoval: true })
+        {
+            return card with { TableInteraction = default, IsTargetedRemoval = false };
+        }
         if (definition.Enabled && definition.SpellMode is { } mode)
         {
             if (!card.IsInstantOrSorcerySpell || !card.Types.HasFlag(mode.Type)
@@ -1089,14 +1093,17 @@ public sealed class GoldfishCardRules
                 {
                     throw new InvalidDataException($"{definition.Path} spellMode — expected the exact unclaimed spell front for {card.Name}.");
                 }
-                return card;
+                // Keep the classifier's unsupported marker for saved readings, without granting removal.
+                return mode.HasRemoval && (card.IsTargetedRemoval || card.TableInteraction.IsSupported)
+                    ? card with { TableInteraction = default, IsTargetedRemoval = false } : card;
             }
 
             // A modal selection is partial coverage. Saved readings can still replace it.
             var covered = card.Lines.ToArray();
             for (int index = 0; index < frontCount; index++)
             {
-                if (mode.Choice == 0 || covered[index].Text == mode.Lines[mode.Choice])
+                if (mode.Choice == 0 || (mode.Choice > 0 && covered[index].Text == mode.Lines[mode.Choice])
+                    || mode.Removal.Any(option => covered[index].Text == mode.Lines[option.Choice]))
                 {
                     covered[index] = covered[index] with
                     {
@@ -1111,7 +1118,10 @@ public sealed class GoldfishCardRules
                 Lines = Array.AsReadOnly(covered),
                 SimulationNote = definition.Note,
                 IsSweeper = false,
-                TableInteraction = default,
+                IsTargetedRemoval = mode.HasRemoval,
+                TableInteraction = mode.HasRemoval
+                    ? new(TableRemoval.Kind.Targeted) { ModalSource = card with { SpellMode = mode } }
+                    : default,
             };
         }
         if (definition.Ritual is not null || (!definition.Enabled && Default._cards.GetValueOrDefault(card.Name)?.Ritual is not null))

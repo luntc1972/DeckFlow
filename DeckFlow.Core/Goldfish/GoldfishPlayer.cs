@@ -1035,7 +1035,7 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        if (spell.SpellMode is not null && (target != default || (modeTarget is null
+        if (spell.SpellMode is not null && !target.IsModal && (target != default || (modeTarget is null
             ? !TrySelectSpellTarget(spell, out modeTarget) : !LegalSpellTarget(spell, modeTarget))))
         {
             return false;
@@ -1079,7 +1079,7 @@ internal sealed partial class GoldfishPlayer
         }
 
         int sweepX = TakeFromOrigin(id, graveyardCost: graveyardCost, modeTarget: modeTarget,
-            reanimation: reanimation, playerTarget: playerTarget, selectedX: selectedX, ritualVictim: ritualVictim);
+            reanimation: reanimation, playerTarget: playerTarget, selectedX: selectedX, ritualVictim: ritualVictim, interaction: target);
         if (historicPermission is not null)
         {
             MakeTokens(GoldfishTokenType.Food, 1);
@@ -1097,7 +1097,8 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        if (Driver.AnswerSpell(stackSpell, id < CommanderCount, target) || !LegalSpellTarget(spell, modeTarget)
+        if (Driver.AnswerSpell(stackSpell, id < CommanderCount, target)
+            || (target.IsModal ? !target.IsLegal : !LegalSpellTarget(spell, modeTarget))
             || !LegalPlayerTarget(spell, playerTarget)
             || !LegalReanimationTarget(spell, reanimation))
         {
@@ -1107,14 +1108,14 @@ internal sealed partial class GoldfishPlayer
 
         target.Resolve();
         Resolve(id, free: free, charge: charge, powerCounters: counters, modeTarget: modeTarget, sweepX: sweepX,
-            reanimation: reanimation, playerTarget: playerTarget);
+            reanimation: reanimation, playerTarget: playerTarget, removalMode: target.IsModal);
         return true;
     }
 
     /// <summary>Removes the spell from its origin and records its cast before any response resolves.</summary>
     internal int TakeFromOrigin(int id, Cost? pending = null, ReadOnlySpan<int> unavailable = default,
         GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null, int? selectedX = null,
-        GraveyardTarget? reanimation = null, int? playerTarget = null, Permanent? ritualVictim = null)
+        GraveyardTarget? reanimation = null, int? playerTarget = null, Permanent? ritualVictim = null, TableRemoval.Target interaction = default)
     {
         int sweepX = selectedX ?? ChooseSweepX(id);
         // Snapshot before cast triggers or responses can announce another spell. Departed seats still count.
@@ -1168,7 +1169,7 @@ internal sealed partial class GoldfishPlayer
         }
         PaySweepCost(card, sweepX);
         Driver.SpellCast();
-        CastCardModels(id, pending, unavailable, modeTarget, sweepX, reanimation, playerTarget, priorCasts);
+        CastCardModels(id, pending, unavailable, modeTarget, sweepX, reanimation, playerTarget, priorCasts, interaction);
         if (_triggers is not null)
         {
             Trigger trigger = card.IsCreature ? Trigger.CreatureCast
@@ -1224,7 +1225,8 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Resolves a spell, including battlefield entry and the applicable native effects.</summary>
     internal void Resolve(int id, bool entersTapped = false, bool free = false, int charge = 0, int powerCounters = 0,
-        Permanent? modeTarget = null, int sweepX = 0, GraveyardTarget? reanimation = null, int? playerTarget = null)
+        Permanent? modeTarget = null, int sweepX = 0, GraveyardTarget? reanimation = null, int? playerTarget = null,
+        bool removalMode = false)
     {
         // A search can put several lands onto the battlefield. Let the entire instruction
         // finish before the legacy pilot considers sacrificing any of them.
@@ -1232,14 +1234,14 @@ internal sealed partial class GoldfishPlayer
         if (!defer)
         {
             ResolvePlacement(id, entersTapped, free, charge, powerCounters, modeTarget: modeTarget, sweepX: sweepX,
-                reanimation: reanimation, playerTarget: playerTarget);
+                reanimation: reanimation, playerTarget: playerTarget, removalMode: removalMode);
             return;
         }
         _deferFetch = true;
         try
         {
             ResolvePlacement(id, entersTapped, free, charge, powerCounters, modeTarget: modeTarget, sweepX: sweepX,
-                reanimation: reanimation, playerTarget: playerTarget);
+                reanimation: reanimation, playerTarget: playerTarget, removalMode: removalMode);
         }
         finally
         {
@@ -1251,7 +1253,8 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Places a resolving or directly deployed card and applies its supported entry state and effects.</summary>
     private Permanent? ResolvePlacement(int id, bool entersTapped = false, bool free = false, int charge = 0,
         int powerCounters = 0, bool indestructible = false, bool queueEntryEffects = false, Permanent? modeTarget = null,
-        int sweepX = 0, GraveyardTarget? reanimation = null, Permanent? attachedAura = null, int? playerTarget = null)
+        int sweepX = 0, GraveyardTarget? reanimation = null, Permanent? attachedAura = null, int? playerTarget = null,
+        bool removalMode = false)
     {
         GoldfishCard card = Card(id);
         if (!PrepareReanimation(card, ref reanimation))
@@ -1355,7 +1358,7 @@ internal sealed partial class GoldfishPlayer
         {
             ResolveReanimation(rule, permanent, reanimation, entryCount);
         }
-        ResolveCardModels(id, permanent, modeTarget);
+        ResolveCardModels(id, permanent, modeTarget, removalMode);
         return permanent;
     }
 
@@ -1497,8 +1500,12 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        TakeFromOrigin(best);
-        Resolve(best);
+        // A successful abstract answer has already used its interaction mode. Copies still
+        // trigger cast-or-copy listeners, but neither spell can also grant its fallback.
+        bool removalMode = Card(best).SpellMode is { HasRemoval: true };
+        TableRemoval.Target answer = removalMode ? new(null, null, Card(best).TableInteraction) : default;
+        TakeFromOrigin(best, interaction: answer);
+        Resolve(best, removalMode: removalMode);
         return true;
     }
 

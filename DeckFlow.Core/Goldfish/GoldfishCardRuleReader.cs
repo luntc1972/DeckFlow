@@ -246,7 +246,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             }
             if (spellMode)
             {
-                return new(path, card, note, enabled, [], Digest(root), local, SpellMode: SpellMode(Get(root, "spellMode")));
+                return new(path, card, note, enabled, [], Digest(root), local, SpellMode: SpellMode(Get(root, "spellMode"), card));
             }
             if (conditionalMana)
             {

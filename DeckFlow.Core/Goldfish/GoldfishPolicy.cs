@@ -1240,6 +1240,10 @@ internal sealed partial class GoldfishPolicy
 
         if (card.SpellMode is { } mode)
         {
+            if (mode.HasRemoval && Driver is TableGame.Seat)
+            {
+                return Driver.InteractionScore(card) ?? 0;
+            }
             return !_player.TrySelectSpellTarget(card, out _) ? 0 : mode.Action == GoldfishSpellAction.Draw ? 500 : 300;
         }
 
@@ -1428,6 +1432,6 @@ internal sealed partial class GoldfishPolicy
         && !IsHeldAnswer(card) && player.TrySelectSpellTarget(card, out _) && player.Driver.InteractionScore(card) is null;
 
     /// <summary>Identifies a spell the pilot should retain for a response.</summary>
-    internal static bool IsHeldAnswer(GoldfishCard card) => !card.IsPermanent && card.SpellMode is null
+    internal static bool IsHeldAnswer(GoldfishCard card) => !card.IsPermanent && (card.SpellMode is null or { HasRemoval: true })
         && (card.CombatResponse || card.Answers != Answer.None || card.IsTargetedRemoval || card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce);
 }
