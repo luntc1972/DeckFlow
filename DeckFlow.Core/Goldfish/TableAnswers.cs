@@ -372,7 +372,7 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Identifies effect profiles that can produce a supported attack trigger.</summary>
-    private static bool HasAttackTrigger(Permanent commander) =>
+    internal static bool HasAttackTrigger(Permanent commander) =>
         commander.Card.Effects.Any(effect => commander.IsActive(effect)
             && (GoldfishEffects.Matches(effect.Trigger, Trigger.SelfAttack) || effect.Trigger == Trigger.CommanderEntersOrAttacks))
         || (commander.Card.Search is { } search && search.MinimumCharge <= commander.Charge

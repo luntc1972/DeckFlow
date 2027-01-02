@@ -257,12 +257,14 @@ internal sealed partial class GoldfishStackPilot
         }
     }
 
-    // Policy or the combo planner already paid. Keep the chosen mode, X and protection on this spell.
+    // Main-phase policy and the combo planner already paid. A priority response pays only once
+    // the scheduler accepts the spell, before cast triggers or further priority.
     internal bool CastModel(TableGame.Seat seat, int cardId, GoldfishCard spell, bool free = false,
         TableRemoval.Target target = default, int counters = 0, bool fromTop = false,
         Permanent? historicPermission = null, Cost? remaining = null, int[]? unavailable = null, bool wins = false,
         GoldfishPlayer.GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null,
-        GoldfishPlayer.GraveyardTarget? reanimation = null, int? selectedX = null, Permanent? ritualVictim = null)
+        GoldfishPlayer.GraveyardTarget? reanimation = null, int? selectedX = null, Permanent? ritualVictim = null,
+        Func<bool>? commitPayment = null)
     {
         if (seat.Player.CannotCastSpells || (historicPermission is not null && (!fromTop || seat.Player.HistoricTopSource(cardId) != historicPermission))
             || !seat.Player.PrepareReanimation(spell, ref reanimation))
@@ -299,6 +301,10 @@ internal sealed partial class GoldfishStackPilot
                 return 0;
             }
 
+            if (commitPayment is not null && !commitPayment())
+            {
+                throw new InvalidOperationException("A preflighted response payment became unavailable.");
+            }
             if (RecordTrace && _stack.TryGet(id, out var frame))
             {
                 _trace.Add($"Commit {id} parent={frame.CauseId} seat={seat.Position} card={cardId} target=0");

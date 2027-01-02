@@ -197,6 +197,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     {
         ResetPaymentPlans();
         _active = position;
+        _precombatAttempts?.Clear();
         _lastStep = TurnStep.Upkeep;
         _stack.BeginTurn(position);
     }
@@ -308,7 +309,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         if (_useTablePolicy && !_stack.Stopped)
         {
             var responder = _game.Seats[seat];
-            return TryCounterThreat(responder) || TryProtectCore(responder) || TryAnswerAttack(responder)
+            return TryCounterThreat(responder) || TryProtectCore(responder)
+                || TryRemoveAttackCommander(responder) || TryAnswerAttack(responder)
                 || TryDefendCombat(responder)
                 || TryFlashResponse(responder);
         }
@@ -502,7 +504,12 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             }
             if (TableGame.PrepareCounterPayment(player, id, out var payment, out int tax, out var sacrifice))
             {
-                return Commit(seat, id, target.Id, payment, tax, sacrifice: sacrifice) != 0;
+                bool committed = Commit(seat, id, target.Id, payment, tax, sacrifice: sacrifice) != 0;
+                if (committed && protectsCore && spell.TableInteraction.Kind == TableRemoval.Kind.Targeted)
+                {
+                    seat.CoreRemovalCounterspellsUsed++;
+                }
+                return committed;
             }
         }
         return false;

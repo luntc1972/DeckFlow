@@ -140,6 +140,61 @@ internal sealed partial class GoldfishStackPilot
         return (first, count);
     }
 
+    private HashSet<(int Seat, GoldfishPlayer.Permanent Commander)>? _precombatAttempts;
+
+    // Let combat-start triggers finish first. A removal spell can itself be answered.
+    // Each seat gets one attempt per commander instance, as in the table answer policy.
+    private bool TryRemoveAttackCommander(TableGame.Seat seat)
+    {
+        if (!UseCardModels || CurrentStep != TurnStep.BeginningOfCombat || _stack.Depth != 0
+            || seat.Position == _active || seat.Loss is not null || seat.Player.Hand.Count == 0)
+        {
+            return false;
+        }
+        var attacker = _game.Seats[_active];
+        if (attacker.Loss is not null || attacker.ProtectedUntilUntap)
+        {
+            return false;
+        }
+        var player = seat.Player;
+        foreach (var commander in attacker.Player.Board)
+        {
+            if (!commander.Creature || commander.Removed || commander.Tapped || !attacker.Player.IsCommander(commander.Id)
+                || !attacker.Player.Ready(commander) || !TableGame.HasAttackTrigger(commander)
+                || _precombatAttempts?.Contains((seat.Position, commander)) == true)
+            {
+                continue;
+            }
+            foreach (int id in player.HandWithFreeAnswersFirst())
+            {
+                var spell = player.Card(id);
+                var removal = spell.TableInteraction;
+                if (!spell.Types.HasFlag(CardType.Instant) || removal.Kind != TableRemoval.Kind.Targeted
+                    || !removal.Matches(attacker, commander, seat) || !player.MayCast(id))
+                {
+                    continue;
+                }
+                var target = new TableRemoval.Target(attacker, commander, removal.ForTarget(attacker, commander, seat), seat);
+                if (!player.Driver.ChooseInteraction(spell, ref target, false) || !target.LegalPermanentTarget)
+                {
+                    continue;
+                }
+                var cost = player.CostToPay(id, out int tax);
+                var reserve = player.Policy.TableReserve(excluded: id);
+                int loss = GoldfishPolicy.LifeLoss(player, id) + target.DeathLoss();
+                bool Pay(bool spend) => player.Mana.Pay(cost, tax, spend: spend, reserve: reserve, unavailable: [id], effectLife: loss);
+
+                if (Pay(false) && CastModel(seat, id, spell, target: target, commitPayment: () => Pay(true)))
+                {
+                    (_precombatAttempts ??= []).Add((seat.Position, commander));
+                    attacker.PrecombatCommanderRemovalAttempts++;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private bool TryDefendCombat(TableGame.Seat seat)
     {
         if (_stack.Depth != 0 || _combatDefense is not { } defense || defense.Defender != seat
