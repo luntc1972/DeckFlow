@@ -493,3 +493,29 @@ The isolated cleanup fix at `ef06406a2` passed 4,604 Core Goldfish tests. The fo
 | Final round | 1,903 |
 
 These categories overlap. This check establishes completion for the tested inputs. S5 still requires explanation of outcome differences, instrumentation controls and paired performance measurements.
+
+## S4 solo spell and response pilot
+
+At `1c94772a4`, set `useStack: true` on the internal `GoldfishGame` to compare solo play. Public callers still use the existing scheduler. The pilot uses one controller for the deck and one abstract response policy for the rivals. A rival counter attempt consumes a modeled answer. It has no card, mana payment or cast triggers. For choosing a defense, the pilot assumes the threat is an instant of unknown mana value. A real answer must be eligible, affordable and resolve before it can remove that attempt.
+
+Simultaneous listeners are captured together. The pilot puts the first listener on top. A newly cast permanent cannot observe the entry or attack that led to its cast. A spell cast while resolving a trigger waits for that trigger to finish, then resolves ahead of older waiting abilities unless answered. The solo pilot waits for an empty stack to activate a fetch land. That delay is a strategy choice. Costs are paid when the activation is committed. The search happens on resolution.
+
+Each solo event still consumes one of 1,000 units per turn, even without listeners. Multiple listeners on the same event share the charge. The first excess event stops the game with a reason. The frame, action and checkpoint limits remain independent. Interrupted games skip the usual outcome tally. The internal caller must check `StackStopReason` before using a result.
+
+### Matched solo replay
+
+The Release Goldfish filter passed 4,905 tests and the changed-lines format gate passed. The Spock replay compared 200 games in each of brackets 3, 4 and 5 for seeds 12271, 814 and 57721. All 1,800 pairs finished. Instrumented and uninstrumented runs matched on every recorded result, turn and state. The control matched the earlier control on the same inputs.
+
+| Recorded difference | Pairs |
+|---|---:|
+| Outcome | 3 |
+| Turn | 5 |
+| Life, library, hand, graveyard, battlefield or next shuffle value | 54 |
+
+These categories overlap. Two outcome changes followed a Janice Rand cast from Commander Spock’s reveal. The control gave Janice a trigger for an event she missed. This happened on attack in seed 12271, bracket 3, game 42 and on entry in seed 814, bracket 3, game 15. The third change was seed 57721, bracket 3, game 26. After Swan Song, the pilot waited to activate Fabled Passage. Spock revealed Chimil before the shuffle, and the pilot won by combat on turn ten. The control fetched before Spock resolved and lost on turn nine. Game indices start at zero.
+
+### Table comparison and remaining work
+
+At `f60a8f4d8`, a separate four-seat replay compared 200 games per seed. Instrumentation left all 1,200 recorded outcomes and states unchanged. Different seats won 133 pairs. In another six the control had no winner and the pilot did. The review found missed counter responses and attack triggers resolving between a free spell’s announcement and resolution. These are open findings at this checkpoint. No adoption decision follows from the winner totals.
+
+Solo combo sequences and remaining timing callbacks still need integration. Before adoption, compare the final builds again using the controls and performance checks in [ADR 0016](decisions/0016-goldfish-stack.md#validation-for-adoption).
