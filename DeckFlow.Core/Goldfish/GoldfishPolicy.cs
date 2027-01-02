@@ -353,7 +353,7 @@ internal sealed partial class GoldfishPolicy
         }
 
         int? sweepX = null;
-        int effectLife = LifeLoss(_player, best);
+        int effectLife = LifeLoss(_player, best) + target.DeathLoss();
         if (spell.VariableSweep is not null)
         {
             var choice = PlanSweep(best, SweepPayment.Direct, cost, tax, castReserve);
@@ -394,6 +394,7 @@ internal sealed partial class GoldfishPolicy
         int best = -1;
         int bestScore = 0;
         SweepPlan selectedSweep = default;
+        int selectedDeathLoss = 0;
         var commanders = Enumerable.Range(0, _player.CommanderCount).Where(id => !_player.CommanderInPlay[id]);
         foreach (int id in commanders.Concat(_player.Hand))
         {
@@ -417,11 +418,13 @@ internal sealed partial class GoldfishPolicy
             {
                 choice = PlanSweep(id, SweepPayment.Discard, cost, tax, keep);
             }
+            int deathLoss = target.DeathLoss();
             if (card.VariableSweep is null
-                ? _player.Mana.CanPayAfterDiscardMana(cost, tax, keep, id, effectLife: LifeLoss(_player, id))
+                ? _player.Mana.CanPayAfterDiscardMana(cost, tax, keep, id, effectLife: LifeLoss(_player, id) + deathLoss)
                 : choice.X > 0)
             {
                 selectedSweep = choice;
+                selectedDeathLoss = deathLoss;
                 best = id;
                 bestScore = score;
             }
@@ -435,7 +438,7 @@ internal sealed partial class GoldfishPolicy
         var spell = _player.Card(best);
         var targetCost = _player.CostToPay(best, out int targetTax);
         return _player.Mana.TryActivateDiscardManaFor(targetCost, targetTax, ReserveForCast(best, spell, reserve), best,
-            effectLife: selectedSweep.X > 0 ? selectedSweep.Life : LifeLoss(_player, best), reserveCards: selectedSweep.Cards);
+            effectLife: selectedSweep.X > 0 ? selectedSweep.Life : LifeLoss(_player, best) + selectedDeathLoss, reserveCards: selectedSweep.Cards);
     }
 
     /// <summary>Finds the largest payable X while preserving the selected reserve.</summary>
@@ -631,6 +634,10 @@ internal sealed partial class GoldfishPolicy
         }
 
         int lifeLoss = LifeLoss(_player, id);
+        if (card.TableInteraction.Kind == TableRemoval.Kind.Targeted && Driver is TableGame.Seat seat)
+        {
+            lifeLoss += seat.FindRemoval(card).DeathLoss();
+        }
         _player.TrySelectSpellTarget(card, out var modeTarget);
         rituals = useRituals ? _player.Mana.PlanRituals(cost, tax, reserve, excluded: id, effectLife: lifeLoss, manaLeft: manaLeft) : null;
         return useRituals ? rituals is not null : _player.Mana.PayForSpell(card, modeTarget, cost, tax, spend: false, reserve: reserve, effectLife: lifeLoss,
@@ -695,20 +702,11 @@ internal sealed partial class GoldfishPolicy
     internal static int LifeLoss(GoldfishPlayer player, int id)
     {
         GoldfishCard card = player.Card(id);
-        int loss = 0;
         if (!card.IsPermanent)
         {
-            foreach (Effect effect in card.Effects)
-            {
-                if (effect.Trigger == Trigger.Resolution
-                    || (effect.Trigger == Trigger.EntersOrAttacks && effect.Kind == EffectKind.LifeLoss && effect.Approximation is not null))
-                {
-                    loss += LifeLoss(effect);
-                }
-            }
-
-            return loss;
+            return SpellResolutionLoss(card);
         }
+        int loss = 0;
 
         if (!card.HasApproximateEffects)
         {
@@ -725,6 +723,20 @@ internal sealed partial class GoldfishPolicy
             }
         }
 
+        return loss;
+    }
+
+    internal static int SpellResolutionLoss(GoldfishCard card)
+    {
+        int loss = 0;
+        foreach (Effect effect in card.Effects)
+        {
+            if (effect.Trigger == Trigger.Resolution
+                || (effect.Trigger == Trigger.EntersOrAttacks && effect.Kind == EffectKind.LifeLoss && effect.Approximation is not null))
+            {
+                loss += LifeLoss(effect);
+            }
+        }
         return loss;
     }
 

@@ -134,6 +134,33 @@ internal static class TableRemoval
     {
         internal bool IsModal => Removal.ModalSource is not null;
 
+        // This is a policy budget only. Never outlaw a legal target or skip a trigger at resolution.
+        internal int DeathLoss()
+        {
+            if (Removal.Kind != Kind.Targeted || Removal.Exile || Removal.Bounces
+                || Removal.TargetRule?.Action is GoldfishTargetProfile.Operation.PhaseOut or GoldfishTargetProfile.Operation.Shuffle
+                || Caster is not { ProtectedUntilUntap: false } caster || Controller is not { Loss: null } owner
+                || caster == owner || Permanent is not { Removed: false, Creature: true } victim)
+            {
+                return 0;
+            }
+
+            if (Removal.SpellDamage > 0)
+            {
+                int marked = owner.Game.StackPilot?.MarkedDamage(victim) ?? victim.LegacyDamage;
+                if (!TableCombat.HasLethalDamage(owner.Player, victim, marked + Removal.SpellDamage))
+                {
+                    return 0;
+                }
+            }
+            else if (TableProtection.IsIndestructible(owner.Player, victim))
+            {
+                return 0;
+            }
+
+            return owner.Player.ForecastOpposingDeathLoss(victim, caster);
+        }
+
         // Losing all targets also cancels instructions such as drawing a card.
         internal bool IsLegal => Removal.Kind switch
         {
@@ -466,7 +493,7 @@ internal static class TableRemoval
                 continue;
             }
 
-            Permanent? target = null;
+            Target target = default;
             int bestTargetThreat = int.MinValue;
             var stats = new GoldfishEffects.BoardStats(opponent.Player);
             foreach (Permanent permanent in opponent.Player.Board)
@@ -488,14 +515,21 @@ internal static class TableRemoval
 
                 if (targetThreat > bestTargetThreat)
                 {
-                    target = permanent;
+                    var candidate = new Target(opponent, permanent, spell.TableInteraction.ForTarget(opponent, permanent, caster), caster);
+                    int loss = candidate.DeathLoss();
+                    if (loss > 0 && caster.Life <= loss + GoldfishPolicy.SpellResolutionLoss(spell))
+                    {
+                        continue;
+                    }
+
+                    target = candidate;
                     bestTargetThreat = targetThreat;
                 }
             }
 
-            if (target is not null)
+            if (target.Controller is not null)
             {
-                best = new Target(opponent, target, spell.TableInteraction.ForTarget(opponent, target, caster), caster);
+                best = target;
                 bestThreat = threat;
             }
         }

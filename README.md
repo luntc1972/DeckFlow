@@ -228,6 +228,8 @@ After combat, the table pilot saves surplus Food once it has recovered its start
 
 [Wan Shi Tong, Librarian](DeckFlow.Core/Goldfish/CardRules/wan-shi-tong-librarian.json) gains a +1/+1 counter and draws once per opposing library search, including failed finds. Its X entry ability remains unmodeled.
 
+[Removal selection](docs/goldfish-card-rules.md#removal-and-death-triggers) avoids lethal death triggers such as Zulaport Cutthroat's drain and keeps looking for another playable spell.
+
 [Creature subtype sweeps](docs/goldfish-card-rules.md#creature-subtype-sweeps) choose a group on cast. Crux of Fate can destroy Dragons or non-Dragons, and copies keep that choice.
 
 [Variable sweep costs](docs/goldfish-card-rules.md#variable-sweep-costs) keep X and its payment with each Sickening Dreams or Toxic Deluge cast. Automatic play checks which creatures would die at each X and reserves life and cards for the payment. Table reports list both as supported board clears when their rules are enabled and match. Threat discovery and confirmation use the same repeatable untap setting as the main simulation.

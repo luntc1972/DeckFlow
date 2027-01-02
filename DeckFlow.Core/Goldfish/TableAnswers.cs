@@ -178,7 +178,7 @@ internal sealed partial class TableGame
                 || (!target.IsModal && !player.TrySelectSpellTarget(spell, out modeTarget, pieces))
                 || !player.TrySelectPlayerTarget(spell, out int? playerTarget)
                 || !player.Mana.PayForSpell(spell, modeTarget, player.CostToPay(id, out int tax), tax, reserve: remaining,
-                    unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(player, id), persistentReserve: false))
+                    unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(player, id) + target.DeathLoss(), persistentReserve: false))
             {
                 return false;
             }
@@ -403,15 +403,20 @@ internal sealed partial class TableGame
             GoldfishCard spell = player.Card(id);
             var removal = spell.TableInteraction;
             if (!spell.Types.HasFlag(CardType.Instant) || removal.Kind != TableRemoval.Kind.Targeted
-                || !removal.Matches(owner, permanent, seat)
-                || !player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: player.Policy.TableReserve(excluded: id),
-                    effectLife: GoldfishPolicy.LifeLoss(player, id)))
+                || !removal.Matches(owner, permanent, seat))
+            {
+                continue;
+            }
+
+            var target = new TableRemoval.Target(owner, permanent, removal.ForTarget(owner, permanent, seat), seat);
+            if (!player.Mana.Pay(player.CostToPay(id, out int tax), tax, reserve: player.Policy.TableReserve(excluded: id),
+                    effectLife: GoldfishPolicy.LifeLoss(player, id) + target.DeathLoss()))
             {
                 continue;
             }
 
             cast = true;
-            return player.Cast(id, target: new TableRemoval.Target(owner, permanent, removal, seat))
+            return player.Cast(id, target: target)
                 && (permanent.Removed || !owner.Player.Board.Contains(permanent));
         }
 

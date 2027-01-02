@@ -661,6 +661,10 @@ Use `when: continuous`, `kind: grantTokenMana` and a `color` of `white`, `blue`,
 
 A ready token can use one of its available tap abilities. Multiple grants give it more choices. A Treasure tapped this way cannot also pay by tapping and sacrificing itself. Removing the grant ends access to that mana ability.
 
+## Removal and death triggers
+
+Before spending mana on targeted removal, the pilot adds the spell's direct life loss and mandatory fixed losses from opposing death triggers. If destroying a creature would be lethal to the caster, the pilot can choose another target or another spell. A targeted drain counts only if the caster is the sole legal opponent. The check skips exile, bounce, phasing, shuffling and nonlethal damage. When mana itself costs life, payment can still fail after target selection. It makes no prediction about future responses or longer trigger chains.
+
 ## Creature subtype sweeps
 
 [Crux of Fate](../DeckFlow.Core/Goldfish/CardRules/crux-of-fate.json) uses `"subtypeSweep": {"effect":"destroy","subtype":"Dragon"}`. The printed spell must offer both the named group and its complement. The table normally requires a two-to-one power advantage. A combo may cast into an empty board and chooses the best net power change that preserves required pieces. Both choose before paying and check the creatures still present on resolution. Copies retain the same choice. Changeling counts as every creature type. Abstract opponents have no typed creatures, so their pressure belongs to the complementary group.
