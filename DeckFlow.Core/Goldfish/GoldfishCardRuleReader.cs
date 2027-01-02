@@ -17,6 +17,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         ArtifactManaGrant? ArtifactMana = null,
         GoldfishPrintedAbility? Activation = null,
         GoldfishLandChannel? LandChannel = null,
+        GoldfishCounterTransform? CounterTransform = null,
         GoldfishLandActivation? LandActivation = null, GoldfishPrintedAbility? LandUpkeep = null, GoldfishSaga? Saga = null,
         ConditionalManaAbility? ConditionalMana = null, GoldfishComboPolicy? ComboPolicy = null,
         GoldfishCastingRestrictions.Rule? CastingRestriction = null, GoldfishTargetProfile? TargetedSpell = null,
@@ -156,6 +157,13 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 Fields(root, "", "card", "note", "untapLoop");
                 return new(path, Text(root, "card", ""), Text(root, "note", ""), true, [], Digest(root), local,
                     UntapLoop: ReadUntapLoop(Get(root, "untapLoop")));
+            }
+            if (Has(root, "counterTransform"))
+            {
+                Fields(root, "", "card", "note", "counterTransform");
+                string name = Text(root, "card", "");
+                return new(path, name, Text(root, "note", ""), true, [], Digest(root), local,
+                    CounterTransform: ReadCounterTransform(Get(root, "counterTransform"), name));
             }
             if (Has(root, "storm"))
             {

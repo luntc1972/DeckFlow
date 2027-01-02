@@ -196,7 +196,7 @@ public static partial class GoldfishCardProfiler
         }
         // ProducedMana combines restricted and unrestricted modes. Bind them only after
         // the printed abilities have passed the ordinary ownership checks.
-        if (cardRules.HasConditionalManaDefinition(fact.Name))
+        if (cardRules.HasConditionalManaDefinition(fact.Name) || cardRules.HasCounterTransformDefinition(fact.Name))
         {
             permanentMana = default;
         }
@@ -445,6 +445,7 @@ public static partial class GoldfishCardProfiler
             // ProducedMana includes quoted chapter grants, even before the chapter resolves.
             profile = profile with { LandMana = IndependentSagaMana(frontLines) };
         }
+        profile = cardRules.BindCounterTransform(card, profile);
         profile = cardRules.Bind(profile, frontLines.Length, fact.FrontOracleText, fact.ManaCost, card);
         return profile with { Counterspell = TableCounterspell.ReadProfile(profile, cardRules) };
 

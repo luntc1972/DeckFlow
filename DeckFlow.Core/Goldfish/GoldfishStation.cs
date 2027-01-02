@@ -67,10 +67,13 @@ internal static class GoldfishStation
         _ => 1,
     };
 
+    internal static bool IsSpacecraft(GoldfishCard card) =>
+        card.Station is not null || (card.Types & GoldfishCard.CardType.Spacecraft) != 0;
+
     /// <summary>Applies the Spacecraft's charge counters as it enters the battlefield.</summary>
     internal static void AddEntryCharge(GoldfishPlayer player, GoldfishPlayer.Permanent ship, int deployed = 0)
     {
-        ship.Charge = ship.Card.Station is not null
+        ship.Charge = IsSpacecraft(ship.Card)
             ? EntryCharge(player, ship.Card, deployed)
             : player.CounterAmount(ship.Card, deployed);
         player.RecordCounterPlacement(ship, ship.Charge);

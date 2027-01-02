@@ -5,7 +5,6 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Plays supported spell, magecraft, loyalty and library decisions for the Ral package.</summary>
 internal sealed partial class GoldfishPlayer
 {
-    private const string Emperor = "The Emperor of Palamecia // The Lord Master of Hell";
     private const string Stella = "Stella Lee, Wild Card";
     private const string Veyran = "Veyran, Voice of Duality";
     private const string Whale = "Dreamtide Whale";
@@ -25,7 +24,6 @@ internal sealed partial class GoldfishPlayer
         "Ichormoon Gauntlet" => "Add loyalty or a power counter on noncreature casts.",
         "Proft's Eidetic Memory" => "No cleanup limit and beginning-of-combat counters.",
         Stella => "Playable exile on the second spell for this turn and tap for copies.",
-        Emperor => "Transform after three counters using printed mana value and drain on attack.",
         "The Ozolith" => "Store departing power counters and redistribute at combat.",
         Veyran => "Temporary growth and additional modeled magecraft triggers.",
         "Vivi Ornitier" => "Produce blue or red mana once per own turn.",
@@ -105,16 +103,6 @@ internal sealed partial class GoldfishPlayer
                     else if (Board.Find(p => p.PowerCounters > 0) is { } grown)
                     {
                         GoldfishEffects.AddPowerCounters(this, grown, 1);
-                    }
-                    break;
-                case Emperor when !card.IsCreature:
-                    if (card.ManaValue >= 4)
-                    {
-                        GoldfishEffects.AddPowerCounters(this, source, 1);
-                    }
-                    if (source.PowerCounters >= 3)
-                    {
-                        source.SetFace(source.Card with { Name = "The Lord Master of Hell", Power = 3, Toughness = 3 });
                     }
                     break;
             }
@@ -342,19 +330,6 @@ internal sealed partial class GoldfishPlayer
             else if (p.Card.Name == "Proft's Eidetic Memory" && _lastModelDrawTurn == Driver.Turn && _modelDraws > 1)
             {
                 GoldfishEffects.AddPowerCounters(this, target, _modelDraws - 1);
-            }
-        }
-    }
-
-    /// <summary>Resolves the transformed Emperor's Starfall using spell cards in the graveyard.</summary>
-    internal void AttackRal(Permanent attacker)
-    {
-        if (attacker.Card.Name == "The Lord Master of Hell")
-        {
-            int damage = Graveyard.Count(id => !Card(id).IsCreature && !Card(id).IsLand);
-            if (damage > 0)
-            {
-                Driver.DrainOpponents(false, damage, null);
             }
         }
     }

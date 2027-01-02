@@ -1,0 +1,15 @@
+{
+  "card": "Jefferies Tube",
+  "note": "Can tap to give a controlled creature evasion before combat.",
+  "abilities": [
+    {
+      "line": "{3}, {T}: Target creature you control can't be blocked this turn.",
+      "requires": "artifact",
+      "when": "activate",
+      "kind": "cantBeBlocked",
+      "cost": "{3}",
+      "tap": true,
+      "target": "creatureYouControl"
+    }
+  ]
+}

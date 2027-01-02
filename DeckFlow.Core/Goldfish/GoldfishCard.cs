@@ -99,6 +99,7 @@ public sealed record GoldfishCard
     internal int? StartingLoyalty { get; init; }
     internal TableCounterspell.Profile? Counterspell { get; init; }
     internal TableRemoval.Interaction TableInteraction { get; init; }
+    internal GoldfishCard? CounterTransformFace { get; init; }
     internal GoldfishCardStorm? Storm { get; init; }
     internal PlayerHexproofDuration PlayerHexproof { get; init; }
     internal GoldfishCardVariableSweep? VariableSweep { get; init; }
@@ -729,6 +730,12 @@ public sealed record GoldfishCard
         /// <summary>Deal combat damage only in the first damage step when combat is split.</summary>
         FirstStrike,
 
+        /// <summary>Add counters after a qualifying mana payment, then check for transformation.</summary>
+        CounterTransform,
+
+        /// <summary>Deal damage to each opponent based on noncreature, nonland graveyard cards.</summary>
+        DamageByGraveyard,
+
         /// <summary>Offer a payment on resolution to drain opponents.</summary>
         PayForDrain,
 
@@ -737,6 +744,18 @@ public sealed record GoldfishCard
 
         /// <summary>Choose one or more modes with life loss and resolve them in printed order.</summary>
         ChooseLifeModes,
+
+        /// <summary>Cast one artifact spell from the library on each of your turns.</summary>
+        ArtifactFromTop,
+
+        /// <summary>Pay the alternate graveyard cost and return a creature to cast this spell.</summary>
+        BeamMeUp,
+
+        /// <summary>Tap this permanent to prevent a creature from being blocked this turn.</summary>
+        TapForEvasion,
+
+        /// <summary>Pay an optional cost to make a printed artifact creature token.</summary>
+        PaidArtifactCreature,
 
         /// <summary>Resolve ordered rewards for each opponent meeting a turn threshold.</summary>
         PerOpponentRewards,
@@ -898,6 +917,9 @@ public sealed record GoldfishCard
         /// <summary>At the beginning of the first main phase.</summary>
         FirstMain,
 
+        /// <summary>Once per artifact creature dealing combat damage to a player.</summary>
+        ArtifactCreatureCombatDamage,
+
         /// <summary>When this source or another nontoken legendary permanent enters under its controller.</summary>
         SelfOrOtherNontokenLegendaryEnters,
 
@@ -916,6 +938,7 @@ public sealed record GoldfishCard
         internal bool OneColorOutput { get; init; }
         internal bool ConsumesCharge { get; init; }
         internal bool LegendaryColorChoice { get; init; }
+        internal bool NoncreatureSpellOnly { get; init; }
         internal bool SacrificesLand { get; init; }
         internal ManaColor NativeTapColors { get; init; }
         internal ManaColor MergedTapColors { get; init; }
@@ -932,6 +955,8 @@ public sealed record GoldfishCard
     /// <summary>Mana and life required to cast a spell.</summary>
     public sealed record Cost
     {
+        // One-based slot associates a committed payment with its exact noncreature spell.
+        internal int NoncreatureSpellSlot { get; init; }
         internal bool LegendarySpell { get; init; }
 
         /// <summary>Whether the printed mana cost contains X.</summary>
@@ -956,6 +981,7 @@ public sealed record GoldfishCard
         LegendaryColors,
         MinimumArtifacts,
         LegendarySpell,
+        NoncreatureSpell,
     }
 
     /// <summary>A supported search of the library.</summary>
@@ -998,6 +1024,9 @@ public sealed record GoldfishCard
         internal ManaColor ArtifactTapColor { get; init; }
         internal ManaColor TokenTapColor { get; init; }
         internal ManaColor DiscardManaColor { get; init; }
+        internal GoldfishLandActivation? TargetedTap { get; init; }
+        internal GoldfishCard? GrantedToken { get; init; }
+        internal Cost? PrintedMana { get; init; }
         internal Cost? DiscardManaSeed { get; init; }
         internal int TriggerLifeLoss { get; init; }
         internal PrintedCosts? PrintedActivation { get; init; }
@@ -1039,6 +1068,9 @@ public sealed record GoldfishCard
 
         /// <summary>Minimum permanent cards in the graveyard at trigger and resolution.</summary>
         public int MinimumGraveyardPermanents { get; init; }
+
+        internal int MinimumManaSpent { get; init; }
+        internal int TransformAt { get; init; }
 
         /// <summary>Life gained as part of a fixed drain, or zero for no fixed gain.</summary>
         public int DrainLifeGain { get; init; }

@@ -51,7 +51,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Queues eligible battlefield listeners for the given event and context.</summary>
     internal void QueueTrigger(Trigger trigger, Permanent? subject = null, int amount = 0, GoldfishTokenType? tokenType = null,
-        int? casterPosition = null, Permanent? skipSource = null, bool rivalEndStep = false)
+        int? casterPosition = null, Permanent? skipSource = null, bool rivalEndStep = false, int manaSpent = 0)
     {
         if (_triggers is null || Driver.Finished || !_triggers.BeginEvent())
         {
@@ -62,7 +62,7 @@ internal sealed partial class GoldfishPlayer
         {
             if (source != skipSource)
             {
-                QueueListener(source, trigger, subject, amount, tokenType, casterPosition, rivalEndStep);
+                QueueListener(source, trigger, subject, amount, tokenType, casterPosition, rivalEndStep, manaSpent);
             }
         }
     }
@@ -129,7 +129,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Matches a single source's effects to the event and queues their resolution context.</summary>
     private void QueueListener(Permanent source, Trigger trigger, Permanent? subject, int amount = 0,
-        GoldfishTokenType? tokenType = null, int? casterPosition = null, bool rivalEndStep = false)
+        GoldfishTokenType? tokenType = null, int? casterPosition = null, bool rivalEndStep = false, int manaSpent = 0)
     {
         if (source.Land && trigger != Trigger.TurnStart)
         {
@@ -139,7 +139,8 @@ internal sealed partial class GoldfishPlayer
         for (int index = 0; index < source.Card.Effects.Count; index++)
         {
             Effect effect = source.Card.Effects[index];
-            if ((!rivalEndStep || effect.EachEndStep) && MatchesQueuedEffect(source, effect, trigger, subject, tokenType))
+            if ((!rivalEndStep || effect.EachEndStep) && manaSpent >= effect.MinimumManaSpent
+                && MatchesQueuedEffect(source, effect, trigger, subject, tokenType))
             {
                 if (effect.Trigger == Trigger.HistoricCastOnceEachTurn)
                 {
@@ -353,10 +354,6 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Fires the declared attacker's supported effects and commander attack events.</summary>
     internal void FireAttackTriggers(Permanent creature, int? defendingSeat = null)
     {
-        if (_models.HasRalModels)
-        {
-            AttackRal(creature);
-        }
         GoldfishCasal.AttackWithCasal(this, creature);
         GoldfishEffects.Apply(this, creature.Card, Trigger.SelfAttack, creature, defendingSeat: defendingSeat);
         Policy.Search.Resolve(creature.Card, Trigger.SelfAttack, creature.Charge);
@@ -847,6 +844,7 @@ internal sealed partial class GoldfishPlayer
         {
             QueueListener(source, Trigger.CombatDamage, source, amount, casterPosition: defender);
         }
+        QueueArtifactCombatGrants(source, amount);
     }
 
     /// <summary>Collects the defender's listeners once per connecting creature, before combat deaths.</summary>

@@ -774,6 +774,17 @@ Use `spellMode` with both printed lines and a matching supported template. [Diab
 | [City of Death](../DeckFlow.Core/Goldfish/CardRules/city-of-death.json) | The first chapter creates Treasure. Later chapters copy a scaling creature token or an artifact resource token. |
 | [Cyberdrive Awakener](../DeckFlow.Core/Goldfish/CardRules/cyberdrive-awakener.json) | Other artifact creatures gain flying. Entry makes noncreature artifacts 4/4 creatures until end of turn. |
 
+## Artifact combat and casting permissions
+
+- [Antagonist Incorporator](../DeckFlow.Core/Goldfish/CardRules/antagonist-incorporator.json) uses `artifactCreatureCombatDamage` with `createArtifactCreature`. Each artifact creature that hits a player offers a separate one-mana payment for a Borg.
+- [Jefferies Tube](../DeckFlow.Core/Goldfish/CardRules/jefferies-tube.json) pays three mana and taps to give a controlled creature `cantBeBlocked` before combat. The target must still be legal on resolution.
+- [Federation Resupply](../DeckFlow.Core/Goldfish/CardRules/federation-resupply.json) uses `beamMeUp` to cast from the graveyard for an alternate cost that includes returning a creature. Exile the card when it leaves the stack.
+- [Zefram Cochrane](../DeckFlow.Core/Goldfish/CardRules/zefram-cochrane-warp-pioneer.json) uses `castFromTop` with an artifact filter. The top card must be a castable artifact spell. The permission is limited to once on each of your turns.
+
+## Transforming after a mana payment
+
+[The Emperor of Palamecia](../DeckFlow.Core/Goldfish/CardRules/the-emperor-of-palamecia.json) uses `counterTransform`. Its tap ability makes blue or red mana restricted to casting noncreature spells. The trigger checks the mana actually spent to cast a noncreature spell, including taxes. Spending at least four grants a counter. At three or more +1/+1 counters the same permanent transforms. The back face counts noncreature, nonland cards in the graveyard when its attack trigger resolves and deals that much damage to each opponent.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

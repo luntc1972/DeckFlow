@@ -585,6 +585,10 @@ internal sealed class GoldfishGame : IGoldfishDriver
 
                         GoldfishEffects.Apply(player, creature.Card, Trigger.CombatDamage, creature, power,
                             defendingSeat: Array.IndexOf(Rivals, target));
+                        if (player.QueueArtifactCombatGrants(creature, power))
+                        {
+                            player.ResolveTriggers();
+                        }
                     }
 
                     if (player.IsCommander(creature.Id))

@@ -43,6 +43,15 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 
     private Dictionary<GoldfishPlayer.Permanent, GoldfishPlayer.Permanent>? _additionalTaps;
     internal int PaidColorCount { get; private set; }
+    private (int Slot, int Amount) _spellPayment;
+
+    // Consume exactly once at announcement, before other spells or triggered abilities can spend mana.
+    internal int ConsumePayment(int id, bool free)
+    {
+        var payment = _spellPayment;
+        _spellPayment = default;
+        return !free && payment.Slot == id + 1 ? payment.Amount : 0;
+    }
 
     internal int Treasure
     {
@@ -63,6 +72,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     internal void ClearFloating()
     {
         _floating.Clear();
+        _spellPayment = default;
         _paidWithLegendaryMana = false;
     }
 
@@ -101,6 +111,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     /// <summary>Spends spare mana while retaining the spell's Sunburst and counter protection information.</summary>
     internal bool PayDrawTax(int price, Cost? pending, ReadOnlySpan<int> unavailable, bool ignoreReserve = false)
     {
+        var payment = _spellPayment;
         int colors = PaidColorCount;
         bool legendary = _paidWithLegendaryMana;
         try
@@ -115,6 +126,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         }
         finally
         {
+            _spellPayment = payment;
             PaidColorCount = colors;
             _paidWithLegendaryMana = legendary;
         }
@@ -143,6 +155,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     {
         if (spend)
         {
+            _spellPayment = default;
             _paidWithLegendaryMana = false;
         }
 
@@ -174,6 +187,15 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             return true;
         }
 
+        // Reserve matching leaves only the current cost in _spent. Convoke follows the mana sources.
+        int paidMana = 0;
+        if (cost.NoncreatureSpellSlot != 0)
+        {
+            for (int i = 0; i < manaSources; i++)
+            {
+                paidMana += _spent[i];
+            }
+        }
         PaidColorCount = player.HasChargeMana ? SunburstColors(cost, tax, manaSources) : 0;
         _paidWithLegendaryMana = cost.LegendarySpell && _hasLegendaryColorChoice && UseLegendaryColorChoice(cost, tax, life);
         int floatingCount = _floating.Count;
@@ -269,6 +291,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         {
             player.TreasurePaymentCommitted(treasureSpent);
         }
+        _spellPayment = (cost.NoncreatureSpellSlot, paidMana);
         return true;
     }
 
@@ -759,6 +782,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 
         // A multi-mana permanent can supply its own output or a granted tap, never both.
         int alternatives = 0;
+        int restricted = 0;
         for (int i = 0; i < manaSources; i++)
         {
             Mana native = _sources[i];
@@ -768,6 +792,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             }
 
             alternatives++;
+            if (native.NoncreatureSpellOnly)
+            {
+                restricted++;
+            }
             _sources[i] = TapGrant(native.GrantedTapAlternative);
             if (CanPay(cost, tax, reserve, life, manaSources, persistentReserve, floatingCount))
             {
@@ -779,9 +807,21 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 
         // Try smaller sets first. Otherwise the first source can consume the search
         // budget even when its printed output is the only way to pay another symbol.
-        int symbols = cost.Symbols.Count + (reserve?.Symbols.Count ?? 0);
+        int limit = cost.Symbols.Count + (reserve?.Symbols.Count ?? 0);
+        if (restricted > 0 && reserve is not null && (cost.NoncreatureSpellSlot == 0) != (reserve.NoncreatureSpellSlot == 0))
+        {
+            // The other payment cannot use native spell-only mana even for generic costs.
+            // A two-brid symbol already contributes one unit to the bound above.
+            var other = cost.NoncreatureSpellSlot == 0 ? cost : reserve;
+            long generic = (long)other.Generic + (cost.NoncreatureSpellSlot == 0 ? tax : 0);
+            foreach (var symbol in other.Symbols)
+            {
+                generic += Math.Max(0, symbol.GenericAlternative - 1);
+            }
+            limit += (int)Math.Min(restricted, generic);
+        }
         int budget;
-        for (int needed = 2; needed <= Math.Min(symbols, alternatives); needed++)
+        for (int needed = 2; needed <= Math.Min(limit, alternatives); needed++)
         {
             // Reserve attempts for each size. A payment with three red symbols
             // must still try three grants after exhausting the pairs.
@@ -895,7 +935,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             && ((ManaPayment.TryPay(_sources.AsSpan(0, _sourceCount), cost, _spent.AsSpan(0, _sourceCount), life, tax)
                     && (reserve is null || LeavesAnswer(reserve, life - cost.Life, manaSources < 0 ? _sourceCount : manaSources,
                         persistentReserve, floatingCount)))
-                || (player.Driver.KeepsReserveUntapped && reserve is not null
+                || (reserve is not null && (player.Driver.KeepsReserveUntapped
+                    || (cost.NoncreatureSpellSlot == 0) != (reserve.NoncreatureSpellSlot == 0))
                     && TryPayWithReserve(cost, reserve, tax, life, manaSources, persistentReserve, floatingCount)));
     }
 
@@ -1254,6 +1295,9 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             }
             Mana mana = card.ConditionalMana switch
             {
+                // Keep the restriction until the matcher knows which cost this source pays.
+                ManaCondition.NoncreatureSpell => cost is not { NoncreatureSpellSlot: 0 } || reserve is { NoncreatureSpellSlot: not 0 }
+                    ? card.PermanentMana with { NoncreatureSpellOnly = true } : default,
                 ManaCondition.LegendaryColors => new Mana(legendary ??= LegendaryColors(), 1),
                 ManaCondition.MinimumArtifacts => (artifacts ??= CurrentArtifacts()) >= card.ManaArtifactThreshold
                     ? card.PermanentMana : default,
@@ -1293,7 +1337,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 {
                     Mana available = !nativeReady ? TapGrant(granted)
                         : mana.Amount == 1 && !SacrificesForMana(permanent) && !mana.LegendaryColorChoice
-                            && _additionalTaps?.ContainsKey(permanent) != true
+                            && !mana.NoncreatureSpellOnly && _additionalTaps?.ContainsKey(permanent) != true
                             ? mana with
                             {
                                 Colors = mana.Colors | granted,

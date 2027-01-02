@@ -1,0 +1,14 @@
+{
+  "card": "Zefram Cochrane, Warp Pioneer",
+  "note": "Once during each of your turns you can cast the top card if it is an artifact spell.",
+  "abilities": [
+    {
+      "line": "Once during each of your turns, you may cast an artifact spell from the top of your library.",
+      "requires": "creature",
+      "when": "continuous",
+      "kind": "castFromTop",
+      "filter": "artifact",
+      "limit": "onceEachOwnTurn"
+    }
+  ]
+}

@@ -73,7 +73,7 @@ public sealed class GoldfishCardRuleRuntimeTests
         Deploy(player, 1);
         player.Policy.Search.PutArtifactUpgrade(8);
 
-        Assert.False(player.HasSpockModels);
+        Assert.All(player.Board, permanent => Assert.Null(GoldfishPlayer.ModelFor(permanent.Card.Name)));
         Assert.Equal(0, player.SpellsCastThisTurn);
         var land = Assert.Single(player.Board, p => p.Land);
         Assert.True(land.Tapped);
@@ -97,13 +97,13 @@ public sealed class GoldfishCardRuleRuntimeTests
         Assert.Single(player.Hand, id => player.Card(id).IsLegendary);
     }
 
-    /// <summary>With no Spock models, Rutherford still responds to a Spacecraft cast.</summary>
+    /// <summary>With no native card models, Rutherford still responds to a Spacecraft cast.</summary>
     [Fact]
     public void Cast_OnlyCuratedModels_TriggersOnSpacecraftOnly()
     {
         var player = OpenOrdered([Rutherford, Artifact, Seriema], [Blank, Blank]);
         Deploy(player, 1);
-        Assert.False(player.HasSpockModels);
+        Assert.All(player.Board, permanent => Assert.Null(GoldfishPlayer.ModelFor(permanent.Card.Name)));
         player.TakeFromOrigin(2);
         Assert.Equal(0, player.Board[0].PowerCounters);
         player.TakeFromOrigin(3);

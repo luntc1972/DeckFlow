@@ -207,7 +207,7 @@ internal sealed partial class GoldfishStackPilot
             _stack.TryGet(frameId, out var frame);
             _trace.Add($"Commit {frameId} parent={frame.CauseId} seat={caster.Position} card={id} targets={spell.Chosen.Count}");
         }
-        player.TakeFromOrigin(id);
+        player.TakeFromOrigin(id, free: !pay);
         return frameId;
     }
 

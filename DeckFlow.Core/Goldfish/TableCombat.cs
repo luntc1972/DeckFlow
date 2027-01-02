@@ -813,7 +813,6 @@ internal static class TableCombat
             damage += fighter.LifeDamage(playerDamage);
             defender.Poison += fighter.Poison(playerDamage);
             attacker.Player.QueueCombatDamage(fighter.Permanent, playerDamage, defender.Position);
-            attacker.Player.CombatSpock(fighter.Permanent, playerDamage);
             defender.Player.QueueCombatDamageTaken();
             if (IsCommander(attacker, fighter))
             {

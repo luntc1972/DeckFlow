@@ -1,0 +1,16 @@
+{
+  "card": "Antagonist Incorporator",
+  "note": "Each artifact creature dealing combat damage to a player can pay for one Borg per grant.",
+  "abilities": [
+    {
+      "line": "Artifact creatures you control have \"Whenever this creature deals combat damage to a player, you may pay {1}. If you do, create a 1/1 colorless Borg artifact creature token.\"",
+      "requires": "artifactCreature",
+      "when": "artifactCreatureCombatDamage",
+      "kind": "createArtifactCreature",
+      "cost": "{1}",
+      "subtype": "Borg",
+      "power": 1,
+      "toughness": 1
+    }
+  ]
+}

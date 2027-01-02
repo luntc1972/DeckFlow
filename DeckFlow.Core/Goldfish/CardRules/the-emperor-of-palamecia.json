@@ -1,0 +1,24 @@
+{
+  "card": "The Emperor of Palamecia // The Lord Master of Hell",
+  "note": "Spend restricted mana on noncreature spells. Transform in place after a qualifying payment and count cards at attack trigger resolution.",
+  "counterTransform": {
+    "mana": {
+      "line": "{T}: Add {U} or {R}. Spend this mana only to cast a noncreature spell.",
+      "colors": ["blue", "red"],
+      "spend": "noncreatureSpell"
+    },
+    "line": "Whenever you cast a noncreature spell, if at least four mana was spent to cast it, put a +1/+1 counter on The Emperor of Palamecia. Then if it has three or more +1/+1 counters on it, transform it.",
+    "when": "castNoncreature",
+    "minimumManaSpent": 4,
+    "count": 1,
+    "transformAt": 3,
+    "back": {
+      "abilityWord": "Starfall",
+      "line": "Starfall — Whenever The Lord Master of Hell attacks, it deals X damage to each opponent, where X is the number of noncreature, nonland cards in your graveyard.",
+      "when": "attacks",
+      "effect": "damageEachOpponent",
+      "amount": "noncreatureNonlandCardsInGraveyard",
+      "colors": ["blue", "red"]
+    }
+  }
+}

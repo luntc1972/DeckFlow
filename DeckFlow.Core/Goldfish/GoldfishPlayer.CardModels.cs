@@ -8,7 +8,6 @@ internal sealed partial class GoldfishPlayer
     private readonly GoldfishDeckFacts _models;
     internal bool HasManaModels => _models.HasManaModels;
     internal bool HasChargeMana => _models.HasChargeMana;
-    internal bool HasSpockModels => _models.HasSpockModels;
     private int _modelDraws;
     private int _lastModelDrawTurn = -1;
     private int _modelLifeGained;
@@ -17,7 +16,7 @@ internal sealed partial class GoldfishPlayer
     private Queue<(int Count, OpponentReactions? Reactions)>? _nestedDraws;
 
     /// <summary>Describes specialized behavior separately from text recognized by the line parser.</summary>
-    internal static string? ModelFor(string name) => SpockModel(name) ?? RalModel(name)
+    internal static string? ModelFor(string name) => RalModel(name)
         ?? CounselModel(name);
 
     /// <summary>Visits opponents still in the game, using seat order for deterministic choices.</summary>
@@ -302,9 +301,22 @@ internal sealed partial class GoldfishPlayer
         {
             ActivateTransmute();
         }
-        if (_models.HasSpockModels)
+        if (_models.HasTapForEvasion && !AfterCombat)
         {
-            ActivateSpock();
+            foreach (var source in Board.Where(piece => !piece.Tapped && !piece.Removed).ToArray())
+            {
+                foreach (var effect in source.Card.Effects)
+                {
+                    if (effect.TargetedTap is { } ability && source.IsActive(effect))
+                    {
+                        OfferLandActivation(source, ability);
+                    }
+                }
+            }
+        }
+        if (_models.HasGraveyardReturnCost)
+        {
+            CastByReturningCreature();
         }
         if (_models.HasGraveyardCasting)
         {

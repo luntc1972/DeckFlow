@@ -100,7 +100,7 @@ internal static class GoldfishEffects
             int count = entry ? entryCount : 1;
             for (int i = 0; i < count && !player.Driver.Finished; i++)
             {
-                if ((entry || defender is not null) && source is not null
+                if ((entry || defender is not null || effect.Kind == EffectKind.DamageByGraveyard) && source is not null
                     && player.Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot })
                 {
                     pilot.CaptureEffect(player, source, index, null, damage, defender);
@@ -450,6 +450,35 @@ internal static class GoldfishEffects
                     player.AddCharge(target, amount);
                 }
                 break;
+            case EffectKind.CounterTransform:
+                if (source is not null && !source.Removed && player.Board.Contains(source))
+                {
+                    AddPowerCounters(player, source, amount, resolve: false);
+                    // Another pending instance may already have transformed this same object.
+                    if (source.PowerCounters >= effect.TransformAt && source.Card.CounterTransformFace is { } reverse)
+                    {
+                        source.SetFace(reverse, permanent: true);
+                    }
+                    player.ResolveTriggers();
+                }
+                break;
+            case EffectKind.DamageByGraveyard:
+                if (source is not null)
+                {
+                    int damage = player.Graveyard.Count(id => !player.Card(id).IsCreature && !player.Card(id).IsLand);
+                    if (damage > 0)
+                    {
+                        if (player.Driver is TableGame.Seat controller)
+                        {
+                            TableCombat.DamageOtherOpponents(controller, source, damage, defender: null);
+                        }
+                        else
+                        {
+                            player.Driver.DrainOpponents(false, damage, null);
+                        }
+                    }
+                }
+                break;
             case EffectKind.SourceCounter when effect.CounterManaColor != ManaColor.None:
                 if (source is not null)
                 {
@@ -487,6 +516,17 @@ internal static class GoldfishEffects
                 if (source is not null)
                 {
                     player.AddCharge(source, amount);
+                }
+                break;
+            case EffectKind.PaidArtifactCreature:
+                if (effect.GrantedToken is { } cardToken && effect.PrintedMana is { } payment
+                    && player.Mana.Pay(payment, reserve: player.Policy.TableReserve()))
+                {
+                    var additions = player.CreatureBatchAdditions();
+                    var created = new GoldfishPlayer.Permanent(cardToken, -1, player.Driver.Turn, false, false,
+                        cardToken.Power, player.Driver.OwnTurns);
+                    player.Board.Add(created);
+                    player.CreatureTokenEntered(created, additions);
                 }
                 break;
             case EffectKind.Tokens:

@@ -8,7 +8,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     private readonly record struct Entry(
         GoldfishPlayer Controller, GoldfishPlayer.Permanent Source, int EffectIndex, GoldfishPlayer.Permanent? Subject, int Amount,
         int Parent, int? CasterPosition, GoldfishSagaChapter? Chapter = null, GoldfishSearch.EntryTrigger? EntrySearch = null,
-        GoldfishPlayer.GraveyardTarget? GraveyardTarget = null);
+        GoldfishPlayer.GraveyardTarget? GraveyardTarget = null, GoldfishCard.Effect? Captured = null);
 
     private readonly Queue<Entry> _pending = new();
     private Queue<Entry>? _deferredCasts;
@@ -85,7 +85,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             {
                 if (entry.EffectIndex >= 0)
                 {
-                    costs.AddPending(payer, entry.Controller, entry.Source.Card.Effects[entry.EffectIndex], entry.CasterPosition, entry.Source);
+                    costs.AddPending(payer, entry.Controller, entry.Captured ?? entry.Source.Card.Effects[entry.EffectIndex], entry.CasterPosition, entry.Source);
                 }
             }
         }
@@ -137,7 +137,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             return false;
         }
 
-        var previous = parent.Source.Card.Effects[parent.EffectIndex];
+        var previous = parent.Captured ?? parent.Source.Card.Effects[parent.EffectIndex];
         var current = source.Card.Effects[index];
         if (shared && ((GoldfishPlayer.IsTokenCounter(previous) && GoldfishPlayer.IsCounterInvestigation(current))
             || (GoldfishPlayer.IsTokenCounter(current) && GoldfishPlayer.IsCounterInvestigation(previous))))
@@ -195,14 +195,16 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
                 return;
             }
         }
+        // Transforming in place changes the printed face, but the captured trigger still resolves.
+        var captured = index >= 0 && source.Card.CounterTransformFace is not null ? source.Card.Effects[index] : null;
         if (casterPosition is not null && _castDepth > 0)
         {
             // Why: A cast can queue reactions before its payment, answers and combo step have settled.
-            (_deferredCasts ??= new()).Enqueue(new Entry(controller, source, index, subject, amount, -1, casterPosition, GraveyardTarget: graveyard));
+            (_deferredCasts ??= new()).Enqueue(new Entry(controller, source, index, subject, amount, -1, casterPosition, GraveyardTarget: graveyard, Captured: captured));
         }
         else
         {
-            _pending.Enqueue(new Entry(controller, source, index, subject, amount, _path, casterPosition, GraveyardTarget: graveyard));
+            _pending.Enqueue(new Entry(controller, source, index, subject, amount, _path, casterPosition, GraveyardTarget: graveyard, Captured: captured));
         }
         if (shared)
         {
@@ -301,7 +303,7 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
                 continue;
             }
 
-            var effect = entry.Source.Card.Effects[entry.EffectIndex];
+            var effect = entry.Captured ?? entry.Source.Card.Effects[entry.EffectIndex];
             if (entry.GraveyardTarget is { } target)
             {
                 entry.Controller.ResolveRecovery(effect, target);

@@ -162,6 +162,10 @@ public sealed partial class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} {ActivationKey(priorActivation)} — keep the complete printed ability or disable the card.");
                         }
+                        if (bundled.CounterTransform is { } transform && replacement.CounterTransform != transform)
+                        {
+                            errors.Add($"{replacement.Path} counterTransform — keep both printed faces or disable the card.");
+                        }
                         if (bundled.Storm is { } storm && replacement.Storm != storm)
                         {
                             errors.Add($"{replacement.Path} storm — keep the printed keyword and effect or disable the card.");
@@ -931,6 +935,27 @@ public sealed partial class GoldfishCardRules
         return rule;
     }
 
+    internal bool HasCounterTransformDefinition(string name) =>
+        _cards.TryGetValue(name, out var d) && d.Card == name
+        && (d.CounterTransform is not null || (!d.Enabled && Default._cards.GetValueOrDefault(name)?.CounterTransform is not null));
+
+    internal GoldfishCard BindCounterTransform(ScryfallCardData raw, GoldfishCard card)
+    {
+        if (!_cards.TryGetValue(card.Name, out var d) || d.Card != card.Name || !d.Enabled || d.CounterTransform is not { } transform)
+        {
+            return card;
+        }
+        if (!GoldfishRuleOwnership.HasExclusiveModel(card) && transform.Bind(raw, card) is { } bound)
+        {
+            return bound with { SimulationNote = d.Note };
+        }
+        if (d.Local)
+        {
+            throw new InvalidDataException($"{d.Path} counterTransform — expected matching mana, cast trigger and attack on a transforming creature.");
+        }
+        return card;
+    }
+
     internal GoldfishCard Bind(GoldfishCard card, int frontCount, string frontOracle, string? printedCost = null, ScryfallCardData? printing = null)
     {
         _cards.TryGetValue(card.Name, out var definition);
@@ -980,6 +1005,10 @@ public sealed partial class GoldfishCardRules
                 Lines = Array.AsReadOnly(covered),
                 SimulationNote = definition.Note,
             };
+        }
+        if (definition.CounterTransform is not null)
+        {
+            return card;
         }
         if (definition.Enabled && definition.Storm is { } storm)
         {
@@ -1697,6 +1726,11 @@ public sealed partial class GoldfishCardRules
             {
                 string status = UntapLoop(card) is not null ? "bound" : "unmatched";
                 result.Add($"{owner} {status} untapLoop {d.Note}");
+            }
+            if (d.CounterTransform is not null)
+            {
+                string status = card.CounterTransformFace is not null ? "bound" : "unmatched";
+                result.Add($"{owner} {status} counterTransform {d.Note}");
             }
             if (d.Storm is { } storm)
             {

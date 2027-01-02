@@ -264,6 +264,10 @@ When deciding whether to pay life for cards, the pilot accounts for pending draw
 
 [Historic plays and library choices](docs/goldfish-card-rules.md#historic-plays-library-choices-and-token-effects) use JSON for The Fourth Doctor's Food trigger, Teshar's graveyard targets, creature searches with X, and choices for Sensei's Divining Top and Sylvan Library.
 
+[Artifact combat and casting permissions](docs/goldfish-card-rules.md#artifact-combat-and-casting-permissions) cover Antagonist Incorporator's Borg, Jefferies Tube's evasion ability, Federation Resupply from the graveyard and Zefram Cochrane's top-card casts.
+
+[Counter-based transformation](docs/goldfish-card-rules.md#transforming-after-a-mana-payment) checks actual mana spent for The Emperor of Palamecia and resolves the back face's attack trigger using the current graveyard.
+
 [Targeted stack spells](docs/goldfish-card-rules.md#targeted-stack-spells) define how many targets a bounce or blink spell needs. Each target is checked again on resolution. River’s Rebuke checks the targeted player for hexproof and protection.
 
 Spacecraft check their current charge counters. [The Eternity Elevator](DeckFlow.Core/Goldfish/CardRules/the-eternity-elevator.json) can produce one color per tap at 20 or more charge counters. [Exploration Broodship](DeckFlow.Core/Goldfish/CardRules/exploration-broodship.json) can cast a permanent from the graveyard at eight or more charge counters, sacrificing a land as an additional cost. [K’Vort-Class Raider](DeckFlow.Core/Goldfish/CardRules/k-vort-class-raider.json) protects itself and your creatures during your turn.

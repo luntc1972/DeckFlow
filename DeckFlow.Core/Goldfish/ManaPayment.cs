@@ -6,6 +6,9 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Assigns mana sources to costs while respecting color requirements.</summary>
 internal static class ManaPayment
 {
+    [Flags]
+    private enum NoncreaturePayments { None = 0, First = 1, Reserve = 2, Both = First | Reserve }
+
     internal const int StackSourceLimit = 128;
 
     /// <summary>Attempts to pay a cost and records how much each source contributes.</summary>
@@ -18,12 +21,13 @@ internal static class ManaPayment
         }
 
         long generic = (long)cost.Generic + extraGeneric;
-        long available = AvailableUnits(sources);
+        var eligible = cost.NoncreatureSpellSlot == 0 ? NoncreaturePayments.None : NoncreaturePayments.Both;
+        long available = AvailableUnits(sources, eligible);
 
         spent.Clear();
         // Two-brid symbols paid as generic have no required source.
         symbolSources.Fill(-1);
-        return Match(sources, cost.Symbols, spent, 0, generic, available, symbolSources: symbolSources);
+        return Match(sources, cost.Symbols, spent, 0, generic, available, eligible, symbolSources: symbolSources);
     }
 
     /// <summary>Checks payment while preserving enough mana for a second cost.</summary>
@@ -38,19 +42,22 @@ internal static class ManaPayment
         Span<int> joint = sources.Length <= StackSourceLimit ? stackalloc int[sources.Length] : new int[sources.Length];
         joint.Clear();
         spent.Clear();
-        long available = AvailableUnits(sources);
+        var eligible = (cost.NoncreatureSpellSlot != 0 ? NoncreaturePayments.First : NoncreaturePayments.None)
+            | (reserve.NoncreatureSpellSlot != 0 ? NoncreaturePayments.Reserve : NoncreaturePayments.None);
+        long available = AvailableUnits(sources, eligible);
 
         long generic = (long)cost.Generic + tax;
-        return Match(sources, symbols, joint, 0, generic + reserve.Generic, available, cost.Symbols.Count, spent, generic);
+        return Match(sources, symbols, joint, 0, generic + reserve.Generic, available, eligible, cost.Symbols.Count, spent, generic);
     }
 
     /// <summary>Counts the mana units still available for assignment.</summary>
-    private static long AvailableUnits(ReadOnlySpan<Mana> sources)
+    private static long AvailableUnits(ReadOnlySpan<Mana> sources, NoncreaturePayments eligible)
     {
         long available = 0;
         foreach (Mana source in sources)
         {
-            if (source.Colors != ManaColor.None && source.Amount > 0)
+            if (source.Colors != ManaColor.None && source.Amount > 0
+                && (!source.NoncreatureSpellOnly || eligible != NoncreaturePayments.None))
             {
                 available += source.Amount;
             }
@@ -62,7 +69,8 @@ internal static class ManaPayment
     /// <summary>Matches a mana requirement to an eligible source.</summary>
     private static bool Match(
         ReadOnlySpan<Mana> sources, IReadOnlyList<Symbol> symbols, Span<int> spent,
-        int index, long generic, long available, int firstCount = -1, Span<int> firstSpent = default, long firstGeneric = 0,
+        int index, long generic, long available, NoncreaturePayments eligible,
+        int firstCount = -1, Span<int> firstSpent = default, long firstGeneric = 0,
         Span<int> symbolSources = default)
     {
         if (available < generic + symbols.Count - index)
@@ -72,12 +80,49 @@ internal static class ManaPayment
 
         if (index == symbols.Count)
         {
+            if (generic > 0 && eligible is NoncreaturePayments.First or NoncreaturePayments.Reserve)
+            {
+                // Only one payment qualifies. Keep ordinary mana for the other side.
+                long permitted = eligible == NoncreaturePayments.First ? firstGeneric : generic - firstGeneric;
+                long ordinary = available;
+                for (int i = 0; i < sources.Length; i++)
+                {
+                    if (sources[i].NoncreatureSpellOnly)
+                    {
+                        ordinary -= sources[i].Amount - spent[i];
+                    }
+                }
+                if (generic - permitted > ordinary)
+                {
+                    return false;
+                }
+                for (int i = 0; i < sources.Length && permitted > 0; i++)
+                {
+                    if (sources[i].NoncreatureSpellOnly)
+                    {
+                        int used = (int)Math.Min(permitted, sources[i].Amount - spent[i]);
+                        if (eligible == NoncreaturePayments.First)
+                        {
+                            firstSpent[i] += used;
+                            firstGeneric -= used;
+                        }
+                        spent[i] += used;
+                        permitted -= used;
+                        generic -= used;
+                    }
+                }
+            }
+
             // A final pass keeps sources with a more valuable alternative available for a reserve.
             const int Deferred = 7;
             for (int priority = 1; priority <= Deferred && generic > 0; priority++)
             {
                 for (int i = 0; i < sources.Length && generic > 0; i++)
                 {
+                    if (sources[i].NoncreatureSpellOnly && eligible != NoncreaturePayments.Both)
+                    {
+                        continue;
+                    }
                     if ((sources[i].SpendLastForGeneric ? Deferred : Flexibility(sources[i])) == priority)
                     {
                         int used = (int)Math.Min(generic, Math.Max(0, sources[i].Amount - spent[i]));
@@ -97,13 +142,21 @@ internal static class ManaPayment
         }
 
         Symbol symbol = symbols[index];
-        // Sources with the same mask are interchangeable for feasibility, even with different capacities.
-        ulong tried = 0;
+        // Colors are interchangeable only within the same spending restriction.
+        var side = firstCount < 0 || index < firstCount ? NoncreaturePayments.First : NoncreaturePayments.Reserve;
+        ulong ordinaryTried = 0;
+        ulong restrictedTried = 0;
         for (int flexibility = 1; flexibility <= 6; flexibility++)
         {
             for (int i = 0; i < sources.Length; i++)
             {
                 Mana source = sources[i];
+                bool restricted = source.NoncreatureSpellOnly && eligible != NoncreaturePayments.Both;
+                if (restricted && (eligible & side) == 0)
+                {
+                    continue;
+                }
+                ref ulong tried = ref (restricted ? ref restrictedTried : ref ordinaryTried);
                 ulong bit = 1UL << (int)source.Colors;
                 if (spent[i] >= source.Amount || (source.Colors & symbol.Colors) == 0
                     || (tried & bit) != 0 || Flexibility(source) != flexibility)
@@ -113,7 +166,7 @@ internal static class ManaPayment
 
                 tried |= bit;
                 spent[i]++;
-                if (Match(sources, symbols, spent, index + 1, generic, available - 1, firstCount, firstSpent, firstGeneric, symbolSources))
+                if (Match(sources, symbols, spent, index + 1, generic, available - 1, eligible, firstCount, firstSpent, firstGeneric, symbolSources))
                 {
                     if (!symbolSources.IsEmpty)
                     {
@@ -131,7 +184,7 @@ internal static class ManaPayment
         }
 
         return symbol.GenericAlternative > 0
-            && Match(sources, symbols, spent, index + 1, generic + symbol.GenericAlternative, available, firstCount, firstSpent,
+            && Match(sources, symbols, spent, index + 1, generic + symbol.GenericAlternative, available, eligible, firstCount, firstSpent,
                 firstGeneric + (index < firstCount ? symbol.GenericAlternative : 0), symbolSources);
     }
 

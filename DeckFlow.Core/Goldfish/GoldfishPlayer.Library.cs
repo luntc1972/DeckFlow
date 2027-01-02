@@ -75,6 +75,14 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    // Both payments cast a noncreature spell. A forecast may use restricted mana,
+    // but only a real card slot can receive credit for spending it.
+    private Cost SearchManaCost(int x, int? id = null) => new()
+    {
+        Generic = x,
+        NoncreatureSpellSlot = !_models.HasCounterTransform ? 0 : id is int slot ? slot + 1 : -1,
+    };
+
     // The printed symbols were already paid. Choose X now, but spend it only after
     // the scheduler accepts the spell and before publishing any cast triggers.
     internal GoldfishCard AnnounceSearch(GoldfishCard spell, bool free, Cost? reserve = null, ReadOnlySpan<int> unavailable = default)
@@ -84,7 +92,7 @@ internal sealed partial class GoldfishPlayer
             return spell;
         }
         int x = free ? 0 : Math.Min(Mana.Available, rule.MaxX);
-        while (x > 0 && !Mana.Pay(new Cost { Generic = x }, spend: false, reserve: reserve, unavailable: unavailable))
+        while (x > 0 && !Mana.Pay(SearchManaCost(x), spend: false, reserve: reserve, unavailable: unavailable))
         {
             x--;
         }

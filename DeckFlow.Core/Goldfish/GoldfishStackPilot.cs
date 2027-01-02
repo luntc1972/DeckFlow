@@ -278,7 +278,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             _trace.Add($"Commit {id} parent={frame.CauseId} seat={seat.Position} card={cardId} target={targetId}");
         }
-        seat.Player.TakeFromOrigin(cardId);
+        seat.Player.TakeFromOrigin(cardId, free: payment is null);
         return id;
     }
 

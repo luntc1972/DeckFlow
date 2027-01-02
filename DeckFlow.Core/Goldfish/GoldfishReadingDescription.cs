@@ -113,6 +113,10 @@ public static class GoldfishReadingDescription
         EffectKind.RalCoinFlip => "on your turn, flip a coin to return Ral transformed or take one damage",
         EffectKind.OpponentsDiscard => effect.Amount == 1 ? "each opponent discards a card" : $"each opponent discards {effect.Amount} cards",
         EffectKind.DamageAnyTarget => $"deal {effect.Amount} damage to a targeted player and gain {effect.DrainLifeGain} life",
+        EffectKind.ArtifactFromTop => "cast an artifact spell from the top of your library once each own turn",
+        EffectKind.BeamMeUp => "cast from the graveyard for the alternate cost and return a creature, exiling this card as it leaves the stack",
+        EffectKind.TapForEvasion => "a target creature you control cannot be blocked this turn",
+        EffectKind.PaidArtifactCreature => $"pay the optional cost to create a {effect.GrantedToken?.Name} artifact creature token",
         EffectKind.GrantEvasion => effect.Evasion?.OptionalAlly == true
             ? "this creature and up to one other target creature can't be blocked this turn"
             : "this creature can't be blocked this turn",
@@ -214,6 +218,7 @@ public static class GoldfishReadingDescription
         Trigger.NoncreatureCast => "when you cast a noncreature spell",
         Trigger.Landfall => "when a land enters under your control",
         Trigger.Continuous => "while this permanent is on the battlefield",
+        Trigger.ArtifactCreatureCombatDamage => "whenever an artifact creature you control deals combat damage to a player",
         Trigger.CombatDamage => "when this creature deals combat damage to a player",
         Trigger.EntersOrAttacks => "when this creature enters or attacks",
         Trigger.CreatureDies => "when a creature you control dies",
@@ -249,6 +254,10 @@ public static class GoldfishReadingDescription
     /// <summary>Describes the cost and tap requirement for an activated effect.</summary>
     private static string Activation(Effect effect)
     {
+        if (effect.TargetedTap is { } tap)
+        {
+            return $"when you pay {tap.Cost.Generic} generic mana and tap this permanent";
+        }
         if (effect.PrintedActivation?.SacrificeLandAtLife is not null)
         {
             return "when you sacrifice a land";

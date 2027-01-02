@@ -157,7 +157,7 @@ internal sealed partial class GoldfishPlayer
             .MaxBy(piece => GoldfishEffects.Power(this, piece));
     }
 
-    private static bool CanTargetFromLand(Permanent source, GoldfishLandActivation ability, Permanent piece)
+    private bool CanTargetFromLand(Permanent source, GoldfishLandActivation ability, Permanent piece)
     {
         bool eligible = ability.Target switch
         {
@@ -166,7 +166,9 @@ internal sealed partial class GoldfishPlayer
             GoldfishLandTarget.LegendaryPermanent => piece.Card.IsLegendary,
             _ => false,
         };
-        return eligible && !piece.Removed && GoldfishCounterEngineCards.CanTargetForCounter(source, piece);
+        return eligible && !piece.Removed && (piece.Creature
+            ? GoldfishCounterEngineCards.CanTargetControlledCreature(this, source, piece)
+            : GoldfishCounterEngineCards.CanTargetForCounter(source, piece));
     }
 
     private bool HasValidLandTarget(LandActivationChoice choice) =>
@@ -176,9 +178,10 @@ internal sealed partial class GoldfishPlayer
     internal bool PayLandActivation(LandActivationChoice choice, bool spend)
     {
         var (source, ability, helper, _, target) = choice;
-        if (Driver.Finished || !source.Land || source.Removed || !Board.Contains(source)
+        if (Driver.Finished || source.Removed || !Board.Contains(source)
             || (ability.TapSource && (source.Tapped || !Ready(source)))
-            || source.LandActivation != ability
+            || (source.Land ? source.LandActivation != ability
+                : !source.Card.Effects.Any(effect => effect.TargetedTap == ability && source.IsActive(effect)))
             || (ability.MinimumArtifacts > 0 && ArtifactCount < ability.MinimumArtifacts)
             || choice.X < 0 || (ability.XSymbols == 0 ? choice.X != 0 : choice.X > int.MaxValue / ability.XSymbols)
             || (ability.RequiresLegendaryCreature && !Board.Exists(piece => !piece.Removed && piece.Creature && piece.Card.IsLegendary))

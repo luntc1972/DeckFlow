@@ -300,7 +300,7 @@ internal sealed partial class GoldfishStackPilot
                 seat.Player.TakeTopForPlay(historicPermission);
             }
             seat.Player.TakeFromOrigin(cardId, remaining, unavailable, graveyardCost, modeTarget, sweepX, reanimation, playerTarget,
-                ritualVictim, interaction: target, announced: spell);
+                ritualVictim, interaction: target, announced: spell, free: free);
             return id;
         }
 

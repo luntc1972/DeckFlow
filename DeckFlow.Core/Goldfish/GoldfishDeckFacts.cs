@@ -31,7 +31,9 @@ internal sealed class GoldfishDeckFacts
         HasOpponentCastRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.OpponentCastsSpell));
         HasContinuousRules = Cards.Any(c => c.Rules.Any(rule => rule.When == GoldfishRuleEvent.Continuous
             && rule.Actions.Any(action => action.Action == GoldfishOperation.GrantIndestructible)));
-        HasSpockModels = Cards.Any(c => GoldfishPlayer.SpockModel(c.Name) is not null);
+        HasArtifactCombatGrant = Cards.Any(c => c.Effects.Any(e => e.Trigger == Trigger.ArtifactCreatureCombatDamage));
+        HasTapForEvasion = Cards.Any(c => c.Effects.Any(e => e.TargetedTap is not null));
+        HasGraveyardReturnCost = Cards.Any(c => c.Effects.Any(e => e.Kind == EffectKind.BeamMeUp));
         // Keep activation order independent of library slots in paired swap simulations.
         TransmuteSources = Cards.Where(card => card.TransmuteCost is not null)
             .OrderByDescending(card => card.ManaValue)
@@ -76,7 +78,7 @@ internal sealed class GoldfishDeckFacts
         HasLifeDrawPayments = Cards.Any(card => card.Effects.Any(effect =>
             effect.Kind is EffectKind.DrawWithGainedLife or EffectKind.SurveilThenDraw || effect.OptionalDraw && effect.DrawLifeLoss > 0));
         HasOpponentDrawEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentDrawsCard));
-        HasHistoricFromTop = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.HistoricFromTop));
+        HasHistoricFromTop = Cards.Any(card => card.Effects.Any(effect => effect.Kind is EffectKind.HistoricFromTop or EffectKind.ArtifactFromTop));
         HasHistoricCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger is Trigger.HistoricCastOnceEachTurn or Trigger.HistoricCast));
         HasFirstMainEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.FirstMain));
         HasLegendaryEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.SelfOrOtherNontokenLegendaryEnters));
@@ -94,12 +96,14 @@ internal sealed class GoldfishDeckFacts
         HasTurnEvents = Cards.Any(card => card.Effects.Any(effect => effect.EndStepDamage?.Event is not null));
         HasEachEndStep = Cards.Any(card => card.Effects.Any(effect => effect.EachEndStep));
         HasDrawStepEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.DrawStep));
-        NeedsTriggerQueue = HasLegendaryEntryEvents || HasDrawStepEvents || Cards.Any(card => card.VariableSearch is not null)
+        HasCounterTransform = Cards.Any(card => card.CounterTransformFace is not null);
+        NeedsTriggerQueue = HasCounterTransform || HasLegendaryEntryEvents || HasDrawStepEvents || Cards.Any(card => card.VariableSearch is not null)
             || HasSelfDeathTriggers || HasFirstMainEvents || HasReanimation || HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents || HasHistoricFromTop
             || HasArtifactEntryRules || HasCreatureOrArtifactEntry || HasSecondSpellEvents || HasDeathReturn
             || HasOpponentDrawEvents || HasOtherPermanentEntryEvents || HasLegendaryCastEvents || HasTokenBatchEvents || HasCreatureEntryRules
             || Cards.Any(card => card.Effects.Any(effect =>
             effect.Trigger is >= Trigger.CreatureDies and <= Trigger.CreatureOrSpacecraftCast or Trigger.OpponentLifeLost
+                or Trigger.ArtifactCreatureCombatDamage
                 or Trigger.EntersAndUpkeep or Trigger.CommanderEntersOrAttacks or Trigger.FirstCharge or Trigger.SelfCountersAdded
                 or >= Trigger.ClueSacrificed and <= Trigger.OpponentCastsSpell
             || effect.Kind == EffectKind.PayForDrain || effect.MinimumArtifacts > 0
@@ -155,6 +159,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasMilledCardPermission { get; }
     internal bool HasChargeOutput { get; }
     internal bool HasTurnHexproof { get; }
+    internal bool HasCounterTransform { get; }
     internal bool HasSelfDeathTriggers { get; }
     internal bool HasGraveyardRecovery { get; }
     internal bool HasReanimation { get; }
@@ -192,7 +197,9 @@ internal sealed class GoldfishDeckFacts
     internal bool HasRivalSecondDrawRules { get; }
     internal bool HasOpponentCastRules { get; }
     internal bool HasContinuousRules { get; }
-    internal bool HasSpockModels { get; }
+    internal bool HasArtifactCombatGrant { get; }
+    internal bool HasTapForEvasion { get; }
+    internal bool HasGraveyardReturnCost { get; }
     internal IReadOnlyList<string> TransmuteSources { get; }
     internal bool HasRalModels { get; }
     internal bool HasFlashback { get; }

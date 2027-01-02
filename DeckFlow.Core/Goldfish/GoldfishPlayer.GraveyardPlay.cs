@@ -10,7 +10,7 @@ internal sealed partial class GoldfishPlayer
     // A temporary permission survives removal of its source. A continuous permission
     // instead names the granting permanent and may impose an additional sacrifice.
     internal sealed record GraveyardCastCost(GraveyardTarget Target, Permanent? Source = null, Permanent? Land = null,
-        bool Flashback = false, Cost? Reserve = null);
+        bool Flashback = false, Cost? Reserve = null, Permanent? ReturnCreature = null);
 
     private HashSet<int>? _flashbackSpells;
 
@@ -106,6 +106,13 @@ internal sealed partial class GoldfishPlayer
 
     internal bool MayUseGraveyardPermission(int id, GraveyardCastCost permission, int counterX = 1)
     {
+        if (permission.ReturnCreature is { } creature)
+        {
+            return !permission.Flashback && permission.Land is null && permission.Source is null
+                && _inOwnTurn && permission.Target.CardId == id && IsCurrentGraveyardTarget(permission.Target)
+                && creature.Creature && !creature.Removed && Board.Contains(creature)
+                && Card(id).Effects.Any(effect => effect.Kind == EffectKind.BeamMeUp);
+        }
         if (permission.Flashback)
         {
             return permission.Source is null && permission.Land is null && counterX == 1

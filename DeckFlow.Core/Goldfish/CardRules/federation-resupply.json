@@ -1,0 +1,13 @@
+{
+  "card": "Federation Resupply",
+  "note": "Can be cast from the graveyard for the alternate cost by returning a creature. The card is exiled on leaving the stack.",
+  "abilities": [
+    {
+      "line": "Beam me up {3}{W}",
+      "requires": "sorcery",
+      "when": "graveyard",
+      "kind": "beamMeUp",
+      "cost": "{3}{W}"
+    }
+  ]
+}

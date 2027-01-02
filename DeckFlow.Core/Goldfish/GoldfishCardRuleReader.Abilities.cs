@@ -28,6 +28,11 @@ internal sealed partial class GoldfishCardRuleReader
         };
         string when = Text(item, "when", at);
         string kind = Text(item, "kind", at);
+        if (kind is "castFromTop" or "createArtifactCreature" or "beamMeUp"
+            || (when == "activate" && kind == "cantBeBlocked"))
+        {
+            return PrintedPermission(item, at, line, required, when, kind);
+        }
         if (kind is "resolutionSequence" or "payForDrain" or "enterTapped" or "chooseLifeModes"
             || (when == "tokenBatchEntered" && kind == "draw"))
         {

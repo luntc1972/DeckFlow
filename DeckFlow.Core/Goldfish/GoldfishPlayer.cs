@@ -119,8 +119,11 @@ internal sealed partial class GoldfishPlayer
         internal bool HasTrample => TemporaryTrample || (Card.TrampleCharge is int charge && Charge >= charge);
 
         /// <summary>Changes the displayed face and adjusts power by the difference in printed power.</summary>
-        internal void SetFace(GoldfishCard? face)
+        internal bool RemainsTransformed { get; private set; }
+
+        internal void SetFace(GoldfishCard? face, bool permanent = false)
         {
+            RemainsTransformed = permanent;
             if (_transformedFace != face)
             {
                 Power += (face ?? _frontFace).Power - (_transformedFace ?? _frontFace).Power;
@@ -416,6 +419,10 @@ internal sealed partial class GoldfishPlayer
         {
             cost = CounselCost(cost);
         }
+        if (_models.HasCounterTransform && !card.IsCreature && !card.IsLand)
+        {
+            cost = cost with { NoncreatureSpellSlot = id + 1 };
+        }
         if (card.IsLegendary)
         {
             cost = cost with { LegendarySpell = true };
@@ -612,7 +619,10 @@ internal sealed partial class GoldfishPlayer
             {
                 permanent.Tapped = false;
             }
-            permanent.SetFace(null);
+            if (!permanent.RemainsTransformed)
+            {
+                permanent.SetFace(null);
+            }
         }
 
         Fire(Trigger.TurnStart);
@@ -1064,6 +1074,10 @@ internal sealed partial class GoldfishPlayer
         }
         // Flashback is an alternative cost, never a free cast. Recheck the live cost
         // only after verifying the identity of the spell in the graveyard.
+        if (graveyardCost?.ReturnCreature is { } creature && !PayByReturningCreature(id, creature))
+        {
+            return false;
+        }
         if (graveyardCost is { Flashback: true } permission)
         {
             Cost alternative = CostToPay(id, out int extra, out _, alternativeCost: spell.FlashbackCost);
@@ -1099,7 +1113,7 @@ internal sealed partial class GoldfishPlayer
 
         int sweepX = TakeFromOrigin(id, searchReserve, graveyardCost: graveyardCost, modeTarget: modeTarget,
             reanimation: reanimation, playerTarget: playerTarget, selectedX: selectedX, ritualVictim: ritualVictim,
-            interaction: target, announced: stackSpell);
+            interaction: target, announced: stackSpell, free: free);
         if (historicPermission is not null)
         {
             ResolveTriggers();
@@ -1136,13 +1150,20 @@ internal sealed partial class GoldfishPlayer
     internal int TakeFromOrigin(int id, Cost? pending = null, ReadOnlySpan<int> unavailable = default,
         GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null, int? selectedX = null,
         GraveyardTarget? reanimation = null, int? playerTarget = null, Permanent? ritualVictim = null,
-        TableRemoval.Target interaction = default, GoldfishCard? announced = null)
+        TableRemoval.Target interaction = default, GoldfishCard? announced = null, bool free = false)
     {
+        int manaSpent = _models.HasCounterTransform ? Mana.ConsumePayment(id, free) : 0;
         int sweepX = announced?.ChosenSearchX ?? selectedX ?? ChooseSweepX(id);
-        if (announced?.ChosenSearchX is > 0
-            && !Mana.Pay(new Cost { Generic = sweepX }, reserve: pending, unavailable: unavailable))
+        if (announced?.ChosenSearchX is > 0)
         {
-            throw new InvalidOperationException("The committed search must retain its announced mana payment.");
+            if (!Mana.Pay(SearchManaCost(sweepX, id), reserve: pending, unavailable: unavailable))
+            {
+                throw new InvalidOperationException("The committed search must retain its announced mana payment.");
+            }
+            if (_models.HasCounterTransform)
+            {
+                manaSpent += Mana.ConsumePayment(id, free);
+            }
         }
         // Snapshot before cast triggers or responses can announce another spell. Departed seats still count.
         int priorCasts = Driver is TableGame.Seat caster ? caster.Game.SpellsCastThisTurn : SpellsCastThisTurn;
@@ -1157,7 +1178,11 @@ internal sealed partial class GoldfishPlayer
             {
                 throw new InvalidOperationException("Announced spell has already left the graveyard.");
             }
-            if (cost.Flashback)
+            if (cost.ReturnCreature is { } returning)
+            {
+                ReturnToHand(returning);
+            }
+            if (cost.Flashback || cost.ReturnCreature is not null)
             {
                 (_flashbackSpells ??= []).Add(id);
             }
@@ -1214,7 +1239,7 @@ internal sealed partial class GoldfishPlayer
             Trigger trigger = card.IsCreature ? Trigger.CreatureCast
                 : (types & CardType.Spacecraft) != 0 ? Trigger.CreatureOrSpacecraftCast
                 : instantOrSorcery ? Trigger.InstantOrSorceryCast : Trigger.NoncreatureCast;
-            QueueTrigger(trigger);
+            QueueTrigger(trigger, manaSpent: manaSpent);
             if (_hasLegendaryCastEvents && card.IsLegendary && !card.IsLand)
             {
                 QueueTrigger(Trigger.LegendarySpellCast);
@@ -1426,7 +1451,7 @@ internal sealed partial class GoldfishPlayer
             return fires;
         }
 
-        entryCharge ??= card.Station is null ? 0 : GoldfishStation.EntryCharge(this, card);
+        entryCharge ??= GoldfishStation.IsSpacecraft(card) ? GoldfishStation.EntryCharge(this, card) : 0;
         return entryCharge.Value >= effect.MinimumCharge;
     }
 
@@ -1728,7 +1753,9 @@ internal sealed partial class GoldfishPlayer
         }
 
         return Board.Find(permanent => !permanent.Removed && !permanent.Land && permanent.LastHistoricPlayTurn != Driver.Turn
-            && HistoricPermissionIndex(permanent) >= 0);
+            && (HistoricPermissionIndex(permanent) >= 0
+                || (_inOwnTurn && Card(id).Types.HasFlag(CardType.Artifact) && !Card(id).IsLand
+                    && permanent.Card.Effects.Any(effect => effect.Kind == EffectKind.ArtifactFromTop && permanent.IsActive(effect)))));
     }
 
     private static int HistoricPermissionIndex(Permanent source)
@@ -1765,7 +1792,11 @@ internal sealed partial class GoldfishPlayer
         {
             historicPermission.LastHistoricPlayTurn = Driver.Turn;
             // Capture the reflexive trigger now. It survives both removal of the grant and a countered spell.
-            _triggers!.Enqueue(this, historicPermission, HistoricPermissionIndex(historicPermission), null, 0);
+            int reward = HistoricPermissionIndex(historicPermission);
+            if (reward >= 0)
+            {
+                _triggers!.Enqueue(this, historicPermission, reward, null, 0);
+            }
         }
     }
 
