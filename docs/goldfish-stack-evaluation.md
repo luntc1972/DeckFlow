@@ -481,3 +481,15 @@ All 20,000 pilot games across seeds 12271, 24767, 49157 and 98711 finished, incl
 Four more embedded files match `5261dcdf0` byte for byte. Corsair Captain, Imperious Perfect and Legion Lieutenant give other Pirates, Elves and Vampires respectively +1/+1. Crucible of Fire gives Dragons +3/+3. The shared power and toughness calculation checks active sources, the creature’s recorded subtypes and changeling. See [embedded creature bonuses](goldfish-card-rules.md#embedded-creature-bonuses) for the JSON format.
 
 This brings the imported total to 11 of 37 files. Four already have pilot definitions, seven have native handlers and 15 still need support. The four new cards are absent from the replay decks. Tests resolve the cards directly in tables configured with and without the stack pilot. They check a separate Treasure trigger, two copies of Imperious Perfect, an Elf Warrior token and removal of a bonus source. They do not cover casting these cards through the stack. Only the rules digest changed in the stored one-deck report. This adds card coverage without changing the decision to hold S5.
+
+### Cleanup payment replay
+
+The isolated cleanup fix at `ef06406a2` passed 4,604 Core Goldfish tests. The four-seat replay used the original inputs bundle, Oracle snapshot and combo catalog with the current table combo builder. At seed 12271 all 5,000 games finished in each scheduler, including all 107 that had hit the trigger limit. No game was declared a mandatory draw, and the pilot reported no legacy dispatches. Two pilot runs produced identical game logs. The [branch comparison](goldfish-branch-review.md#cleanup-and-graveyard-recycling) describes the repeated choice and the other branch’s treatment of Ulamog.
+
+| Difference between pilot and default | Games |
+|---|---:|
+| Winner | 1,198 |
+| Finish cause | 1,148 |
+| Final round | 1,903 |
+
+These categories overlap. This check establishes completion for the tested inputs. S5 still requires explanation of outcome differences, instrumentation controls and paired performance measurements.

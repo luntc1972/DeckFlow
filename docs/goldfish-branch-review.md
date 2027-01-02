@@ -48,6 +48,14 @@ A third replay adapted only two API calls in the sibling's 58 end-step tests. I 
 
 At `b3fa899cd`, 216 of 218 cases across the three groups passed with their original assertions. The Release solution built and the Goldfish filters passed 4,448 Core, 7 Hosting, 85 Web and 149 CLI tests. The two differences above are visible in tests for the solo graveyard fixture and for conditional wording. These results do not establish parity for untested cards or performance.
 
+## Cleanup and graveyard recycling
+
+At `da2a7f6e7`, `GoldfishPlayer.Descend.cs` clears the graveyard and its permanent count when Ulamog triggers. It does not return those cards to the library. Its optional draw policy checks available life and library size but still accepts a replacement draw while discarding to the hand limit. That branch has no equivalent stack replay. Porting its graveyard behavior would lose cards.
+
+In the pilot’s 5,000-game replay at seed 12271 during the spacecraft migration, 107 games reached the 1,000-trigger limit. All 107 repeated cleanup with Confessor, Niv-Mizzet and Ulamog. Sheoldred amplified 16 of them. Increasing the limit to 4,000 in a diagnostic run still left 69 unfinished. The committed limit is unchanged.
+
+At `ef06406a2` the player discarding to the hand limit declines optional life payments for draws when already full. Other players can still accept those payments. The discard, gain and graveyard shuffle still resolve. The focused regression failed before this change in both schedulers. Afterward, both schedulers completed all 5,000 games, and the repeated pilot log matched byte for byte. Winners still differed between schedulers in 1,198 games. See the [stack evaluation](goldfish-stack-evaluation.md#cleanup-payment-replay).
+
 ## Follow-up checks
 
 - **High** — `GoldfishCastForecast` and related files on the other branch project mandatory life changes from cast, draw, entry, sacrifice and death listeners. The pilot now covers known direct obligations for optional draws. Longer trigger chains, recursive token forecasts and costs incurred after a search need separate scenarios.
