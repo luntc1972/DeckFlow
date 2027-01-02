@@ -82,6 +82,7 @@ GoldfishCounterEngineCards.cs	private static bool HasQuotes(string text) => text
 GoldfishCounterEngineCards.cs	if (grant.Removed || !grant.Card.OracleText.Contains("creatures you control", StringComparison.OrdinalIgnoreCase))
 GoldfishEffects.cs	ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack)
 GoldfishEffects.cs	|| (ability == Trigger.EntersAndUpkeep && trigger == Trigger.TurnStart);
+GoldfishOracle.cs	if (text.StartsWith("if ", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	&& text.Equals("you gain 1 life if this is the first time this ability has resolved this turn. "
 GoldfishOracle.cs	+ "If it's the second time, draw a card. If it's the third time, put a +1/+1 counter on each creature you control.",
 GoldfishOracle.cs	StringComparison.OrdinalIgnoreCase))

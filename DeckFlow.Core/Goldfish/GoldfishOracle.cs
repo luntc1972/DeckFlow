@@ -93,6 +93,7 @@ internal static class GoldfishOracle
 
     private static readonly Regex Draw = Pattern($@"^(?:you may |you )?draw (?<count>{Number}) cards?\b");
     private static readonly Regex DrawLifeGained = Pattern(@"^ if you've gained (?<count>[0-9]{1,3}) or more life this turn$");
+    private static readonly Regex EndStepQualifier = Pattern(@"\b(?:if|otherwise|unless|for each|as long as|when(?:ever)? you do)\b");
     private static readonly Regex Treasure = Pattern($@"^(?:you may )?create (?<count>{Number}) Treasure tokens?\b");
     private static readonly Regex Tokens = Pattern(
         $@"^(?:you may )?create (?<count>{Number}) (?<power>[0-9]{{1,3}})/(?<toughness>[0-9]{{1,3}}) [^.\n]{{0,90}}\bcreature tokens?\b");
@@ -208,6 +209,43 @@ internal static class GoldfishOracle
         return (Match.Empty, Trigger.Resolution, 0, -1);
     }
 
+    private static string SupportedEndStepText(string text)
+    {
+        if (!EndStepQualifier.IsMatch(text))
+        {
+            return text;
+        }
+
+        // An intervening if controls the entire ability, including subsequent sentences.
+        if (text.StartsWith("if ", StringComparison.OrdinalIgnoreCase))
+        {
+            return "";
+        }
+
+        // Keep the original offsets for coverage even if later text repeats the skipped instruction.
+        var sentences = text.Split('.');
+        for (int i = 0; i < sentences.Length; i++)
+        {
+            string sentence = sentences[i];
+            Match qualifier = EndStepQualifier.Match(sentence);
+            if (!qualifier.Success)
+            {
+                continue;
+            }
+            string action = sentence.Trim();
+            Match draw = Draw.Match(action);
+            if (draw.Success && DrawLifeGained.IsMatch(action[draw.Length..]))
+            {
+                continue;
+            }
+
+            // A later scaled instruction cannot qualify an earlier independent action.
+            int split = sentence.LastIndexOf(", then ", qualifier.Index, StringComparison.OrdinalIgnoreCase);
+            sentences[i] = split > 0 ? sentence[..split].PadRight(sentence.Length) : new string(' ', sentence.Length);
+        }
+        return string.Join('.', sentences);
+    }
+
     /// <summary>Translates parsed abilities into effects and records their source spans.</summary>
     internal static IReadOnlyList<Effect> Effects(
         IEnumerable<(Trigger Timing, string Text, int Charge, int LineIndex, bool SourceEnters)> abilities,
@@ -220,8 +258,14 @@ internal static class GoldfishOracle
         var effects = new List<Effect>();
         var indexes = new List<int>();
         reads = new();
-        foreach (var (timing, text, charge, lineIndex, sourceEnters) in abilities)
+        foreach (var (timing, instructionText, charge, lineIndex, sourceEnters) in abilities)
         {
+            string text = timing == Trigger.EndStep ? SupportedEndStepText(instructionText) : instructionText;
+            if (text.Length == 0)
+            {
+                continue;
+            }
+
             // Never extract an unconditional draw from a conditional discard and draw choice.
             // The exchange can have a conditional rider. Only a complete rule may implement the line.
             if (HandExchange.IsMatch(text.TrimStart('•', ' ')))

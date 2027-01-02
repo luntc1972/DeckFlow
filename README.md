@@ -224,6 +224,8 @@ After combat, the table pilot saves surplus Food once it has recovered its start
 
 [Token mana grants](docs/goldfish-card-rules.md#token-mana-grants) let ready tokens tap for the printed mana type. A Treasure with multiple tap abilities pays only once.
 
+[End-step conditions](docs/goldfish-card-rules.md#end-step-conditions) prevent unsupported conditional draws, life gain and damage from firing every turn.
+
 [Wan Shi Tong, Librarian](DeckFlow.Core/Goldfish/CardRules/wan-shi-tong-librarian.json) gains a +1/+1 counter and draws once per opposing library search, including failed finds. Its X entry ability remains unmodeled.
 
 [Creature subtype sweeps](docs/goldfish-card-rules.md#creature-subtype-sweeps) choose a group on cast. Crux of Fate can destroy Dragons or non-Dragons, and copies keep that choice.

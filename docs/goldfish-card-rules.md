@@ -46,6 +46,10 @@ The pilot chooses to search. Both types must match the same card. An artifact th
 - The optional folder accepts top-level JSON files, one file per card, up to 64 KiB per file. A replacement of a bundled card must cover its bundled lines. To turn the card’s rules off entirely use `{"card":"The Seriema","enabled":false}`. Removing that file restores the embedded selection on the next invocation.
 - `--no-ai-cards` controls saved readings separately. `--ai-cards` imports and saves readings. `--card-rules` selects local files for the current command.
 
+## End-step conditions
+
+An intervening `if` after the end-step trigger gates the whole ability. Without a supported condition the general reader skips that ability. This also applies to unconditional local clauses. A later conditional sentence or scaled action after “, then” can be skipped separately, leaving an independent first draw intact. The reader still checks the life gained this turn for “draw a card if you've gained 3 or more life this turn.”
+
 ## Individual instructions
 
 Use a `clause` to model one instruction within a line. For example, [Prologue to Phyresis](../DeckFlow.Core/Goldfish/CardRules/prologue-to-phyresis.json) gives each opponent a poison counter and draws a card. Disabling its clause leaves the draw intact.
