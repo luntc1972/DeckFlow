@@ -119,8 +119,20 @@ internal sealed partial class TableGame
     internal int DefenseCard(Seat seat)
     {
         if (_attackWindow is not { } window || seat != window.Defender || seat.ProtectedUntilUntap
-            || seat.Loss is not null || window.Attacker.Loss is not null || Finished
-            || !window.Attacker.Player.Board.Exists(p => p.Creature && window.Creatures.Contains(p)))
+            || seat.Loss is not null || window.Attacker.Loss is not null || Finished)
+        {
+            return -1;
+        }
+        bool hasAttacker = false;
+        foreach (var piece in window.Attacker.Player.Board)
+        {
+            if (piece.Creature && window.Creatures.Contains(piece))
+            {
+                hasAttacker = true;
+                break;
+            }
+        }
+        if (!hasAttacker)
         {
             return -1;
         }

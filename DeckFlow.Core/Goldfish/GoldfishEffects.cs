@@ -747,15 +747,46 @@ internal static class GoldfishEffects
             && source.Card.Effects.Any(effect => effect.Kind == EffectKind.GrantArtifactFlying && source.IsActive(effect))));
 
     /// <summary>Reuses battlefield-wide modifiers when reading statistics for several permanents.</summary>
-    internal sealed class BoardStats(GoldfishPlayer player)
+    internal sealed class BoardStats
     {
-        private readonly GoldfishPlayer _player = player;
-        private readonly GoldfishPlayer.Permanent[] _teamPumps = player.Board
-            .Where(source => !source.Land && source.Card.Effects.Any(effect => effect.Trigger == Trigger.Continuous
-                && effect.Kind is EffectKind.TeamPump or EffectKind.NoncreatureTokenPump && source.IsActive(effect))).ToArray();
-        private readonly GoldfishPlayer.Permanent[] _artifactFlight = player.Board
-            .Where(source => source.Card.Effects.Any(effect => effect.Kind == EffectKind.GrantArtifactFlying && source.IsActive(effect))).ToArray();
-        private readonly int _noncreatureTokens = player.NoncreatureTokenCount();
+        private readonly GoldfishPlayer _player;
+        private readonly IReadOnlyList<GoldfishPlayer.Permanent> _teamPumps;
+        private readonly GoldfishPlayer.Permanent? _firstFlightSource;
+        private readonly bool _multipleFlightSources;
+        private readonly int _noncreatureTokens;
+
+        internal BoardStats(GoldfishPlayer player)
+        {
+            _player = player;
+            List<GoldfishPlayer.Permanent>? pumps = null;
+            foreach (var source in player.Board)
+            {
+                bool pumpsTeam = false;
+                var effects = source.Card.Effects;
+                for (int i = 0; i < effects.Count; i++)
+                {
+                    var effect = effects[i];
+                    if (!source.Land && !pumpsTeam && effect.Trigger == Trigger.Continuous
+                        && effect.Kind is EffectKind.TeamPump or EffectKind.NoncreatureTokenPump && source.IsActive(effect))
+                    {
+                        pumpsTeam = true;
+                    }
+                    if (effect.Kind == EffectKind.GrantArtifactFlying && source.IsActive(effect))
+                    {
+                        // A grant excludes its source. Two distinct sources therefore cover every artifact.
+                        _firstFlightSource ??= source;
+                        _multipleFlightSources |= _firstFlightSource != source;
+                    }
+                }
+                if (pumpsTeam)
+                {
+                    (pumps ??= []).Add(source);
+                }
+            }
+            // Capture source membership now. Stat still evaluates the active effects at each read.
+            _teamPumps = pumps is null ? Array.Empty<GoldfishPlayer.Permanent>() : pumps;
+            _noncreatureTokens = player.NoncreatureTokenCount();
+        }
 
         /// <summary>Computes a creature's current power from base statistics, counters, and applicable modifiers.</summary>
         internal int Power(GoldfishPlayer.Permanent creature) => Stat(_player, creature, false, _teamPumps, _noncreatureTokens);
@@ -765,7 +796,8 @@ internal static class GoldfishEffects
 
         /// <summary>Checks if the permanent has flying from its own profile or an active grant.</summary>
         internal bool HasFlying(GoldfishPlayer.Permanent creature) =>
-            creature.Card.HasFlying || (creature.Artifact && _artifactFlight.Any(source => source != creature));
+            creature.Card.HasFlying || (creature.Artifact
+                && (_multipleFlightSources || (_firstFlightSource is not null && _firstFlightSource != creature)));
     }
 
     /// <summary>Calculates the selected combat statistic and applies relevant continuous pumps.</summary>
@@ -786,15 +818,19 @@ internal static class GoldfishEffects
             power += player.Policy.DistinctLandNames();
         }
 
-        foreach (var permanent in teamPumps ?? player.Board)
+        var sources = teamPumps ?? player.Board;
+        for (int i = 0; i < sources.Count; i++)
         {
+            var permanent = sources[i];
             if (permanent.Land)
             {
                 continue;
             }
 
-            foreach (Effect effect in permanent.Card.Effects)
+            var effects = permanent.Card.Effects;
+            for (int j = 0; j < effects.Count; j++)
             {
+                var effect = effects[j];
                 if (effect.Trigger != Trigger.Continuous || !permanent.IsActive(effect))
                 {
                     continue;

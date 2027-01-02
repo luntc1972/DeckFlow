@@ -400,28 +400,13 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         if ((model.Spell.PlayerHexproof != PlayerHexproofDuration.None || model.Spell.SpellResponse is { Gift: true })
             && _game.CanRespondWithCounters(seat, target))
         {
-            outlet = FindShooter(Math.Ceiling(target.Life), null);
+            outlet = FindShooter(seat, target, Math.Ceiling(target.Life), null);
         }
         if (outlet is null && TableProtection.ProtectsPermanents(model.Spell)
             && _stack.TryGet(pending.CauseId, out var threat) && _game.CanEvaluateCounterDamage(seat))
         {
-            creature = ThreatenedCore(target, threat, victim =>
-            {
-                if (!victim.Creature || !TableCombat.HasLethalDamage(target.Player, victim, int.MaxValue))
-                {
-                    return false;
-                }
-                int needed = GoldfishEffects.Toughness(target.Player, victim) - _markedDamage.GetValueOrDefault(victim);
-                outlet = FindShooter(needed, victim);
-                return outlet is not null;
-            });
+            (creature, outlet) = ChooseCoreShot(seat, target, threat);
         }
-
-        GoldfishPlayer.Permanent? FindShooter(double needed, GoldfishPlayer.Permanent? victim) =>
-            seat.Player.Board.Find(piece => !piece.Removed && piece.Creature
-                && piece.PowerCounters >= needed && needed > 0 && TableGame.IsCounterDamageSource(piece.Card)
-                && TableGame.OutletToughness(piece) >= needed
-                && (victim is null || CanShootCreature(seat, target, victim, piece)));
 
         if (outlet is null)
         {
@@ -447,6 +432,39 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         return true;
     }
 
+    // Only allocate the target-selection callback when a protection response is actually pending.
+    private (GoldfishPlayer.Permanent? Creature, GoldfishPlayer.Permanent? Outlet) ChooseCoreShot(
+        TableGame.Seat seat, TableGame.Seat target, StackFrame<Item> threat)
+    {
+        GoldfishPlayer.Permanent? outlet = null;
+        var creature = ThreatenedCore(target, threat, victim =>
+        {
+            if (!victim.Creature || !TableCombat.HasLethalDamage(target.Player, victim, int.MaxValue))
+            {
+                return false;
+            }
+            int needed = GoldfishEffects.Toughness(target.Player, victim) - _markedDamage.GetValueOrDefault(victim);
+            outlet = FindShooter(seat, target, needed, victim);
+            return outlet is not null;
+        });
+        return (creature, outlet);
+    }
+
+    private GoldfishPlayer.Permanent? FindShooter(TableGame.Seat seat, TableGame.Seat target,
+        double needed, GoldfishPlayer.Permanent? victim)
+    {
+        foreach (var piece in seat.Player.Board)
+        {
+            if (!piece.Removed && piece.Creature && piece.PowerCounters >= needed && needed > 0
+                && TableGame.IsCounterDamageSource(piece.Card) && TableGame.OutletToughness(piece) >= needed
+                && (victim is null || CanShootCreature(seat, target, victim, piece)))
+            {
+                return piece;
+            }
+        }
+        return null;
+    }
+
     private bool TryFlashResponse(TableGame.Seat seat) =>
         UseCardModels && _stack.TryGet(_stack.TopId, out var pending) && pending.Controller != seat.Position
         && !pending.Payload.IsAbility && pending.Payload.CopyOf is null && seat.Player.TryFlashPermanent();
@@ -470,13 +488,33 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         var spell = Spell(target);
         var caster = _game.Seats[target.Controller];
-        bool protectsCore = target.Payload.Targeted is { } removal && removal.Chosen.Any(aim =>
-            aim.Controller == seat && aim.Permanent is { } permanent && TableGame.IsCorePermanent(seat, permanent));
+        bool protectsCore = false;
+        if (target.Payload.Targeted is { } removal)
+        {
+            foreach (var aim in removal.Chosen)
+            {
+                if (aim.Controller == seat && aim.Permanent is { } permanent && TableGame.IsCorePermanent(seat, permanent))
+                {
+                    protectsCore = true;
+                    break;
+                }
+            }
+        }
         protectsCore |= target.Payload.Model?.Target is { Controller: { } owner, Permanent: { } piece }
             && owner == seat && TableGame.IsCorePermanent(seat, piece);
         // Overload threatens our nonlands without selecting a target or changing the spell's mana value.
-        bool protectsBoard = target.Payload.Model?.Target.Removal.Kind == TableRemoval.Kind.OpponentsBounce
-            && seat.Player.Board.Any(permanent => !permanent.Land && TableGame.IsCorePermanent(seat, permanent));
+        bool protectsBoard = false;
+        if (target.Payload.Model?.Target.Removal.Kind == TableRemoval.Kind.OpponentsBounce)
+        {
+            foreach (var permanent in seat.Player.Board)
+            {
+                if (!permanent.Land && TableGame.IsCorePermanent(seat, permanent))
+                {
+                    protectsBoard = true;
+                    break;
+                }
+            }
+        }
         bool defendingSpell = false;
         bool wouldCounterOwnSpell = false;
         if (target.Payload.TargetId != 0 && _stack.TryGet(target.Payload.TargetId, out var defended)
