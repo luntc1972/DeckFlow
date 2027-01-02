@@ -117,7 +117,10 @@ public static partial class GoldfishCardProfiler
             .Where(line => !line.Contains('.') && !line.Contains(':') && line.Length <= 80));
         bool spellIsInstant = types.HasFlag(CardType.Instant);
         bool counterspell = DeckStatClassifier.IsCounterspellCard(text);
-        bool sweeper = DeckStatClassifier.IsBoardWipeCard(text);
+        // A choice of creature groups cannot fall back to a generic clear when the rule is absent or stale.
+        bool sweeper = DeckStatClassifier.IsBoardWipeCard(text)
+            && !(text.StartsWith("Choose one —", StringComparison.Ordinal)
+                && text.Contains("• Destroy all non-", StringComparison.Ordinal));
         string[] frontLines = OracleLines(text);
         bool powerFromLandNames = creature && (card.Power ?? card.CardFaces?.FirstOrDefault()?.Power) == "*"
             && frontLines.Any(line => GoldfishOracle.LandNamePower.IsMatch(line));

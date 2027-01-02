@@ -22,6 +22,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         GoldfishCastingRestrictions.Rule? CastingRestriction = null, GoldfishTargetProfile? TargetedSpell = null,
         GoldfishCardStorm? Storm = null,
         GoldfishCardVariableSweep? VariableSweep = null,
+        GoldfishSubtypeSweep? SubtypeSweep = null,
         GoldfishCounterDamage? CounterDamage = null,
         GoldfishCardSpellMode? SpellMode = null, TableCounterspell.Rule? Counterspell = null,
         GoldfishLoyaltyMode[]? Loyalty = null, GoldfishUntapLoop? UntapLoop = null,
@@ -163,6 +164,17 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     Storm: ReadStorm(Get(root, "storm")));
             }
             bool loyalty = Has(root, "loyalty");
+            if (Has(root, "subtypeSweep"))
+            {
+                const string Key = "subtypeSweep";
+                Fields(root, "", "card", "note", Key);
+                var item = Get(root, Key);
+                Fields(item, Key, "effect", "subtype");
+                Text(item, "effect", Key, "destroy");
+                string subtype = Subtype(Get(item, "subtype"), Key + ".subtype");
+                return new(path, Text(root, "card", ""), Text(root, "note", ""), true, [], Digest(root), local,
+                    SubtypeSweep: new GoldfishSubtypeSweep(subtype));
+            }
             if (Has(root, "variableSweep"))
             {
                 Fields(root, "", "card", "note", "variableSweep");

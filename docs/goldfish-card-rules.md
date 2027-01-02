@@ -653,6 +653,10 @@ Use `when: continuous`, `kind: grantTokenMana` and a `color` of `white`, `blue`,
 
 A ready token can use one of its available tap abilities. Multiple grants give it more choices. A Treasure tapped this way cannot also pay by tapping and sacrificing itself. Removing the grant ends access to that mana ability.
 
+## Creature subtype sweeps
+
+[Crux of Fate](../DeckFlow.Core/Goldfish/CardRules/crux-of-fate.json) uses `"subtypeSweep": {"effect":"destroy","subtype":"Dragon"}`. The printed spell must offer both the named group and its complement. The table normally requires a two-to-one power advantage. A combo may cast into an empty board and chooses the best net power change that preserves required pieces. Both choose before paying and check the creatures still present on resolution. Copies retain the same choice. Changeling counts as every creature type. Abstract opponents have no typed creatures, so their pressure belongs to the complementary group.
+
 ## Variable sweep costs
 
 Use `variableSweep` for a sorcery with an additional cost that sets X. Supply both printed lines, `costLine` and `effectLine`. Set `maxX` to the largest amount the pilot will choose. Each cast has its own X. A copy keeps that value without a second payment. Countering the spell leaves the payment in place.

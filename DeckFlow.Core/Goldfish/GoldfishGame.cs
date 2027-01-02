@@ -126,14 +126,37 @@ internal sealed class GoldfishGame : IGoldfishDriver
         GoldfishPolicy.IsHeldAnswer(card) && card.IsInstantSpeed && amount <= available - 2;
 
     /// <summary>Prioritizes a useful nonpermanent sweeper when the pilot has few creatures.</summary>
-    int? IGoldfishDriver.InteractionScore(GoldfishCard card) =>
-        !card.IsPermanent && card.IsSweeper ? (_player!.CreatureCount <= 1 && CanSweep ? 800 : 0) : null;
+    int? IGoldfishDriver.InteractionScore(GoldfishCard card)
+    {
+        if (card.IsPermanent || !card.IsSweeper)
+        {
+            return null;
+        }
+
+        var owner = _player!;
+        int losses = card.TableInteraction.SubtypeSweep is { } group
+            ? owner.Board.Count(piece => group.CanDestroy(owner, piece, exclude: true))
+            : owner.CreatureCount;
+        return losses <= 1 && CanSweep ? 800 : 0;
+    }
 
     /// <summary>Applies a supported board wipe to the abstract opposing boards.</summary>
     void IGoldfishDriver.ResolveSweep(GoldfishCard card)
     {
         if (!card.IsPermanent && card.IsSweeper && !Finished)
         {
+            if (card.TableInteraction.SubtypeSweep is { } group)
+            {
+                // Rival pressure has no creature types, so use the complementary mode.
+                SweepRivals();
+                var owner = _player!;
+                var dying = owner.Board.Where(piece => group.CanDestroy(owner, piece, exclude: true)).ToArray();
+                if (dying.Length > 0)
+                {
+                    owner.RemoveCreatures(dying);
+                }
+                return;
+            }
             Sweep();
         }
     }

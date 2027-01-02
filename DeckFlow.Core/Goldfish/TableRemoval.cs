@@ -71,6 +71,9 @@ internal static class TableRemoval
             return default;
         }
 
+        internal GoldfishSubtypeSweep? SubtypeSweep { get; init; }
+        internal bool ExcludeSubtype { get; init; }
+
         internal bool IsSupported => Kind is TableRemoval.Kind.Targeted or TableRemoval.Kind.Sweep or TableRemoval.Kind.PlayerBounce;
 
         /// <summary>Checks the permanent's types and protections against the removal's requirements.</summary>
@@ -94,6 +97,11 @@ internal static class TableRemoval
             if (Kind == TableRemoval.Kind.Targeted && ProtectedFromTargeting(owner, permanent, caster))
             {
                 return false;
+            }
+
+            if (SubtypeSweep is { } group)
+            {
+                return group.CanDestroy(owner.Player, permanent, ExcludeSubtype);
             }
 
             if (Kind == TableRemoval.Kind.Sweep && !Exile && !ReducesToughness && TableProtection.IsIndestructible(owner.Player, permanent)
@@ -142,6 +150,11 @@ internal static class TableRemoval
         /// <summary>Rechecks the chosen objects and applies their supported destruction, exile, or bounce effect.</summary>
         internal void Resolve()
         {
+            if (Removal.SubtypeSweep is not null && Caster is { Loss: null } casterSeat && !casterSeat.Game.Finished)
+            {
+                casterSeat.Sweep(Removal);
+                return;
+            }
             if (Removal.Kind == Kind.OpponentsBounce && Caster is { Loss: null } overloadCaster)
             {
                 overloadCaster.ReturnOpposingNonlands();

@@ -171,6 +171,8 @@ internal sealed partial class TableGame
             Permanent? modeTarget = null;
             Cost? remaining = RemainingCost(player, pending[(i + 1)..]);
             if (!ComboIntact(caster, pieces, tapPieces) || !ComboPieceAvailable(player, id)
+                || (spell.TableInteraction.SubtypeSweep is not null
+                    && !caster.SelectSubtypeSweep(spell.TableInteraction, out target, pieces))
                 || (spell.SpellMode is { HasRemoval: true } && !player.Driver.ChooseInteraction(spell, ref target, false))
                 || !player.PrepareReanimation(spell, ref reanimation)
                 || (!target.IsModal && !player.TrySelectSpellTarget(spell, out modeTarget))

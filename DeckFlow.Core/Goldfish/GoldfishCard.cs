@@ -162,10 +162,7 @@ public sealed record GoldfishCard
 
     /// <summary>Checks whether the profile has the subtype or has changeling.</summary>
     internal bool IsCreatureType(string creatureType) =>
-        HasCreatureSubtype(creatureType)
-        || OracleText.Split('\n', StringSplitOptions.TrimEntries).Any(line =>
-            line.Equals("Changeling", StringComparison.OrdinalIgnoreCase)
-            || line.StartsWith("Changeling (", StringComparison.OrdinalIgnoreCase));
+        HasChangeling || HasCreatureSubtype(creatureType);
 
     /// <summary>The mana cost to cycle this card from hand.</summary>
     public Cost? CyclingCost { get; init; }
@@ -250,7 +247,20 @@ public sealed record GoldfishCard
     internal IReadOnlyList<GoldfishCardRule> Rules { get; init; } = [];
     internal IReadOnlyList<string> Subtypes { get; init; } = [];
 
-    internal string OracleText { get; init; } = "";
+    private bool HasChangeling { get; init; }
+
+    internal string OracleText
+    {
+        get;
+        init
+        {
+            field = value;
+            HasChangeling = value.Contains("Changeling", StringComparison.OrdinalIgnoreCase)
+                && value.Split('\n', StringSplitOptions.TrimEntries).Any(line =>
+                    line.Equals("Changeling", StringComparison.OrdinalIgnoreCase)
+                    || line.StartsWith("Changeling (", StringComparison.OrdinalIgnoreCase));
+        }
+    } = "";
 
     /// <summary>Computes the fingerprint used to detect changes to a saved reading's Oracle text.</summary>
     public string ComputeOracleHash() =>

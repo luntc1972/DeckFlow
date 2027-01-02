@@ -1,0 +1,8 @@
+{
+  "card": "Crux of Fate",
+  "note": "Chooses Dragons or non-Dragons on cast. Abstract rivals are treated as non-Dragons.",
+  "subtypeSweep": {
+    "effect": "destroy",
+    "subtype": "Dragon"
+  }
+}

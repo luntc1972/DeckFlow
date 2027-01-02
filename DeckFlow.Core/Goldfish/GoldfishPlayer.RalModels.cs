@@ -144,7 +144,7 @@ internal sealed partial class GoldfishPlayer
             for (int j = count - 1; j >= 0 && !Driver.Finished; j--)
             {
                 TriggerMagecraft();
-                if (interaction.IsModal)
+                if (interaction.IsModal || interaction.Removal.SubtypeSweep is not null)
                 {
                     if (interaction.IsLegal)
                     {
@@ -173,6 +173,15 @@ internal sealed partial class GoldfishPlayer
         if (card.Reanimation is { } rule && reanimation is not null)
         {
             ResolveReanimation(rule, null, reanimation, 1);
+            return;
+        }
+        if (card.TableInteraction.SubtypeSweep is not null)
+        {
+            // Table copies resolve their announced choice with the other interactions.
+            if (Driver is GoldfishGame)
+            {
+                Driver.ResolveSweep(card);
+            }
             return;
         }
         if (card.VariableSweep is not null)

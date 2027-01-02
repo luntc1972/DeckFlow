@@ -166,6 +166,10 @@ public sealed class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} storm — keep the printed keyword and effect or disable the card.");
                         }
+                        if (bundled.SubtypeSweep is { } group && replacement.SubtypeSweep != group)
+                        {
+                            errors.Add($"{replacement.Path} subtypeSweep — retain both printed modes or disable the card.");
+                        }
                         if (bundled.VariableSweep is { } sweep && (replacement.VariableSweep is not { } nextSweep
                             || sweep != (nextSweep with { MaxX = sweep.MaxX })))
                         {
@@ -993,6 +997,35 @@ public sealed class GoldfishCardRules
                 SimulationNote = definition.Note,
             };
         }
+        if (definition.Enabled && definition.SubtypeSweep is { } group)
+        {
+            if (frontCount != 3 || !group.Matches(card, frontOracle) || GoldfishRuleOwnership.HasExclusiveModel(card))
+            {
+                if (definition.Local)
+                {
+                    throw new InvalidDataException($"{definition.Path} subtypeSweep — expected both printed destruction modes.");
+                }
+                return card;
+            }
+            var covered = card.Lines.ToArray();
+            for (int i = 0; i < frontCount; i++)
+            {
+                covered[i] = covered[i] with { Status = GoldfishLineStatus.Read };
+            }
+            return card with
+            {
+                TableInteraction = new TableRemoval.Interaction(TableRemoval.Kind.Sweep, TableRemoval.Victims.Creature)
+                {
+                    SubtypeSweep = group,
+                },
+                Effects = [],
+                EffectLineIndexes = [],
+                IsSweeper = true,
+                IsModelled = true,
+                Lines = Array.AsReadOnly(covered),
+                SimulationNote = definition.Note,
+            };
+        }
         if (definition.Enabled && definition.VariableSweep is { } sweep)
         {
             if (frontCount != 2 || !sweep.Matches(card, frontOracle) || GoldfishRuleOwnership.HasExclusiveModel(card))
@@ -1654,6 +1687,11 @@ public sealed class GoldfishCardRules
             {
                 string status = card.Storm == storm ? "bound" : "unmatched";
                 result.Add($"{owner} {status} storm {storm.EffectLine}");
+            }
+            if (d.SubtypeSweep is { } group)
+            {
+                string status = card.TableInteraction.SubtypeSweep == group ? "bound" : "unmatched";
+                result.Add($"{owner} {status} subtypeSweep destroy {group.Subtype}");
             }
             if (d.VariableSweep is { } sweep)
             {

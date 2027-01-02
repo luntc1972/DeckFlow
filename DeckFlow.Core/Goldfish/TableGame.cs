@@ -306,6 +306,17 @@ internal sealed partial class TableGame
                 return target.Caster == this && card.TableInteraction.OverloadCost is not null;
             }
 
+            if (card.TableInteraction.SubtypeSweep is not null)
+            {
+                if (target == default)
+                {
+                    return SelectSubtypeSweep(card.TableInteraction, out target);
+                }
+                // Payment can change the board. Preserve the choice made before paying.
+                return target.Caster == this && target.Controller is null && target.Permanent is null
+                    && (target.Removal with { ExcludeSubtype = false }) == card.TableInteraction;
+            }
+
             if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep)
             {
                 return paidSweep || CanSweepWith(card.TableInteraction);
@@ -336,6 +347,10 @@ internal sealed partial class TableGame
                 return !Player.LegalSpellTarget(card, null) || (mode.LifeAtMost is int limit && Life > limit)
                     ? 0 : mode.Action == GoldfishSpellAction.Draw ? 500 : 300;
             }
+            if (card.TableInteraction.SubtypeSweep is not null)
+            {
+                return SelectSubtypeSweep(card.TableInteraction, out _) ? 800 : 0;
+            }
             if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep)
             {
                 return CanSweepWith(card.TableInteraction) ? 800 : 0;
@@ -352,10 +367,41 @@ internal sealed partial class TableGame
                 : null;
         }
 
+        internal bool SelectSubtypeSweep(TableRemoval.Interaction matching, out TableRemoval.Target choice,
+            IReadOnlyList<GoldfishPlayer.Permanent>? comboPieces = null)
+        {
+            choice = default;
+            if (!CanCastInteraction)
+            {
+                return false;
+            }
+            var other = matching with { ExcludeSubtype = true };
+            bool requireAdvantage = comboPieces is null;
+            if (comboPieces is { Count: > 0 })
+            {
+                bool losesFirst = comboPieces.Any(piece => matching.Matches(this, piece));
+                bool losesSecond = comboPieces.Any(piece => other.Matches(this, piece));
+                if (losesFirst || losesSecond)
+                {
+                    choice = new TableRemoval.Target(null, null, losesFirst ? other : matching, this);
+                    return !(losesFirst && losesSecond);
+                }
+            }
+            long first = _game.SweepValue(this, matching, requireAdvantage: requireAdvantage);
+            long second = _game.SweepValue(this, other, requireAdvantage: requireAdvantage);
+            if (requireAdvantage && first < 0 && second < 0)
+            {
+                return false;
+            }
+            choice = new TableRemoval.Target(null, null, first >= second ? matching : other, this);
+            return true;
+        }
+
         /// <summary>Applies the card's supported sweeper effects if its mode and timing qualify.</summary>
         void IGoldfishDriver.ResolveSweep(GoldfishCard card)
         {
-            if (card.TableInteraction.Kind == TableRemoval.Kind.Sweep && Loss is null && !_game.Finished)
+            // The announced choice, including copies, resolves through TableRemoval.Target.
+            if (card.TableInteraction is { Kind: TableRemoval.Kind.Sweep, SubtypeSweep: null } && Loss is null && !_game.Finished)
             {
                 Sweep(card.TableInteraction);
             }
@@ -809,7 +855,12 @@ internal sealed partial class TableGame
         return toughness <= 0 || marked >= toughness && !TableProtection.IsIndestructible(seat.Player, creature);
     }
 
-    private bool IsSweepWorthwhile(Seat caster, TableRemoval.Interaction removal, GoldfishCard? variableSpell = null, int x = 0)
+    private bool IsSweepWorthwhile(Seat caster, TableRemoval.Interaction removal, GoldfishCard? variableSpell = null, int x = 0) =>
+        SweepValue(caster, removal, variableSpell, x) >= 0;
+
+    // A combo needs a legal mode even when neither group meets the normal two-to-one threshold.
+    private long SweepValue(Seat caster, TableRemoval.Interaction removal, GoldfishCard? variableSpell = null, int x = 0,
+        bool requireAdvantage = true)
     {
         int ownPower = 0;
         int enemyPower = 0;
@@ -844,7 +895,7 @@ internal sealed partial class TableGame
             }
         }
 
-        return enemyVictim && enemyPower >= 2L * ownPower;
+        return !requireAdvantage || (enemyVictim && enemyPower >= 2L * ownPower) ? (long)enemyPower - ownPower : -1;
     }
 
     /// <summary>Holds the shared trigger queue until all seats have completed a simultaneous event.</summary>
