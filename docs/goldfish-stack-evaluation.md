@@ -519,3 +519,31 @@ These categories overlap. Two outcome changes followed a Janice Rand cast from C
 At `f60a8f4d8`, a separate four-seat replay compared 200 games per seed. Instrumentation left all 1,200 recorded outcomes and states unchanged. Different seats won 133 pairs. In another six the control had no winner and the pilot did. The review found missed counter responses and attack triggers resolving between a free spell’s announcement and resolution. These are open findings at this checkpoint. No adoption decision follows from the winner totals.
 
 Solo combo sequences and remaining timing callbacks still need integration. Before adoption, compare the final builds again using the controls and performance checks in [ADR 0016](decisions/0016-goldfish-stack.md#validation-for-adoption).
+
+## S4 attack and counter response checkpoint
+
+At `9b963e33e`, the Release Goldfish filter passed 4,992 tests. The four-seat pilot completed 5,000 games at seed 12271 without a limit exit. This check covers the attack and counter changes through that commit. The [earlier comparison](#table-comparison-and-remaining-work) used the same inputs and game indices.
+
+| Observation across the same 600 table pairs | Earlier pilot | Updated pilot |
+|---|---:|---:|
+| Fierce Guardianship casts | 0 | 90 |
+| An Offer You Can’t Refuse casts | 0 | 53 |
+| Janice triggers interrupting a spell Spock revealed | 117 | 0 |
+| Different winner field from the corresponding control | 139 | 130 |
+
+The updated control cast Fierce Guardianship 93 times and An Offer You Can’t Refuse 58 times. The fresh control matters because the Treasure reward now works on both schedulers. The 1,200 instrumented games matched a separate uninstrumented build on all recorded results and final states.
+
+Of the 130 winner differences, 124 switched seats. In the other six, the control recorded no winner. In those six control games the last rival lost in combat and the remaining player drew from an empty library before the simulator recorded a win. In four pilot games combat ended the game before the pending draw. The other two diverged earlier and ended through drain.
+
+In 61 pairs, the first turn with a changed checkpoint included differing counter choices. In 34 of those cases, the pilot responded to a counter. In 12 cases the pilot missed the opportunity to defend its board against overloaded bounce. Additional examples exposed missed opportunities to remove a commander before attackers were declared. A different winner alone cannot distinguish a timing correction from a policy regression.
+
+### Preliminary cost check
+
+The separate Release harness ran on one logical processor with tracing off. Each mode warmed up for 1,200 games per scheduler. Five alternating pairs of 400 games then repeated the first 200 game indices twice at seed 12271. For the solo sample, the bracket cycles from 3 through 5 with the game index. The timers exclude loading and count allocations on the simulation thread.
+
+| Mode | Control median ms/game (range) | Pilot median ms/game (range) | Control bytes/game | Pilot bytes/game |
+|---|---:|---:|---:|---:|
+| Table | 3.162 (3.042–3.518) | 4.094 (3.901–7.319) | 2,163,782 | 2,628,924 |
+| Solo | 0.142 (0.139–0.161) | 0.177 (0.161–0.223) | 74,702 | 76,121 |
+
+This run loaded inputs in 9.4 seconds. The process peaked at 428 MiB including the Oracle snapshot, combo catalog and replay harness. That figure does not measure web-tier headroom. Both time medians and the table allocation median exceeded the proposed 5% ceilings. Repeat the comparison on the final candidate, with service concurrency and cold load measured separately. Keep the current scheduler as the default.
