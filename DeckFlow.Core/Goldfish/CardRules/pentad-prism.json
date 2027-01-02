@@ -1,5 +1,6 @@
 {
   "card": "Pentad Prism",
+  "manaOracle": "Sunburst (This artifact enters with a charge counter on it for each color of mana spent to cast it.)\nRemove a charge counter from this artifact: Add one mana of any color.",
   "note": "Enters with a charge counter for each color spent. Each counter pays for one mana of any color.",
   "chargeMana": {
     "entersWith": "sunburst",

@@ -1,0 +1,92 @@
+[
+  {
+    "name": "Culling the Weak",
+    "type_line": "Instant",
+    "mana_cost": "{B}",
+    "cmc": 1,
+    "oracle_text": "As an additional cost to cast this spell, sacrifice a creature.\nAdd {B}{B}{B}{B}.",
+    "produced_mana": [
+      "B"
+    ]
+  },
+  {
+    "name": "Rain of Filth",
+    "type_line": "Instant",
+    "mana_cost": "{B}",
+    "cmc": 1,
+    "oracle_text": "Until end of turn, lands you control gain \"Sacrifice this land: Add {B}.\"",
+    "produced_mana": [
+      "B"
+    ]
+  },
+  {
+    "name": "Songs of the Damned",
+    "type_line": "Instant",
+    "mana_cost": "{B}",
+    "cmc": 1,
+    "oracle_text": "Add {B} for each creature card in your graveyard.",
+    "produced_mana": [
+      "B"
+    ]
+  },
+  {
+    "name": "Cabal Ritual",
+    "type_line": "Instant",
+    "mana_cost": "{1}{B}",
+    "cmc": 2,
+    "oracle_text": "Add {B}{B}{B}.\nThreshold — Add {B}{B}{B}{B}{B} instead if there are seven or more cards in your graveyard.",
+    "produced_mana": [
+      "B"
+    ]
+  },
+  {
+    "name": "Pentad Prism",
+    "type_line": "Artifact",
+    "mana_cost": "{2}",
+    "cmc": 2,
+    "oracle_text": "Sunburst (This artifact enters with a charge counter on it for each color of mana spent to cast it.)\nRemove a charge counter from this artifact: Add one mana of any color.",
+    "produced_mana": [
+      "B",
+      "G",
+      "R",
+      "U",
+      "W"
+    ]
+  },
+  {
+    "name": "Talisman of Progress",
+    "type_line": "Artifact",
+    "mana_cost": "{2}",
+    "cmc": 2,
+    "oracle_text": "{T}: Add {C}.\n{T}: Add {W} or {U}. This artifact deals 1 damage to you.",
+    "produced_mana": [
+      "C",
+      "U",
+      "W"
+    ]
+  },
+  {
+    "name": "Talisman of Creativity",
+    "type_line": "Artifact",
+    "mana_cost": "{2}",
+    "cmc": 2,
+    "oracle_text": "{T}: Add {C}.\n{T}: Add {U} or {R}. This artifact deals 1 damage to you.",
+    "produced_mana": [
+      "C",
+      "R",
+      "U"
+    ]
+  },
+  {
+    "name": "Talisman of Hierarchy",
+    "type_line": "Artifact",
+    "mana_cost": "{2}",
+    "cmc": 2,
+    "oracle_text": "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you.",
+    "produced_mana": [
+      "B",
+      "C",
+      "W"
+    ]
+  }
+]

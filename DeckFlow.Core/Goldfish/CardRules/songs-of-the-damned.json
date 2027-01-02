@@ -1,5 +1,6 @@
 {
   "card": "Songs of the Damned",
+  "manaOracle": "Add {B} for each creature card in your graveyard.",
   "note": "Adds one black mana per creature card in the graveyard.",
   "ritual": {
     "color": "black",

@@ -6,7 +6,7 @@ namespace DeckFlow.Core.Goldfish;
 internal sealed partial class GoldfishPlayer
 {
     private int _landSacrificeTurn = -1;
-    private ManaColor _landSacrificeColors;
+    private Dictionary<Permanent, ManaColor>? _landSacrificeGrants;
 
     /// <summary>Chooses a sacrifice without consuming an in-progress combo piece when possible.</summary>
     internal Permanent? RitualSacrifice(HashSet<Permanent>? sacrificed = null, IReadOnlyList<Permanent>? protectedPieces = null) =>
@@ -46,20 +46,20 @@ internal sealed partial class GoldfishPlayer
         }
 
         int lands = 0;
-        if (LandSacrificeColors == ManaColor.None)
+        foreach (var land in Board)
         {
-            foreach (var land in Board)
+            if (land.Land && !land.Removed && land.Tapped && sacrificed?.Contains(land) != true
+                && LandSacrificeColors(land) == ManaColor.None)
             {
-                if (land.Land && land.Tapped && sacrificed?.Contains(land) != true)
-                {
-                    lands++;
-                }
+                lands++;
             }
         }
         return new Mana(ritual.Color, lands);
     }
 
-    internal ManaColor LandSacrificeColors => _landSacrificeTurn == Driver.Turn ? _landSacrificeColors : ManaColor.None;
+    internal ManaColor LandSacrificeColors(Permanent land) =>
+        _landSacrificeTurn == Driver.Turn && _landSacrificeGrants is not null
+            ? _landSacrificeGrants.GetValueOrDefault(land) : ManaColor.None;
 
     /// <summary>Snapshots the spell's payment before cast triggers or responses can spend more mana.</summary>
     internal int SunburstCharge(GoldfishCard spell, bool free = false) =>
@@ -70,8 +70,20 @@ internal sealed partial class GoldfishPlayer
     {
         if (Card(id).Ritual is { SacrificeLandUntilEndOfTurn: true } ritual)
         {
-            _landSacrificeColors = LandSacrificeColors | ritual.Color;
-            _landSacrificeTurn = Driver.Turn;
+            // A later entrant or a returning card is a different permanent.
+            _landSacrificeGrants ??= new(ReferenceEqualityComparer.Instance);
+            if (_landSacrificeTurn != Driver.Turn)
+            {
+                _landSacrificeGrants.Clear();
+                _landSacrificeTurn = Driver.Turn;
+            }
+            foreach (var land in Board)
+            {
+                if (land.Land && !land.Removed)
+                {
+                    _landSacrificeGrants[land] = LandSacrificeColors(land) | ritual.Color;
+                }
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 {
   "card": "Talisman of Hierarchy",
+  "manaOracle": "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you.",
   "note": "Produces colorless mana safely or deals one damage for white or black mana.",
   "manaModes": {
     "safe": "colorless",

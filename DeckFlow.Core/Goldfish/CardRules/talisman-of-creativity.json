@@ -1,5 +1,6 @@
 {
   "card": "Talisman of Creativity",
+  "manaOracle": "{T}: Add {C}.\n{T}: Add {U} or {R}. This artifact deals 1 damage to you.",
   "note": "Produces colorless mana safely or deals one damage for blue or red mana.",
   "manaModes": {
     "safe": "colorless",

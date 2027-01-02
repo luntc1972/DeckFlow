@@ -1,5 +1,6 @@
 {
   "card": "Talisman of Progress",
+  "manaOracle": "{T}: Add {C}.\n{T}: Add {W} or {U}. This artifact deals 1 damage to you.",
   "note": "Produces colorless mana safely or deals one damage for white or blue mana.",
   "manaModes": {
     "safe": "colorless",

@@ -12,6 +12,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
     internal sealed record Definition(string Path, string Card, string Note, bool Enabled,
         GoldfishCardRule[] Rules, string Digest, bool Local, GoldfishLandEntry? LandEntry = null, GoldfishLandTrigger? LandTrigger = null,
         ManaColor DamageManaColors = ManaColor.None, bool ChargeMana = false, GoldfishRitual? Ritual = null,
+        string? ManaOracle = null,
         GoldfishPrintedAbility[]? PrintedAbilities = null, GoldfishLandFetch? LandFetch = null, string? LandText = null,
         OracleClause? Clause = null,
         ArtifactManaGrant? ArtifactMana = null,
@@ -243,6 +244,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 : artifactMana || shuffleExile ? ["card", "note", "enabled", "artifactMana", "shuffleExile", "rules"]
                 : channel ? ["card", "note", "enabled", "landChannel"]
                 : land ? ["card", "note", "enabled", "landEntry", "landTrigger", "landFetch", "landActivation", "landUpkeep"]
+                : !local && (mana || charge || ritual)
+                    ? ["card", "note", "enabled", "manaOracle", mana ? "manaModes" : charge ? "chargeMana" : "ritual"]
                 : ["card", "note", "enabled", mana ? "manaModes" : charge ? "chargeMana" : ritual ? "ritual" : "rules"]);
             string card = Text(root, "card", "");
             bool enabled = Flag(root, "enabled", "") ?? true;
@@ -341,9 +344,11 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 }
                 return new(path, card, note, enabled, [], Digest(root), local, PrintedAbilities: abilities, Clause: instruction);
             }
+            string? manaOracle = !local && Has(root, "manaOracle") ? Text(root, "manaOracle", "") : null;
             if (ritual)
             {
-                return new(path, card, note, enabled, [], Digest(root), local, Ritual: ReadRitual(Get(root, "ritual")));
+                return new(path, card, note, enabled, [], Digest(root), local,
+                    Ritual: ReadRitual(Get(root, "ritual")), ManaOracle: manaOracle);
             }
             if (charge)
             {
@@ -353,12 +358,12 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 Text(mode, "entersWith", At, "sunburst");
                 Text(mode, "cost", At, "charge");
                 Text(mode, "produces", At, "anyColor");
-                return new(path, card, note, enabled, [], Digest(root), local, ChargeMana: true);
+                return new(path, card, note, enabled, [], Digest(root), local, ChargeMana: true, ManaOracle: manaOracle);
             }
             if (mana)
             {
                 return new(path, card, note, enabled, [], Digest(root), local,
-                    DamageManaColors: ManaModes(Get(root, "manaModes")));
+                    DamageManaColors: ManaModes(Get(root, "manaModes")), ManaOracle: manaOracle);
             }
             if (channel)
             {

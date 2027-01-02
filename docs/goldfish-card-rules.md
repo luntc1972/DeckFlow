@@ -507,6 +507,8 @@ Use `conditionalMana` with the exact front-face `line`, `requires` set to `artif
 
 ## Mana with a damage cost
 
+A bundled `manaModes`, `chargeMana` or `ritual` rule can include `manaOracle` when the rule accounts for every line on the front face. Copy the complete Oracle text, including costs, reminder text and quoted grants. Check gameplay against the source independently. The profiler compares the active role and the complete text before crediting those lines. A local override cannot declare its own coverage with this field. Omitting the field preserves normal mana behavior.
+
 Use `manaModes` for a nonland artifact that taps for one colorless mana safely or one colored mana with one damage. See [Talisman of Progress](../DeckFlow.Core/Goldfish/CardRules/talisman-of-progress.json).
 
 ```json
@@ -552,7 +554,7 @@ The planner reserves a distinct creature for each sacrifice in a sequence and ke
 | [Cabal Ritual](../DeckFlow.Core/Goldfish/CardRules/cabal-ritual.json) | `amount` is the normal output. Optional `thresholdAmount` replaces it when the graveyard contains at least seven cards on resolution. Both amounts range from 1 to 100. |
 | [Songs of the Damned](../DeckFlow.Core/Goldfish/CardRules/songs-of-the-damned.json) | Use `"amount": "creatureCardsInGraveyard"` for one mana per creature card in the graveyard. |
 | [Culling the Weak](../DeckFlow.Core/Goldfish/CardRules/culling-the-weak.json) | Add `"additionalCost": "sacrificeCreature"` to require one creature when casting. |
-| [Rain of Filth](../DeckFlow.Core/Goldfish/CardRules/rain-of-filth.json) | Use `"untilEndOfTurn": "sacrificeLand"` in place of an amount. The pilot offers tapped lands for one mana each until the turn ends. |
+| [Rain of Filth](../DeckFlow.Core/Goldfish/CardRules/rain-of-filth.json) | Use `"untilEndOfTurn": "sacrificeLand"` in place of an amount. Only lands controlled at resolution gain the ability. The pilot offers those lands for one mana each once tapped. A land entering later needs a new grant. The ability lasts through the end step and expires in cleanup before any cleanup priority. |
 
 Disabling a bundled ritual removes its additional cost and its mana output, including any output inferred from its printed text.
 

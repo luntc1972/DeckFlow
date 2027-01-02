@@ -902,6 +902,7 @@ internal sealed partial class GoldfishPlayer
     internal void ExpireTurnEffects()
     {
         ExpirePlayerEffects();
+        _landSacrificeGrants?.Clear();
         _tapCounterBonus = 0;
         // Phasing out keeps the object, but effects lasting until end of turn still expire.
         if (_phased is not null)

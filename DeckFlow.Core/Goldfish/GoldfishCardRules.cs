@@ -1296,7 +1296,7 @@ public sealed partial class GoldfishCardRules
         }
         if (definition.Ritual is not null || (!definition.Enabled && Default._cards.GetValueOrDefault(card.Name)?.Ritual is not null))
         {
-            return BindRitual(card, definition);
+            return ReadPrintedMana(BindRitual(card, definition), definition, frontCount, frontOracle);
         }
         if (HasConditionalManaDefinition(card.Name))
         {
@@ -1338,7 +1338,7 @@ public sealed partial class GoldfishCardRules
                 }
                 return card;
             }
-            return BindManaModes(card, definition);
+            return ReadPrintedMana(BindManaModes(card, definition), definition, frontCount, frontOracle);
         }
 
         if (definition.Clause is not null)

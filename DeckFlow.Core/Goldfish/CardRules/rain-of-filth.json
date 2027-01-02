@@ -1,5 +1,6 @@
 {
   "card": "Rain of Filth",
+  "manaOracle": "Until end of turn, lands you control gain \"Sacrifice this land: Add {B}.\"",
   "note": "Lands can be sacrificed for black mana this turn. The pilot spends tapped lands.",
   "ritual": {
     "color": "black",

@@ -1,5 +1,6 @@
 {
   "card": "Cabal Ritual",
+  "manaOracle": "Add {B}{B}{B}.\nThreshold — Add {B}{B}{B}{B}{B} instead if there are seven or more cards in your graveyard.",
   "note": "Adds three black mana or five with at least seven cards in the graveyard.",
   "ritual": {
     "color": "black",

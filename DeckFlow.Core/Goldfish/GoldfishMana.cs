@@ -1313,7 +1313,6 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         _usesConditionalMana |= grants.Any;
         int? artifacts = null;
         ManaColor? legendary = null;
-        ManaColor landSacrifice = player.LandSacrificeColors | (forecast?.LandSacrificeColors ?? ManaColor.None);
         foreach (var permanent in player.Board)
         {
             if (unavailable.Contains(permanent.Id) || reserved.Contains(permanent) || forecast?.Sacrificed?.Contains(permanent) == true)
@@ -1336,7 +1335,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 continue;
             }
 
-            if (permanent.Tapped && permanent.Land && landSacrifice != ManaColor.None
+            ManaColor landSacrifice = permanent.Tapped && permanent.Land
+                ? player.LandSacrificeColors(permanent) | (forecast?.LandSacrificeColors ?? ManaColor.None)
+                : ManaColor.None;
+            if (landSacrifice != ManaColor.None
                 && permanent != sacrifice && permanent != reserved.KeepInPlay)
             {
                 Add(new Mana(landSacrifice, 1) { SacrificesLand = true }, permanent);

@@ -88,6 +88,45 @@ public sealed class GoldfishRitualRuleTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cast_LandSacrifice_OnlyGrantsLandsPresentAtResolution(bool stack)
+    {
+        var ritual = Printed(Rain, GoldfishCardRules.Default);
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [ritual, Land, Land, ritual]);
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true },
+            stackPilot: stack ? new GoldfishStackPilot { UseCardModels = true } : null);
+        var p = game.Seats[0].Player;
+        bool ran = false;
+        game.Run(default, _ =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            ran = true;
+            Assert.True(p.Hand.Remove(2));
+            p.EnterLand(2, forceTapped: true);
+            Assert.True(p.Cast(1, free: true));
+            Assert.True(p.Hand.Remove(3));
+            p.EnterLand(3, forceTapped: true);
+            Assert.Equal(1, p.Mana.Available);
+            Assert.False(p.Mana.Pay(Pips(ManaColor.Black, 2), spend: false));
+            Assert.Equal(1, p.RitualForecast(ritual).Amount);
+            Assert.True(p.Mana.Pay(Pips(ManaColor.Black, 1)));
+            Assert.Equal(3, Assert.Single(p.Board).Id);
+            Assert.False(p.Mana.Pay(Pips(ManaColor.Black, 1)));
+            Assert.True(p.Cast(4, free: true));
+            Assert.Equal(0, p.RitualForecast(ritual).Amount);
+            Assert.True(p.Mana.Pay(Pips(ManaColor.Black, 1)));
+            Assert.Empty(p.Board);
+        });
+        Assert.True(ran);
+    }
+
+    [Theory]
     [InlineData(Rain, false, false)]
     [InlineData(Rain, false, true)]
     [InlineData(Rain, true, false)]
@@ -125,6 +164,11 @@ public sealed class GoldfishRitualRuleTests
                 Assert.True(player.Mana.Pay(Pips(color, 1)));
                 Assert.Single(player.Board);
                 Assert.Single(player.Graveyard, id => id is 2 or 3);
+                Assert.True(player.Mana.Pay(Pips(color, 1), spend: false));
+                game.ExpireTurnEffects();
+                // Cleanup priority, if needed, still has the same turn number.
+                Assert.Equal(1, game.Turn);
+                Assert.False(player.Mana.Pay(Pips(color, 1), spend: false));
             }
             if (game.Turn == 2)
             {

@@ -1,5 +1,6 @@
 {
   "card": "Culling the Weak",
+  "manaOracle": "As an additional cost to cast this spell, sacrifice a creature.\nAdd {B}{B}{B}{B}.",
   "note": "Sacrifices a creature as an additional cost and adds four black mana on resolution.",
   "ritual": {
     "color": "black",
