@@ -1623,11 +1623,20 @@ public sealed partial class GoldfishCardRules
                 throw Invalid("permanent protection requires the exact printed instant");
             }
             int flashbackIndex = -1;
+            bool copy = rule.Actions is [{ Action: GoldfishOperation.CopyNextSpell }];
+            // Older readings may contain only the first instruction. They grant no graveyard permission.
+            if (copy && !definition.Local && frontCount == 1 && frontOracle.Trim() == rule.Line)
+            {
+                rule = rule with { Flashback = null };
+            }
             if (rule.Flashback is { } flashback)
             {
                 string keywordLine = $"Flashback {flashback}";
-                bool hasKeyword = frontOracle.Split('\n', StringSplitOptions.TrimEntries).Any(raw =>
-                    raw == keywordLine || (raw.StartsWith(keywordLine + " (", StringComparison.Ordinal) && raw.EndsWith(')')));
+                var rawLines = frontOracle.Split('\n', StringSplitOptions.TrimEntries);
+                bool hasKeyword = copy
+                    ? rawLines.Length == 2 && rawLines[0] == rule.Line && (rawLines[1] == keywordLine
+                        || rawLines[1] == keywordLine + " (You may cast this card from your graveyard for its flashback cost. Then exile it.)")
+                    : rawLines.Any(raw => raw == keywordLine || (raw.StartsWith(keywordLine + " (", StringComparison.Ordinal) && raw.EndsWith(')')));
                 int[] printedCosts = Enumerable.Range(0, frontCount)
                     .Where(i => GoldfishCardProfiler.RuleLine(lines[i].Text) == keywordLine).ToArray();
                 if (!hasKeyword || printedCosts.Length != 1 || lines[printedCosts[0]].Status != GoldfishLineStatus.Unread

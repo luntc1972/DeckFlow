@@ -262,7 +262,7 @@ After combat, the table pilot saves surplus Food once it has recovered its start
 
 [Equipment rules](docs/goldfish-card-rules.md#equipment) support different costs for equipping planeswalkers and creatures. Luxior tracks counter changes and the equipped permanent’s current types.
 
-[Graveyard play](docs/goldfish-card-rules.md#playing-cards-from-the-graveyard) tracks the actual card milled by Tablet of Discovery and the per-turn permission from Lurrus.
+[Graveyard play](docs/goldfish-card-rules.md#playing-cards-from-the-graveyard) tracks the actual card milled by Tablet of Discovery and the per-turn permission from Lurrus. The pilot can cast Galvanic Iteration from the graveyard for its flashback cost and exiles it even if countered.
 
 [Spacecraft triggers](docs/goldfish-card-rules.md#spacecraft-triggers) configure attacks, entry and death triggers, and combat damage for Dawnsire, Defiant, Enterprise-C, Enterprise-E and Prometheus. Simultaneous deaths across the table finish before a death trigger resolves.
 

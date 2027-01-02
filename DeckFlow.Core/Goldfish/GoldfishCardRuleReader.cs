@@ -682,10 +682,10 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         if (Has(element, "flashback"))
         {
             flashback = Text(element, "flashback", at);
-            if (actions is not [{ Action: GoldfishOperation.ExchangeHand }] || flashback.Length == 0
+            if (actions is not [{ Action: GoldfishOperation.ExchangeHand or GoldfishOperation.CopyNextSpell }] || flashback.Length == 0
                 || !Regex.IsMatch(flashback, @"\A(?:\{(?:0|[1-9][0-9]?)\})?(?:\{[WUBRGC]\}){0,10}\z"))
             {
-                Error(at + ".flashback", "expected a fixed mana cost on an exchange spell");
+                Error(at + ".flashback", "expected a fixed mana cost on an exchange or next-spell copy rule");
             }
         }
 

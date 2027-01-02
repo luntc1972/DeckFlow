@@ -1196,7 +1196,7 @@ internal sealed partial class GoldfishPlayer
         {
             Cost alternative = CostToPay(id, out int extra, out _, alternativeCost: spell.FlashbackCost);
             if (!Mana.PayForSpell(spell, modeTarget, alternative, extra, reserve: permission.Reserve,
-                effectLife: GoldfishPolicy.LifeLoss(this, id), convoke: spell.HasConvoke))
+                effectLife: GoldfishPolicy.LifeLoss(this, id), convoke: spell.HasConvoke, persistentReserve: permission.PersistentReserve))
             {
                 return false;
             }

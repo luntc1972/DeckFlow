@@ -259,11 +259,10 @@ internal sealed partial class GoldfishPolicy
         List<CastOption>? options = _chooser is not null && !exileOnly && !convokeOnly ? [] : null;
         int available = _player.Mana.Available;
         Cost? reserve = Reserve(available);
-        int best = FindSpell(available, reserve, useRituals: false, out _, exileOnly, convokeOnly, options);
-        List<int>? rituals = null;
+        int best = FindSpell(available, reserve, useRituals: false, out var castPlan, exileOnly, convokeOnly, options);
         if (best < 0 && !_held && HasRitualInHand())
         {
-            best = FindSpell(available, reserve, useRituals: true, out rituals, exileOnly, convokeOnly, options);
+            best = FindSpell(available, reserve, useRituals: true, out castPlan, exileOnly, convokeOnly, options);
         }
 
         if (best < 0 && _chooser is null && !exileOnly && !convokeOnly && _player.HasDiscardMana
@@ -293,7 +292,7 @@ internal sealed partial class GoldfishPolicy
             {
                 if (candidate.Option.Id == best)
                 {
-                    rituals = candidate.Rituals;
+                    castPlan = candidate.Plan;
                     break;
                 }
             }
@@ -302,7 +301,7 @@ internal sealed partial class GoldfishPolicy
         GoldfishPlayer.Permanent? historicPermission = _player.HistoricTopSource(best);
         var graveyard = _player.MilledPermission(best) ?? _player.FlashbackPermission(best);
         Cost? flashback = graveyard is { Flashback: true } ? _player.Card(best).FlashbackCost : null;
-        if (rituals is not null)
+        if (castPlan.Rituals is { } rituals)
         {
             if (!_player.Mana.CastRituals(rituals, reserve: Driver.KeepsReserveUntapped ? SpellReserve(best, reserve) : null)
                 || Driver.Finished)
@@ -365,14 +364,17 @@ internal sealed partial class GoldfishPolicy
             effectLife = choice.Life;
         }
 
+        // Keep the selected payoff payable this turn. Unlike a held answer it can use floating mana.
+        bool persistentReserve = castReserve is not null || castPlan.FollowUp is null;
+        castReserve ??= castPlan.FollowUp;
         if (graveyard is { Flashback: true })
         {
-            graveyard = graveyard with { Reserve = castReserve };
+            graveyard = graveyard with { Reserve = castReserve, PersistentReserve = persistentReserve };
         }
 
         if (!_player.TrySelectSpellTarget(spell, out var modeTarget)
             || !_player.PayCastCost(best, ref spell, modeTarget, cost, tax, spend: flashback is null, effectLife: effectLife,
-                reserve: castReserve, convoke: spell.HasConvoke))
+                reserve: castReserve, convoke: spell.HasConvoke, persistentReserve: persistentReserve))
         {
             return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
         }
@@ -488,39 +490,41 @@ internal sealed partial class GoldfishPolicy
     }
 
     /// <summary>Pairs a legal spell choice with any ritual sequence needed to pay for it.</summary>
-    private readonly record struct CastOption(GoldfishOption Option, List<int>? Rituals);
+    private readonly record struct CastPlan(List<int>? Rituals, Cost? FollowUp);
+
+    private readonly record struct CastOption(GoldfishOption Option, CastPlan Plan);
 
     /// <summary>Searches eligible casting origins for the best affordable spell or chooser options.</summary>
-    private int FindSpell(int available, Cost? reserve, bool useRituals, out List<int>? rituals, bool exileOnly, bool convokeOnly,
+    private int FindSpell(int available, Cost? reserve, bool useRituals, out CastPlan castPlan, bool exileOnly, bool convokeOnly,
         List<CastOption>? options)
     {
         int best = -1;
         int bestScore = 0;
-        rituals = null;
+        castPlan = default;
         if (!exileOnly)
         {
             for (int id = 0; id < _player.CommanderCount; id++)
             {
                 if (!_player.CommanderInPlay[id])
                 {
-                    Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
+                    Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref castPlan, convokeOnly, options);
                 }
             }
 
             foreach (int id in _player.Hand)
             {
-                Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
+                Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref castPlan, convokeOnly, options);
             }
 
             foreach (int id in _player.WarpedExile)
             {
-                Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
+                Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref castPlan, convokeOnly, options);
             }
 
             int top = _player.TopCard;
             if (_player.HistoricTopSource(top) is not null)
             {
-                Consider(top, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
+                Consider(top, available, reserve, useRituals, ref best, ref bestScore, ref castPlan, convokeOnly, options);
             }
         }
 
@@ -532,7 +536,7 @@ internal sealed partial class GoldfishPolicy
                 {
                     if (_player.FlashbackPermission(id) is not null)
                     {
-                        Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
+                        Consider(id, available, reserve, useRituals, ref best, ref bestScore, ref castPlan, convokeOnly, options);
                     }
                 }
             }
@@ -541,7 +545,7 @@ internal sealed partial class GoldfishPolicy
             {
                 if (_player.CanPlayMilled(milled[i]))
                 {
-                    Consider(milled[i].CardId, available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
+                    Consider(milled[i].CardId, available, reserve, useRituals, ref best, ref bestScore, ref castPlan, convokeOnly, options);
                 }
             }
         }
@@ -549,7 +553,7 @@ internal sealed partial class GoldfishPolicy
         IReadOnlyList<int> exiled = _player.PlayableExile;
         for (int i = 0; i < exiled.Count; i++)
         {
-            Consider(exiled[i], available, reserve, useRituals, ref best, ref bestScore, ref rituals, convokeOnly, options);
+            Consider(exiled[i], available, reserve, useRituals, ref best, ref bestScore, ref castPlan, convokeOnly, options);
         }
 
         return best;
@@ -571,7 +575,7 @@ internal sealed partial class GoldfishPolicy
 
     /// <summary>Checks one spell's legality, priority, and payment before accepting it as a casting candidate.</summary>
     private void Consider(int id, int available, Cost? reserve, bool useRituals,
-        ref int best, ref int bestScore, ref List<int>? rituals, bool convokeOnly, List<CastOption>? options)
+        ref int best, ref int bestScore, ref CastPlan castPlan, bool convokeOnly, List<CastOption>? options)
     {
         GoldfishCard card = _player.Card(id);
         reserve = ReserveForCast(id, card, reserve);
@@ -609,6 +613,13 @@ internal sealed partial class GoldfishPolicy
             return;
         }
 
+        Cost? payoff = null;
+        if (!useRituals && reserve is null && _player.PendingSpellCopies == 0
+            && card.Rules is [{ Actions: [{ Action: GoldfishOperation.CopyNextSpell }] }])
+        {
+            score = ScoreCopySetup(id, score, cost, tax, out payoff);
+        }
+
         bool improves = score > bestScore || (score == bestScore && Compare(id, best) < 0);
         if (options is null && !improves)
         {
@@ -621,15 +632,50 @@ internal sealed partial class GoldfishPolicy
             return;
         }
 
-        options?.Add(new CastOption(new GoldfishOption(id, card.Name, manaLeft[0]), plan));
+        var payment = new CastPlan(plan, payoff);
+        options?.Add(new CastOption(new GoldfishOption(id, card.Name, manaLeft[0]), payment));
         if (!improves)
         {
             return;
         }
 
-        rituals = plan;
+        castPlan = payment;
         best = id;
         bestScore = score;
+    }
+
+    // Prefer the setup just before a simple payoff that both spells can afford. Keep its
+    // ordinary score otherwise, since the cast itself can enable storm or other triggers.
+    private int ScoreCopySetup(int id, int score, Cost cost, int tax, out Cost? payoff)
+    {
+        payoff = null;
+        foreach (int next in _player.Hand)
+        {
+            var spell = _player.Card(next);
+            if (next == id || !spell.IsInstantOrSorcerySpell || spell.CastingCost.HasX
+                || spell.Effects is not [{ Trigger: Trigger.Resolution, Amount: > 0 } effect]
+                || effect.Kind is not (EffectKind.LifeGain or EffectKind.Draw or EffectKind.Tokens
+                    or EffectKind.OpponentLifeLoss or EffectKind.Treasure)
+                || !IsCastable(_player, spell) || !CanConsider(next, spell) || !_player.MayCast(next)
+                || !_player.MayCastSequence([id, next])
+                || (effect.Kind == EffectKind.Draw && !_player.CanPayForLifeDraw(2 * effect.Amount, 0)))
+            {
+                continue;
+            }
+
+            Cost followUp = _player.CostToPay(next, out int extra);
+            if (extra > 0)
+            {
+                followUp = followUp with { Generic = followUp.Generic + extra };
+            }
+            int priority = Score(next, spell) + 1;
+            if (priority > score && _player.Mana.Pay(cost, tax, spend: false, reserve: followUp, persistentReserve: false))
+            {
+                score = priority;
+                payoff = followUp;
+            }
+        }
+        return score;
     }
 
     /// <summary>Tests direct payment or finds a ritual plan while preserving the chosen reserve.</summary>

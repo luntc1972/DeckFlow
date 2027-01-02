@@ -10,7 +10,7 @@ internal sealed partial class GoldfishPlayer
     // A temporary permission survives removal of its source. A continuous permission
     // instead names the granting permanent and may impose an additional sacrifice.
     internal sealed record GraveyardCastCost(GraveyardTarget Target, Permanent? Source = null, Permanent? Land = null,
-        bool Flashback = false, Cost? Reserve = null, Permanent? ReturnCreature = null);
+        bool Flashback = false, Cost? Reserve = null, Permanent? ReturnCreature = null, bool PersistentReserve = true);
 
     private HashSet<int>? _flashbackSpells;
 

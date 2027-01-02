@@ -695,7 +695,7 @@ For automatic casts, compare the creatures each positive X can remove, including
 
 ## Copies and hand replacement
 
-For a local rule, reuse the complete printed line and single action from the bundled JSON. On a `spellResolution` rule, use `copyNextSpell` to schedule one copy of the next instant or sorcery its controller casts this turn. The pilot retains the original targets. Each delayed ability triggers once. Copying a spell never counts as casting it. Flashback on Galvanic Iteration is outside this rule.
+For a local rule, reuse the complete printed line and single action from the bundled JSON. On a `spellResolution` rule, use `copyNextSpell` to schedule one copy of the next instant or sorcery its controller casts this turn. The pilot retains the original targets. Each delayed ability triggers once. Copying a spell never counts as casting it. Galvanic Iteration can set up another copy by paying its flashback cost from the graveyard. The pilot can prioritize it before an affordable follow-up spell, such as a draw spell.
 
 Use `bottomAndDraw` to put cards from hand on the bottom of the library and draw that many plus one. The current policy selects all lands beyond the first in hand, even if the player can choose any cards. Valakut Awakening uses this on the front face.
 
@@ -712,7 +712,7 @@ For `spellResolution`, use `exchangeHand` with `scope: "eachPlayer"`, `choice: "
 
 [Snort](../DeckFlow.Core/Goldfish/CardRules/snort.json) adds `damageToAcceptingOpponents` to the exchange. Apply damage after draws to opposing players who accepted. This does not target. The pilot declines when the damage alone would be lethal. Abstract opponents have no hands and decline.
 
-For an exchange spell with printed flashback, add the fixed mana cost as `flashback` on the rule. The pilot can use it from the graveyard in its own main phase. Pay the alternative cost once, then exile the spell when it leaves the stack, including when countered. [Raphael’s Technique](../DeckFlow.Core/Goldfish/CardRules/raphaels-technique.json) offers a seven-card exchange at normal cost. Sneak remains unsupported.
+For an exchange or delayed copy spell with printed flashback, add the fixed mana cost as `flashback` on the rule. The pilot can use it from the graveyard in its own main phase. Pay the alternative cost once, then exile the spell when it leaves the stack, including when countered. [Raphael’s Technique](../DeckFlow.Core/Goldfish/CardRules/raphaels-technique.json) offers a seven-card exchange at normal cost. Sneak remains unsupported.
 
 [Will of the Jeskai](../DeckFlow.Core/Goldfish/CardRules/will-of-the-jeskai.json) selects the five-card exchange. Its flashback mode remains unsupported.
 

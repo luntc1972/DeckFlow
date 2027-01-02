@@ -10,10 +10,12 @@ internal sealed partial class GoldfishPlayer
     private int _delayedCopyTurn = -1;
     private Dictionary<Permanent, int>? _lastLoyaltyTurn;
 
+    internal int PendingSpellCopies => _delayedCopyTurn == Driver.Turn ? _delayedSpellCopies : 0;
+
     /// <summary>Tracks delayed copies that expire at the end of this turn.</summary>
     private void ScheduleNextSpellCopy()
     {
-        _delayedSpellCopies = _delayedCopyTurn == Driver.Turn ? _delayedSpellCopies + 1 : 1;
+        _delayedSpellCopies = PendingSpellCopies + 1;
         _delayedCopyTurn = Driver.Turn;
     }
 
@@ -33,7 +35,7 @@ internal sealed partial class GoldfishPlayer
         int copies = 0;
         if (spell)
         {
-            copies = _delayedCopyTurn == Driver.Turn ? _delayedSpellCopies : 0;
+            copies = PendingSpellCopies;
             _delayedSpellCopies = 0;
         }
 
