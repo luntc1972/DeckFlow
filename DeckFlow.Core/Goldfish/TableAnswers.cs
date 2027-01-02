@@ -175,7 +175,7 @@ internal sealed partial class TableGame
                     && !caster.SelectSubtypeSweep(spell.TableInteraction, out target, pieces))
                 || (spell.SpellMode is { HasRemoval: true } && !player.Driver.ChooseInteraction(spell, ref target, false))
                 || !player.PrepareReanimation(spell, ref reanimation)
-                || (!target.IsModal && !player.TrySelectSpellTarget(spell, out modeTarget))
+                || (!target.IsModal && !player.TrySelectSpellTarget(spell, out modeTarget, pieces))
                 || !player.TrySelectPlayerTarget(spell, out int? playerTarget)
                 || !player.Mana.PayForSpell(spell, modeTarget, player.CostToPay(id, out int tax), tax, reserve: remaining,
                     unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(player, id), persistentReserve: false))
@@ -212,9 +212,10 @@ internal sealed partial class TableGame
                 continue;
             }
 
+            spell = player.AnnounceCast(spell);
             int charge = player.SunburstCharge(spell);
             int sweepX = player.TakeFromOrigin(id, remaining, tapPieces, modeTarget: modeTarget,
-                reanimation: reanimation, playerTarget: playerTarget, interaction: target);
+                reanimation: reanimation, playerTarget: playerTarget, interaction: target, announced: spell);
             if (AnswerSpell(caster, player.Mana.ApplyPaidSpellProtection(spell), wins: last, target: target)
                 || (target.IsModal ? !target.IsLegal : !player.LegalSpellTarget(spell, modeTarget))
                 || !player.LegalPlayerTarget(spell, playerTarget)
@@ -233,7 +234,7 @@ internal sealed partial class TableGame
 
             target.Resolve();
             player.Resolve(id, charge: charge, modeTarget: modeTarget, sweepX: sweepX,
-                reanimation: reanimation, playerTarget: playerTarget, removalMode: target.IsModal);
+                reanimation: reanimation, playerTarget: playerTarget, removalMode: target.IsModal, announced: spell);
             if (spell.IsPermanent && player.Board.Find(permanent => permanent.Id == id) is { } piece)
             {
                 pieces.Add(piece);

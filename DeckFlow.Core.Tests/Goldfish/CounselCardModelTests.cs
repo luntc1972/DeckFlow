@@ -59,7 +59,7 @@ public sealed class CounselCardModelTests
     [Fact]
     public void Resolve_Revenge_DoublesLifeAndHalvesOneOpponent()
     {
-        Check(Read("Revival // Revenge", "Sorcery", "Return target creature card with mana value 3 or less from your graveyard to the battlefield.", "{W/B}{W/B}"),
+        Check(GoldfishCounselCostTests.ReadRevenge(),
             (game, seat) =>
             {
                 seat.Player.Resolve(1);

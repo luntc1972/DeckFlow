@@ -132,7 +132,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Processes spell-cast triggers after payment, including reactions from other players.</summary>
     private void CastCardModels(int id, Cost? pending, ReadOnlySpan<int> unavailable, Permanent? modeTarget, int sweepX,
-        GraveyardTarget? reanimation, int? playerTarget, int priorCasts, TableRemoval.Target interaction)
+        GraveyardTarget? reanimation, int? playerTarget, int priorCasts, TableRemoval.Target interaction, GoldfishCard? announced)
     {
         if (_models.HasDoctorModels)
         {
@@ -141,7 +141,7 @@ internal sealed partial class GoldfishPlayer
         var loyalty = _models.HasCastRules ? TriggerCastRules(Card(id), opponent: false) : null;
         if (_models.HasRalModels)
         {
-            CastRal(id, loyalty, modeTarget, sweepX, reanimation, playerTarget, priorCasts, interaction);
+            CastRal(id, loyalty, modeTarget, sweepX, reanimation, playerTarget, priorCasts, interaction, announced);
         }
         else if (_models.HasMagecraftRules && Card(id).IsInstantOrSorcerySpell)
         {
@@ -276,13 +276,13 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Applies supplemental resolution effects before recording spent spells.</summary>
-    private void ResolveCardModels(int id, Permanent? source, Permanent? modeTarget, bool removalMode)
+    private void ResolveCardModels(int id, Permanent? source, Permanent? modeTarget, bool removalMode, GoldfishCard? announced)
     {
         if (source is null)
         {
             if (!removalMode)
             {
-                ResolveSpellMode(Card(id), modeTarget);
+                ResolveSpellMode(announced ?? Card(id), modeTarget);
             }
             ResolveSpellRules(Card(id));
         }

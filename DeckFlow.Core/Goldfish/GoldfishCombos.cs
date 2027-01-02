@@ -213,6 +213,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
             int pieceCount = 0;
             int handPieces = 0;
             int tapCount = 0;
+            int sacrifices = 0;
             int generic = 0;
             int life = 0;
             bool ready = true;
@@ -257,13 +258,19 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                     break;
                 }
 
+                if (card.SpellMode?.SacrificeCreature == true)
+                {
+                    sacrifices++;
+                }
                 generic += pieceCost.Generic + tax;
                 life += pieceCost.Life;
                 _symbols.AddRange(pieceCost.Symbols);
                 pending[handPieces++] = id;
             }
 
-            if (!ready || (boardOnly && handPieces > 0))
+            if (!ready || (boardOnly && handPieces > 0)
+                || (sacrifices > 0 && player.Board.Count(piece => piece.Creature && !piece.Removed
+                    && boardPieces?.Contains(piece) != true) < sacrifices))
             {
                 continue;
             }
@@ -275,8 +282,13 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 Life = life,
             };
             bool table = player.Driver is TableGame.Seat;
+            bool ordered = OrderForCast(combo, pending[..handPieces]);
+            if (!table && !player.CanChooseComboModes(pending[..handPieces], boardPieces))
+            {
+                continue;
+            }
             // A ritual may remove a current restriction as an additional cost.
-            if (!OrderForCast(combo, pending[..handPieces])
+            if (!ordered
                 || !player.Mana.Pay(cost, spend: !table, unavailable: tapPieces[..tapCount]))
             {
                 var rituals = player.Mana.PlanRituals(cost, unavailable: tapPieces[..tapCount],

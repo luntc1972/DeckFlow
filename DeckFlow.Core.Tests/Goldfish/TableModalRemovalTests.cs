@@ -232,7 +232,7 @@ public sealed class TableModalRemovalTests
         : new GoldfishCard { Name = "Target", Types = type, IsPermanent = true };
 
     /// <summary>Profiles the printed modal spell or the single-mode removal guard.</summary>
-    private static GoldfishCard Interaction(string name) => name switch
+    internal static GoldfishCard Interaction(string name) => name switch
     {
         Hope => Profile(Card(Hope, "Instant",
             "Choose one —\n• You gain 4 life.\n• Destroy target enchantment.\n• Put a +1/+1 counter on target creature.",

@@ -239,16 +239,11 @@ public sealed class ManaCardModelTests
         }
     }
 
-    /// <summary>The solo casting loop still plays a free creature after payment invalidates Diabolic Intent.</summary>
+    /// <summary>The solo casting loop keeps the only creature for the additional cost and plays the free creature first.</summary>
     [Fact]
-    public void CastNext_SoloContinuesWhenPaymentSacrificesDiabolicIntentsOnlyCreature()
+    public void CastNext_SoloCannotPayIntentWithItsOnlyCreature_PlaysFreeCreatureFirst()
     {
-        var intent = Spell("Diabolic Intent", 2) with
-        {
-            Types = CardType.Sorcery,
-            CastingCost = new Cost { Generic = 1, Symbols = [new Symbol(ManaColor.Black)] },
-            Search = new Tutor(CardType.None, null, Destination.Hand),
-        };
+        var intent = GoldfishCounselCostTests.ReadIntent();
         var freeCreature = Spell("Free Creature", 0) with
         {
             IsPermanent = true,
@@ -269,14 +264,9 @@ public sealed class ManaCardModelTests
         player.Hand.AddRange([1, 2]);
         player.Resolve(3);
 
-        var result = GoldfishCastResult.Progress;
-        for (int attempt = 0; attempt < 10 && result == GoldfishCastResult.Progress; attempt++)
-        {
-            result = player.Policy.CastNext();
-        }
-
-        Assert.NotEqual(GoldfishCastResult.Progress, result);
-        Assert.DoesNotContain(player.Board, permanent => permanent.Id == 3);
+        Assert.Equal(GoldfishCastResult.Progress, player.Policy.CastNext());
+        Assert.Contains(1, player.Hand);
+        Assert.Contains(player.Board, permanent => permanent.Id == 3);
         Assert.Contains(player.Board, permanent => permanent.Id == 2);
     }
 

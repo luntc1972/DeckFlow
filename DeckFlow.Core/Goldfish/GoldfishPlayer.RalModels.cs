@@ -53,9 +53,9 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Handles cast events only. Copies cannot count as new casts or consume other delayed copies.</summary>
     private void CastRal(int id, List<PendingLoyalty>? loyalty, Permanent? modeTarget, int sweepX,
-        GraveyardTarget? reanimation, int? playerTarget, int priorCasts, TableRemoval.Target interaction)
+        GraveyardTarget? reanimation, int? playerTarget, int priorCasts, TableRemoval.Target interaction, GoldfishCard? announced)
     {
-        GoldfishCard card = Card(id);
+        GoldfishCard card = announced ?? Card(id);
         TriggerCastEmblems();
 
         bool spell = card.IsInstantOrSorcerySpell;
@@ -191,6 +191,10 @@ internal sealed partial class GoldfishPlayer
         }
         if (card.SpellMode is not null)
         {
+            if (card.Search is not null)
+            {
+                Policy.Search.Resolve(card);
+            }
             ResolveSpellMode(card, modeTarget);
             return;
         }

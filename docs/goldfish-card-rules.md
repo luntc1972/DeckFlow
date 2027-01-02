@@ -735,6 +735,12 @@ Use `abilities` for printed Spacecraft instructions. A charge threshold only act
 
 The `instantSorceryDiscount` template accepts a positive generic mana amount such as `{2}` in place of `{amount}`. A permanent reduces the generic cost of its controller’s instant and sorcery spells only while the ability is active. Matching text needs no new card file.
 
+## Additional costs and split spells
+
+Use `spellMode` with both printed lines and a matching supported template. [Diabolic Intent](../DeckFlow.Core/Goldfish/CardRules/diabolic-intent.json) uses `searchToHand` with `sacrificeCreature`. The pilot chooses a creature with the lowest mana value and sacrifices it while casting, even when casting for free. A copy searches without paying again. [Beseech the Mirror](../DeckFlow.Core/Goldfish/CardRules/beseech-the-mirror.json) declines bargain and puts the selected card in hand.
+
+[March of Wretched Sorrow](../DeckFlow.Core/Goldfish/CardRules/march-of-wretched-sorrow.json) uses `damageAndGainLife` with an opposing creature or planeswalker as the target. It declines the optional exile cost and selects X = 2 when paying mana or 0 when cast without paying. The pilot prefers a lethal target but may deal nonlethal damage to gain life. [Revival // Revenge](../DeckFlow.Core/Goldfish/CardRules/revival-revenge.json) uses `doubleAndHalveLife` for the second half only. It targets the legal opponent with the most life at announcement. Copies retain the chosen mode, X and target.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

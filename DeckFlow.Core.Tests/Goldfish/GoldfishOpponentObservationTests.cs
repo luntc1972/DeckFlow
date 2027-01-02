@@ -79,7 +79,7 @@ public sealed class GoldfishOpponentObservationTests
         {
             rival.Player.SetAside(0);
         }
-        Assert.Null(rival.Player.Card(3).Search);
+        Assert.NotNull(rival.Player.Card(3).Search);
         Deploy(rival, 3);
         Assert.Equal(41, owner.Life);
         Assert.Equal(7, owner.Player.Hand.Count);
@@ -385,7 +385,7 @@ public sealed class GoldfishOpponentObservationTests
     {
         var decks = Create();
         decks[2] = Deck([Blank], cards);
-        decks[0] = Deck([Blank], [Seriema, Rutherford, Spell("Beseech the Mirror", 0), Creature("Bear", 2)]);
+        decks[0] = Deck([Blank], [Seriema, Rutherford, GoldfishCounselCostTests.ReadBeseech(), Creature("Bear", 2)]);
         decks[3] = decks[0];
         return new TableGame(decks, 7, 0, [2, 0, 3, 1], new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true });
     }

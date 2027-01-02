@@ -211,8 +211,17 @@ internal sealed class GoldfishGame : IGoldfishDriver
     /// <summary>Applies the requested life loss to one or all living rivals and checks for elimination.</summary>
     int? IGoldfishDriver.DrainOpponents(bool singleTarget, int amount, int? casterPosition)
     {
+        return DrainRivals(singleTarget, amount, null);
+    }
+
+    internal int? DrainRivals(bool singleTarget, int amount, int? chosen)
+    {
         GoldfishRival? target = null;
-        if (singleTarget)
+        if (chosen is int position)
+        {
+            target = Rivals[position];
+        }
+        else if (singleTarget)
         {
             foreach (GoldfishRival rival in Rivals)
             {
@@ -250,18 +259,21 @@ internal sealed class GoldfishGame : IGoldfishDriver
     bool IGoldfishDriver.ResolveComboPieces(ReadOnlySpan<int> pending, List<GoldfishPlayer.Permanent>? boardPieces, ReadOnlySpan<int> tapPieces)
     {
         var player = _player!;
-        // As at the table, each cast keeps its announced target and chosen X through the response.
-        Span<(int? Target, int X)> choices = stackalloc (int?, int)[pending.Length];
+        if (!player.CanChooseComboModes(pending, boardPieces))
+        {
+            return false;
+        }
+
+        // The abstract combo commits its player targets together. Creature targets
+        // can depend on earlier spells resolving, so they are selected during the line.
+        Span<int?> targets = stackalloc int?[pending.Length];
         for (int i = 0; i < pending.Length; i++)
         {
-            int id = pending[i];
-            if (Finished || !player.TrySelectPlayerTarget(player.Card(id), out int? target))
+            if (!player.TrySelectPlayerTarget(player.Card(pending[i]), out targets[i]))
             {
                 return false;
             }
-            choices[i] = (target, player.TakeFromOrigin(id, playerTarget: target));
         }
-
         var boardTarget = boardPieces?.Find(piece => !piece.Land);
         int handTarget = -1;
         foreach (int id in pending)
@@ -273,38 +285,71 @@ internal sealed class GoldfishGame : IGoldfishDriver
             }
         }
 
-        var stopped = Finished ? RivalAnswer.Blank
-            : StopCombo(boardTarget is not null || handTarget >= 0);
-        if (stopped == RivalAnswer.Removal)
+        // Abstract rivals get one answer to the line, after the first cast is committed.
+        RivalAnswer Answer()
         {
-            _chooser?.Situation.Removed();
-            if (boardTarget is not null)
+            var response = Finished ? RivalAnswer.Blank : StopCombo(boardTarget is not null || handTarget >= 0);
+            if (response == RivalAnswer.Removal)
             {
-                player.Remove(boardTarget);
+                _chooser?.Situation.Removed();
+                if (boardTarget is not null)
+                {
+                    player.Remove(boardTarget);
+                }
             }
+            return response;
         }
 
-        bool intact = stopped == RivalAnswer.Blank;
+        if (pending.IsEmpty)
+        {
+            return Answer() == RivalAnswer.Blank && !Finished;
+        }
+
+        var stopped = RivalAnswer.Blank;
         for (int i = 0; i < pending.Length && !Finished; i++)
         {
             int id = pending[i];
-            var choice = choices[i];
-            if ((stopped == RivalAnswer.Counterspell && i == 0) || !player.LegalPlayerTarget(player.Card(id), choice.Target))
+            var spell = player.AnnounceCast(player.Card(id));
+            int? target = targets[i];
+            if (!player.TrySelectSpellTarget(spell, out var mode, boardPieces))
             {
-                TableGame.FinishAnsweredSpell(player, id);
-                intact = false;
-                continue;
+                return false;
             }
 
-            player.Resolve(id, sweepX: choice.X, playerTarget: choice.Target);
+            int x = player.TakeFromOrigin(id, modeTarget: mode, playerTarget: target, announced: spell);
+            if (i == 0)
+            {
+                stopped = Answer();
+            }
+            if ((stopped == RivalAnswer.Counterspell && i == 0)
+                || !player.LegalPlayerTarget(spell, target) || !player.LegalSpellTarget(spell, mode))
+            {
+                TableGame.FinishAnsweredSpell(player, id);
+                return false;
+            }
+
+            player.Resolve(id, modeTarget: mode, sweepX: x, playerTarget: target, announced: spell);
             if (stopped == RivalAnswer.Removal && boardTarget is null && id == handTarget
                 && player.Board.Find(piece => piece.Id == id) is { } entering)
             {
                 player.Remove(entering);
             }
+            if ((stopped == RivalAnswer.Removal && (boardTarget is not null || id == handTarget))
+                || boardPieces?.Exists(piece => piece.Removed) == true)
+            {
+                return false;
+            }
+            if (spell.IsPermanent)
+            {
+                if (player.Board.Find(piece => piece.Id == id && !piece.Removed) is not { } entered)
+                {
+                    return false;
+                }
+                (boardPieces ??= []).Add(entered);
+            }
         }
 
-        return !Finished && intact;
+        return !Finished;
     }
 
     /// <summary>Records the pilot's victory by completing a modeled combo.</summary>

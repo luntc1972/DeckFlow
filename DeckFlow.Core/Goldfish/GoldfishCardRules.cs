@@ -7,7 +7,7 @@ using ManaColor = DeckFlow.Core.Goldfish.GoldfishCard.ManaColor;
 namespace DeckFlow.Core.Goldfish;
 
 /// <summary>An immutable selection of printed card rules, pinned when the command starts.</summary>
-public sealed class GoldfishCardRules
+public sealed partial class GoldfishCardRules
 {
     private readonly Definition _stackAbilities;
     internal GoldfishCardStackAbilities StackAbilities => _stackAbilities.StackAbilities!;
@@ -282,6 +282,11 @@ public sealed class GoldfishCardRules
                 && !Default._cards.Values.Any(d => d.Reanimation == reanimation))
             {
                 errors.Add($"{definition.Path} reanimation — expected a bundled combination of printed text and behavior.");
+            }
+            if (definition.Local && definition.SpellMode is { HasCastingChoice: true } choice
+                && !Default._cards.Values.Any(d => d.SpellMode is { } template && choice.MatchesTemplate(definition.Card, d.Card, template)))
+            {
+                errors.Add($"{definition.Path} spellMode — expected a supported printed cost and effect.");
             }
             if (definition.Local && definition.SpellMode is { Action: GoldfishSpellAction.DamageOthersByPower } damage
                 && !Default._cards.Values.Any(d => d.SpellMode is { } shipped && shipped.Action == damage.Action
@@ -920,7 +925,7 @@ public sealed class GoldfishCardRules
         return rule;
     }
 
-    internal GoldfishCard Bind(GoldfishCard card, int frontCount, string frontOracle, string? printedCost = null)
+    internal GoldfishCard Bind(GoldfishCard card, int frontCount, string frontOracle, string? printedCost = null, ScryfallCardData? printing = null)
     {
         _cards.TryGetValue(card.Name, out var definition);
         if (definition?.Card != card.Name)
@@ -1115,6 +1120,10 @@ public sealed class GoldfishCardRules
         if (!definition.Enabled && Default._cards.GetValueOrDefault(card.Name)?.SpellMode is { HasRemoval: true })
         {
             return card with { TableInteraction = default, IsTargetedRemoval = false };
+        }
+        if ((definition.Enabled ? definition : Default._cards.GetValueOrDefault(card.Name))?.SpellMode is { HasCastingChoice: true } casting)
+        {
+            return BindCastingChoice(card, definition, casting, frontOracle, printing);
         }
         if (definition.Enabled && definition.SpellMode is { } mode)
         {

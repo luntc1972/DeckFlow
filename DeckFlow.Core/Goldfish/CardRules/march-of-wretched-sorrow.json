@@ -1,0 +1,16 @@
+{
+  "card": "March of Wretched Sorrow",
+  "note": "Pays for X = 2 without exiling cards. Deals X damage to a targeted opposing creature or planeswalker and gains X life.",
+  "spellMode": {
+    "type": "instant",
+    "lines": [
+      "As an additional cost to cast this spell, you may exile any number of black cards from your hand. This spell costs {2} less to cast for each card exiled this way.",
+      "March of Wretched Sorrow deals X damage to target creature or planeswalker and you gain X life."
+    ],
+    "action": "damageAndGainLife",
+    "x": 2,
+    "target": "opposingCreatureOrPlaneswalker",
+    "additionalCost": "declineExile",
+    "cost": "{X}{B}"
+  }
+}

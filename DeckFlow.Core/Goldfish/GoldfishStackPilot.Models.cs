@@ -264,10 +264,11 @@ internal sealed partial class GoldfishStackPilot
             return false;
         }
         if (spell.SpellMode is not null && !target.IsModal && (target != default || (modeTarget is null
-            ? !seat.Player.TrySelectSpellTarget(spell, out modeTarget) : !seat.Player.LegalSpellTarget(spell, modeTarget))))
+            ? !seat.Player.TrySelectSpellTarget(spell, out modeTarget) : !seat.Player.LegalSpellChoice(spell, modeTarget))))
         {
             return false;
         }
+        spell = seat.Player.AnnounceCast(spell, free);
         if (counters > 0)
         {
             spell = spell.WithCounterX(counters);
@@ -297,7 +298,8 @@ internal sealed partial class GoldfishStackPilot
             {
                 seat.Player.TakeTopForPlay(historicPermission);
             }
-            seat.Player.TakeFromOrigin(cardId, remaining, unavailable, graveyardCost, modeTarget, sweepX, reanimation, playerTarget, ritualVictim);
+            seat.Player.TakeFromOrigin(cardId, remaining, unavailable, graveyardCost, modeTarget, sweepX, reanimation, playerTarget,
+                ritualVictim, interaction: target, announced: spell);
             if (historicPermission is not null)
             {
                 seat.Player.MakeTokens(GoldfishTokenType.Food, 1);

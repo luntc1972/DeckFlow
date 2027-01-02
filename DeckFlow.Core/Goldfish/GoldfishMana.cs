@@ -126,7 +126,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         bool spend = true, Cost? reserve = null,
         ReadOnlySpan<int> unavailable = default, int effectLife = 0, bool convoke = false, bool persistentReserve = true,
         Span<int> manaLeft = default) =>
-        Pay(cost, tax, spend, reserve, unavailable, effectLife, convoke, persistentReserve, manaLeft: manaLeft, reserved: new(target))
+        spell.SpellMode is { SacrificeCreature: true }
+            ? target is { Removed: false, Creature: true } && player.Board.Contains(target)
+                && Pay(cost, tax, spend, reserve, unavailable, effectLife, convoke, persistentReserve, manaLeft: manaLeft, sacrifice: target)
+            : Pay(cost, tax, spend, reserve, unavailable, effectLife, convoke, persistentReserve, manaLeft: manaLeft, reserved: new(target))
         // A temporary combat bonus would be wasted if its recipient cannot attack.
         || target is not null && spell.SpellMode?.Action != GoldfishSpellAction.GrantDoubleStrike
             && Pay(cost, tax, spend, reserve, unavailable, effectLife, convoke, persistentReserve,

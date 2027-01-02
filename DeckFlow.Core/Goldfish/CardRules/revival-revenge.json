@@ -1,0 +1,16 @@
+{
+  "card": "Revival // Revenge",
+  "note": "Uses the second half only. Doubles life and halves the highest-life legal opponent, rounding life lost up.",
+  "spellMode": {
+    "type": "sorcery",
+    "lines": [
+      "Return target creature card with mana value 3 or less from your graveyard to the battlefield.",
+      "Double your life total. Target opponent loses half their life, rounded up."
+    ],
+    "action": "doubleAndHalveLife",
+    "face": 2,
+    "cost": "{4}{W}{B}",
+    "target": "highestLifeOpponent",
+    "allowComboPiece": true
+  }
+}

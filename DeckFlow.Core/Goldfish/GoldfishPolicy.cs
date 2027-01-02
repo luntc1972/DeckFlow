@@ -689,7 +689,7 @@ internal sealed partial class GoldfishPolicy
         && Driver.CanPlay(card) && _player.TrySelectSpellTarget(card, out _)
         && (Driver is not TableGame.Seat { Game.StackPilot.UseCardModels: true } || !_player.WouldOverdrawOnLegendaryCast(card))
         && !card.CombatResponse
-        && (!IsPiece(id) || card.IsPermanent || card.Name == "Revival // Revenge");
+        && (!IsPiece(id) || card.IsPermanent || card.SpellMode?.AllowComboPiece == true);
 
     /// <summary>Totals modeled life losses that apply as the selected card resolves.</summary>
     internal static int LifeLoss(GoldfishPlayer player, int id)
@@ -1238,7 +1238,7 @@ internal sealed partial class GoldfishPolicy
             return exchange ? 500 : 0;
         }
 
-        if (card.SpellMode is { } mode)
+        if (card.SpellMode is { Action: not GoldfishSpellAction.SearchToHand } mode)
         {
             if (mode.HasRemoval && Driver is TableGame.Seat)
             {

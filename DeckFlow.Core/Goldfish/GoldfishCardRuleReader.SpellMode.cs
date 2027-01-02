@@ -18,6 +18,46 @@ internal sealed partial class GoldfishCardRuleReader
             Error(At + ".lines", "expected distinct complete lines from the printed front face");
         }
 
+        if (action is GoldfishSpellAction.SearchToHand or GoldfishSpellAction.DamageAndGainLife or GoldfishSpellAction.DoubleAndHalveLife)
+        {
+            if (lines.Length != 2)
+            {
+                Error(At + ".lines", "expected two printed instructions or split faces");
+            }
+            if (action == GoldfishSpellAction.SearchToHand)
+            {
+                Fields(item, At, [.. common, "additionalCost", "policy"]);
+                bool sacrifice = Text(item, "additionalCost", At, "sacrificeCreature", "declineBargain") == "sacrificeCreature";
+                Text(item, "policy", At, sacrifice ? "lowestManaValue" : "comboThenThreat");
+                return new(type, Array.AsReadOnly(lines), action) { SacrificeCreature = sacrifice };
+            }
+            if (action == GoldfishSpellAction.DamageAndGainLife)
+            {
+                Fields(item, At, [.. common, "target", "x", "cost", "additionalCost"]);
+                Text(item, "target", At, "opposingCreatureOrPlaneswalker");
+                Text(item, "additionalCost", At, "declineExile");
+                string cost = Text(item, "cost", At);
+                if (!GoldfishCostParser.Parse(cost).HasX)
+                {
+                    Error(At + ".cost", "expected an X mana cost");
+                }
+                return new(type, Array.AsReadOnly(lines), action, Count(item, "x", At, 100)) { VariableCost = cost };
+            }
+            Fields(item, At, [.. common, "target", "face", "cost", "allowComboPiece"]);
+            Text(item, "target", At, "highestLifeOpponent");
+            string printed = Text(item, "cost", At);
+            if (Count(item, "face", At, 2) != 2 || !GoldfishCostParser.Parse(printed).IsPayable
+                || Flag(item, "allowComboPiece", At) is null)
+            {
+                Error(At, "expected a payable second face and an explicit combo policy");
+            }
+            return new(type, Array.AsReadOnly(lines), action)
+            {
+                FaceCost = printed,
+                AllowComboPiece = Flag(item, "allowComboPiece", At) == true,
+            };
+        }
+
         int amount = 0;
         int choice = 0;
         int? lifeAtMost = null;

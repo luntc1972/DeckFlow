@@ -16,17 +16,13 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Describes card-specific policies independently of generic parser coverage.</summary>
     internal static string? CounselModel(string name) => name switch
     {
-        "Beseech the Mirror" => "Finds a card for hand without bargaining.",
         "Black Market Connections" => "Uses the Treasure and draw modes while life permits.",
         "Blind Obedience" => "Taps rival creatures and artifacts and offers extort.",
         "Chain of Smog" => "Can target self to fuel Descend or discard from a rival.",
         "Dawn's Truce" => "Gifts a rival a draw and protects the pilot's battlefield.",
-        "Diabolic Intent" => "Sacrifices a creature as an additional cost.",
         "Doctor Doom, Unrivaled" => "Taps for cards and checks the remaining library.",
         "K'rrik, Son of Yawgmoth" => "Can pay life for black mana symbols on spells.",
         "Malakir Rebirth // Malakir Mire" => "Protects a creature against death for the current turn.",
-        "March of Wretched Sorrow" => "Pays X for creature damage and life gain.",
-        "Revival // Revenge" => "Uses the six-mana Revenge half and a single life-loss target.",
         "Silence" => "Blocks opposing spell casts for the rest of the turn.",
         "Starscape Cleric" => "Can pay offspring to add a second drain source.",
         "The Mind Stone" => "Pays to harness and blinks a nonland permanent at end step.",
@@ -37,32 +33,12 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Checks the controller's own battlefield, excluding lands played on their back face.</summary>
     private bool ControlsCounsel(string name) => Board.Exists(p => !p.Land && !p.Removed && p.Card.Name == name);
 
-    /// <summary>Checks turn locks and whether required sacrifices and targets exist.</summary>
-    private bool CanCastCounsel(int id)
-    {
-        if (_silencedOn == Driver.Turn)
-        {
-            return false;
-        }
+    /// <summary>Checks whether this player is locked out of casting spells for the turn.</summary>
+    private bool CanCastCounsel() => _silencedOn != Driver.Turn;
 
-        return !_models.HasCounselModels || Card(id).Name switch
-        {
-            "Diabolic Intent" => Board.Exists(p => p.Creature),
-            _ => true,
-        };
-    }
-
-    /// <summary>Chooses Revenge and substitutes life for payable black symbols.</summary>
-    private Cost CounselCost(GoldfishCard card, Cost cost)
+    /// <summary>Substitutes life for payable black symbols.</summary>
+    private Cost CounselCost(Cost cost)
     {
-        if (card.Name == "Revival // Revenge")
-        {
-            cost = new Cost { Generic = 4, Symbols = [new(ManaColor.White), new(ManaColor.Black)] };
-        }
-        if (card.Name == "March of Wretched Sorrow")
-        {
-            cost = cost with { Generic = 2, HasX = false, IsPayable = true };
-        }
         if (cost.Symbols.Count > 0 && ControlsCounsel("K'rrik, Son of Yawgmoth"))
         {
             int black = cost.Symbols.Count(s => s.Colors == ManaColor.Black);
@@ -108,13 +84,9 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Processes additional costs and the pilot's cast triggers.</summary>
+    /// <summary>Processes the pilot's cast triggers.</summary>
     private void CastCounsel(int id)
     {
-        if (Card(id).Name == "Diabolic Intent" && Board.Where(p => p.Creature).MinBy(p => p.Card.ManaValue) is { } victim)
-        {
-            Remove(victim);
-        }
         if (ControlsCounsel("Blind Obedience") && Mana.Pay(new Cost { Symbols = [new(ManaColor.White | ManaColor.Black)] }))
         {
             if (Driver.DrainOpponents(false, 1, null) is int lost)
@@ -143,17 +115,6 @@ internal sealed partial class GoldfishPlayer
         var spell = Card(id);
         switch (spell.Name)
         {
-            case "Beseech the Mirror" when spell.Search is null:
-                var search = CaptureLibrarySearch();
-                if (_remaining > 0)
-                {
-                    int pick = Enumerable.Range(0, _remaining).MaxBy(i => Policy.IsPiece(_library[i]) ? 1000 : Policy.Score(_library[i], Card(_library[i])));
-                    Hand.Add(_library[pick]);
-                    SetAside(pick);
-                }
-                Shuffle();
-                search?.Resolve();
-                break;
             case "Chain of Smog":
                 if (DescendShortfall > 0 && Hand.Count >= 2)
                 {
@@ -163,13 +124,6 @@ internal sealed partial class GoldfishPlayer
                 {
                     LiveRivals().MaxBy(s => s.Player.Hand.Count)?.Player.DiscardCards(2);
                 }
-                break;
-            case "Revival // Revenge":
-                if (LiveRivals().MaxBy(s => s.Life) is { } victim)
-                {
-                    Driver.DrainOpponents(true, (int)Math.Ceiling(victim.Life / 2), victim.Position);
-                }
-                GainLife((int)Driver.Life);
                 break;
             case "Dawn's Truce":
                 LiveRivals().FirstOrDefault()?.Player.Draw(1);
@@ -193,14 +147,6 @@ internal sealed partial class GoldfishPlayer
                 var offspring = new Permanent(spell, -1, Driver.Turn, false, false, 1) { BaseToughness = 1 };
                 Board.Add(offspring);
                 CreatureEntered(offspring, isToken: true);
-                break;
-            case "March of Wretched Sorrow":
-                if (LiveRivals().SelectMany(s => s.Player.Board.Select(p => (s.Player, p)))
-                    .FirstOrDefault(x => x.p.Creature && x.p.BaseToughness <= 2) is var target && target.p is not null)
-                {
-                    target.Player.Remove(target.p);
-                    GainLife(2);
-                }
                 break;
         }
     }

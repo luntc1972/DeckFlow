@@ -858,7 +858,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             }
             player.Resolve(item.CardId, free: item.Free, charge: item.Model?.Charge ?? 0,
                 powerCounters: item.Model?.Counters ?? 0, modeTarget: item.Subject, sweepX: item.Amount,
-                reanimation: item.GraveyardTarget, playerTarget: item.Model?.PlayerTarget, removalMode: removalMode);
+                reanimation: item.GraveyardTarget, playerTarget: item.Model?.PlayerTarget, removalMode: removalMode,
+                announced: item.Model?.Spell);
             if (!player.Card(item.CardId).IsPermanent)
             {
                 return StackOutcome.Resolved;

@@ -3,7 +3,6 @@ Antagonist Incorporator	trigger	Pays one for a Borg when an artifact creature de
 Antagonist Incorporator	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Belladonna Took	resolution	Reset the ordinal each turn and apply life, draw or team counters	GoldfishEffects.cs	Per-source resolution count	GoldfishWordingTests.cs	open	0	BelladonnaTokenEntry
 Belladonna Took	trigger	Select the first three token outcomes by resolution count this turn	GoldfishOracle.cs	Per-source ordinal trigger	GoldfishWordingTests.cs	open	2	text.Equals("you gain 1 life if this is the first time this ability has resolved this turn. "
-Beseech the Mirror	resolution	Finds a card for hand without bargaining	GoldfishPlayer.Counsel.cs	library search	GoldfishOpponentObservationTests.cs	open	2	-
 Black Market Connections	ownership	Suppress generic effects for the native modal model	GoldfishOracle.cs	Exclusive ability ownership	missing	open	1	-
 Black Market Connections	policy	Selects Treasure and draw above four life	GoldfishPlayer.Counsel.cs	life reserve	missing	open	2	-
 Black Market Connections	trigger	Uses the Treasure and draw modes while life permits	GoldfishPlayer.Counsel.cs	first main mode choice	missing	open	-	-
@@ -23,8 +22,6 @@ Cyberdrive Awakener	resolution	Animate noncreature artifacts as 4/4 until turn e
 Cyberdrive Awakener	continuous	Grant flying to other artifact creatures	GoldfishOracle.cs	Filtered keyword grant	CyberdriveAwakenerTests.cs	open	0	text.Equals("Other artifact creatures you control have flying."
 Cyberdrive Awakener	trigger	Animate noncreature artifacts as 4/4 creatures until turn end	GoldfishOracle.cs	Temporary type and stat replacement	CyberdriveAwakenerTests.cs	open	-	"Each noncreature artifact you control becomes a 4/4 artifact creature until end of turn."
 Dawn's Truce	response	Gifts a rival a draw and protects the pilot's battlefield	GoldfishPlayer.Counsel.cs	gift and team protection	missing	open	2	-
-Diabolic Intent	activation	Sacrifices a creature as an additional cost	GoldfishPlayer.Counsel.cs	additional sacrifice cost	ManaCardModelTests.cs	open	3	-
-Diabolic Intent	targeting	Chooses the cheapest creature for the cast cost	GoldfishPlayer.Counsel.cs	sacrifice choice	missing	open	-	-
 Doctor Doom, Unrivaled	activation	Taps for cards and checks the remaining library	GoldfishPlayer.Counsel.cs	draw with alternate win check	GhostCounselTests.cs	open	2	-
 Doctor Doom, Unrivaled	policy	Declines a lethal draw unless the library win is available	GoldfishPlayer.Counsel.cs	conditional draw	missing	open	-	-
 Doctor Doom, Unrivaled	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
@@ -42,8 +39,6 @@ Jadzia Dax, Living Legacy	trigger	Adds a counter and produces green mana at the 
 Jefferies Tube	activation	Can spend three mana and tap to make an attacker unblockable	GoldfishPlayer.Spock.cs	temporary evasion	missing	open	3	-
 K'rrik, Son of Yawgmoth	mana	Can pay life for black mana symbols on spells	GoldfishPlayer.Counsel.cs	alternate life payment	missing	open	2	-
 Malakir Rebirth // Malakir Mire	response	Protects a creature against death for the current turn	GoldfishPlayer.Counsel.cs	delayed death return	missing	open	2	-
-March of Wretched Sorrow	policy	Sets X for damage and life gain	GoldfishPlayer.Counsel.cs	X selection	missing	open	3	-
-March of Wretched Sorrow	resolution	Pays X for creature damage and life gain	GoldfishPlayer.Counsel.cs	X damage and life gain	missing	open	-	-
 Mister Fantastic, Reed Richards	trigger	Bind one event for a simultaneous token entry batch	GoldfishOracle.cs	Token batch trigger	DoctorDrawEngineTests.cs	open	1	Trigger.TokenBatchEntered && text.Equals("you may draw a card."
 Nature's Rhythm	resolution	Pays X from spare mana to recruit a creature from the library	GoldfishPlayer.Doctor.cs	X creature search	missing	open	2	-
 Oko, Thief of Crowns	activation	Uses +2 to create Food once per turn	GoldfishPlayer.Doctor.cs	loyalty Food creation	DoctorCardModelTests.cs	open	2	-
@@ -59,9 +54,6 @@ Ral, Monsoon Mage	resolution	Exile and return transformed as a new object after 
 Ral, Monsoon Mage	trigger	Flip a coin on an own-turn spell and take damage on a loss	GoldfishRal.cs	Coin flip with conditional outcomes	TableRalTransformTests.cs	open	-	-
 Ral, Monsoon Mage	ownership	Reserves the entire card when its custom back face is available	GoldfishRuleOwnership.cs	face-specific ownership	missing	open	0	card.RalBackFace is not null
 Ral, Monsoon Mage // Ral, Leyline Prodigy	continuous	Discounts spells after transformation	GoldfishPlayer.RalModels.cs	loyalty discount	missing	open	1	-
-Revival // Revenge	policy	Chooses the six mana Revenge half	GoldfishPlayer.Counsel.cs	split spell mode	missing	open	3	-
-Revival // Revenge	resolution	Uses the six-mana Revenge half and a single life-loss target	GoldfishPlayer.Counsel.cs	split card life changes	CounselCardModelTests.cs	open	-	-
-Revival // Revenge	policy	Allow casting a nonpermanent combo piece	GoldfishPolicy.cs	Combo piece retention preference	missing	open	1	-
 Sensei's Divining Top	activation	Exchanges itself for a draw	GoldfishPlayer.Doctor.cs	library exchange	missing	open	1	-
 Sensei's Divining Top	activation	Orders the best of the top three first	GoldfishPlayer.Doctor.cs	library ordering	missing	open	-	-
 Seven of Nine, Unassimilated	trigger	Draws and conditionally discards based on differently named lands	GoldfishPlayer.Doctor.cs	land name check	missing	open	1	-
