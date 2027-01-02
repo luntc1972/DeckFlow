@@ -9,11 +9,16 @@ internal sealed partial class GoldfishPlayer
     {
         if (source.Removed || !source.IsActive(effect) || source.ForeshadowCounters < effect.ActivationForeshadowCost
             || (effect.Kind == EffectKind.Harness && source.Harnessed)
-            || (effect.Kind == EffectKind.DrawAndCheckLibrary && (source.LastLibraryDrawTurn == Driver.Turn
-                || (_remaining > effect.Amount && Driver.Life <= effect.TriggerLifeLoss)))
             || (effect.ActivationTaps && (source.Tapped || !Ready(source))))
         {
             return false;
+        }
+
+        // The loss follows the draw, so hold life for it during both preview and payment.
+        // An immediate win preempts state-based losses, never the actual activation costs.
+        if (effect.Kind == EffectKind.Draw)
+        {
+            effectLife = effect.WinsByDrawing(_remaining) ? 0 : effect.DrawLifeLoss;
         }
 
         int needed = effect.PrintedActivation?.CreatureCounters ?? 0;
@@ -82,10 +87,6 @@ internal sealed partial class GoldfishPlayer
         if (exile is not null)
         {
             RemoveFromBoard(exile);
-        }
-        if (effect.Kind == EffectKind.DrawAndCheckLibrary)
-        {
-            source.LastLibraryDrawTurn = Driver.Turn;
         }
         if (payments is not null)
         {

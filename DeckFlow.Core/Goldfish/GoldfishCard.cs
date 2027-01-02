@@ -763,11 +763,8 @@ public sealed record GoldfishCard
         /// <summary>Return a targeted creature card from the controller's graveyard.</summary>
         ReturnCreatureCard,
 
-        /// <summary>Draw and lose life, then check for an empty-library win before state checks.</summary>
-        DrawAndCheckLibrary,
-
         /// <summary>Cast one artifact spell from the library on each of your turns.</summary>
-        ArtifactFromTop,
+        ArtifactFromTop = 118,
 
         /// <summary>Pay the alternate graveyard cost and return a creature to cast this spell.</summary>
         BeamMeUp,
@@ -1154,6 +1151,10 @@ public sealed record GoldfishCard
 
         /// <summary>Mandatory life loss after drawing the cards.</summary>
         public int DrawLifeLoss { get; init; }
+
+        internal bool WinIfLibraryEmpty { get; init; }
+        internal bool WinsByDrawing(int remaining) => WinIfLibraryEmpty && remaining <= Amount;
+
         internal CreatureSearch? VariableSearch { get; init; }
         internal int LifeReserve { get; init; }
 

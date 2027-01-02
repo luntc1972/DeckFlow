@@ -38,7 +38,6 @@ internal sealed partial class GoldfishPlayer
         internal int LastPowerManaTurn { get; set; } = -1;
         internal bool IsActive(Effect effect) => Charge >= effect.MinimumCharge && (!effect.RequiresHarness || Harnessed);
         internal bool Harnessed { get; set; }
-        internal int LastLibraryDrawTurn { get; set; } = -1;
         internal bool Removed
         {
             get;
@@ -985,12 +984,38 @@ internal sealed partial class GoldfishPlayer
         Hand.Add(id);
     }
 
+    internal bool WonByLibraryDraw { get; private set; }
+
     /// <summary>Moves cards from the top of the library to hand and queues the applicable draw events.</summary>
-    internal void Draw(int count, bool opening = false, int lifeLoss = 0)
+    internal void Draw(int count, bool opening = false, int lifeLoss = 0, bool winIfEmpty = false)
     {
         // A seat can leave during a draw batch. Opponents still observe cards drawn before that loss.
         if (Driver is TableGame.Seat { Loss: not null })
         {
+            return;
+        }
+
+        if (winIfEmpty && _remaining <= count)
+        {
+            // This instruction wins before queued draw triggers or state-based losses can resolve.
+            while (_remaining > 0)
+            {
+                DrawIntoHand();
+                _health?.SeeCard();
+            }
+            if (lifeLoss > 0)
+            {
+                if (Driver is TableGame.Seat seat)
+                {
+                    seat.LoseLifeDuringWinningAbility(lifeLoss);
+                }
+                else
+                {
+                    Driver.ChangeLife(-lifeLoss, checkForLoss: false);
+                }
+            }
+            WonByLibraryDraw = true;
+            Driver.WinByCombo();
             return;
         }
 

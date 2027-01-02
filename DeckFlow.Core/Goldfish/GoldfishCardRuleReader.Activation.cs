@@ -16,31 +16,40 @@ internal sealed partial class GoldfishCardRuleReader
         return new Cost { Generic = amount };
     }
 
-    private GoldfishPrintedAbility PrintedActivation(JsonElement entry, string card)
+    private GoldfishPrintedAbility PrintedActivation(JsonElement entry, string card, string at = "activation",
+        CardType required = default, bool legacy = false)
     {
-        const string At = "activation";
-        bool search = Text(entry, "action", At, "draw", "searchLibrary") == "searchLibrary";
-        Fields(entry, At, search
-            ? ["line", "mana", "tap", "sacrificeSelf", "removeCreatureCounters", "action", "find", "to", "policy"]
-            : ["line", "mana", "tap", "sacrificeSelf", "removeCreatureCounters", "action", "count", "policy"]);
-        string line = Text(entry, "line", At);
-        bool tap = Flag(entry, "tap", At) == true;
-        bool sacrifice = Flag(entry, "sacrificeSelf", At) == true;
-        int counters = Has(entry, "removeCreatureCounters") ? Count(entry, "removeCreatureCounters", At, 3) : 0;
+        bool nested = required != default;
+        bool search = !nested && Text(entry, "action", at, "draw", "searchLibrary") == "searchLibrary";
+        if (legacy)
+        {
+            Fields(entry, at, "line", "requires", "when", "kind", "cost", "count", "lifeLoss", "win");
+            Text(entry, "cost", at, "{T}");
+        }
+        else
+        {
+            string[] header = nested ? ["requires", "when", "kind"] : ["action"];
+            string[] costFields = [.. header, "line", "mana", "tap", "sacrificeSelf", "removeCreatureCounters", "policy"];
+            Fields(entry, at, search ? [.. costFields, "find", "to"] : [.. costFields, "count", "lifeLoss", "win"]);
+        }
+        string line = Text(entry, "line", at);
+        bool tap = legacy || Flag(entry, "tap", at) == true;
+        bool sacrifice = Flag(entry, "sacrificeSelf", at) == true;
+        int counters = Has(entry, "removeCreatureCounters") ? Count(entry, "removeCreatureCounters", at, 3) : 0;
         int? maxHand = null;
         if (Has(entry, "policy"))
         {
             var policy = Get(entry, "policy");
-            Fields(policy, At + ".policy", "maxHand");
-            maxHand = Count(policy, "maxHand", At + ".policy", 20);
+            Fields(policy, at + ".policy", "maxHand");
+            maxHand = Count(policy, "maxHand", at + ".policy", 20);
         }
 
         var costs = new List<string>();
         var mana = new Cost();
         if (Has(entry, "mana"))
         {
-            string printed = Text(entry, "mana", At);
-            mana = ActivationMana(printed, At + ".mana");
+            string printed = Text(entry, "mana", at);
+            mana = ActivationMana(printed, at + ".mana");
             costs.Add(printed);
         }
         if (tap)
@@ -58,17 +67,20 @@ internal sealed partial class GoldfishCardRuleReader
         }
         if ((!tap && counters == 0) || ((tap || sacrifice) && counters > 0))
         {
-            Error(At, "expected a tap cost or removal of one to three counters from creatures you control");
+            Error(at, "expected a tap cost or removal of one to three counters from creatures you control");
         }
 
+        string prefix = string.Join(", ", costs) + ": ";
         int amount = 1;
+        int loss = 0;
+        bool win = false;
         string instruction;
         GoldfishCardFilter? find = null;
         if (search)
         {
-            Text(entry, "to", At, "hand");
+            Text(entry, "to", at, "hand");
             var filter = Get(entry, "find");
-            find = Filter(filter, At + ".find", permanent: false);
+            find = Filter(filter, at + ".find", permanent: false);
             string description = find switch
             {
                 { Types: CardType.None, Basic: false, Legendary: true, Subtypes: [], Alternatives: [] } => "a legendary card",
@@ -78,26 +90,43 @@ internal sealed partial class GoldfishCardRuleReader
             };
             if (description.Length == 0)
             {
-                Error(At + ".find", "expected a legendary, artifact or creature filter");
+                Error(at + ".find", "expected a legendary, artifact or creature filter");
             }
             instruction = $"Search your library for {description}, reveal that card, put it into your hand, then shuffle.";
         }
         else
         {
-            amount = Count(entry, "count", At, 3);
-            instruction = amount switch { 1 => "Draw a card.", 2 => "Draw two cards.", _ => "Draw three cards." };
+            amount = Count(entry, "count", at, legacy ? 1 : 3);
+            loss = legacy || Has(entry, "lifeLoss") ? Count(entry, "lifeLoss", at, 100) : 0;
+            win = legacy || Has(entry, "win");
+            if (win)
+            {
+                Text(entry, "win", at, "emptyLibrary");
+            }
+            string cards = amount switch { 1 => "a card", 2 => "two cards", _ => "three cards" };
+            prefix += legacy || line.StartsWith(prefix + "You draw ", StringComparison.Ordinal) ? "You draw " : "Draw ";
+            instruction = loss > 0 ? $"{cards} and lose {loss} life." : $"{cards}.";
+            if (win)
+            {
+                instruction += " Then if your library has no cards in it, you win the game.";
+            }
         }
 
-        if (line != string.Join(", ", costs) + ": " + instruction)
+        if (line != prefix + instruction)
         {
-            Error(At + ".line", "expected the exact matching costs and instruction");
+            Error(at + ".line", "expected the exact matching costs and instruction");
         }
-        return new(line, sacrifice ? CardType.Artifact : default,
+        return new(line, sacrifice ? required | CardType.Artifact : required,
             new Effect(search ? EffectKind.SearchToHand : EffectKind.Draw, Trigger.Activation, amount)
             {
                 ActivationCost = mana,
                 ActivationTaps = tap,
                 PrintedActivation = new(counters, sacrifice, maxHand, find),
-            });
+                DrawLifeLoss = loss,
+                WinIfLibraryEmpty = win,
+            })
+        {
+            WordingPrefix = nested ? prefix : null,
+        };
     }
 }

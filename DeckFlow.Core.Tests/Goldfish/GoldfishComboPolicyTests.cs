@@ -1,11 +1,87 @@
 using System.Text;
 using DeckFlow.Core.Goldfish;
+using static DeckFlow.Core.Goldfish.GoldfishCard;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishMerchantTests;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
 public sealed class GoldfishComboPolicyTests
 {
+    [Theory]
+    [InlineData(GoldfishComboResult.Mana)]
+    [InlineData(GoldfishComboResult.ColoredMana)]
+    public void HasPayoff_PrintedCounterCost_ManaCannotRepeatIt(GoldfishComboResult result)
+    {
+        const string name = "Lieutenant Commander Data";
+        var deck = GoldfishCardProfilerTests.Profile(GoldfishCardProfilerTests.Card(name,
+            "Legendary Artifact Creature — Android Officer",
+            "Whenever a player casts a noncreature spell, put a +1/+1 counter on Lieutenant Commander Data.\n"
+            + "{1}, Remove three counters from among creatures you control: Draw a card.", "{1}{W}{U}", 3));
+        var card = deck.Library.Single(c => c.Name == name);
+        Assert.Contains(card.Effects, effect => effect.PrintedActivation?.CreatureCounters == 3);
+        var combo = new GoldfishCombo(["Engine"], result);
+
+        Assert.False(combo.HasPayoff([card]));
+        Assert.Empty(GoldfishCombos.BuildAttempts([card], [combo]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HasPayoff_MandatoryLifeLoss_CannotAssumeSurvivalThroughFinalDraw(bool win)
+    {
+        var draw = new Effect(EffectKind.Draw, Trigger.Activation, 2)
+        {
+            ActivationCost = new Cost { Generic = 1 },
+            DrawLifeLoss = 1,
+            WinIfLibraryEmpty = win,
+        };
+        var card = new GoldfishCard { Name = "Archivist", IsPermanent = true, Effects = [draw] };
+        var combo = new GoldfishCombo(["Engine"], GoldfishComboResult.ColoredMana);
+
+        Assert.False(combo.HasPayoff([card]));
+        Assert.True(combo.HasPayoff([card with { Effects = [draw with { DrawLifeLoss = 0 }] }]));
+    }
+
+    [Fact]
+    public void HasPayoff_NonmanaResources_ManaCannotReplaceThem()
+    {
+        var draw = new Effect(EffectKind.Draw, Trigger.Activation, 1) { ActivationCost = new Cost() };
+        var combo = new GoldfishCombo(["Engine"], GoldfishComboResult.ColoredMana);
+        var card = new GoldfishCard { Name = "Archivist", IsPermanent = true };
+        Effect[] limited =
+        [
+            draw with { ActivationTaps = true },
+            draw with { ActivationCost = new Cost { Life = 1 } },
+            draw with { ActivationFoodCost = 1 },
+            draw with { ActivationExilesCreature = true },
+            draw with { ActivationForeshadowCost = 1 },
+            draw with { ActivationCreatures = 1 },
+            draw with { PrintedActivation = new(0, true, null, null) },
+            draw with { PrintedActivation = new(0, false, null, null, SacrificeLandAtLife: 2) },
+        ];
+
+        Assert.All(limited, effect => Assert.False(combo.HasPayoff([card with { Effects = [effect] }])));
+    }
+
+    [Theory]
+    [InlineData(EffectKind.Draw)]
+    [InlineData(EffectKind.RevealLandOrDraw)]
+    [InlineData(EffectKind.OpponentLifeLoss)]
+    [InlineData(EffectKind.TargetOpponentLifeLoss)]
+    public void HasPayoff_RepeatableActivation_RequiresTheManaColor(EffectKind kind)
+    {
+        var activation = new Effect(kind, Trigger.Activation, 1) { ActivationCost = GoldfishCostParser.Parse("{U}") };
+        var card = new GoldfishCard { Name = "Outlet", IsPermanent = true, Effects = [activation] };
+        var plain = new GoldfishCombo(["Engine"], GoldfishComboResult.Mana);
+        var colored = new GoldfishCombo(["Engine"], GoldfishComboResult.ColoredMana);
+
+        Assert.False(plain.HasPayoff([card]));
+        Assert.True(colored.HasPayoff([card]));
+        var generic = activation with { ActivationCost = GoldfishCostParser.Parse("{2}") };
+        Assert.True(plain.HasPayoff([card with { Effects = [generic] }]));
+    }
+
     [Theory]
     [InlineData("Niv-Mizzet, Ghost Counsel", "Starving Revenant")]
     [InlineData("Niv-Mizzet, Ghost Counsel", "Sheoldred, the Apocalypse")]

@@ -821,9 +821,11 @@ Use `spellResponse` to configure these effects. The choice of target or gift bel
 
 ## Life payments and optional costs
 
+For a printed draw activation, use `activation.action: "draw"` or an ability with `when: "activation"` and `kind: "draw"`. Match the printed cost with `tap` and optional generic `mana`, or `removeCreatureCounters`. Set `count` to 1, 2 or 3. Optional `lifeLoss` applies once to the whole draw. Include `win: "emptyLibrary"` only when the printed ability has that condition. Existing local `drawAndCheckLibrary` definitions remain supported. The simulator still requires payment on each activation, including another tap after untapping.
+
 - [K’rrik](../DeckFlow.Core/Goldfish/CardRules/krrik-son-of-yawgmoth.json) uses `lifeForMana` to pay two life for a black symbol. Hybrid symbols and K’rrik’s growth trigger remain unsupported.
 - [Starscape Cleric](../DeckFlow.Core/Goldfish/CardRules/starscape-cleric.json) commits `offspring` as an additional casting cost. Its entry trigger makes a 1/1 token copy only if the cost was paid.
-- [Doctor Doom](../DeckFlow.Core/Goldfish/CardRules/doctor-doom-unrivaled.json) uses `drawAndCheckLibrary`. Resolve the draw, life loss and empty-library win check before processing state-based losses.
+- [Doctor Doom](../DeckFlow.Core/Goldfish/CardRules/doctor-doom-unrivaled.json) uses an activated `draw` with `lifeLoss` and `win: "emptyLibrary"`. The draw, life loss and win check resolve together before state-based losses. If the draw empties the library, this can win even at zero life.
 - [The Mind Stone](../DeckFlow.Core/Goldfish/CardRules/the-mind-stone.json) and [The Soul Stone](../DeckFlow.Core/Goldfish/CardRules/the-soul-stone.json) use `harness`. Pay the printed mana and tap the artifact. The Soul Stone also requires exiling a creature. The harnessed abilities blink a permanent at end step or return a creature from the graveyard on upkeep.
 
 ## Targeted stack spells

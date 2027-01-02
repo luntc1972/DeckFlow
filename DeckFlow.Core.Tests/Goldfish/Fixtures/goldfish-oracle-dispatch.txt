@@ -26,6 +26,7 @@ GoldfishCardRuleReader.Abilities.cs	const string Tail = " is put into a graveyar
 GoldfishCardRuleReader.Abilities.cs	if (line != $"When {GoldfishOracle.ShortName(card)}{Tail}" && line != $"When {card}{Tail}" && line != "When this card" + Tail)
 GoldfishCardRuleReader.Abilities.cs	|| (echo ? line != $"Echo {cost}" : !line.StartsWith(cost + (tap ? ", {T}: " : ": "), StringComparison.Ordinal)))
 GoldfishCardRuleReader.Activation.cs	costs.Add(line.Contains($"Sacrifice {card}:", StringComparison.Ordinal) ? $"Sacrifice {card}" : "Sacrifice this artifact");
+GoldfishCardRuleReader.Activation.cs	prefix += legacy || line.StartsWith(prefix + "You draw ", StringComparison.Ordinal) ? "You draw " : "Draw ";
 GoldfishCardRuleReader.CastingRestriction.cs	if (line.Length == 0 || line.Contains('\n') || line.Contains('\r') || line != line.Trim() || !line.EndsWith('.'))
 GoldfishCardRuleReader.Clause.cs	if (text != text.Trim() || text.Contains('.') || text.Contains('\n') || text.Contains('\r'))
 GoldfishCardRuleReader.Clause.cs	if (action == "drawingPlayerLosesLife" && !text.Equals($"they lose {count} life", StringComparison.OrdinalIgnoreCase))

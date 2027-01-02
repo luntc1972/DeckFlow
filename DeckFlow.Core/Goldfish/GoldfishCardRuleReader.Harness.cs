@@ -11,22 +11,6 @@ internal sealed partial class GoldfishCardRuleReader
         string[] common = ["requires", "line", "when", "kind"];
         switch (required, when, kind)
         {
-            case (CardType.Creature, "activation", "drawAndCheckLibrary"):
-                Fields(item, at, [.. common, "cost", "count", "lifeLoss", "win"]);
-                Text(item, "cost", at, "{T}");
-                Text(item, "win", at, "emptyLibrary");
-                int count = Count(item, "count", at, 1);
-                int loss = Count(item, "lifeLoss", at, 100);
-                Expect($"{{T}}: You draw a card and lose {loss} life. Then if your library has no cards in it, you win the game.");
-                return new(line, required, new Effect(EffectKind.DrawAndCheckLibrary, Trigger.Activation, count)
-                {
-                    ActivationCost = new Cost(),
-                    ActivationTaps = true,
-                    TriggerLifeLoss = loss,
-                })
-                {
-                    WordingPrefix = "{T}: You draw a card and lose ",
-                };
             case (CardType.Artifact, "activation", "harness"):
                 Fields(item, at, [.. common, "cost", "tap", "exile"]);
                 string payment = Text(item, "cost", at);

@@ -64,6 +64,12 @@ public sealed record GoldfishCombo
         }
     }
 
+    // An empty-library win can happen at zero life, but the player must survive every earlier draw.
+    private static bool RepeatableWithMana(Effect effect) =>
+        !effect.ActivationTaps && !effect.ActivationExilesCreature && effect.ActivationCreatures == 0
+        && effect.ActivationForeshadowCost == 0 && effect.ActivationFoodCost == 0 && effect.DrawLifeLoss == 0
+        && effect.PrintedActivation is not ({ CreatureCounters: > 0 } or { SacrificeSelf: true } or { SacrificeLandAtLife: not null });
+
     /// <summary>Checks whether this effect can exploit the combo’s output given its creature pieces.</summary>
     private bool PaysOff(Effect effect, bool otherCreature)
     {
@@ -74,8 +80,9 @@ public sealed record GoldfishCombo
 
         bool drains = effect.Amount > 0
             && effect.Kind is EffectKind.OpponentLifeLoss or EffectKind.TargetOpponentLifeLoss;
-        if (effect.ActivationCost is { IsPayable: true, Life: 0 } cost && !effect.ActivationTaps
-            && (drains || effect.Kind is EffectKind.Draw or EffectKind.RevealLandOrDraw))
+        if (effect.ActivationCost is { IsPayable: true, Life: 0 } cost
+            && (drains || effect.Kind is EffectKind.Draw or EffectKind.RevealLandOrDraw)
+            && RepeatableWithMana(effect))
         {
             return Results.HasFlag(GoldfishComboResult.ColoredMana)
                 || (Results.HasFlag(GoldfishComboResult.Mana)

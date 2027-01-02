@@ -65,7 +65,9 @@ public static class GoldfishReadingDescription
         EffectKind.ReturnAsEnchantment => "return this card as an enchantment",
         EffectKind.LoseLifeAndCreateTreasure => $"you lose {effect.TriggerLifeLoss} life and create a Treasure token",
         EffectKind.TargetOpponentLifeLoss when effect.AmountFromLifeEvent => "target opponent loses that much life",
-        EffectKind.Draw => $"you draw {Amount(effect, estimate)}",
+        EffectKind.Draw => $"you draw {Amount(effect, estimate)}"
+            + (effect.DrawLifeLoss > 0 ? $" and lose {effect.DrawLifeLoss} life" : "")
+            + (effect.WinIfLibraryEmpty ? ", then win if your library is empty" : ""),
         EffectKind.LifeGain => $"you gain {Amount(effect, estimate, "life")}",
         EffectKind.LifeLoss => $"you lose {Amount(effect, estimate, "life")}",
         EffectKind.OtherCreatureCounter => "put a +1/+1 counter on another creature you control",
@@ -76,7 +78,6 @@ public static class GoldfishReadingDescription
         EffectKind.Harness => "harness this permanent",
         EffectKind.BlinkOtherPermanent => "if harnessed, blink another controlled nonland permanent",
         EffectKind.ReturnCreatureCard => "if harnessed, return a creature from your graveyard",
-        EffectKind.DrawAndCheckLibrary => $"draw a card and lose {effect.TriggerLifeLoss} life, then win if your library is empty",
         EffectKind.Offspring => "create a 1/1 token copy if offspring was paid",
         EffectKind.Echo => "pay this creature's upkeep cost or sacrifice it",
         EffectKind.SacrificeArtifactForCounter => "sacrifice an artifact to put a +1/+1 counter on a creature",

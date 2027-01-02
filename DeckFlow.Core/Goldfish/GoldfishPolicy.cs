@@ -841,7 +841,7 @@ internal sealed partial class GoldfishPolicy
                     && ReferenceEquals(abilities, permanent.Card.Effects) && permanent.IsActive(effect)
                     && permanent.ForeshadowCounters >= effect.ActivationForeshadowCost
                     && (!effect.ActivationTaps || (!permanent.Tapped && _player.Ready(permanent)
-                        && (effect.Kind == EffectKind.DrawAndCheckLibrary || _player.TapIsFree(permanent) || !WouldAttackForLethal(permanent)))))
+                        && (effect.WinsByDrawing(_player.Library.Length) || _player.TapIsFree(permanent) || !WouldAttackForLethal(permanent)))))
                 {
                     if (effect.Kind == EffectKind.DoubleCreatureCounters
                         && !_player.Board.Exists(creature => creature.Creature && !creature.Removed && creature.PowerCounters > 0))
@@ -855,7 +855,7 @@ internal sealed partial class GoldfishPolicy
                     }
 
                     if (effect.PrintedActivation is { } choice && (_player.Hand.Count > choice.MaxHand
-                        || (effect.Kind == EffectKind.Draw && _player.Library.Length < effect.Amount)))
+                        || (effect.Kind == EffectKind.Draw && !effect.WinIfLibraryEmpty && _player.Library.Length < effect.Amount)))
                     {
                         break;
                     }
@@ -935,21 +935,16 @@ internal sealed partial class GoldfishPolicy
                     }
 
                     reserve = Driver.KeepsReserveUntapped ? TableReserve() : reserve ?? Reserve(_player.Mana.Available);
-                    // A held answer must remain payable after the draw resolves, unless it wins immediately.
-                    var activationReserve = effect.Kind == EffectKind.DrawAndCheckLibrary && reserve is not null
-                        && _player.Library.Length > effect.Amount
-                        ? reserve with { Life = reserve.Life + effect.TriggerLifeLoss }
-                        : reserve;
                     bool doubling = effect.Kind == EffectKind.DoubleCreatureCounters;
                     bool tapDrain = effect is { Kind: EffectKind.OpponentLifeLoss, ActivationTaps: true, DrainLifeGain: > 0 };
                     if ((doubling || tapDrain || effect.PrintedActivation is not null || effect.ActivationForeshadowCost > 0
                         || effect.Kind is EffectKind.Proliferate or EffectKind.ShuffleExile or EffectKind.ReorderLibrary or EffectKind.DrawThenTop
-                            or EffectKind.Harness or EffectKind.DrawAndCheckLibrary)
+                            or EffectKind.Harness)
                         && Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } models } seat)
                     {
                         bool finish = false;
                         if ((doubling && !ShouldDoubleCounters(seat, out finish))
-                            || !models.ActivatePaidEffect(seat, permanent, effect, cost, activationReserve))
+                            || !models.ActivatePaidEffect(seat, permanent, effect, cost, reserve))
                         {
                             break;
                         }
@@ -962,7 +957,7 @@ internal sealed partial class GoldfishPolicy
                         continue;
                     }
 
-                    if (!_player.PayActivatedEffect(permanent, effect, cost, activationReserve, spend: true, effectLife: LifeLoss(effect)))
+                    if (!_player.PayActivatedEffect(permanent, effect, cost, reserve, spend: true, effectLife: LifeLoss(effect)))
                     {
                         break;
                     }

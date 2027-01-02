@@ -33,7 +33,16 @@ internal sealed partial class GoldfishCardRuleReader
         {
             return PrintedPermission(item, at, line, required, when, kind);
         }
-        if (kind is "harness" or "drawAndCheckLibrary" or "returnToBattlefield" or "blink")
+        if (kind == "drawAndCheckLibrary" || (when == "activation" && kind == "draw" && !Has(item, "sacrificeFood")))
+        {
+            bool legacy = kind == "drawAndCheckLibrary";
+            if (when != "activation" || required is CardType.Instant or CardType.Sorcery || (legacy && required != CardType.Creature))
+            {
+                Error(at, "expected an activated draw on a permanent");
+            }
+            return PrintedActivation(item, card, at, required, legacy);
+        }
+        if (kind is "harness" or "returnToBattlefield" or "blink")
         {
             return ReadHarnessAbility(item, at, card, line, required, when, kind);
         }

@@ -399,6 +399,179 @@ public sealed class GoldfishHarnessTests
         }, fodder: donor);
     }
 
+    private static GoldfishCardRules DrawRule(string line, int count, string fields, string card = "Archivist") =>
+        LocalRules($$"""
+            {"card":"{{card}}","note":"Activated draw.","abilities":[
+              {"requires":"artifact","line":"{{line}}","when":"activation","kind":"draw","count":{{count}},{{fields}} }
+            ]}
+            """);
+
+    [Fact]
+    public void Read_BundledAndLegacyDoom_UseTheOrdinaryDrawEffect()
+    {
+        const string line = "{T}: You draw a card and lose 1 life. Then if your library has no cards in it, you win the game.";
+        var legacy = LocalRules($$"""
+            {"card":"{{Doom}}","note":"Prior format.","abilities":[
+              {"requires":"creature","line":"{{line}}","when":"activation","kind":"drawAndCheckLibrary",
+               "cost":"{T}","count":1,"lifeLoss":1,"win":"emptyLibrary"}
+            ]}
+            """);
+        foreach (var rules in new[] { GoldfishCardRules.Default, legacy })
+        {
+            var draw = Assert.Single(Read(Doom, DoomText, rules).Effects, e => e.Trigger == Trigger.Activation);
+            Assert.Equal(EffectKind.Draw, draw.Kind);
+            Assert.True(draw.ActivationTaps);
+            Assert.Equal(1, draw.DrawLifeLoss);
+            Assert.NotNull(draw.PrintedActivation);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, 2, false)]
+    [InlineData(true, 2, false)]
+    [InlineData(false, 3, true)]
+    [InlineData(true, 3, true)]
+    public void Activate_PaidDrawWithoutWin_ReservesOneLossForTheBatch(bool stack, int life, bool use)
+    {
+        const string line = "{1}, {T}: You draw two cards and lose 2 life.";
+        var rules = DrawRule(line, 2, "\"tap\":true,\"mana\":\"{1}\",\"lifeLoss\":2");
+        bool responded = false;
+        Run(Read("Archivist", line, rules, "Artifact"), stack, (p, _) =>
+        {
+            var source = Deploy(p, 1);
+            ((TableGame.Seat)p.Driver).Life = life;
+            p.Mana.Float(new Mana(ManaColor.Blue, 1));
+            int hand = p.Hand.Count;
+            p.Policy.Activate();
+
+            Assert.Equal(use, source.Tapped);
+            Assert.Equal(stack && use, responded);
+            Assert.Equal(use ? 0 : 1, p.Mana.Available);
+            Assert.Equal(hand + (use ? 2 : 0), p.Hand.Count);
+            Assert.Equal(life - (use ? 2 : 0), p.Driver.Life);
+            Assert.False(p.WonByLibraryDraw);
+        }, (p, pilot) =>
+        {
+            if (!responded && pilot.Depth > 0)
+            {
+                responded = true;
+                Assert.Equal(life, p.Driver.Life);
+                Assert.False(p.CanPayForLifeDraw(1, 1));
+                p.Remove(p.Board[0]);
+            }
+        }, rules);
+    }
+
+    [Theory]
+    [InlineData(false, 1, false, false)]
+    [InlineData(true, 1, false, false)]
+    [InlineData(false, 3, false, true)]
+    [InlineData(true, 3, false, true)]
+    [InlineData(false, 1, true, true)]
+    [InlineData(true, 1, true, true)]
+    public void Activate_ThreeCardDraw_OnlyExplicitWinAllowsOverdraw(bool stack, int left, bool win, bool use)
+    {
+        string line = "{T}: Draw three cards." + (win ? " Then if your library has no cards in it, you win the game." : "");
+        var rules = DrawRule(line, 3, "\"tap\":true" + (win ? ",\"win\":\"emptyLibrary\"" : ""));
+        Run(Read("Archivist", line, rules, "Artifact"), stack, (p, _) =>
+        {
+            var source = Deploy(p, 1);
+            p.MillFromTop(p.Library.Length - left);
+            int before = p.Hand.Count;
+            var life = p.Driver.Life;
+            p.Policy.Activate();
+
+            Assert.Equal(use, source.Tapped);
+            Assert.Equal(before + (use ? left : 0), p.Hand.Count);
+            Assert.Equal(life, p.Driver.Life);
+            Assert.Equal(win, p.WonByLibraryDraw);
+            Assert.Equal(win, ((TableGame.Seat)p.Driver).Game.Winner == p.Driver);
+        }, rules: rules);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Activate_RemoveCounter_DrawAndLoseLifeWithoutTap(bool stack)
+    {
+        const string line = "Remove a counter from among creatures you control: You draw two cards and lose 1 life.";
+        var rules = DrawRule(line, 2, "\"removeCreatureCounters\":1,\"lifeLoss\":1");
+        Run(Read("Archivist", line, rules, "Artifact"), stack, (p, _) =>
+        {
+            var source = Deploy(p, 1);
+            var creature = Deploy(p, 2);
+            GoldfishEffects.AddPowerCounters(p, creature, 1);
+            int before = p.Hand.Count;
+            var life = p.Driver.Life;
+            p.Policy.Activate();
+
+            Assert.False(source.Tapped);
+            Assert.Equal(0, creature.PowerCounters);
+            Assert.Equal(before + 2, p.Hand.Count);
+            Assert.Equal(life - 1, p.Driver.Life);
+        }, rules: rules);
+    }
+
+    [Theory]
+    [InlineData(1, "\"tap\":true,\"lifeLoss\":2")]
+    [InlineData(2, "\"tap\":true,\"lifeLoss\":1")]
+    [InlineData(2, "\"tap\":true,\"lifeLoss\":0")]
+    [InlineData(2, "\"tap\":true,\"lifeLoss\":2,\"win\":\"emptyLibrary\"")]
+    [InlineData(2, "\"tap\":true,\"lifeLoss\":2,\"win\":\"emptyHand\"")]
+    [InlineData(2, "\"lifeLoss\":2")]
+    [InlineData(2, "\"tap\":true,\"lifeLoss\":2,\"sacrificeFood\":1")]
+    public void Read_DrawMismatchedOrInvalid_RejectsDefinition(int count, string fields) =>
+        Assert.Throws<InvalidDataException>(() => DrawRule("{T}: You draw two cards and lose 2 life.", count, fields));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Activate_UntappedSource_CanDrawAgainAtThePrintedCost(bool stack)
+    {
+        Run(Read(Doom, DoomText) with { HasHaste = true }, stack, (p, _) =>
+        {
+            var source = Deploy(p, 1);
+            int before = p.Hand.Count;
+            double life = p.Driver.Life;
+            p.Policy.Activate();
+            p.Policy.Activate();
+            Assert.Equal(before + 1, p.Hand.Count);
+            Assert.Equal(life - 1, p.Driver.Life);
+
+            source.Tapped = false;
+            p.Policy.Activate();
+            Assert.True(source.Tapped);
+            Assert.Equal(before + 2, p.Hand.Count);
+            Assert.Equal(life - 2, p.Driver.Life);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Read_StandaloneActivation_RequiresThePrintedBatchLoss(bool stack)
+    {
+        const string line = "{2}, {T}: Draw two cards and lose 2 life.";
+        var rules = LocalRules($$"""
+            {"card":"Codex","note":"Paid draw.","activation":{
+              "line":"{{line}}","mana":"{2}","tap":true,"action":"draw","count":2,"lifeLoss":2
+            } }
+            """);
+        Assert.Throws<InvalidDataException>(() => Read("Codex", line.Replace("lose 2", "lose 1"), rules, "Artifact"));
+        Run(Read("Codex", line, rules, "Artifact"), stack, (p, _) =>
+        {
+            var source = Deploy(p, 1);
+            int before = p.Hand.Count;
+            double life = p.Driver.Life;
+            p.Mana.Float(new Mana(ManaColor.Blue, 2));
+            p.Policy.Activate();
+            Assert.True(source.Tapped);
+            Assert.Equal(before + 2, p.Hand.Count);
+            Assert.Equal(life - 2, p.Driver.Life);
+            Assert.Equal(0, p.Mana.Available);
+        }, rules: rules);
+    }
+
     private static GoldfishPlayer.Permanent Deploy(GoldfishPlayer p, int id)
     {
         Assert.True(p.Hand.Remove(id));

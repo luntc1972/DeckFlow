@@ -336,9 +336,6 @@ internal static class GoldfishEffects
                     }
                 }
                 break;
-            case EffectKind.DrawAndCheckLibrary:
-                player.DrawAndCheckLibrary(effect);
-                break;
             case EffectKind.Harness:
                 if (source is { Removed: false } && player.Board.Contains(source))
                 {
@@ -490,7 +487,7 @@ internal static class GoldfishEffects
                     && (!effect.OptionalDraw || (effect.DrawLifeLoss > 0
                         ? player.CanPayForLifeDraw(amount, effect.DrawLifeLoss) : player.CanDrawOptionally(amount))))
                 {
-                    player.Draw(amount, lifeLoss: effect.DrawLifeLoss);
+                    player.Draw(amount, lifeLoss: effect.DrawLifeLoss, winIfEmpty: effect.WinIfLibraryEmpty);
                     if (!player.Driver.Finished && effect.DiscardUnlessDifferentLandNames > 0
                         && player.Policy.DistinctLandNames() < effect.DiscardUnlessDifferentLandNames)
                     {
