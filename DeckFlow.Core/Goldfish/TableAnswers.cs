@@ -282,11 +282,11 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Checks whether the next combo piece is still available in a permitted source zone.</summary>
-    private static bool ComboPieceAvailable(GoldfishPlayer player, int id) =>
+    internal static bool ComboPieceAvailable(GoldfishPlayer player, int id) =>
         id < player.CommanderCount ? !player.CommanderInPlay[id] : player.Hand.Contains(id);
 
     /// <summary>Builds the combined mana reserve for combo spells that are still pending.</summary>
-    private static Cost? RemainingCost(GoldfishPlayer player, ReadOnlySpan<int> pending)
+    internal static Cost? RemainingCost(GoldfishPlayer player, ReadOnlySpan<int> pending)
     {
         if (pending.IsEmpty)
         {

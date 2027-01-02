@@ -1633,8 +1633,29 @@ internal sealed partial class GoldfishPlayer
         FireSourceEvent(copy, Trigger.EntersAndUpkeep, entryCount);
     }
 
+    // An answer tag describes the threat, not the legal recipients of the spell.
+    // Team grants use the bound spell rule instead of this single-target check.
+    internal bool CanGrantHexproof(GoldfishCard spell, Permanent target)
+    {
+        if (target.Removed || !Board.Contains(target) || !spell.Types.HasFlag(CardType.Instant)
+            || !spell.Answers.HasFlag(Answer.TargetedRemoval))
+        {
+            return false;
+        }
+        bool matches = spell.HexproofTarget switch
+        {
+            GoldfishTargetProfile.Subject.Creature => target.Creature,
+            GoldfishTargetProfile.Subject.Artifact => target.Artifact,
+            GoldfishTargetProfile.Subject.NonlandPermanent => !target.Land,
+            GoldfishTargetProfile.Subject.Permanent => true,
+            _ => false,
+        };
+        return matches && GoldfishCounterEngineCards.CanTargetFromHand(this, spell, target);
+    }
+
     /// <summary>Chooses and spends a supported protection card when responding to an interaction.</summary>
-    internal bool Protect(Answer allowed, bool stopWin = false, bool defendingSpell = false)
+    internal bool Protect(Answer allowed, bool stopWin = false, bool defendingSpell = false,
+        GoldfishTriggerQueue.SoloCombo? combo = null, Permanent? threatened = null)
     {
         // Only prioritize answers when a free card is in hand so other decks keep their recorded play.
         bool prioritize = HasFreeWithCommander && Hand.Any(PaysNoManaWithCommander);
@@ -1650,12 +1671,17 @@ internal sealed partial class GoldfishPlayer
         }
         int best = -1;
         int bestLife = 0;
+        Permanent? protectionTarget = null;
+        bool rollForBest = false;
         (bool NeedsRoll, bool PaysMana) bestPriority = default;
         foreach (int id in Hand)
         {
             GoldfishCard card = Card(id);
-            bool needsRoll = (card.Answers & allowed) == 0;
-            if (card.IsPermanent || (defendingSpell && !TableCounterspell.CanDefendAgainstRivalCounter(card))
+            bool ward = defendingSpell && threatened is not null && allowed.HasFlag(Answer.TargetedRemoval)
+                && (TableProtection.ProtectsPermanents(card) || CanGrantHexproof(card, threatened));
+            bool needsRoll = !ward && (card.Answers & allowed) == 0;
+            if (card.IsPermanent || combo?.RequiredCards.Contains(id) == true
+                || (defendingSpell && ((!ward && !TableCounterspell.CanDefendAgainstRivalCounter(card)) || !MayCast(id)))
                 || (needsRoll && !(stopWin && card.IsInstantSpeed && card.IsTargetedRemoval)))
             {
                 continue;
@@ -1669,11 +1695,13 @@ internal sealed partial class GoldfishPlayer
                 continue;
             }
             int life = (int)Math.Min(int.MaxValue, pendingLife + GoldfishPolicy.LifeLoss(this, id));
-            if (Mana.Pay(cost, tax, spend: false, effectLife: life))
+            if (Mana.Pay(cost, tax, spend: false, effectLife: life, unavailable: combo?.Unavailable))
             {
                 best = id;
                 bestLife = life;
                 bestPriority = priority;
+                rollForBest = needsRoll;
+                protectionTarget = ward && !TableProtection.ProtectsPermanents(card) ? threatened : null;
             }
         }
 
@@ -1682,13 +1710,12 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
-        if ((Card(best).Answers & allowed) == 0
-            && PolicyRandom.NextDouble() >= PodRules.ComboRemovalChance)
+        if (rollForBest && PolicyRandom.NextDouble() >= PodRules.ComboRemovalChance)
         {
             return false;
         }
 
-        if (!Mana.Pay(CostToPay(best, out int answerTax), answerTax, effectLife: bestLife))
+        if (!Mana.Pay(CostToPay(best, out int answerTax), answerTax, effectLife: bestLife, unavailable: combo?.Unavailable))
         {
             return false;
         }
@@ -1703,7 +1730,8 @@ internal sealed partial class GoldfishPlayer
         TableRemoval.Target answer = removalMode ? new(null, null, Card(best).TableInteraction) : default;
         if (_triggers?.Solo is { } solo)
         {
-            return solo.Cast(new(best, Card(best), Target: answer, RemovalMode: removalMode, Offered: true));
+            return solo.Cast(new(best, Card(best), Target: answer, RemovalMode: removalMode,
+                Offered: true, ProtectionTarget: protectionTarget));
         }
         TakeFromOrigin(best, interaction: answer);
         Resolve(best, removalMode: removalMode);

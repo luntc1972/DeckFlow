@@ -17,12 +17,20 @@ internal sealed partial class GoldfishTriggerQueue
     // triggers. The existing solo event budget includes events without listeners.
     internal SoloHost? Solo => _solo;
 
+    internal sealed record SoloCombo(int[] RequiredCards, int[] Unavailable)
+    {
+        internal bool Answered { get; set; }
+        internal bool CounterOffered { get; set; }
+        internal bool RemovalOffered { get; set; }
+    }
+
     internal readonly record struct SoloSpell(int Id, GoldfishCard Card, bool Free = false, int Charge = 0,
         TableRemoval.Target Target = default, Permanent? Mode = null, GraveyardTarget? Reanimation = null,
-        int? PlayerTarget = null, bool RemovalMode = false, int SweepX = 0, int Protects = 0, bool Offered = false);
+        int? PlayerTarget = null, bool RemovalMode = false, int SweepX = 0, int Protects = 0, bool Offered = false, SoloCombo? Combo = null,
+        Permanent? ProtectionTarget = null);
 
-    internal enum SoloKind { Trigger, Spell, SyntheticCounter, LandFetch }
-    internal readonly record struct SoloItem(SoloKind Kind, int Index, Permanent? Fetch = null);
+    internal enum SoloKind { Trigger, Spell, SyntheticCounter, SyntheticRemoval, LandFetch }
+    internal readonly record struct SoloItem(SoloKind Kind, int Index, Permanent? Source = null, SoloCombo? Combo = null);
 
     internal sealed class SoloHost : IGoldfishStackHost<SoloItem>
     {
@@ -142,14 +150,19 @@ internal sealed partial class GoldfishTriggerQueue
             }
 
             // A real answer is cast once. An abstract attempt creates no card or cast event.
-            spell = spell with { Protects = _protecting, Offered = spell.Offered || _protecting != 0 };
+            // Protection resolves on the recipient. Only a counter answers the rival frame directly.
+            if (_protecting != 0)
+            {
+                bool counter = spell.ProtectionTarget is null && !TableProtection.ProtectsPermanents(spell.Card);
+                spell = spell with { Protects = counter ? _protecting : 0, Offered = true };
+            }
             _protecting = 0;
             _spells.Add(spell);
             if (fromTop)
             {
                 player.TakeTopForPlay(historicPermission);
             }
-            int x = player.TakeFromOrigin(spell.Id, reserve, graveyardCost: graveyardCost, modeTarget: spell.Mode,
+            int x = player.TakeFromOrigin(spell.Id, reserve, spell.Combo?.Unavailable, graveyardCost: graveyardCost, modeTarget: spell.Mode,
                 reanimation: spell.Reanimation, playerTarget: spell.PlayerTarget, selectedX: selectedX, ritualVictim: ritualVictim,
                 interaction: spell.Target, announced: spell.Card, free: spell.Free);
             _spells[index] = spell with { SweepX = x };
@@ -163,6 +176,14 @@ internal sealed partial class GoldfishTriggerQueue
             return _stack.Outcome(id) == StackOutcome.Resolved;
         }
 
+        internal void AttemptRemoval(Permanent target, SoloCombo line)
+        {
+            Busy = true;
+            CaptureWaiting();
+            int id = _stack.Commit(1, new(SoloKind.SyntheticRemoval, 0, target, line));
+            Advance(id);
+        }
+
         public bool Respond(int seat)
         {
             if (_stack.Depth == 0)
@@ -174,15 +195,22 @@ internal sealed partial class GoldfishTriggerQueue
             if (seat == 1 && top.Payload.Kind == SoloKind.Spell && _spells[index] is { Offered: false } spell)
             {
                 _spells[index] = spell with { Offered = true };
-                if (_game.TryRivalCounter(spell.Card, _game.Player!.IsCommander(spell.Id), syntheticFrame: true))
+                if (_game.TryRivalCounter(spell.Card, _game.Player!.IsCommander(spell.Id), syntheticFrame: true, combo: spell.Combo))
                 {
-                    return _stack.Commit(1, new(SoloKind.SyntheticCounter, top.Id)) != 0;
+                    if (spell.Combo is { } line)
+                    {
+                        line.Answered = true;
+                    }
+                    return _stack.Commit(1, new(SoloKind.SyntheticCounter, top.Id, Combo: spell.Combo)) != 0;
                 }
             }
-            if (seat == 0 && top.Payload.Kind == SoloKind.SyntheticCounter && _asked != top.Id)
+            if (seat == 0 && top.Payload.Kind is SoloKind.SyntheticCounter or SoloKind.SyntheticRemoval && _asked != top.Id)
             {
                 _asked = _protecting = top.Id;
-                bool answered = _game.Player!.Protect(Answer.Counterspell, defendingSpell: true);
+                var allowed = top.Payload.Kind == SoloKind.SyntheticRemoval
+                    ? Answer.Counterspell | Answer.TargetedRemoval : Answer.Counterspell;
+                bool answered = _game.Player!.Protect(allowed, defendingSpell: true, combo: top.Payload.Combo,
+                    threatened: top.Payload.Source);
                 _protecting = 0;
                 return answered;
             }
@@ -193,13 +221,29 @@ internal sealed partial class GoldfishTriggerQueue
 
         private StackOutcome ResolveSpell(SoloItem item)
         {
+            if (item.Kind == SoloKind.SyntheticRemoval)
+            {
+                var target = item.Source!;
+                var owner = _game.Player!;
+                if (target.Removed || !owner.Board.Contains(target) || TableProtection.IsActive(owner, target))
+                {
+                    return StackOutcome.AllTargetsIllegal;
+                }
+                owner.Remove(target);
+                _game.RecordComboStop(removal: true);
+                return StackOutcome.Resolved;
+            }
             if (item.Kind == SoloKind.SyntheticCounter)
             {
-                if (!_stack.Counter(item.Index))
+                if (_game.Player!.SpellsUncounterable() || !_stack.Counter(item.Index))
                 {
                     return StackOutcome.AllTargetsIllegal;
                 }
                 _game.RecordRivalCounter();
+                if (item.Combo is not null)
+                {
+                    _game.RecordComboStop(removal: false);
+                }
                 return StackOutcome.Resolved;
             }
 
@@ -215,6 +259,14 @@ internal sealed partial class GoldfishTriggerQueue
             if (spell.Protects != 0 && !_stack.Counter(spell.Protects))
             {
                 return StackOutcome.AllTargetsIllegal;
+            }
+            if (spell.ProtectionTarget is { } recipient)
+            {
+                if (!player.CanGrantHexproof(spell.Card, recipient))
+                {
+                    return StackOutcome.AllTargetsIllegal;
+                }
+                recipient.TemporaryHexproof = true;
             }
             if (!spell.RemovalMode)
             {
@@ -235,7 +287,7 @@ internal sealed partial class GoldfishTriggerQueue
         {
             if (frame.Payload.Kind == SoloKind.LandFetch)
             {
-                _game.Player!.ResolveLandFetch(frame.Payload.Fetch!);
+                _game.Player!.ResolveLandFetch(frame.Payload.Source!);
                 CaptureWaiting();
                 return StackOutcome.Resolved;
             }

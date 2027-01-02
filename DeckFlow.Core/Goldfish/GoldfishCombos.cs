@@ -290,7 +290,7 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
             }
             // A ritual may remove a current restriction as an additional cost.
             if (!ordered
-                || !player.Mana.Pay(cost, spend: !table, unavailable: tapPieces[..tapCount]))
+                || !player.Mana.Pay(cost, spend: !table && player.SoloTriggers is null, unavailable: tapPieces[..tapCount]))
             {
                 var rituals = player.Mana.PlanRituals(cost, unavailable: tapPieces[..tapCount],
                     pending: pending[..handPieces], line: new(this, combo, boardPieces));

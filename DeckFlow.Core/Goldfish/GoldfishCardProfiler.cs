@@ -239,9 +239,11 @@ public static partial class GoldfishCardProfiler
             answers = response is null ? Answer.None : Answer.Counterspell;
             newCounterspell = false;
         }
+        GoldfishTargetProfile.Subject? hexproofTarget = null;
         if (spellIsInstant && InstantTargetProtection.IsMatch(text))
         {
             answers |= Answer.TargetedRemoval;
+            hexproofTarget = GoldfishAnswerWording.HexproofTarget(text);
         }
 
         if (spellIsInstant && InstantDestroyProtection.IsMatch(text))
@@ -302,6 +304,7 @@ public static partial class GoldfishCardProfiler
                     ? default : TableRemoval.Profile(text, removalSpell, targeted || newTargeted, sweeper, fact.Name, hasXCost, cardRules, targetProfile),
             IsSweeper = sweeper,
             Answers = answers,
+            HexproofTarget = hexproofTarget,
             HasBoardProtection = boardProtection,
             IsCreature = creature,
             IsLegendary = HasWord(type, "Legendary"),

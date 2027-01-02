@@ -21,6 +21,31 @@ internal static class GoldfishAnswerWording
         $@"\b(?:{PermanentTypes})\b(?!(?: or (?:{PermanentTypes})){{0,4}} spell\b)");
     private static readonly Regex ExcludedTarget = Pattern(@"\b(?:you control|you own|cards?|graveyards?)\b");
 
+    private static readonly Regex TemporaryHexproof = Pattern(
+        @"\Atarget (?:(?<creature>creature)|(?<artifact>artifact)|(?<nonland>nonland )?permanent)"
+        + @"(?: you control)? gains hexproof until end of turn\.\z");
+
+    // Only the simple, single-effect spell can be resolved from this classification.
+    // The controller always chooses one of their own permanents for this defense.
+    internal static GoldfishTargetProfile.Subject? HexproofTarget(string text)
+    {
+        Match match = TemporaryHexproof.Match(text.Trim());
+        if (!match.Success)
+        {
+            return null;
+        }
+        if (match.Groups["creature"].Success)
+        {
+            return GoldfishTargetProfile.Subject.Creature;
+        }
+        if (match.Groups["artifact"].Success)
+        {
+            return GoldfishTargetProfile.Subject.Artifact;
+        }
+        return match.Groups["nonland"].Success
+            ? GoldfishTargetProfile.Subject.NonlandPermanent : GoldfishTargetProfile.Subject.Permanent;
+    }
+
     /// <summary>Identifies wording that can counter a spell.</summary>
     internal static bool IsCounterspell(string sentence)
     {

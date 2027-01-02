@@ -171,6 +171,13 @@ internal static class GoldfishCounterEngineCards
     internal static bool CanTargetFromHand(GoldfishCard source, Permanent target, bool opposing) =>
         CanTarget(new AbilitySource(source, source.IsCreature, source.Types.HasFlag(CardType.Artifact)), target, opposing);
 
+    internal static bool CanTargetFromHand(GoldfishPlayer player, GoldfishCard source, Permanent target)
+    {
+        var origin = new AbilitySource(source, source.IsCreature, source.Types.HasFlag(CardType.Artifact));
+        return CanTarget(origin, target, opposing: false)
+            && (!target.Creature || AllowsCreatureGrants(player, origin, target));
+    }
+
     internal static bool CanTargetControlledCreature(GoldfishPlayer player, Permanent source, Permanent target)
     {
         var origin = new AbilitySource(source.Card, source.Creature, source.Artifact);

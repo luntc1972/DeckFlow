@@ -269,6 +269,11 @@ internal sealed class GoldfishGame : IGoldfishDriver
             return false;
         }
 
+        if (player.SoloTriggers?.Solo is { } solo)
+        {
+            return ResolveSoloCombo(player, solo, pending, boardPieces ?? [], tapPieces);
+        }
+
         // The abstract combo commits its player targets together. Creature targets
         // can depend on earlier spells resolving, so they are selected during the line.
         Span<int?> targets = stackalloc int?[pending.Length];
@@ -356,6 +361,107 @@ internal sealed class GoldfishGame : IGoldfishDriver
         }
 
         return !Finished;
+    }
+
+    private bool ResolveSoloCombo(GoldfishPlayer player, GoldfishTriggerQueue.SoloHost solo, ReadOnlySpan<int> pending,
+        List<GoldfishPlayer.Permanent> pieces, ReadOnlySpan<int> tapPieces)
+    {
+        if (solo.Busy || Finished)
+        {
+            return false;
+        }
+
+        var line = new GoldfishTriggerQueue.SoloCombo(pending.ToArray(), tapPieces.ToArray());
+        bool Intact() => !Finished && !pieces.Exists(piece => piece.Removed || !player.Board.Contains(piece)
+            || (piece.Tapped && line.Unavailable.Contains(piece.Id)));
+
+        // An abstract rival may use one answer for the line. Removal requires a live target,
+        // so the first permanent may have to finish resolving before a window exists.
+        bool RemovalWindow()
+        {
+            if (line.Answered || line.RemovalOffered || !HasActiveOpponents
+                || pieces.Find(p => !p.Land && !TableProtection.IsActive(player, p)) is not { } target)
+            {
+                return true;
+            }
+            line.RemovalOffered = true;
+            if (UseAnswer(RivalAnswer.Removal, PodRules.ComboRemovalChance))
+            {
+                line.Answered = true;
+                solo.AttemptRemoval(target, line);
+            }
+            return Intact();
+        }
+
+        if (!Intact())
+        {
+            return false;
+        }
+        if (pending.IsEmpty)
+        {
+            return RemovalWindow();
+        }
+
+        for (int i = 0; i < pending.Length; i++)
+        {
+            // A draw/discard effect or response to an earlier spell can invalidate the rest of the line.
+            foreach (int required in pending[i..])
+            {
+                if (!TableGame.ComboPieceAvailable(player, required))
+                {
+                    return false;
+                }
+            }
+
+            int id = pending[i];
+            var spell = player.Card(id);
+            var remaining = TableGame.RemainingCost(player, pending[(i + 1)..]);
+            GoldfishPlayer.GraveyardTarget? reanimation = null;
+            var victim = spell.Ritual?.SacrificeCreature == true ? player.RitualSacrifice(protectedPieces: pieces) : null;
+            if (!player.MayCast(id) || (spell.Ritual?.SacrificeCreature == true && victim is null)
+                || !player.TrySelectSpellTarget(spell, out var mode, pieces)
+                || !player.TrySelectPlayerTarget(spell, id, out var target)
+                || !player.PrepareReanimation(spell, ref reanimation)
+                || !player.PayCastCost(id, ref spell, mode ?? victim, player.CostToPay(id, out int tax), tax,
+                    reserve: remaining, unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(player, id), persistentReserve: false))
+            {
+                return false;
+            }
+
+            spell = player.AnnounceCast(player.Mana.ApplyPaidSpellProtection(spell), reserve: remaining, unavailable: tapPieces);
+            var cast = new GoldfishTriggerQueue.SoloSpell(id, spell, Charge: player.SunburstCharge(spell),
+                Mode: mode, Reanimation: reanimation, PlayerTarget: target,
+                Offered: line.Answered || line.CounterOffered, Combo: line);
+            if (!solo.Cast(cast, reserve: remaining, ritualVictim: victim) || !Intact())
+            {
+                return false;
+            }
+            if (spell.IsPermanent)
+            {
+                if (player.Board.Find(p => p.Id == id && !p.Removed) is not { } entered)
+                {
+                    return false;
+                }
+                pieces.Add(entered);
+            }
+            if (!RemovalWindow())
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    internal void RecordComboStop(bool removal)
+    {
+        if (Statistics is { } stats)
+        {
+            stats.Stopped++;
+        }
+        if (removal)
+        {
+            _chooser?.Situation.Removed();
+        }
     }
 
     /// <summary>Records the pilot's victory by completing a modeled combo.</summary>
@@ -761,7 +867,8 @@ internal sealed class GoldfishGame : IGoldfishDriver
         return true;
     }
 
-    internal bool TryRivalCounter(GoldfishCard spell, bool commander, bool syntheticFrame = false)
+    internal bool TryRivalCounter(GoldfishCard spell, bool commander, bool syntheticFrame = false,
+        GoldfishTriggerQueue.SoloCombo? combo = null)
     {
         if (!HasActiveOpponents || TableCounterspell.CannotBeCountered(spell) || _player?.SpellsUncounterable() == true)
         {
@@ -776,7 +883,12 @@ internal sealed class GoldfishGame : IGoldfishDriver
             3 => PodRules.HighSpellCounterChance,
             _ => 0,
         };
-        if (!UseAnswer(RivalAnswer.Counterspell, chance))
+        // An uncounterable opener leaves the one counter opportunity for a later legal target.
+        if (combo is not null)
+        {
+            combo.CounterOffered = true;
+        }
+        if (!UseAnswer(RivalAnswer.Counterspell, combo is not null ? 1 : chance))
         {
             return false;
         }

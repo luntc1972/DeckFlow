@@ -112,6 +112,7 @@ public sealed record GoldfishCard
         CounterDamage is { } rule ? this with { ManaValue = rule.ManaPerX * x } : this;
 
     internal GoldfishTargetProfile? TypedTarget { get; init; }
+    internal GoldfishTargetProfile.Subject? HexproofTarget { get; init; }
 
     internal (TableRemoval.Interaction Interaction, IReadOnlyList<GoldfishOracleLine> FrontLines)? WithoutNewRemoval { get; init; }
 

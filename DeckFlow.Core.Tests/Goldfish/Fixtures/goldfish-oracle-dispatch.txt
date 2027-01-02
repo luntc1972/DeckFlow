@@ -100,6 +100,7 @@ GoldfishCounterEngineCards.cs	if (grant.Removed || !grant.Card.OracleText.Contai
 GoldfishCounterTransform.cs	|| card.Name != $"{front.Name} // {back.Name}" || front.OracleText is null || back.OracleText != BackAbility.Line
 GoldfishEffects.cs	ability == trigger || (ability == Trigger.EntersOrAttacks && trigger is Trigger.Resolution or Trigger.SelfAttack)
 GoldfishEffects.cs	|| (ability == Trigger.EntersAndUpkeep && trigger == Trigger.TurnStart);
+GoldfishGame.cs	|| (piece.Tapped && line.Unavailable.Contains(piece.Id)));
 GoldfishOracle.cs	if (text.StartsWith("if ", StringComparison.OrdinalIgnoreCase))
 GoldfishOracle.cs	if (text.Equals("investigate", StringComparison.OrdinalIgnoreCase)
 GoldfishOracle.cs	|| text.Equals("proliferate", StringComparison.OrdinalIgnoreCase))
