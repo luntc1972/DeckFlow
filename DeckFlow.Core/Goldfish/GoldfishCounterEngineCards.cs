@@ -48,7 +48,7 @@ internal static class GoldfishCounterEngineCards
             }
             if (quoted ? rawLines is null || !rawLines.Contains(ability.Line, StringComparer.Ordinal)
                 : rawLines is not null && rawLines.Any(line => HasQuotes(line) && GoldfishCardProfiler.RuleLine(line) == text
-                    && !(ability.AllowQuotedReminder && line.StartsWith(text + " (", StringComparison.Ordinal) && line.EndsWith(')'))))
+                    && !MatchesTokenReminder(ability.Effect, text, line)))
             {
                 return false;
             }
@@ -152,6 +152,31 @@ internal static class GoldfishCounterEngineCards
             reads[index] = [(0, length)];
         }
         return true;
+    }
+
+    // Token reminder text quotes the token's own ability. Accept only that complete
+    // suffix on a rule creating the same token, never a different quoted instruction.
+    private static bool MatchesTokenReminder(Effect effect, string text, string raw)
+    {
+        const string Food = " (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")";
+        const string FoodArtifact = " (It's an artifact with \"{2}, {T}, Sacrifice this artifact: You gain 3 life.\")";
+        const string Treasure = " (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")";
+        const string TreasureArtifact = " (It's an artifact with \"{T}, Sacrifice this artifact: Add one mana of any color.\")";
+        if (!raw.StartsWith(text, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        ReadOnlySpan<char> suffix = raw.AsSpan(text.Length);
+        return effect.Kind switch
+        {
+            EffectKind.Food when effect.Amount == 1 && text.EndsWith(" a Food token.", StringComparison.Ordinal) => suffix is Food or FoodArtifact,
+            EffectKind.ReplaceTokens when effect.Replacement is { Inputs: 0 } replacement
+                && replacement.Outputs == GoldfishTokenReplacement.Bit(GoldfishTokenType.Food) => suffix is Food or FoodArtifact,
+            EffectKind.Treasure when effect.Amount == 1
+                && text.EndsWith(" a tapped Treasure token.", StringComparison.Ordinal) => suffix is Treasure or TreasureArtifact,
+            EffectKind.LoseLifeAndCreateTreasure or EffectKind.OpponentDrawTax => suffix is Treasure or TreasureArtifact,
+            _ => false,
+        };
     }
 
     private static bool HasQuotes(string text) => text.Contains('"') || text.Contains('“') || text.Contains('”');

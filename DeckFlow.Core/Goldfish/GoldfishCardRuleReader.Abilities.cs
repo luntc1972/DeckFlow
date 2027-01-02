@@ -111,9 +111,25 @@ internal sealed partial class GoldfishCardRuleReader
             Text(item, "policy", at, "whenAttacked");
             if (when == "resolve" && kind == "returnToHand")
             {
-                Fields(item, at, "line", "requires", "when", "policy", "kind", "objects");
+                Fields(item, at, "line", "alternateLine", "requires", "when", "policy", "kind", "objects");
                 Text(item, "objects", at, "attackingCreatures");
-                return new(line, required, new Effect(EffectKind.ReturnAttackers, Trigger.Resolution, 1));
+                string? alternate = null;
+                if (Has(item, "alternateLine"))
+                {
+                    const string Owners = " to their owners' hands.";
+                    if (!line.EndsWith(Owners, StringComparison.Ordinal))
+                    {
+                        Error(at + ".line", "expected the plural owner wording for a return with alternateLine");
+                    }
+                    else
+                    {
+                        alternate = Text(item, "alternateLine", at, line[..^Owners.Length] + " to their owner's hand.");
+                    }
+                }
+                return new(line, required, new Effect(EffectKind.ReturnAttackers, Trigger.Resolution, 1))
+                {
+                    AlternateLine = alternate,
+                };
             }
             Fields(item, at, "line", "requires", "when", "policy", "kind", "objects", "protection", "lockLife", "until", "exileSelf");
             Text(item, "objects", at, "yourPermanents");

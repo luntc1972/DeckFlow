@@ -93,9 +93,6 @@ internal sealed partial class GoldfishCardRuleReader
         return new(line, required, new Effect(EffectKind.LoseLifeAndCreateTreasure, Trigger.PlayerSecondSpell, count)
         {
             TriggerLifeLoss = loss,
-        })
-        {
-            AllowQuotedReminder = true,
-        };
+        });
     }
 }

@@ -28,10 +28,7 @@ internal sealed partial class GoldfishCardRuleReader
                 Fields(item, at, [.. common, "count"]);
                 _ = Count(item, "count", at, 1);
                 Expect($"Whenever {name} or another nontoken legendary permanent you control enters, create a Food token.");
-                return new(line, required, new Effect(EffectKind.Food, Trigger.SelfOrOtherNontokenLegendaryEnters, 1))
-                {
-                    AllowQuotedReminder = true,
-                };
+                return new(line, required, new Effect(EffectKind.Food, Trigger.SelfOrOtherNontokenLegendaryEnters, 1));
             case ("historicCast", "graveyardToBattlefield"):
                 Fields(item, at, [.. common, "target", "maximumManaValue", "policy"]);
                 Text(item, "target", at, "creature");

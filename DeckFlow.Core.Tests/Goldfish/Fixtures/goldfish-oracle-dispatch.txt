@@ -22,6 +22,8 @@ GoldfishCardProfiler.cs	if (subject.Equals("this creature", StringComparison.Ord
 GoldfishCardProfiler.cs	|| subject.Equals(cardName, StringComparison.OrdinalIgnoreCase)
 GoldfishCardProfiler.cs	|| subject.Equals(GoldfishOracle.ShortName(cardName), StringComparison.OrdinalIgnoreCase))
 GoldfishCardRuleReader.Abilities.cs	if (line.Contains('\n') || line.Contains('\r') || line != line.Trim() || GoldfishCardProfiler.RuleLine(line).Length == 0)
+GoldfishCardRuleReader.Abilities.cs	const string Owners = " to their owners' hands.";
+GoldfishCardRuleReader.Abilities.cs	if (!line.EndsWith(Owners, StringComparison.Ordinal))
 GoldfishCardRuleReader.Abilities.cs	const string Tail = " is put into a graveyard from anywhere, its owner shuffles their graveyard into their library.";
 GoldfishCardRuleReader.Abilities.cs	if (line != $"When {GoldfishOracle.ShortName(card)}{Tail}" && line != $"When {card}{Tail}" && line != "When this card" + Tail)
 GoldfishCardRuleReader.Abilities.cs	|| (echo ? line != $"Echo {cost}" : !line.StartsWith(cost + (tap ? ", {T}: " : ": "), StringComparison.Ordinal)))
@@ -93,8 +95,17 @@ GoldfishCardStackAbilities.cs	|| !line.StartsWith(_discount[0], StringComparison
 GoldfishCardStackAbilities.cs	|| !line.EndsWith(_discount[1], StringComparison.OrdinalIgnoreCase))
 GoldfishCardStackAbilities.cs	if (line == Flash)
 GoldfishCardStackAbilities.cs	&& profile.Tiers.Contains(charge) && text == Flying));
-GoldfishCounterEngineCards.cs	&& !(ability.AllowQuotedReminder && line.StartsWith(text + " (", StringComparison.Ordinal) && line.EndsWith(')'))))
 GoldfishCounterEngineCards.cs	if (index < 0 || Array.LastIndexOf(lines, text) != index || matched.AsSpan(0, i).Contains(index)
+GoldfishCounterEngineCards.cs	const string Food = " (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")";
+GoldfishCounterEngineCards.cs	const string FoodArtifact = " (It's an artifact with \"{2}, {T}, Sacrifice this artifact: You gain 3 life.\")";
+GoldfishCounterEngineCards.cs	const string Treasure = " (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")";
+GoldfishCounterEngineCards.cs	const string TreasureArtifact = " (It's an artifact with \"{T}, Sacrifice this artifact: Add one mana of any color.\")";
+GoldfishCounterEngineCards.cs	EffectKind.Food when effect.Amount == 1 && text.EndsWith(" a Food token.", StringComparison.Ordinal) => suffix is Food or FoodArtifact,
+GoldfishCounterEngineCards.cs	EffectKind.ReplaceTokens when effect.Replacement is { Inputs: 0 } replacement
+GoldfishCounterEngineCards.cs	&& text.EndsWith(" a tapped Treasure token.", StringComparison.Ordinal) => suffix is Treasure or TreasureArtifact,
+GoldfishCounterEngineCards.cs	EffectKind.LoseLifeAndCreateTreasure or EffectKind.OpponentDrawTax => suffix is Treasure or TreasureArtifact,
+GoldfishCounterEngineCards.cs	_ => false,
+GoldfishCounterEngineCards.cs	};
 GoldfishCounterEngineCards.cs	private static bool HasQuotes(string text) => text.Contains('"') || text.Contains('“') || text.Contains('”');
 GoldfishCounterEngineCards.cs	if (grant.Removed || !grant.Card.OracleText.Contains("creatures you control", StringComparison.OrdinalIgnoreCase))
 GoldfishCounterTransform.cs	|| card.Name != $"{front.Name} // {back.Name}" || front.OracleText is null || back.OracleText != BackAbility.Line

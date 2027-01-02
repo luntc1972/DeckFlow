@@ -11,6 +11,7 @@ public sealed class GoldfishPhaseTests
     private const string Ward = "Teferi's Protection";
     private const string WardText = "Until your next turn, your life total can't change and you gain protection from everything. All permanents you control phase out.\nExile Teferi's Protection.";
     private const string Sweep = "Return all attacking creatures to their owners' hands.";
+    private const string SnapshotSweep = "Return all attacking creatures to their owner's hand.";
     private const string Slip = "Put a +1/+1 counter on target creature. It phases out.";
     private const string Mirror = "U.S.S. Defiant, Mirror Migrant";
     private const string Line = "When U.S.S. Defiant enters, it and up to one target creature you control phase out.";
@@ -147,13 +148,16 @@ public sealed class GoldfishPhaseTests
         Assert.Throws<InvalidDataException>(() => LocalRules(Other.Replace("yourCreature", "anyCreature")));
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public void PhaseResponse_ChargedBeforePriority_ProtectsOrReturnsAllLiveAttackers(bool stack, bool protect)
+    [InlineData(false, Sweep)]
+    [InlineData(true, Sweep)]
+    [InlineData(false, SnapshotSweep)]
+    [InlineData(true, SnapshotSweep)]
+    [InlineData(false, WardText)]
+    [InlineData(true, WardText)]
+    public void PhaseResponse_ChargedBeforePriority_ProtectsOrReturnsAllLiveAttackers(bool stack, string text)
     {
-        var card = protect ? Read(Ward, WardText, cost: "{2}{W}") : Read("Aetherize", Sweep, cost: "{3}{U}");
+        bool protect = text == WardText;
+        var card = protect ? Read(Ward, text, cost: "{2}{W}") : Read("Aetherize", text, cost: "{3}{U}");
         var other = GoldfishCardProfilerTests.Profile(Card("Zuran Orb", "Artifact", "Sacrifice a land: You gain 2 life.", "{0}", 0))
             .Library.First(c => c.Name == "Zuran Orb");
         var creature = TableTestDecks.Creature("Bear", 2);
@@ -577,6 +581,52 @@ public sealed class GoldfishPhaseTests
         Assert.True(card.CombatResponse);
         Assert.False(card.ExileOnResolution);
         Assert.Throws<InvalidDataException>(() => Read("Sanctuary", Printed + "\nExile Sanctuary.", other));
+    }
+
+    [Theory]
+    [InlineData(Sweep)]
+    [InlineData(SnapshotSweep)]
+    public void PhaseResponse_OwnerWording_OneReadLineAndOneEffect(string text)
+    {
+        var card = Read("Aetherize", text);
+        Assert.True(card.IsModelled);
+        Assert.Equal(GoldfishCardStatus.Full, card.ReadingStatus);
+        Assert.True(card.CombatResponse);
+        Assert.Equal(GoldfishCard.EffectKind.ReturnAttackers, Assert.Single(card.Effects).Kind);
+        var line = Assert.Single(card.Lines);
+        Assert.Equal(text, line.Text);
+        Assert.Equal(GoldfishLineStatus.Read, line.Status);
+        var off = LocalRules("""{"card":"Aetherize","enabled":false}""");
+        Assert.False(Read("Aetherize", text, off).CombatResponse);
+    }
+
+    [Theory]
+    [InlineData("Return all blocking creatures to their owner's hand.")]
+    [InlineData("Return target attacking creature to its owner's hand.")]
+    [InlineData(SnapshotSweep + " Draw a card.")]
+    [InlineData(Sweep + "\n" + SnapshotSweep)]
+    public void PhaseResponse_DifferentOrDuplicateInstructions_DoNotBind(string text)
+    {
+        var card = Read("Aetherize", text);
+        Assert.False(card.CombatResponse);
+        Assert.DoesNotContain(card.Effects, effect => effect.Kind == GoldfishCard.EffectKind.ReturnAttackers);
+    }
+
+    [Fact]
+    public void PhaseResponse_ExplicitAlternateLine_OnlyChangesOwnerNumber()
+    {
+        const string Rule = """
+            {"card":"Storm Warning","note":"Bounce attackers.","abilities":[
+              {"line":"Return all attacking creatures to their owners' hands.","requires":"instant",
+              "alternateLine":"Return all attacking creatures to their owner's hand.",
+              "when":"resolve","kind":"returnToHand","objects":"attackingCreatures","policy":"whenAttacked"}]}
+            """;
+        var rules = LocalRules(Rule);
+        Assert.True(Read("Storm Warning", SnapshotSweep, rules).CombatResponse);
+        Assert.True(Read("Storm Warning", Sweep, rules).CombatResponse);
+        Assert.Throws<InvalidDataException>(() => LocalRules(Rule.Replace(SnapshotSweep, SnapshotSweep.Replace("attacking", "blocking"))));
+        Assert.Throws<InvalidDataException>(() => LocalRules(Rule.Replace(SnapshotSweep, Sweep)));
+        Assert.Throws<InvalidDataException>(() => LocalRules(Rule.Replace(Sweep, "Draw a card.")));
     }
 
     [Fact]

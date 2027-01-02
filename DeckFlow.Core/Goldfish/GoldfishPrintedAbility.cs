@@ -10,5 +10,4 @@ internal sealed record GoldfishPrintedAbility(string Line, CardType RequiredType
     internal string? WordingPrefix { get; init; }
     internal string[]? FollowingLines { get; init; }
     internal string? AlternateLine { get; init; }
-    internal bool AllowQuotedReminder { get; init; }
 }

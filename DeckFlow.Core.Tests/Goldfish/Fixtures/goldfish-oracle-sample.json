@@ -1,0 +1,121 @@
+[
+  {
+    "name": "Nuka-Cola Vending Machine",
+    "mana_cost": "{3}",
+    "cmc": 3,
+    "type_line": "Artifact",
+    "oracle_text": "{1}, {T}: Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nWhenever you sacrifice a Food, create a tapped Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "oracle_id": "6cfb03e5-aca6-4fe2-a3f1-93e1f0cbf9e1",
+    "keywords": [
+      "Treasure",
+      "Food"
+    ],
+    "produced_mana": [
+      "B",
+      "G",
+      "R",
+      "U",
+      "W"
+    ],
+    "color_identity": [],
+    "rarity": "rare",
+    "set": "sld",
+    "collector_number": "2462",
+    "layout": "normal",
+    "power": null,
+    "toughness": null,
+    "card_faces": null
+  },
+  {
+    "name": "Smothering Tithe",
+    "mana_cost": "{3}{W}",
+    "cmc": 4,
+    "type_line": "Enchantment",
+    "oracle_text": "Whenever an opponent draws a card, that player may pay {2}. If the player doesn't, you create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "oracle_id": "153376c9-dffd-458c-8ce3-a4c8269bc4e9",
+    "keywords": [
+      "Treasure"
+    ],
+    "produced_mana": [
+      "B",
+      "G",
+      "R",
+      "U",
+      "W"
+    ],
+    "color_identity": [
+      "W"
+    ],
+    "rarity": "mythic",
+    "set": "cmm",
+    "collector_number": "57",
+    "layout": "normal",
+    "power": null,
+    "toughness": null,
+    "card_faces": null
+  },
+  {
+    "name": "Peregrin Took",
+    "mana_cost": "{2}{G}",
+    "cmc": 3,
+    "type_line": "Legendary Creature — Halfling Citizen",
+    "oracle_text": "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nSacrifice three Foods: Draw a card.",
+    "oracle_id": "188da0ad-8524-4fb2-915e-1876dc9df89f",
+    "keywords": [
+      "Food"
+    ],
+    "produced_mana": null,
+    "color_identity": [
+      "G"
+    ],
+    "rarity": "uncommon",
+    "set": "ltr",
+    "collector_number": "181",
+    "layout": "normal",
+    "power": "2",
+    "toughness": "3",
+    "card_faces": null
+  },
+  {
+    "name": "Rosie Cotton of South Lane",
+    "mana_cost": "{2}{W}",
+    "cmc": 3,
+    "type_line": "Legendary Creature — Halfling Peasant",
+    "oracle_text": "When Rosie Cotton enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nWhenever you create a token, put a +1/+1 counter on target creature you control other than Rosie Cotton.",
+    "oracle_id": "168d5711-4459-440f-8de4-aabffd47c44d",
+    "keywords": [
+      "Food"
+    ],
+    "produced_mana": null,
+    "color_identity": [
+      "W"
+    ],
+    "rarity": "uncommon",
+    "set": "ltr",
+    "collector_number": "27",
+    "layout": "normal",
+    "power": "1",
+    "toughness": "1",
+    "card_faces": null
+  },
+  {
+    "name": "Aetherize",
+    "mana_cost": "{3}{U}",
+    "cmc": 4,
+    "type_line": "Instant",
+    "oracle_text": "Return all attacking creatures to their owner's hand.",
+    "oracle_id": "7c779721-cd1b-4696-9ae9-68ccc284ed2a",
+    "keywords": [],
+    "produced_mana": null,
+    "color_identity": [
+      "U"
+    ],
+    "rarity": "uncommon",
+    "set": "fdn",
+    "collector_number": "151",
+    "layout": "normal",
+    "power": null,
+    "toughness": null,
+    "card_faces": null
+  }
+]

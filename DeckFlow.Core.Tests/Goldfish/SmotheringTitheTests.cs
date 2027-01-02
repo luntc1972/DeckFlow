@@ -18,6 +18,24 @@ public sealed class SmotheringTitheTests
                        "kind":"treasureUnlessPaid","cost":"{1}"}]}
         """;
 
+    private const string Reminder = " (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")";
+
+    [Fact]
+    public void Profile_ExactTreasureReminder_ValidatesPrintedAndRenamedTax()
+    {
+        var tax = Read(Name, Line + Reminder, GoldfishCardRules.Default);
+        Assert.True(tax.IsModelled);
+        Assert.True(tax.PrintedAbilitiesBound);
+        Assert.Equal(GoldfishCardStatus.Full, tax.ReadingStatus);
+        Assert.Equal(2, Assert.Single(tax.Effects).Amount);
+        var local = GoldfishMerchantTests.LocalRules(Local);
+        Assert.Equal(1, Assert.Single(Read(Toll, One + Reminder, local).Effects).Amount);
+        var wrong = Reminder.Replace("Add one mana of any color.", "Draw a card.");
+        Assert.Throws<InvalidDataException>(() => Read(Toll, One + wrong, local));
+        Assert.Empty(Read(Name, Line + wrong, GoldfishCardRules.Default).Effects);
+        Assert.Empty(Read(Name, Line + Reminder + " \"Draw a card.\"", GoldfishCardRules.Default).Effects);
+    }
+
     [Fact]
     public void Profile_DrawTax_OwnsOneLineAndRespectsDisable()
     {

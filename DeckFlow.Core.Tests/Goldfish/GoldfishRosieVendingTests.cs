@@ -20,6 +20,71 @@ public sealed class GoldfishRosieVendingTests
     private const string Replacement = "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead.";
     private const string Draw = "Sacrifice three Foods: Draw a card.";
 
+    private const string FoodReminder = " (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")";
+    private const string TreasureReminder = " (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")";
+
+    [Theory]
+    [InlineData("Spot, Felis catus", "token")]
+    [InlineData("Spot, Felis catus", "artifact")]
+    [InlineData("Lotho, Corrupt Shirriff", "token")]
+    [InlineData("Lotho, Corrupt Shirriff", "artifact")]
+    public void Profile_ExactPrintedReminder_AcceptsBothSacrificeWordings(string name, string noun)
+    {
+        bool food = name == "Spot, Felis catus";
+        string line = food
+            ? "Whenever Spot or another nontoken legendary permanent you control enters, create a Food token."
+            : "Whenever a player casts their second spell each turn, you lose 1 life and create a Treasure token.";
+        string reminder = (food ? FoodReminder : TreasureReminder).Replace("Sacrifice this token", $"Sacrifice this {noun}");
+        var card = Read(name, "Legendary Creature", line + reminder, "{1}{W}", GoldfishCardRules.Default);
+
+        Assert.True(card.PrintedAbilitiesBound);
+        Assert.Single(card.Effects);
+        var altered = reminder.Replace($"Sacrifice this {noun}", "Sacrifice an artifact");
+        Assert.False(Read(name, "Legendary Creature", line + altered, "{1}{W}", GoldfishCardRules.Default).PrintedAbilitiesBound);
+    }
+
+    [Theory]
+    [InlineData("Spot, Felis catus",
+        "Whenever Spot or another nontoken legendary permanent you control enters, create a Food token.", TreasureReminder)]
+    [InlineData("Lotho, Corrupt Shirriff",
+        "Whenever a player casts their second spell each turn, you lose 1 life and create a Treasure token.", FoodReminder)]
+    public void Profile_CreaturesRejectDifferentTokenReminder(string name, string line, string reminder)
+    {
+        var card = Read(name, "Legendary Creature", line + reminder, "{1}{W}", GoldfishCardRules.Default);
+        Assert.False(card.PrintedAbilitiesBound);
+        var other = line + reminder.Replace("Sacrifice this token", "Sacrifice this artifact", StringComparison.Ordinal);
+        Assert.False(Read(name, "Legendary Creature", other, "{1}{W}", GoldfishCardRules.Default).PrintedAbilitiesBound);
+    }
+
+    [Theory]
+    [InlineData(Vending, "Artifact", Activate + FoodReminder + "\n" + Treasure + TreasureReminder, "{3}")]
+    [InlineData(Took, "Legendary Creature — Halfling Citizen", Replacement + FoodReminder + "\n" + Draw, "{2}{G}")]
+    [InlineData(Rosie, "Legendary Creature — Halfling Peasant", Enter + FoodReminder + "\n" + Counter, "{2}{W}")]
+    public void Profile_PrintedTokenReminders_BindsBothEffectsOnce(string name, string type, string text, string cost)
+    {
+        var card = Read(name, type, text, cost, GoldfishCardRules.Default);
+        Assert.True(card.IsModelled);
+        Assert.Equal(GoldfishCardStatus.Full, card.ReadingStatus);
+        Assert.True(card.PrintedAbilitiesBound);
+        Assert.Equal(2, card.Effects.Count);
+        Assert.All(card.Lines, line => Assert.False(line.NeedsReading));
+        var disabled = LocalRules($$"""{"card":"{{name}}","enabled":false}""");
+        Assert.False(Read(name, type, text, cost, disabled).PrintedAbilitiesBound);
+    }
+
+    [Theory]
+    [InlineData(TreasureReminder, TreasureReminder)]
+    [InlineData(FoodReminder, FoodReminder)]
+    [InlineData(" (It's an artifact with \"Draw a card.\")", "")]
+    [InlineData("", " \"{T}, Sacrifice this token: Add one mana of any color.\"")]
+    [InlineData(FoodReminder + " (\"Draw a card.\")", "")]
+    public void Profile_WrongOrUnrelatedQuotes_RejectsEntirePair(string food, string treasure)
+    {
+        var card = Read(Vending, "Artifact", Activate + food + "\n" + Treasure + treasure, "{3}", GoldfishCardRules.Default);
+        Assert.False(card.PrintedAbilitiesBound);
+        Assert.Empty(card.Effects);
+    }
+
     [Theory]
     [InlineData(Rosie)]
     [InlineData(Vending)]
@@ -161,8 +226,10 @@ public sealed class GoldfishRosieVendingTests
             """));
     }
 
-    [Fact]
-    public void Resolve_LocalFoodMachine_CreatesTappedTreasureOnlyForFood()
+    [Theory]
+    [InlineData(Activate + "\n" + Treasure)]
+    [InlineData(Activate + FoodReminder + "\n" + Treasure + TreasureReminder)]
+    public void Resolve_LocalFoodMachine_CreatesTappedTreasureOnlyForFood(string text)
     {
         var rules = LocalRules($$"""
             {
@@ -173,7 +240,7 @@ public sealed class GoldfishRosieVendingTests
               ]
             }
             """);
-        var machine = Read("Test machine", "Artifact", Activate + "\n" + Treasure, "{3}", rules);
+        var machine = Read("Test machine", "Artifact", text, "{3}", rules);
         var player = Player(machine);
         player.Mana.Float(new Mana(ManaColor.Colorless, 1));
         player.Policy.Activate();
