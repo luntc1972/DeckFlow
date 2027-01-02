@@ -1,0 +1,17 @@
+{
+  "card": "Goblin Matron",
+  "note": "Searches for a Goblin card on entry, puts it into hand, then shuffles.",
+  "rules": [
+    {
+      "line": "When this creature enters, you may search your library for a Goblin card, reveal that card, put it into your hand, then shuffle.",
+      "when": "enters",
+      "do": [
+        {
+          "action": "searchLibrary",
+          "find": { "subtypes": ["goblin"] },
+          "to": "hand"
+        }
+      ]
+    }
+  ]
+}

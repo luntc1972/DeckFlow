@@ -48,7 +48,6 @@ public sealed class GoldfishDoctorEntryTests
         Assert.Empty(Read(name, text.Replace("Whenever", "If").Replace("At the beginning", "At the end")
             .Replace("each noncreature", "each green noncreature"), type).Effects);
         Assert.Empty(Read(name, text, "Instant").Effects);
-        Assert.Null(GoldfishPlayer.ModelFor(name));
     }
 
     [Fact]

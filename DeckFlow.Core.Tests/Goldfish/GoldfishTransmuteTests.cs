@@ -32,7 +32,6 @@ public sealed class GoldfishTransmuteTests
         string name, string type, string cost, int value, string transmute)
     {
         var source = Profile(Card(name, type, $"Transmute {transmute}", cost, value)).Library[0];
-        Assert.Null(GoldfishPlayer.ModelFor(name));
         Assert.Empty(source.Rules);
         Assert.Equal(GoldfishLineStatus.Read, Assert.Single(source.Lines).Status);
         Assert.Contains("Transmutes", source.SimulationNote);

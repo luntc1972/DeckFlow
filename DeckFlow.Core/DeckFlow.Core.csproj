@@ -21,7 +21,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Goldfish/CardRules/*.json" />
-    <EmbeddedResource Include="Goldfish/NativeLinePrefixes.json" LogicalName="DeckFlow.Core.Goldfish.NativeLinePrefixes.json" />
     <EmbeddedResource Include="Commander/commander-ruleset.json" LogicalName="DeckFlow.Core.Commander.Ruleset.json" />
     <EmbeddedResource Include="CutLab/cutlab-role-exceptions.json" LogicalName="DeckFlow.Core.CutLab.RoleExceptions.json" />
     <None Update="Knowledge/Data/non-deck-card-names.txt;Knowledge/Data/non-deck-card-real-collisions.txt;Knowledge/Data/card-identity-collisions.txt"

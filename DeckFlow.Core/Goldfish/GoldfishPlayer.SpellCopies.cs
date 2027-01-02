@@ -2,13 +2,13 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
-/// <summary>Plays supported spell, magecraft, loyalty and library decisions for the Ral package.</summary>
+/// <summary>Handles spell copies, magecraft and loyalty choices.</summary>
 internal sealed partial class GoldfishPlayer
 {
 
     private int _delayedSpellCopies;
     private int _delayedCopyTurn = -1;
-    private Dictionary<Permanent, int>? _ralUsed;
+    private Dictionary<Permanent, int>? _lastLoyaltyTurn;
 
     /// <summary>Tracks delayed copies that expire at the end of this turn.</summary>
     private void ScheduleNextSpellCopy()
@@ -23,7 +23,7 @@ internal sealed partial class GoldfishPlayer
             && source.IsActive(effect) && SpellsCastThisTurn >= effect.Amount);
 
     /// <summary>Handles cast events only. Copies cannot count as new casts or consume other delayed copies.</summary>
-    private void CastRal(int id, List<PendingLoyalty>? loyalty, Permanent? modeTarget, int sweepX,
+    private void HandleSpellAndCopies(int id, List<PendingLoyalty>? loyalty, Permanent? modeTarget, int sweepX,
         GraveyardTarget? reanimation, int? playerTarget, int priorCasts, TableRemoval.Target interaction, GoldfishCard? announced)
     {
         GoldfishCard card = announced ?? Card(id);
@@ -217,7 +217,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Moves a card under the library without counting a draw.</summary>
-    private void BottomRalCard(int id)
+    private void PutOnBottom(int id)
     {
         Array.Copy(_library, 0, _library, 1, _remaining);
         _library[0] = id;
@@ -225,7 +225,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Chooses one loyalty ability per permanent each own turn.</summary>
-    private void ActivateRal()
+    private void ActivateLoyaltyAbilities()
     {
         if (!_inOwnTurn)
         {
@@ -242,7 +242,6 @@ internal sealed partial class GoldfishPlayer
             if (p.Card.LoyaltyModes.Count > 0)
             {
                 TryActivateLoyalty(p);
-                continue;
             }
         }
     }

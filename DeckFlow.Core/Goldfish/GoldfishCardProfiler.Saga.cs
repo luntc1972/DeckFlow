@@ -23,7 +23,6 @@ public static partial class GoldfishCardProfiler
         string[] raw = OracleLines(frontOracle);
         var covered = card.Lines.ToArray();
         bool valid = card.IsLand == saga.Land && card.IsSaga && card.Types.HasFlag(GoldfishCard.CardType.Enchantment)
-            && !GoldfishRuleOwnership.HasExclusiveModel(card)
             && !raw.Any(line => line.StartsWith("Read ahead", StringComparison.OrdinalIgnoreCase))
             && raw.Count(line => line.Contains(" — ", StringComparison.Ordinal)) == saga.Chapters.Select(chapter => chapter.Line).Distinct().Count();
         foreach (var chapter in saga.Chapters.DistinctBy(chapter => chapter.Line))

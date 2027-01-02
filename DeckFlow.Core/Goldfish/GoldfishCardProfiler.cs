@@ -383,7 +383,7 @@ public static partial class GoldfishCardProfiler
             }));
         }
 
-        string? simulationNote = counterNote ?? removalNote ?? GoldfishPlayer.ModelFor(fact.Name);
+        string? simulationNote = counterNote ?? removalNote;
         if (text.Contains("Transmute", StringComparison.Ordinal)
             && ReadTransmute(frontProfiledLines, profile.ManaValue) is { } transmute)
         {

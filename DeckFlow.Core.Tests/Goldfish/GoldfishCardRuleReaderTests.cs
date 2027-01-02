@@ -506,7 +506,6 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
         Assert.Equal(distinct, Assert.Single(applied.AppliedReadings));
         Assert.Equal(line, Assert.Single(card.Rules).Line);
         Assert.Equal(GoldfishLineStatus.Read, card.Lines[0].Status);
-        Assert.Null(GoldfishPlayer.ModelFor(name));
         Assert.Contains("table only", Assert.Single(GoldfishCardRules.Default.Describe(applied.Deck)));
     }
 

@@ -27,7 +27,6 @@ public sealed class GoldfishOpponentDrawTests
         Assert.Equal(new Effect(EffectKind.Deathtouch, Trigger.Continuous, 1), card.Effects[0]);
         Assert.Equal(new Effect(EffectKind.LifeGain, Trigger.CardDrawn, 2), card.Effects[1]);
         Assert.Equal(new Effect(EffectKind.TargetOpponentLifeLoss, Trigger.OpponentDrawsCard, 2), card.Effects[2]);
-        Assert.False(GoldfishRuleOwnership.HasExclusiveModel(card));
         Assert.Empty(Read(Name, Loss.Replace("2 life", "4 life")).Effects);
         Assert.Empty(Read(Clone, "Whenever an opponent draws a card, draw a card.").Effects);
         Assert.Empty(Read(Clone, Loss).Effects);

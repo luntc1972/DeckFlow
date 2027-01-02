@@ -26,7 +26,7 @@ internal sealed partial class GoldfishPlayer
     internal bool CanPayLoyalty(Permanent source, GoldfishLoyaltyMode mode) =>
         _inOwnTurn && !Driver.Finished && !source.Removed && !source.Land && source.Card.IsPlaneswalker
         && Board.Contains(source) && source.Card.LoyaltyModes.Contains(mode) && source.LoyaltyCounters + mode.Cost >= 0
-        && _ralUsed?.GetValueOrDefault(source, -1) != Driver.Turn;
+        && _lastLoyaltyTurn?.GetValueOrDefault(source, -1) != Driver.Turn;
 
     internal bool LegalLoyaltyTarget(Permanent source, GoldfishLoyaltyMode mode, Permanent? target)
     {
@@ -117,7 +117,7 @@ internal sealed partial class GoldfishPlayer
 
     internal void PayLoyalty(Permanent source, GoldfishLoyaltyMode mode)
     {
-        (_ralUsed ??= new())[source] = Driver.Turn;
+        (_lastLoyaltyTurn ??= new())[source] = Driver.Turn;
         source.LoyaltyCounters += mode.Cost;
         RecordCounterPlacement(source, Math.Max(0, mode.Cost));
         if (source.AnimatedByCounterEquipment ? GoldfishEffects.Toughness(this, source) <= 0 : source.LoyaltyCounters == 0)
@@ -175,7 +175,7 @@ internal sealed partial class GoldfishPlayer
                 {
                     int top = TopCard;
                     RemoveTop();
-                    BottomRalCard(top);
+                    PutOnBottom(top);
                 }
                 break;
             case LoyaltyAction.CopyNextInstantOrSorcery:

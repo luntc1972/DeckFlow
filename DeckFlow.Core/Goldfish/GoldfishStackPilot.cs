@@ -125,15 +125,13 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         // The restricted scheduler supports a single compiled entry multiplier or Construct rule.
         if (card is { IsCreature: true, IsPermanent: true, Types: CardType.Creature, OracleText: "", Rules.Count: 0 }
             && card.Effects is [var entryGrant]
-            && entryGrant == new Effect(EffectKind.AdditionalLegendaryOrArtifactEntry, Trigger.Continuous, 1)
-            && !GoldfishRuleOwnership.HasExclusiveModel(card))
+            && entryGrant == new Effect(EffectKind.AdditionalLegendaryOrArtifactEntry, Trigger.Continuous, 1))
         {
             return true;
         }
         if (card is { IsLegendary: true, IsCreature: true, IsPermanent: true, OracleText: "", Effects.Count: 0 })
         {
-            if (card.Types == CardType.Creature && !GoldfishRuleOwnership.HasExclusiveModel(card)
-                && GoldfishPlayer.ModelFor(card.Name) is null
+            if (card.Types == CardType.Creature
                 && card.Rules is [var entry] && entry.When == GoldfishRuleEvent.Enters
                 && entry.Spell is null && entry.Controller is null && entry.Scope is null && entry.MinimumCharge == 0
                 && entry.Actions is [var action]
@@ -141,10 +139,6 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             {
                 return true;
             }
-        }
-        if (GoldfishRuleOwnership.HasExclusiveModel(card) || GoldfishPlayer.ModelFor(card.Name) is not null)
-        {
-            return false;
         }
         if (card.PlayerHexproof != PlayerHexproofDuration.None)
         {

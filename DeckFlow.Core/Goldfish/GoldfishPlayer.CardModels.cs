@@ -2,7 +2,7 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
-/// <summary>Dispatches card-specific events alongside the general Oracle effects.</summary>
+/// <summary>Dispatches events for the abilities present in this deck.</summary>
 internal sealed partial class GoldfishPlayer
 {
     private readonly GoldfishDeckFacts _models;
@@ -16,9 +16,6 @@ internal sealed partial class GoldfishPlayer
     private int _lastLifeGainTurn = -1;
     private bool _dispatchingDraw;
     private Queue<(int Count, OpponentReactions? Reactions)>? _nestedDraws;
-
-    /// <summary>Describes specialized behavior separately from text recognized by the line parser.</summary>
-    internal static string? ModelFor(string name) => null;
 
     /// <summary>Visits opponents still in the game, using seat order for deterministic choices.</summary>
     private IEnumerable<TableGame.Seat> LiveRivals()
@@ -105,13 +102,13 @@ internal sealed partial class GoldfishPlayer
         GraveyardTarget? reanimation, int? playerTarget, int priorCasts, TableRemoval.Target interaction, GoldfishCard? announced)
     {
         var loyalty = _models.HasCastRules ? TriggerCastRules(Card(id), opponent: false) : null;
-        if (_models.HasRalModels)
+        if (_models.HasCopyOrLoyaltyEvents)
         {
-            CastRal(id, loyalty, modeTarget, sweepX, reanimation, playerTarget, priorCasts, interaction, announced);
+            HandleSpellAndCopies(id, loyalty, modeTarget, sweepX, reanimation, playerTarget, priorCasts, interaction, announced);
         }
         else if (_models.HasMagecraftRules && Card(id).IsInstantOrSorcerySpell)
         {
-            // With Ral models present, CastRal dispatches both the cast and each spell copy.
+            // The copy handler above dispatches both the cast and each spell copy.
             TriggerMagecraft();
         }
         if (_models.HasOwnSecondSpellEvents && SpellsCastThisTurn == 2)
@@ -309,9 +306,9 @@ internal sealed partial class GoldfishPlayer
         {
             ActivateLevels();
         }
-        if (_models.HasRalModels)
+        if (_models.HasCopyOrLoyaltyEvents)
         {
-            ActivateRal();
+            ActivateLoyaltyAbilities();
         }
     }
 }

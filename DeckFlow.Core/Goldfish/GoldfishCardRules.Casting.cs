@@ -20,7 +20,6 @@ public sealed partial class GoldfishCardRules
                 && first.OracleText == mode.Lines[0] && second.OracleText == mode.Lines[1]
             : frontOracle.Trim().ReplaceLineEndings("\n") == string.Join('\n', mode.Lines);
         if (!definition.Enabled || !matches || card.Types != mode.Type || !card.IsInstantOrSorcerySpell
-            || GoldfishRuleOwnership.HasExclusiveModel(card)
             || mode.Action == GoldfishSpellAction.DamageAndGainLife && printed?.ManaCost != mode.VariableCost)
         {
             if (definition.Local && definition.Enabled)

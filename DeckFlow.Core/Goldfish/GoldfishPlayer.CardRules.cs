@@ -141,7 +141,7 @@ internal sealed partial class GoldfishPlayer
                         foreach (int land in Hand.Where(i => Card(i).IsLand).Skip(1).ToArray())
                         {
                             Hand.Remove(land);
-                            BottomRalCard(land);
+                            PutOnBottom(land);
                             replaced++;
                         }
                         Draw(replaced + 1);
@@ -289,7 +289,7 @@ internal sealed partial class GoldfishPlayer
 
                         // Standalone loyalty triggers share battlefield order with native counter effects.
                         // Keep multi-action rules intact so an independent draw can survive source removal.
-                        if (!opponent && _models.HasRalModels && rule.Actions is [{ Counter: GoldfishSourceCounter.Loyalty } action])
+                        if (!opponent && _models.HasCopyOrLoyaltyEvents && rule.Actions is [{ Counter: GoldfishSourceCounter.Loyalty } action])
                         {
                             (loyalty ??= []).Add(new(source, action));
                         }

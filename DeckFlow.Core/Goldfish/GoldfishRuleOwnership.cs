@@ -1,40 +1,10 @@
-using System.Text.Json;
-
 namespace DeckFlow.Core.Goldfish;
 
-/// <summary>Distinguishes card-wide native models from abilities owned on a single Oracle line.</summary>
+/// <summary>Reserves individual Oracle lines implemented by the shared parser.</summary>
 internal static class GoldfishRuleOwnership
 {
-    // Only the embedded catalog can release whole-card ownership. Local overrides
-    // (including disabled cards) must still respect the remaining native lines.
-    private static readonly Dictionary<string, string[]> NativePrefixes = new(StringComparer.Ordinal);
-
-    internal static string PrefixDigest { get; }
-
-    static GoldfishRuleOwnership()
-    {
-        var type = typeof(GoldfishRuleOwnership);
-        using var stream = type.Assembly.GetManifestResourceStream(type, "NativeLinePrefixes.json")
-            ?? throw new InvalidDataException("Missing embedded NativeLinePrefixes.json.");
-        using var document = JsonDocument.Parse(stream);
-        foreach (var entry in document.RootElement.EnumerateObject())
-        {
-            var prefixes = entry.Value.Deserialize<string[]>();
-            if (string.IsNullOrWhiteSpace(entry.Name) || prefixes is not { Length: > 0 }
-                || prefixes.Any(string.IsNullOrWhiteSpace) || !NativePrefixes.TryAdd(entry.Name, prefixes))
-            {
-                throw new InvalidDataException($"Invalid or duplicate native reservation for '{entry.Name}' in NativeLinePrefixes.json.");
-            }
-        }
-        PrefixDigest = GoldfishCardRuleReader.Digest(document.RootElement);
-    }
-
-    internal static bool HasExclusiveModel(GoldfishCard card) => false;
-
-    // Saved readings identify lines by text, so reserve the same normalized text used by local rules.
+    // Saved readings and local rules both identify abilities by normalized text.
     internal static bool OwnsNativeLine(GoldfishCard card, string normalizedLine) =>
-        (NativePrefixes.TryGetValue(card.Name, out var prefixes)
-            && prefixes.Any(prefix => normalizedLine.StartsWith(prefix, StringComparison.Ordinal)))
-        || (card.TapsOpposingCreatures && normalizedLine == GoldfishCardProfiler.TappedEntryLine)
+        (card.TapsOpposingCreatures && normalizedLine == GoldfishCardProfiler.TappedEntryLine)
         || (card.TransmuteLineIndex is int index && GoldfishReadingReader.NormalizeLine(card.Lines[index].Text) == normalizedLine);
 }

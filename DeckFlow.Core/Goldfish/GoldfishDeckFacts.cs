@@ -48,7 +48,7 @@ internal sealed class GoldfishDeckFacts
             .Select(card => card.Name)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-        HasRalModels = HasCounterCastEvents || HasCopyActivations || Cards.Any(c => c.ReturnedPlaneswalker is not null || c.Storm is not null || c.LoyaltyModes.Count > 0
+        HasCopyOrLoyaltyEvents = HasCounterCastEvents || HasCopyActivations || Cards.Any(c => c.ReturnedPlaneswalker is not null || c.Storm is not null || c.LoyaltyModes.Count > 0
             || c.Rules.Any(rule => rule.Actions.Any(action => action.Action == GoldfishOperation.CopyNextSpell)));
         HasFlashback = Cards.Any(card => card.FlashbackCost is not null);
         HasHandExchange = Cards.Any(card => card.Rules.Any(rule => rule.Actions is [{ Action: GoldfishOperation.ExchangeHand }]));
@@ -221,7 +221,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasLevels { get; }
     internal bool HasHandGrant { get; }
     internal bool HasCounterStorage { get; }
-    internal bool HasRalModels { get; }
+    internal bool HasCopyOrLoyaltyEvents { get; }
     internal bool HasFlashback { get; }
     internal bool HasHandExchange { get; }
     internal bool HasVariableSweeps { get; }

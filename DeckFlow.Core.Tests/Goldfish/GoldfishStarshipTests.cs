@@ -38,7 +38,6 @@ public sealed class GoldfishStarshipTests
         Assert.Empty(Read(name, text, disabled, ship: true).Effects);
         Assert.Empty(Read(name, text.Replace("When", "If"), ship: true).Effects);
         Assert.Empty(Read(name, text).Effects);
-        Assert.Null(GoldfishPlayer.ModelFor(name));
     }
 
     [Theory]

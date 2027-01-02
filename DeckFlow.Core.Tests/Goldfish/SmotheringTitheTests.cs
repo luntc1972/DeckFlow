@@ -25,7 +25,6 @@ public sealed class SmotheringTitheTests
         Assert.True(card.PrintedAbilitiesBound);
         Assert.Equal(GoldfishCardStatus.Full, card.ReadingStatus);
         Assert.Equal(2, Assert.Single(card.Effects).Amount);
-        Assert.Null(GoldfishPlayer.ModelFor(Name));
         var disabled = GoldfishMerchantTests.LocalRules("""{"card":"Smothering Tithe","enabled":false}""");
         Assert.Empty(Read(Name, Line, disabled).Effects);
         Assert.Empty(Read(Name, One, GoldfishCardRules.Default).Effects);

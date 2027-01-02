@@ -260,7 +260,7 @@ internal sealed partial class GoldfishPlayer
         _cards = facts.Cards;
         _hasCommanderEvents = facts.HasCommanderEvents;
         _hasFirstChargeEvents = facts.HasFirstChargeEvents;
-        if (facts.HasPlayableExile || facts.HasRalModels)
+        if (facts.HasPlayableExile || facts.HasCopyOrLoyaltyEvents)
         {
             _playableExile = new();
         }
@@ -1733,9 +1733,9 @@ internal sealed partial class GoldfishPlayer
             pilot.BeforeStationCrewLeaves(this, permanent);
             pilot.BeforePaymentSourceLeaves(this, permanent);
         }
-        if (_models.HasRalModels)
+        if (_models.HasCopyOrLoyaltyEvents)
         {
-            _ralUsed?.Remove(permanent);
+            _lastLoyaltyTurn?.Remove(permanent);
         }
         if (_models.HasCounterStorage && permanent.Creature && permanent.CounterCount > 0)
         {

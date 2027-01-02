@@ -53,7 +53,6 @@ public sealed class GoldfishCounselCostTests
         {
             Assert.Null(card.Search);
             Assert.Null(card.SpellMode);
-            Assert.Null(GoldfishPlayer.ModelFor(card.Name));
         }
     }
 

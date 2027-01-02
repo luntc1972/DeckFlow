@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using DeckFlow.Core.Goldfish;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 
@@ -10,17 +9,14 @@ namespace DeckFlow.Core.Tests.Goldfish;
 public sealed class GoldfishNativePrefixTests
 {
     [Fact]
-    public void EmbeddedPrefixes_AfterLoyaltyMigration_NoNativeReservationsRemain()
+    public void Assembly_CardRuleResources_OmitsNativeReservations()
     {
-        using var stream = typeof(GoldfishCardRules).Assembly.GetManifestResourceStream("DeckFlow.Core.Goldfish.NativeLinePrefixes.json");
-        Assert.NotNull(stream);
-        using var document = JsonDocument.Parse(stream);
-        var cards = document.RootElement.EnumerateObject().ToArray();
-        Assert.Empty(cards);
+        Assert.DoesNotContain("DeckFlow.Core.Goldfish.NativeLinePrefixes.json",
+            typeof(GoldfishCardRules).Assembly.GetManifestResourceNames());
     }
 
     [Fact]
-    public void DefaultHash_IncludesNativeReservationsAlongsideCardDocuments()
+    public void DefaultHash_OnlyCardDocuments_DeterminesHash()
     {
         var assembly = typeof(GoldfishCardRules).Assembly;
         const string folder = "DeckFlow.Core.Goldfish.CardRules.";
@@ -39,10 +35,7 @@ public sealed class GoldfishNativePrefixTests
             cards.Add(key, definition.Digest);
         }
 
-        using var prefixes = assembly.GetManifestResourceStream("DeckFlow.Core.Goldfish.NativeLinePrefixes.json")!;
-        using var document = JsonDocument.Parse(prefixes);
-        string prefixDigest = GoldfishCardRuleReader.Digest(document.RootElement);
-        string expected = prefixDigest + string.Concat(cards.Values);
+        string expected = string.Concat(cards.Values);
         Assert.Equal(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(expected))), GoldfishCardRules.Default.Hash);
     }
 
@@ -55,6 +48,5 @@ public sealed class GoldfishNativePrefixTests
     public void OwnsNativeLine_PreviousReservation_NowOwnedByLoyaltyRules(string card, string line)
     {
         Assert.False(GoldfishRuleOwnership.OwnsNativeLine(Blank with { Name = card }, line));
-        Assert.False(GoldfishRuleOwnership.HasExclusiveModel(Blank with { Name = card }));
     }
 }

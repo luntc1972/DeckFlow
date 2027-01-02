@@ -36,7 +36,7 @@ tool swap-test --deck deck.txt --swap "Island > Swamp" --card-rules ./rules
 
 Choose a legal swap for your deck. For a table, give goldfish four `--deck` arguments. The command loads one snapshot for all players and swap variants. Edit the file and run the command again to change behavior. Omit the folder to restore embedded defaults. No publication step is required.
 
-The pilot chooses to search. Both types must match the same card. An artifact that is not a creature and a nonartifact creature both stay in the library. With no match, the search still shuffles. See [the regression test](../DeckFlow.Core.Tests/Goldfish/GoldfishCardRuleAuthorTests.cs) for the same-build check.
+The pilot chooses to search. Both types must match the same card. See [card filters](#card-filters) to search by subtype or supertype. An artifact that is not a creature and a nonartifact creature both stay in the library. With no match, the search still shuffles. See [the regression test](../DeckFlow.Core.Tests/Goldfish/GoldfishCardRuleAuthorTests.cs) for the same-build check.
 
 ## Which lines qualify?
 
@@ -909,6 +909,8 @@ Each rule contains a printed `line`, a `when` event and an ordered `do` array. T
 | `manaAbility` | `tapArtifactsForMana` | One action. Set `subtype` to `food`, `clue` or `blood` and `count` to the number of artifacts tapped for one mana of any color. |
 | `continuous` | `addPowerPerArtifact` | Supply `count` from 1 to 100. The source gains that much power per artifact you control while it is a creature. |
 | `continuous` | `grantIndestructible` | `to` is a filter object selecting protected permanents you control. Use `excludeSource: true` for “other”. |
+
+### Card filters
 
 Filters combine supplied conditions. `types` supports artifact, creature, instant, land, sorcery and spacecraft. `supertypes` supports basic and legendary. `subtypes` accepts individual printed subtype words such as `goblin` or `assembly-worker`, matched without regard to case. Rule details flag local search and look subtypes absent from the starting library. For `battlefieldTapped`, include the land type or a known land subtype (Plains, Island, Swamp, Mountain, Forest or Planet) in every alternative. Use `anyOf` with an array of filters for alternatives. Only permanent recipients accept `tapped` and `excludeSource`. See [Genesis Device](../DeckFlow.Core/Goldfish/CardRules/genesis-device.json) for a basic land **or** a Planet.
 

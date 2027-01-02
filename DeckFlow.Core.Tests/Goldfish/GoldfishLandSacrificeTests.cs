@@ -31,7 +31,6 @@ public sealed class GoldfishLandSacrificeTests
         var off = Read(name, line, disabled);
         Assert.Null(off.LandActivation);
         Assert.Empty(off.Effects);
-        Assert.Null(GoldfishPlayer.ModelFor(name));
     }
 
     [Theory]

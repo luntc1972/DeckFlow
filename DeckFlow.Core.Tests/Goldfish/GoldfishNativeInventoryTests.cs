@@ -1,9 +1,10 @@
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using DeckFlow.Core.Goldfish;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
-/// <summary>Tracks explicit card dispatch while native behavior moves into definitions.</summary>
+/// <summary>Rejects new card-specific dispatch, including references to bundled card faces.</summary>
 public sealed class GoldfishNativeInventoryTests
 {
     [Theory]
@@ -46,110 +47,48 @@ public sealed class GoldfishNativeInventoryTests
     }
 
     [Fact]
-    public void HasAnchor_OnlyConstantDeclarationRemains_Fails()
+    public void Inventory_ProductionCardReferences_NoExceptions()
     {
-        Assert.False(HasAnchor(["private const string Blink = \"Blink text.\";"], "Blink"));
-        Assert.True(HasAnchor(["if (card.OracleText == Blink)"], "Blink"));
-    }
-
-    [Fact]
-    public void HasAnchor_RepeatedBranch_RequiresExactLineCount()
-    {
-        const string check = "if (card.OracleText == Blink)";
-        Assert.True(HasAnchor([check, check], "2x Blink"));
-        Assert.False(HasAnchor([check], "2x Blink"));
-        Assert.False(HasAnchor([check, check], "Blink"));
-    }
-
-    [Fact]
-    public void Inventory_ProductionCardReferences_MatchesReviewedBaseline()
-    {
-        string testFolder = TestFolder();
-        string repo = Path.GetFullPath(Path.Combine(testFolder, "..", ".."));
+        string repo = Path.GetFullPath(Path.Combine(TestFolder(), "..", ".."));
         string root = Path.Combine(repo, "DeckFlow.Core", "Goldfish");
         string inventory = Path.Combine(repo, "docs", "goldfish-native-inventory.tsv");
-        var anchors = new Dictionary<string, List<string>>();
-        var expected = new Dictionary<(string Source, string Card), int>();
-        string[] categories = ["activation", "combo", "continuous", "land", "mana", "ownership", "policy",
-            "profile", "replacement", "resolution", "response", "targeting", "trigger"];
-        var decisions = new HashSet<(string Source, string Card, string Behavior)>();
+        Assert.Equal("card\tcategory\tbehavior\tsource\tmechanic\ttest\tstatus\tfileLiterals\tanchor",
+            Assert.Single(File.ReadLines(inventory)));
+
+        // Include lower-cased comparisons, individual faces and lookups through aliases.
         var cards = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        // The count covers the file, including repeated branches for the same ability.
-        using var lines = File.ReadLines(inventory).GetEnumerator();
-        Assert.True(lines.MoveNext());
-        Assert.Equal("card\tcategory\tbehavior\tsource\tmechanic\ttest\tstatus\tfileLiterals\tanchor", lines.Current);
-        while (lines.MoveNext())
+        var assembly = typeof(GoldfishCardRules).Assembly;
+        const string folder = "DeckFlow.Core.Goldfish.CardRules.";
+        foreach (string path in assembly.GetManifestResourceNames().Where(path => path.StartsWith(folder, StringComparison.Ordinal)))
         {
-            string[] fields = lines.Current.Split('\t');
-            Assert.Equal(9, fields.Length);
-            Assert.DoesNotContain(fields, string.IsNullOrWhiteSpace);
-            var key = (Source: fields[3], Card: fields[0]);
-            Assert.True(decisions.Add((key.Source, key.Card, fields[2])), lines.Current);
-            Assert.True(File.Exists(Path.Combine(root, key.Source)), key.Source);
-            Assert.True(fields[5] == "missing" || File.Exists(Path.Combine(testFolder, fields[5])), fields[5]);
-            Assert.Contains(fields[1], categories);
-            Assert.Equal("open", fields[6]);
-            cards.Add(key.Card);
-            if (fields[8] != "-")
+            using var stream = assembly.GetManifestResourceStream(path)!;
+            var definition = new GoldfishCardRuleReader(path, []).Read(stream, local: false)!;
+            if (definition.Card is { Length: > 0 } name && definition.LandText is null
+                && definition.ComboPolicy is null && definition.StackAbilities is null)
             {
-                if (!anchors.TryGetValue(key.Source, out var snippets))
-                {
-                    anchors.Add(key.Source, snippets = []);
-                }
-                snippets.Add(fields[8]);
+                cards.Add(name);
+                cards.UnionWith(name.Split(" // ", StringSplitOptions.None));
             }
-            if (fields[7] == "-")
-            {
-                Assert.True(expected.ContainsKey(key), lines.Current);
-                continue;
-            }
-            Assert.True(int.TryParse(fields[7], out int count) && count >= 0, lines.Current);
-            Assert.True(count != 0 || fields[8] != "-", lines.Current);
-            Assert.True(expected.TryAdd(key, count), lines.Current);
         }
+        Assert.NotEmpty(cards);
 
-        var actual = new Dictionary<(string Source, string Card), int>();
+        var found = new List<string>();
         foreach (string file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
         {
-            string source = Path.GetRelativePath(root, file).Replace('\\', '/');
-            var snippets = anchors.GetValueOrDefault(source) ?? [];
-            string[] code = File.ReadAllLines(file).Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)).ToArray();
-            foreach (string snippet in snippets)
+            int number = 0;
+            foreach (string line in File.ReadLines(file))
             {
-                Assert.True(HasAnchor(code, snippet), $"{source} has a different number of matching lines for {snippet}");
-            }
-            foreach (string line in code)
-            {
+                number++;
                 foreach (string card in FindReferences(line, cards))
                 {
-                    var key = (source, card);
-                    actual[key] = actual.GetValueOrDefault(key) + 1;
+                    found.Add($"{Path.GetRelativePath(root, file)}:{number} — {card}");
                 }
             }
         }
-
-        var differences = expected.Keys.Union(actual.Keys)
-            .Where(key => expected.GetValueOrDefault(key) != actual.GetValueOrDefault(key))
-            .Select(key => $"{key.Source} — {key.Card} expected {expected.GetValueOrDefault(key)}, found {actual.GetValueOrDefault(key)}").ToArray();
-        Assert.True(differences.Length == 0, string.Join(Environment.NewLine, differences));
+        Assert.True(found.Count == 0, string.Join(Environment.NewLine, found));
     }
 
     private static string TestFolder([CallerFilePath] string file = "") => Path.GetDirectoryName(file)!;
-
-    private static bool HasAnchor(IEnumerable<string> code, string snippet)
-    {
-        int expected = 1;
-        int separator = snippet.IndexOf("x ", StringComparison.Ordinal);
-        if (separator > 0 && int.TryParse(snippet.AsSpan(0, separator), out int count))
-        {
-            expected = count;
-            snippet = snippet[(separator + 2)..];
-        }
-
-        return expected > 0 && snippet.Length > 0 && code.Count(line => !line.Contains("const string ", StringComparison.Ordinal)
-            && line.Contains(snippet, StringComparison.Ordinal)) == expected;
-    }
 
     private static readonly Regex Literal = new("\"([^\"\\\\]+)\"");
 

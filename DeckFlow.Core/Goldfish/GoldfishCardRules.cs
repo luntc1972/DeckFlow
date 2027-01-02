@@ -48,7 +48,7 @@ public sealed partial class GoldfishCardRules
         var ordered = cards.Values.OrderBy(d => d.Card, StringComparer.Ordinal).ToArray();
         LocalCardNames = Array.AsReadOnly(ordered.Where(d => d.Local).Select(d => d.Card).ToArray());
         // Unnamed documents sort before named ones. Use the matching text to order multiple templates.
-        string digests = GoldfishRuleOwnership.PrefixDigest + comboPolicy.Digest + stackAbilities.Digest
+        string digests = comboPolicy.Digest + stackAbilities.Digest
             + string.Concat(fetchTemplates.Values.OrderBy(d => d.LandText, StringComparer.Ordinal).Select(d => d.Digest))
             + string.Concat(ordered.Select(d => d.Digest));
         Hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(digests)));
@@ -84,7 +84,7 @@ public sealed partial class GoldfishCardRules
         {
             return card;
         }
-        if (rule.Card == card.Name && !GoldfishRuleOwnership.HasExclusiveModel(card) && coin.Bind(raw, card) is { } bound)
+        if (rule.Card == card.Name && coin.Bind(raw, card) is { } bound)
         {
             return bound with { IsModelled = true, SimulationNote = rule.Note };
         }
@@ -101,7 +101,7 @@ public sealed partial class GoldfishCardRules
         {
             return card;
         }
-        if (rule.Card == card.Name && !GoldfishRuleOwnership.HasExclusiveModel(card)
+        if (rule.Card == card.Name
             && transform.Bind(raw, card) is { } bound)
         {
             return bound with { SimulationNote = rule.Note, IsModelled = true };
@@ -115,7 +115,7 @@ public sealed partial class GoldfishCardRules
 
     internal GoldfishUntapLoop? UntapLoop(GoldfishCard card) =>
         _cards.TryGetValue(card.Name, out var d) && d.Card == card.Name && d.Enabled
-            && d.UntapLoop is { } loop && loop.Matches(card) && !GoldfishRuleOwnership.HasExclusiveModel(card) ? loop : null;
+            && d.UntapLoop is { } loop && loop.Matches(card) ? loop : null;
 
     internal GoldfishComboPolicy ComboPolicy => _comboPolicy.ComboPolicy!;
 
@@ -617,11 +617,11 @@ public sealed partial class GoldfishCardRules
 
         // Untyped fixture spells may rely on the bundled identity. Printed and local cards need a spell type.
         bool placeholder = sparse && !definition.Local && !card.IsPermanent && !card.IsLand && card.Types == default;
-        if ((!card.IsInstantOrSorcerySpell && !placeholder) || GoldfishRuleOwnership.HasExclusiveModel(card))
+        if (!card.IsInstantOrSorcerySpell && !placeholder)
         {
             if (definition.Local)
             {
-                throw new InvalidDataException($"{definition.Path} ritual — {card.Name} requires an instant or sorcery without a native model.");
+                throw new InvalidDataException($"{definition.Path} ritual — {card.Name} requires an instant or sorcery.");
             }
             return card;
         }
@@ -647,7 +647,7 @@ public sealed partial class GoldfishCardRules
                 && covered.Take(frontCount).Count(item => item.Text == line) == 1 ? index : -1;
         }
 
-        bool compatible = !card.IsLand && card.IsPermanent && !GoldfishRuleOwnership.HasExclusiveModel(card)
+        bool compatible = !card.IsLand && card.IsPermanent
             && card.PermanentMana.Amount == 0 && card.SacrificeMana.Amount == 0;
         int index = IndexOf(ability.Line);
         int alternative = IndexOf("{T}: Add {C}.");
@@ -994,7 +994,7 @@ public sealed partial class GoldfishCardRules
         {
             return card;
         }
-        if (!GoldfishRuleOwnership.HasExclusiveModel(card) && transform.Bind(raw, card) is { } bound)
+        if (transform.Bind(raw, card) is { } bound)
         {
             return bound with { SimulationNote = d.Note };
         }
@@ -1027,7 +1027,7 @@ public sealed partial class GoldfishCardRules
         }
         if (definition.Enabled && definition.UntapLoop is { } loop)
         {
-            if (!loop.Matches(card) || GoldfishRuleOwnership.HasExclusiveModel(card))
+            if (!loop.Matches(card))
             {
                 if (definition.Local)
                 {
@@ -1067,7 +1067,7 @@ public sealed partial class GoldfishCardRules
         }
         if (definition.Enabled && definition.SpellResponse is { } response)
         {
-            if (!response.Matches(card, frontCount, frontOracle) || GoldfishRuleOwnership.HasExclusiveModel(card))
+            if (!response.Matches(card, frontCount, frontOracle))
             {
                 if (definition.Local)
                 {
@@ -1105,7 +1105,7 @@ public sealed partial class GoldfishCardRules
         }
         if (definition.Enabled && definition.Storm is { } storm)
         {
-            if (frontCount != 2 || !storm.Matches(card, frontOracle) || GoldfishRuleOwnership.HasExclusiveModel(card))
+            if (frontCount != 2 || !storm.Matches(card, frontOracle))
             {
                 if (definition.Local)
                 {
@@ -1132,7 +1132,7 @@ public sealed partial class GoldfishCardRules
         }
         if (definition.Enabled && definition.SubtypeSweep is { } group)
         {
-            if (frontCount != 3 || !group.Matches(card, frontOracle) || GoldfishRuleOwnership.HasExclusiveModel(card))
+            if (frontCount != 3 || !group.Matches(card, frontOracle))
             {
                 if (definition.Local)
                 {
@@ -1161,7 +1161,7 @@ public sealed partial class GoldfishCardRules
         }
         if (definition.Enabled && definition.VariableSweep is { } sweep)
         {
-            if (frontCount != 2 || !sweep.Matches(card, frontOracle) || GoldfishRuleOwnership.HasExclusiveModel(card))
+            if (frontCount != 2 || !sweep.Matches(card, frontOracle))
             {
                 if (definition.Local)
                 {
@@ -1189,7 +1189,7 @@ public sealed partial class GoldfishCardRules
         }
         if (definition.Enabled && definition.CounterDamage is { } outlet)
         {
-            if (!outlet.Matches(card, printedCost, out bool canGrow) || GoldfishRuleOwnership.HasExclusiveModel(card))
+            if (!outlet.Matches(card, printedCost, out bool canGrow))
             {
                 if (definition.Local)
                 {
@@ -1221,7 +1221,7 @@ public sealed partial class GoldfishCardRules
         if (definition.Enabled && definition.Reanimation is { } reanimation)
         {
             if (card.Types != reanimation.Type || frontOracle.Trim().ReplaceLineEndings("\n") != reanimation.Text
-                || GoldfishRuleOwnership.HasExclusiveModel(card) || card.Effects.Count != 0 || card.Search is not null)
+                || card.Effects.Count != 0 || card.Search is not null)
             {
                 if (definition.Local)
                 {
@@ -1257,7 +1257,7 @@ public sealed partial class GoldfishCardRules
         {
             if (!card.IsInstantOrSorcerySpell || !card.Types.HasFlag(mode.Type)
                 || frontOracle.Trim().ReplaceLineEndings("\n") != string.Join('\n', mode.Lines)
-                || GoldfishRuleOwnership.HasExclusiveModel(card) || card.Effects.Count != 0 || card.Search is not null)
+                || card.Effects.Count != 0 || card.Search is not null)
             {
                 if (definition.Local)
                 {
@@ -1329,8 +1329,7 @@ public sealed partial class GoldfishCardRules
         {
             if (card.IsLand || !card.IsPermanent || !card.Types.HasFlag(GoldfishCard.CardType.Artifact)
                 || (definition.ChargeMana && card.IsCreature)
-                || card.ConditionalMana != GoldfishCard.ManaCondition.None || card.SacrificeMana.Amount != 0
-                || GoldfishRuleOwnership.HasExclusiveModel(card))
+                || card.ConditionalMana != GoldfishCard.ManaCondition.None || card.SacrificeMana.Amount != 0)
             {
                 if (definition.Local)
                 {
@@ -1344,7 +1343,7 @@ public sealed partial class GoldfishCardRules
 
         if (definition.Clause is not null)
         {
-            if (definition.Local && (card.ClauseLine is not int bound || GoldfishRuleOwnership.HasExclusiveModel(card)
+            if (definition.Local && (card.ClauseLine is not int bound
                 || GoldfishRuleOwnership.OwnsNativeLine(card, GoldfishReadingReader.NormalizeLine(card.Lines[bound].Text))))
             {
                 throw new InvalidDataException($"{definition.Path} clause — {card.Name} requires a unique unclaimed instruction with matching timing.");
@@ -1357,7 +1356,7 @@ public sealed partial class GoldfishCardRules
 
         if (definition.PrintedAbilities is { } declared)
         {
-            if (definition.Local && (!card.PrintedAbilitiesBound || GoldfishRuleOwnership.HasExclusiveModel(card)
+            if (definition.Local && (!card.PrintedAbilitiesBound
                 || declared.Any(ability => GoldfishRuleOwnership.OwnsNativeLine(card, ability.Line))))
             {
                 throw new InvalidDataException($"{definition.Path} abilities — {card.Name} requires unique, unclaimed front lines with matching source types.");
@@ -1456,7 +1455,7 @@ public sealed partial class GoldfishCardRules
                 }
                 index = i;
             }
-            return card.IsLand && !GoldfishRuleOwnership.HasExclusiveModel(card) ? index : -1;
+            return card.IsLand ? index : -1;
         }
 
         GoldfishCard CoverLandLine(int index)
@@ -1505,7 +1504,7 @@ public sealed partial class GoldfishCardRules
             {
                 int[] matching = Enumerable.Range(0, raw.Length)
                     .Where(i => candidate.MatchesLine(raw[i])).ToArray();
-                if (card.IsPlaneswalker && !card.IsLand && !GoldfishRuleOwnership.HasExclusiveModel(card)
+                if (card.IsPlaneswalker && !card.IsLand
                     && matching is [int index] && index < frontCount
                     && GoldfishCardProfiler.RuleLine(raw[index]) == GoldfishCardProfiler.RuleLine(lines[index].Text)
                     && lines[index].Status == GoldfishLineStatus.Unread && !card.EffectLineIndexes.Contains(index))
@@ -1538,7 +1537,7 @@ public sealed partial class GoldfishCardRules
                 && (card.Types & activated.RequiredTypes) == activated.RequiredTypes
                 && lines[index].Status == GoldfishLineStatus.Unread
                 && (baseline is null || baseline[index].Status == GoldfishLineStatus.Unread)
-                && !card.EffectLineIndexes.Contains(index) && !GoldfishRuleOwnership.HasExclusiveModel(card)
+                && !card.EffectLineIndexes.Contains(index)
                 && !GoldfishRuleOwnership.OwnsNativeLine(card, activated.Line))
             {
                 card = card with
@@ -1668,10 +1667,6 @@ public sealed partial class GoldfishCardRules
             if (_scalingTemplates.Kind(card.Name, rule.Line) is { } expected && rule.Actions[0].Token != expected)
             {
                 throw Invalid("action does not match the printed scaling token");
-            }
-            if (GoldfishRuleOwnership.HasExclusiveModel(card))
-            {
-                throw Invalid("existing native model owns this card");
             }
             if (GoldfishRuleOwnership.OwnsNativeLine(card, rule.Line))
             {

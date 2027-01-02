@@ -54,7 +54,6 @@ public sealed class GoldfishDoctorSupportTests
         {
             Assert.Equal(GoldfishLineStatus.PartlyRead, printed.Lines[0].Status);
         }
-        Assert.Null(GoldfishPlayer.ModelFor(name));
         var disabled = LocalRules(JsonSerializer.Serialize(new { card = name, enabled = false }));
         foreach (var unbound in new[] { Read(name, text, type, cost, disabled), Read(name, "No printed abilities.", type, cost) })
         {
