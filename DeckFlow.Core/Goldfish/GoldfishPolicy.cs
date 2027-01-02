@@ -685,7 +685,7 @@ internal sealed partial class GoldfishPolicy
 
     /// <summary>Checks whether the card is eligible for normal spell selection.</summary>
     private bool CanConsider(int id, GoldfishCard card) =>
-        !card.IsLand && Driver.Life > LifeLoss(_player, id) && _player.RitualForecast(card).Amount == 0
+        !card.IsLand && Driver.Life > LifeLoss(_player, id) && !card.IsRitual
         && Driver.CanPlay(card) && _player.TrySelectSpellTarget(card, out _)
         && (Driver is not TableGame.Seat { Game.StackPilot.UseCardModels: true } || !_player.WouldOverdrawOnLegendaryCast(card))
         && !card.CombatResponse

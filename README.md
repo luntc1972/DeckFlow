@@ -254,7 +254,7 @@ After combat, the table pilot saves surplus Food once it has recovered its start
 
 When deciding whether to pay life for cards, the pilot accounts for pending draws, direct life losses and opposing draw triggers. A second-card trigger counts only if the planned draws cross the second draw of the turn.
 
-[Ritual planning](docs/goldfish-card-rules.md#rituals-and-additional-casting-costs) reserves separate creatures for Culling the Weak and Diabolic Intent. A creature token created by the first sacrifice can pay the second.
+[Ritual planning](docs/goldfish-card-rules.md#rituals-and-additional-casting-costs) reserves separate creatures for Culling the Weak and Diabolic Intent. A creature token created by the first sacrifice can pay the second. The pilot leaves Songs of the Damned in hand when the graveyard has no creatures.
 
 [Additional costs and split spells](docs/goldfish-card-rules.md#additional-costs-and-split-spells) cover Diabolic Intent, Beseech the Mirror without bargain, March of Wretched Sorrow without exiling cards and the Revenge half of Revival // Revenge.
 

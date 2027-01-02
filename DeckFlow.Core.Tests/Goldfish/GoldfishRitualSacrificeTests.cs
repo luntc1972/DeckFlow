@@ -105,6 +105,30 @@ public sealed class GoldfishRitualSacrificeTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void CastNext_EmptyGraveyardRitual_UsesOtherRitualToFundCreature(bool stack)
+    {
+        var songs = Read("Songs of the Damned", "Instant", "Add {B} for each creature card in your graveyard.", "{B}", 1);
+        var dark = Read("Dark Ritual", "Instant", "Add {B}{B}{B}.", "{B}", 1);
+        var payoff = Read("Test Payoff", "Creature — Beast", "", "{3}{B}{R}", 5) with { Power = 5, Toughness = 5 };
+        var mountain = Land with { Name = "Mountain", LandMana = new Mana(ManaColor.Red, 1), LandTypes = ManaColor.Red };
+        Run(stack, [dark, payoff, Swamp, mountain], player =>
+        {
+            player.Hand.Remove(3);
+            player.Hand.AddRange([4, 5]);
+            player.EnterLand(6);
+            player.EnterLand(7);
+
+            Assert.Equal(GoldfishCastResult.Progress, player.Policy.CastNext());
+
+            Assert.Equal(2, player.SpellsCastThisTurn);
+            Assert.Equal(1, Assert.Single(player.Hand));
+            Assert.Contains(player.Board, piece => piece.Card == payoff);
+        }, tutor: songs);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void CastNext_CullingWouldStrandTutor_UsesAlternativeRitual(bool stack)
     {
         var ritual = Read("Dark Ritual", "Instant", "Add {B}{B}{B}.", "{B}", 1);
