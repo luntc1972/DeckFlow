@@ -193,6 +193,117 @@ public sealed class GoldfishEntersOrAttacksTests
         Assert.Null(((GoldfishGame)player.Driver).StackStopReason);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TableAttack_ExistingListenerResolvesBeforeRevealOrAfterNestedSpell(bool revealFirst)
+    {
+        var crew = ProfileCreature("Crew", "When this creature enters, draw a card.");
+        var spock = ProfileCreature("Commander Spock", SpockText);
+        var pilot = new GoldfishStackPilot
+        {
+            UseCardModels = true,
+            TriggerRank = frame => revealFirst ? -frame.Id : frame.Id,
+        };
+        TableAttack(spock, [crew, Land, Land], pilot, (player, commander) =>
+        {
+            player.Board.Add(new GoldfishPlayer.Permanent(player.Card(2), 2, -1, false, true, 2));
+            player.Driver.Attack([commander]);
+
+            Assert.Equal(1, commander.PowerCounters);
+            if (revealFirst)
+            {
+                Assert.Contains(player.Board, p => p.Id == 9);
+                Assert.Equal(10, Assert.Single(player.Hand));
+            }
+            else
+            {
+                // The first reveal puts the crew on the bottom before the commander reveals a land.
+                Assert.DoesNotContain(player.Board, p => p.Id == 9);
+                Assert.Empty(player.Hand);
+                Assert.Contains(player.Board, p => p.Id == 10 && p.Tapped);
+            }
+            Assert.Contains(player.Board, p => p.Id == 11 && p.Tapped);
+        }, Janice);
+    }
+
+    [Fact]
+    public void TableAttack_RevealedListenerMissesBothAttackDeclarations()
+    {
+        var spock = ProfileCreature("Commander Spock", SpockText);
+        var pilot = new GoldfishStackPilot { UseCardModels = true, RecordTrace = true };
+        TableAttack(spock, [Janice, Land, Land], pilot, (player, commander) =>
+        {
+            var partner = new GoldfishPlayer.Permanent(player.Card(1), 1, -1, false, false, 2);
+            player.Board.Add(partner);
+            player.Driver.Attack([commander, partner]);
+
+            Assert.True(commander.Tapped);
+            Assert.True(partner.Tapped);
+            Assert.Contains(player.Board, p => p.Id == 9);
+            Assert.Equal(0, commander.PowerCounters);
+            Assert.Equal(0, partner.PowerCounters);
+            Assert.Single(pilot.Trace, line => line.StartsWith("Trigger ") && line.Contains("source=0 "));
+        });
+    }
+
+    [Fact]
+    public void TableAttack_SearchWaitsForPriorityAndSurvivesSourceRemoval()
+    {
+        var kirk = ProfileCreature("Captain Kirk, Boldly Going", KirkText);
+        GoldfishPlayer? owner = null;
+        bool responded = false;
+        GoldfishStackPilot pilot = null!;
+        pilot = new GoldfishStackPilot
+        {
+            UseCardModels = true,
+            BeforePriority = _ =>
+            {
+                if (responded || owner is null || pilot.CurrentStep != GoldfishStackPilot.TurnStep.DeclareAttackers || pilot.Depth == 0)
+                {
+                    return;
+                }
+                responded = true;
+                Assert.Empty(owner.Hand);
+                owner.RemoveFromBoard(Assert.Single(owner.Board, p => p.Id == 0));
+            },
+        };
+        TableAttack(kirk, [Land, Land], pilot, (player, captain) =>
+        {
+            owner = player;
+            player.Driver.Attack([captain]);
+            Assert.True(responded);
+            Assert.True(captain.Removed);
+            Assert.Equal(9, Assert.Single(player.Hand));
+        });
+    }
+
+    private static void TableAttack(GoldfishCard commander, GoldfishCard[] top, GoldfishStackPilot pilot,
+        Action<GoldfishPlayer, GoldfishPlayer.Permanent> check, GoldfishCard? opening = null)
+    {
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([commander, ProfileCreature("Partner", "Haste")], [opening ?? Blank, .. Enumerable.Repeat(Blank, 6), .. top]);
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepDeckOrder = true, KeepOpeningHand = true }, stackPilot: pilot);
+        bool ran = false;
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            var player = active.Player;
+            player.Hand.Clear();
+            AddLands(player, ["Plains", "Island", "Mountain"]);
+            var source = new GoldfishPlayer.Permanent(player.Card(0), 0, -1, false, false, commander.Power);
+            player.Board.Add(source);
+            check(player, source);
+            ran = true;
+        });
+        Assert.True(ran);
+        Assert.Null(pilot.StopReason);
+    }
+
     private static GoldfishPlayer SoloPlayer(GoldfishCard[] top, GoldfishCard? opening = null, GoldfishCard? commander = null)
     {
         var first = commander ?? ProfileCreature("Commander Spock", SpockText);

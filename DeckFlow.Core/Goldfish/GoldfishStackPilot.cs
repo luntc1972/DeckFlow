@@ -1148,6 +1148,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     internal bool PassPriority(TurnStep step)
     {
         RequireActiveAction();
+        // Directly scheduled combat also owns the priority loop. A spell cast by
+        // a resolving trigger must join that loop, even outside AdvanceTurnAction.
+        bool advancing = _advancing;
+        _advancing = true;
         _lastStep = step;
         CurrentStep = step;
         try
@@ -1176,6 +1180,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         finally
         {
             CurrentStep = null;
+            _advancing = advancing;
         }
     }
 

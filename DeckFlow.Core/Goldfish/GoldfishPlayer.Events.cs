@@ -396,14 +396,15 @@ internal sealed partial class GoldfishPlayer
             TriggerTransformation(creature, GoldfishStackPilot.ModelAbility.AttackTransform);
         }
         GoldfishEffects.Apply(this, creature.Card, Trigger.SelfAttack, creature, defendingSeat: defendingSeat);
-        if (solo is null)
+        var queue = Driver is TableGame.Seat { Game.StackPilot.UseCardModels: true } ? _triggers : solo;
+        if (queue is null)
         {
             Policy.Search.Resolve(creature.Card, Trigger.SelfAttack, creature.Charge);
         }
         else if (creature.Card.Search is { } tutor && GoldfishEffects.Matches(tutor.Trigger, Trigger.SelfAttack)
             && tutor.MinimumCharge <= creature.Charge)
         {
-            solo.EnqueueEntrySearch(this, creature, new GoldfishSearch.EntryTrigger(creature.Card, creature.Charge, false, Trigger.SelfAttack));
+            queue.EnqueueEntrySearch(this, creature, new GoldfishSearch.EntryTrigger(creature.Card, creature.Charge, false, Trigger.SelfAttack));
         }
         CommanderEnteredOrAttacked(creature);
     }
