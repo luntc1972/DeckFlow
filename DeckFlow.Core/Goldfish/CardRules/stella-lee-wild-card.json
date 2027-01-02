@@ -1,0 +1,23 @@
+{
+  "card": "Stella Lee, Wild Card",
+  "note": "Play the top card through your next turn on the second cast. After three casts, tap to copy a controlled instant or sorcery.",
+  "abilities": [
+    {
+      "line": "Whenever you cast your second spell each turn, exile the top card of your library. Until the end of your next turn, you may play that card.",
+      "requires": "creature",
+      "when": "yourSecondSpell",
+      "kind": "playExiledTop",
+      "count": 1,
+      "until": "endOfYourNextTurn"
+    },
+    {
+      "line": "{T}: Copy target instant or sorcery spell you control. You may choose new targets for the copy. Activate only if you've cast three or more spells this turn.",
+      "requires": "creature",
+      "when": "activation",
+      "kind": "copyControlledSpell",
+      "tap": true,
+      "minimumCasts": 3,
+      "pick": "lastInstantOrSorcery"
+    }
+  ]
+}

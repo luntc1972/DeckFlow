@@ -16,6 +16,9 @@ internal sealed partial class GoldfishStackPilot
         EquipPlaneswalker,
         ReturnEnchantedCard,
         SacrificeEnchantedCreature,
+        AttackTransform,
+        TransformBonus,
+        UpkeepTransform,
         CombatExile,
         GainLevel,
     }
@@ -43,16 +46,16 @@ internal sealed partial class GoldfishStackPilot
         });
     }
 
-    internal bool ActivateLoyalty(TableGame.Seat seat, Permanent source, GoldfishLoyaltyMode mode, Permanent? target)
+    internal bool ActivateLoyalty(TableGame.Seat seat, Permanent source, GoldfishLoyaltyMode mode, Permanent? target, int? opponent = null)
     {
         if (!CanActivateAtDecision(seat) || !seat.Player.CanPayLoyalty(source, mode)
-            || !seat.Player.LegalLoyaltyTarget(source, mode, target))
+            || !seat.Player.LegalLoyaltyTarget(source, mode, target) || !seat.Player.LegalLoyaltyOpponent(mode, opponent))
         {
             return false;
         }
         return AdvanceRoot(() =>
         {
-            int id = _stack.Commit(seat.Position, new Item(source.Id, Source: source, Loyalty: mode, Subject: target));
+            int id = _stack.Commit(seat.Position, new Item(source.Id, Source: source, Loyalty: mode, Subject: target, Caster: opponent));
             if (id != 0)
             {
                 seat.Player.PayLoyalty(source, mode);

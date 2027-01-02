@@ -78,6 +78,41 @@ public sealed partial class GoldfishCardRules
     private static string ActivationKey(GoldfishPrintedAbility ability) =>
         ability.Effect.Kind == GoldfishCard.EffectKind.ShuffleExile ? "shuffleExile" : "activation";
 
+    internal GoldfishCard BindCoinTransform(ScryfallCardData raw, GoldfishCard card)
+    {
+        if (!_cards.TryGetValue(card.Name, out var rule) || !rule.Enabled || rule.CoinTransform is not { } coin)
+        {
+            return card;
+        }
+        if (rule.Card == card.Name && !GoldfishRuleOwnership.HasExclusiveModel(card) && coin.Bind(raw, card) is { } bound)
+        {
+            return bound with { IsModelled = true, SimulationNote = rule.Note };
+        }
+        if (rule.Local)
+        {
+            throw new InvalidDataException($"{rule.Path} coinTransform — expected a matching legendary creature and planeswalker.");
+        }
+        return card;
+    }
+
+    internal GoldfishCard BindAttackTransform(ScryfallCardData raw, GoldfishCard card)
+    {
+        if (!_cards.TryGetValue(card.Name, out var rule) || !rule.Enabled || rule.AttackTransform is not { } transform)
+        {
+            return card;
+        }
+        if (rule.Card == card.Name && !GoldfishRuleOwnership.HasExclusiveModel(card)
+            && transform.Bind(raw, card) is { } bound)
+        {
+            return bound with { SimulationNote = rule.Note, IsModelled = true };
+        }
+        if (rule.Local)
+        {
+            throw new InvalidDataException($"{rule.Path} attackTransform — expected matching printed creature faces.");
+        }
+        return card;
+    }
+
     internal GoldfishUntapLoop? UntapLoop(GoldfishCard card) =>
         _cards.TryGetValue(card.Name, out var d) && d.Card == card.Name && d.Enabled
             && d.UntapLoop is { } loop && loop.Matches(card) && !GoldfishRuleOwnership.HasExclusiveModel(card) ? loop : null;
@@ -143,6 +178,16 @@ public sealed partial class GoldfishCardRules
                             candidate.Line == rule.Line && candidate.Flashback == rule.Flashback && candidate.Actions.SequenceEqual(rule.Actions))))
                         {
                             errors.Add($"{replacement.Path} flashback — keep the complete printed rule or disable the card.");
+                        }
+                        if (bundled.CoinTransform is { } coin && (replacement.CoinTransform is not { } nextCoin
+                            || !coin.Matches(nextCoin)))
+                        {
+                            errors.Add($"{replacement.Path} coinTransform — retain both printed faces or disable the card.");
+                        }
+                        if (bundled.AttackTransform is { } original && (replacement.AttackTransform is not { } nextTransform
+                            || !original.SameFaces(nextTransform)))
+                        {
+                            errors.Add($"{replacement.Path} attackTransform — keep both printed faces or disable the card.");
                         }
                         if (bundled.UntapLoop is { } oldLoop && (replacement.UntapLoop is not { } nextLoop
                             || oldLoop.Requires != nextLoop.Requires || oldLoop.SkipsUntap != nextLoop.SkipsUntap
@@ -968,7 +1013,11 @@ public sealed partial class GoldfishCardRules
             card = StackAbilities.BindHexproof(card, frontOracle, frontCount);
         }
         card = BindArtifactMana(card, definition, frontCount, frontOracle);
-        if (definition is null || definition.Counterspell is not null)
+        if (definition is null || definition.Counterspell is not null || definition.CoinTransform is not null)
+        {
+            return card;
+        }
+        if (definition.AttackTransform is not null)
         {
             return card;
         }
@@ -1723,6 +1772,16 @@ public sealed partial class GoldfishCardRules
             {
                 string status = TableCounterspell.Response(card) == counter ? "bound" : "unmatched";
                 result.Add($"{owner} {status} counterspell {d.Note}");
+            }
+            if (d.CoinTransform is not null)
+            {
+                string status = card.ReturnedPlaneswalker is not null ? "bound" : "unmatched";
+                result.Add($"{owner} {status} coinTransform {d.Note}");
+            }
+            if (d.AttackTransform is not null)
+            {
+                string status = card.AttackTransform is not null ? "bound" : "unmatched";
+                result.Add($"{owner} {status} attackTransform {d.Note}");
             }
             if (d.UntapLoop is not null)
             {

@@ -30,10 +30,13 @@ public sealed class GoldfishReadingReaderTests
         AssertError(prefix + "[] ", "$");
     }
 
-    [Fact]
-    public void Triggers_ClassLevel_RequiresPrintedLevelAbility()
+    [Theory]
+    [InlineData(GoldfishCard.Trigger.ClassLevel)]
+    [InlineData(GoldfishCard.Trigger.PlayerSecondSpell)]
+    [InlineData(GoldfishCard.Trigger.OwnSecondSpell)]
+    public void Triggers_PrintedAbilityOnly_NotAdvertisedForReadings(GoldfishCard.Trigger trigger)
     {
-        Assert.DoesNotContain(GoldfishCard.Trigger.ClassLevel, GoldfishReadingReader.Triggers.Values);
+        Assert.DoesNotContain(trigger, GoldfishReadingReader.Triggers.Values);
     }
 
     public static TheoryData<GoldfishCard.Trigger> AcceptedTriggers => new(GoldfishReadingReader.Triggers.Values);

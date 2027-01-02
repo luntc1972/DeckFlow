@@ -11,6 +11,7 @@ internal sealed partial class GoldfishMana
     {
         internal List<Mana> Floating { get; } = [.. floating];
         internal HashSet<Permanent> Spent { get; } = [];
+        internal HashSet<Permanent>? PowerSpent { get; set; }
         internal HashSet<Permanent>? Sacrificed { get; private set; }
         internal ManaColor LandSacrificeColors { get; set; }
         internal Dictionary<Permanent, int> ChargeSpent { get; } = [];
@@ -23,6 +24,7 @@ internal sealed partial class GoldfishMana
             {
                 LandSacrificeColors = LandSacrificeColors,
                 UntrackedTreasuresSpent = UntrackedTreasuresSpent,
+                PowerSpent = PowerSpent is null ? null : [.. PowerSpent],
                 Sacrificed = Sacrificed is null ? null : [.. Sacrificed],
             };
             copy.Spent.UnionWith(Spent);
@@ -97,6 +99,14 @@ internal sealed partial class GoldfishMana
                 {
                     forecast.Spent.Add(helper);
                 }
+                if (remaining.Amount > 0)
+                {
+                    forecast.Floating.Add(remaining);
+                }
+            }
+            else if (_powerSlots?.GetValueOrDefault(i) is { } powerSource)
+            {
+                (forecast.PowerSpent ??= []).Add(powerSource);
                 if (remaining.Amount > 0)
                 {
                     forecast.Floating.Add(remaining);

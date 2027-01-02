@@ -42,6 +42,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     private bool _paidWithLegendaryMana;
 
     private Dictionary<GoldfishPlayer.Permanent, GoldfishPlayer.Permanent>? _additionalTaps;
+    private Dictionary<int, GoldfishPlayer.Permanent>? _powerSlots;
+
     internal int PaidColorCount { get; private set; }
     private (int Slot, int Amount) _spellPayment;
 
@@ -200,6 +202,17 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         _paidWithLegendaryMana = cost.LegendarySpell && _hasLegendaryColorChoice && UseLegendaryColorChoice(cost, tax, life);
         int floatingCount = _floating.Count;
         int treasureSpent = 0;
+        if (_powerSlots is { Count: > 0 })
+        {
+            // Use the ability at the quoted power, before sacrifices from the same payment.
+            foreach (var (slot, source) in _powerSlots)
+            {
+                if (_spent[slot] != 0)
+                {
+                    source.LastPowerManaTurn = player.Driver.Turn;
+                }
+            }
+        }
         if (_usesConditionalMana)
         {
             // Activate conditional sources before sacrificing permanents that enable them.
@@ -274,6 +287,10 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                     player.Tap(owner);
                 }
 
+                Float(remaining);
+            }
+            else if (_powerSlots?.ContainsKey(i) == true)
+            {
                 Float(remaining);
             }
             else
@@ -487,7 +504,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         int floatingCount = _floating.Count;
         bool tracksCreatures = needsVictim || player.Hand.Any(id => player.Card(id).Ritual?.SacrificeCreature == true);
         // Choosing a color for one payment must not bind an untapped source for the next.
-        bool tracksConditions = player.HasChargeOutput || player.Board.Exists(source =>
+        bool tracksConditions = player.HasPowerMana || player.HasChargeOutput || player.Board.Exists(source =>
             source.Card.ConditionalMana is ManaCondition.LegendaryColors or ManaCondition.MinimumArtifacts);
         RitualSources? forecast = _groups is null && !tracksCreatures && !tracksConditions ? null : new(_floating, Treasure);
         if (forecast is null)
@@ -991,6 +1008,13 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             ? stackalloc Mana[_sourceCount] : new Mana[_sourceCount];
         _sources.AsSpan(0, _sourceCount).CopyTo(usable);
         SetLegendaryColorChoices(usable, reserve.LegendarySpell);
+        if (persistentReserve && _powerSlots is { Count: > 0 })
+        {
+            foreach (int slot in _powerSlots.Keys)
+            {
+                usable[slot] = default;
+            }
+        }
         if (!ManaPayment.TryPay(usable[floatingCount..count], reserve, _spent.AsSpan(floatingCount, count - floatingCount), life - cost.Life))
         {
             return false;
@@ -1028,7 +1052,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         var conditions = ConditionsAfterPayment(floatingCount, manaSources);
         for (int i = 0; i < manaSources; i++)
         {
-            remaining[i] = persistentReserve && (i < floatingCount || (i > floatingCount && _spent[i] > 0 && !_sources[i].ConsumesCharge))
+            remaining[i] = persistentReserve && (i < floatingCount || _powerSlots?.ContainsKey(i) == true
+                || (i > floatingCount && _spent[i] > 0 && !_sources[i].ConsumesCharge))
                 ? default
                 : RemainingMana(i, conditions);
         }
@@ -1192,7 +1217,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     /// <summary>Computes the remaining mana of one source after spending and conditional-source adjustments.</summary>
     private Mana RemainingMana(int index, (int Artifacts, ManaColor Legendary, TapGrants Granted) conditions)
     {
-        if (_additionalSacrifice is not null && _owners[index] == _additionalSacrifice)
+        if (_additionalSacrifice is not null && (_owners[index] == _additionalSacrifice
+            || (_spent[index] == 0 && _powerSlots?.GetValueOrDefault(index) == _additionalSacrifice)))
         {
             return default;
         }
@@ -1224,6 +1250,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         ReservedPermanents reserved = default)
     {
         _sourceCount = 0;
+        _powerSlots?.Clear();
         _treasuresForReserve = 0;
         _additionalTaps?.Clear();
         _usesConditionalMana = false;
@@ -1350,6 +1377,34 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 else if (nativeReady)
                 {
                     Add(mana, permanent, card.DamageManaColors);
+                }
+            }
+        }
+
+        if (player.HasPowerMana)
+        {
+            // These slots have no tap owner. Convoke and granted tap abilities remain independent.
+            foreach (var piece in player.Board)
+            {
+                if (piece.Removed || piece.Land || piece.LastPowerManaTurn == player.Driver.Turn
+                    || unavailable.Contains(piece.Id) || forecast?.Sacrificed?.Contains(piece) == true
+                    || forecast?.PowerSpent?.Contains(piece) == true)
+                {
+                    continue;
+                }
+                foreach (var effect in piece.Card.Effects)
+                {
+                    if (effect.Kind != EffectKind.PowerMana || !piece.IsActive(effect))
+                    {
+                        continue;
+                    }
+                    int amount = GoldfishEffects.Power(player, piece);
+                    if (amount > 0)
+                    {
+                        (_powerSlots ??= [])[_sourceCount] = piece;
+                        Add(new Mana(effect.PowerManaColors, amount));
+                    }
+                    break;
                 }
             }
         }

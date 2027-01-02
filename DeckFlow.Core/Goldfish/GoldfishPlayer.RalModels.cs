@@ -5,25 +5,10 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Plays supported spell, magecraft, loyalty and library decisions for the Ral package.</summary>
 internal sealed partial class GoldfishPlayer
 {
-    private const string Stella = "Stella Lee, Wild Card";
 
     private int _delayedSpellCopies;
     private int _delayedCopyTurn = -1;
-    private int _ralDiscountUntil;
     private Dictionary<Permanent, int>? _ralUsed;
-
-    /// <summary>Describes the actual modeled choices. Other printed modes remain subject to line coverage.</summary>
-    internal static string? RalModel(string name) => name switch
-    {
-        "Ral, Monsoon Mage // Ral, Leyline Prodigy" => "Transformed loyalty discount and targeted damage with conditional draw.",
-        Stella => "Playable exile on the second spell for this turn and tap for copies.",
-        "Vivi Ornitier" => "Produce blue or red mana once per own turn.",
-        _ => null,
-    };
-
-    /// <summary>Applies the temporary transformed Ral discount before cost payment.</summary>
-    internal int RalDiscount(GoldfishCard card) =>
-        _ralDiscountUntil > Driver.OwnTurns && card.IsInstantOrSorcerySpell ? 1 : 0;
 
     /// <summary>Tracks delayed copies that expire at the end of this turn.</summary>
     private void ScheduleNextSpellCopy()
@@ -31,6 +16,11 @@ internal sealed partial class GoldfishPlayer
         _delayedSpellCopies = _delayedCopyTurn == Driver.Turn ? _delayedSpellCopies + 1 : 1;
         _delayedCopyTurn = Driver.Turn;
     }
+
+    internal bool CanTapToCopy(Permanent source) =>
+        !source.Removed && !source.Land && !source.Tapped && Ready(source)
+        && source.Card.Effects.Any(effect => effect.Kind == EffectKind.CopyControlledSpell
+            && source.IsActive(effect) && SpellsCastThisTurn >= effect.Amount);
 
     /// <summary>Handles cast events only. Copies cannot count as new casts or consume other delayed copies.</summary>
     private void CastRal(int id, List<PendingLoyalty>? loyalty, Permanent? modeTarget, int sweepX,
@@ -83,16 +73,11 @@ internal sealed partial class GoldfishPlayer
                     }
                 }
             }
-
-            switch (source.Card.Name)
+            if (spell && HasCopyActivations && Driver is not TableGame.Seat { Game.StackPilot: not null }
+                && CanTapToCopy(source))
             {
-                case Stella when SpellsCastThisTurn == 2:
-                    ExilePlayableTop();
-                    break;
-                case Stella when spell && SpellsCastThisTurn >= 3 && Ready(source) && !source.Tapped:
-                    Tap(source);
-                    copies++;
-                    break;
+                Tap(source);
+                copies++;
             }
         }
 
@@ -234,7 +219,7 @@ internal sealed partial class GoldfishPlayer
         _remaining++;
     }
 
-    /// <summary>Chooses mana and one loyalty ability per permanent each own turn.</summary>
+    /// <summary>Chooses one loyalty ability per permanent each own turn.</summary>
     private void ActivateRal()
     {
         if (!_inOwnTurn)
@@ -253,48 +238,6 @@ internal sealed partial class GoldfishPlayer
             {
                 TryActivateLoyalty(p);
                 continue;
-            }
-            if (_ralUsed?.GetValueOrDefault(p, -1) == Driver.Turn)
-            {
-                continue;
-            }
-
-            switch (p.Card.Name)
-            {
-                case "Vivi Ornitier":
-                    int amount = GoldfishEffects.Power(this, p);
-                    if (amount <= 0)
-                    {
-                        continue;
-                    }
-                    Mana.Float(new Mana(ManaColor.Blue | ManaColor.Red, amount));
-                    break;
-                case "Ral, Leyline Prodigy":
-                    if (p.LoyaltyCounters >= 2 && Board.Exists(c => c != p && (c.Card.PermanentColors & ManaColor.Blue) != 0))
-                    {
-                        p.LoyaltyCounters -= 2;
-                        Driver.DrainOpponents(true, 2, null);
-                        Draw(1);
-                    }
-                    else
-                    {
-                        p.LoyaltyCounters++;
-                        RecordCounterPlacement(p, 1);
-                        _ralDiscountUntil = Driver.OwnTurns + 1;
-                    }
-                    break;
-                default:
-                    continue;
-            }
-
-            if (p.Card.IsPlaneswalker && (p.AnimatedByCounterEquipment
-                ? GoldfishEffects.Toughness(this, p) <= 0 : p.LoyaltyCounters == 0))
-            {
-                Remove(p);
-            }
-            else
-            {
-                (_ralUsed ??= new())[p] = Driver.Turn;
             }
         }
     }

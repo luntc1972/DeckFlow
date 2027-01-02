@@ -83,6 +83,8 @@ public static class GoldfishReadingDescription
         EffectKind.SacrificeFoodForDraw => $"sacrifice {effect.ActivationFoodCost} Food to draw {effect.Amount}",
         EffectKind.PoisonEachOpponent => "give a poison counter to each opponent",
         EffectKind.InvestigateFromCounters => "investigate for each counter added",
+        EffectKind.SourceCounter when effect.DamageEachOpponent > 0 =>
+            $"put a +1/+1 counter on this and deal {effect.DamageEachOpponent} damage to each opponent",
         EffectKind.SourceCounter => $"this card gets {Amount(effect, estimate, "+1/+1 counters")}",
         EffectKind.ManaEqualToCharge => "tap to add mana of any one color equal to charge",
         EffectKind.CastFromGraveyard when effect.GraveyardMaximumManaValue is int limit =>
@@ -114,7 +116,11 @@ public static class GoldfishReadingDescription
             + (effect.DiscardManaSeed is { } seed ? $"pay one {seed.Symbols[0].Colors.ToString().ToLowerInvariant()} mana, " : "")
             + (effect.ActivationTaps ? "tap, and " : "")
             + $"discard a card to add {effect.Amount} {effect.DiscardManaColor.ToString().ToLowerInvariant()} mana",
-        EffectKind.RalCoinFlip => "on your turn, flip a coin to return Ral transformed or take one damage",
+        EffectKind.PowerMana => $"once on your turn, add mana equal to this creature's power in any combination of {effect.PowerManaColors.ToString().ToLowerInvariant()}",
+        EffectKind.PlayExiledTop when effect.ThroughNextOwnTurn =>
+            "exile the top card of your library and allow it to be played through your next turn",
+        EffectKind.CopyControlledSpell => $"tap to copy an instant or sorcery you control after casting at least {effect.Amount} spells this turn",
+        EffectKind.CoinTransform => $"on your turn, flip a coin to return transformed or take {effect.Amount} damage",
         EffectKind.OpponentsDiscard => effect.Amount == 1 ? "each opponent discards a card" : $"each opponent discards {effect.Amount} cards",
         EffectKind.DamageAnyTarget => $"deal {effect.Amount} damage to a targeted player and gain {effect.DrainLifeGain} life",
         EffectKind.ArtifactFromTop => "cast an artifact spell from the top of your library once each own turn",
@@ -214,6 +220,7 @@ public static class GoldfishReadingDescription
         Trigger.CastOrCopyInstantOrSorcery => "when you cast or copy an instant or sorcery spell",
         Trigger.ClassLevel => "when this Class reaches the required level",
         Trigger.LastTimeCounterRemoved => "when this loses its last time counter",
+        Trigger.OwnSecondSpell => "when you cast your second spell each turn",
         Trigger.PlayerSecondSpell => "when a player casts their second spell this turn",
         Trigger.EndStep => effect.EachEndStep ? "at each end step" : "at your end step",
         Trigger.SelfAttack => "when this creature attacks",

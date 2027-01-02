@@ -676,32 +676,7 @@ public sealed class GoldfishWordingTests
     [InlineData("Planeswalker", 2)]
     public void RalMonsoonMage_ReducesOnlyInstantAndSorceryGenericCosts(string type, int generic)
     {
-        const string ralName = "Ral, Monsoon Mage // Ral, Leyline Prodigy";
-        var ral = Assert.Single(GoldfishCardProfilerTests.Profile(new ScryfallCardData
-        {
-            Name = ralName,
-            TypeLine = "Legendary Creature // Legendary Planeswalker",
-            Cmc = 2,
-            CardFaces =
-            [
-                new ScryfallFaceData
-                {
-                    Name = "Ral, Monsoon Mage",
-                    TypeLine = "Legendary Creature",
-                    ManaCost = "{1}{R}",
-                    OracleText = "Instant and sorcery spells you cast cost {1} less to cast.\n"
-                        + "Whenever you cast an instant or sorcery spell during your turn, flip a coin. If you lose the flip, Ral deals 1 damage to you. "
-                        + "If you win the flip, you may exile Ral. If you do, return him to the battlefield transformed under his owner's control.",
-                },
-                new ScryfallFaceData
-                {
-                    Name = "Ral, Leyline Prodigy",
-                    TypeLine = "Legendary Planeswalker",
-                    OracleText = "Ral enters with an additional loyalty counter on him for each instant and sorcery spell you've cast this turn.\n"
-                        + "+1: Until your next turn, instant and sorcery spells you cast cost {1} less to cast.",
-                },
-            ],
-        }).Library, card => card.Name == ralName);
+        var ral = GoldfishRalCoinTests.Printed();
         var spell = Read("Cost fixture", type, "", "{2}{U}");
         var player = Player([ral], [spell]);
         int spellId = player.Library.ToArray().Single(id => player.Card(id).Name == spell.Name);

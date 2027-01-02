@@ -8,6 +8,21 @@ internal sealed partial class GoldfishPlayer
     private int _stormEmblems;
     private List<Effect>? _castEmblems;
 
+    private int _temporarySpellDiscount;
+
+    private bool OtherPermanentOfColor(Permanent source, ManaColor color) =>
+        Board.Exists(p => p != source && !p.Removed && (p.Card.PermanentColors & color) != 0);
+
+    internal bool LegalLoyaltyOpponent(GoldfishLoyaltyMode mode, int? position)
+    {
+        if (mode.Kind != LoyaltyAction.DamageThenDrawIfColor)
+        {
+            return position is null;
+        }
+        return position is int target && (Driver is not TableGame.Seat seat ||
+            ((uint)target < (uint)seat.Game.Seats.Length && target != seat.Position && seat.Game.CanTargetPlayer(seat, seat.Game.Seats[target])));
+    }
+
     internal bool CanPayLoyalty(Permanent source, GoldfishLoyaltyMode mode) =>
         _inOwnTurn && !Driver.Finished && !source.Removed && !source.Land && source.Card.IsPlaneswalker
         && Board.Contains(source) && source.Card.LoyaltyModes.Contains(mode) && source.LoyaltyCounters + mode.Cost >= 0
@@ -69,6 +84,7 @@ internal sealed partial class GoldfishPlayer
         {
             // Printed costs determine legality. Remaining counters and hand size guide policy.
             if (!CanPayLoyalty(source, mode) || source.LoyaltyCounters + mode.Cost < mode.KeepLoyalty
+                || (mode.Require == GoldfishLoyaltyMode.Requirement.OtherPermanentOfColor && !OtherPermanentOfColor(source, mode.Colors))
                 || (mode.Require == GoldfishLoyaltyMode.Requirement.Creature && !Board.Exists(c => c.Creature && !c.Removed))
                 || (mode.Require == GoldfishLoyaltyMode.Requirement.InstantOrSorceryInHand && !Hand.Any(id => Card(id).IsInstantOrSorcerySpell))
                 || (mode.Require == GoldfishLoyaltyMode.Requirement.LibraryMatch && !HasLoyaltySearchResult(mode))
@@ -81,14 +97,19 @@ internal sealed partial class GoldfishPlayer
             {
                 continue;
             }
+            int? opponent = mode.Kind == LoyaltyAction.DamageThenDrawIfColor ? Driver.ChooseDamageTarget() : null;
+            if (!LegalLoyaltyOpponent(mode, opponent))
+            {
+                continue;
+            }
             if (pilot is not null)
             {
-                pilot.ActivateLoyalty(seat!, source, mode, target);
+                pilot.ActivateLoyalty(seat!, source, mode, target, opponent);
             }
             else
             {
                 PayLoyalty(source, mode);
-                ResolveLoyalty(source, mode, target);
+                ResolveLoyalty(source, mode, target, opponent);
             }
             return;
         }
@@ -106,14 +127,24 @@ internal sealed partial class GoldfishPlayer
     }
 
     // The ability can resolve after paying its cost has removed its source.
-    internal bool ResolveLoyalty(Permanent source, GoldfishLoyaltyMode mode, Permanent? target)
+    internal bool ResolveLoyalty(Permanent source, GoldfishLoyaltyMode mode, Permanent? target, int? opponent = null)
     {
-        if (!LegalLoyaltyTarget(source, mode, target))
+        if (!LegalLoyaltyTarget(source, mode, target) || !LegalLoyaltyOpponent(mode, opponent))
         {
             return false;
         }
         switch (mode.Kind)
         {
+            case LoyaltyAction.ReduceInstantSorceryCost:
+                _temporarySpellDiscount += mode.Count;
+                break;
+            case LoyaltyAction.DamageThenDrawIfColor:
+                Driver.DealDamageAndGainLife(opponent!.Value, mode.Count, 0);
+                if (!Driver.Finished && OtherPermanentOfColor(source, mode.Colors))
+                {
+                    Draw(1);
+                }
+                break;
             case LoyaltyAction.SearchLibrary:
                 SearchForMatchingCard(mode.AcceptsCard);
                 break;

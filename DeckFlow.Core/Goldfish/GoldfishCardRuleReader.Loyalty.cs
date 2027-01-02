@@ -7,7 +7,9 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed partial class GoldfishCardRuleReader
 {
-    private GoldfishLoyaltyMode LoyaltyMode(JsonElement item, string at)
+    private GoldfishLoyaltyMode LoyaltyMode(JsonElement item, string at) => LoyaltyMode(item, at, null);
+
+    private GoldfishLoyaltyMode LoyaltyMode(JsonElement item, string at, string? self)
     {
         string line = GoldfishLoyaltyMode.Normalize(Text(item, "line", at));
         var delta = Get(item, "cost");
@@ -23,8 +25,12 @@ internal sealed partial class GoldfishCardRuleReader
         var action = TypedChoice<Operation>(item, "action", at, Enum.GetValues<Operation>());
         var require = Has(item, "require") ? TypedChoice<GoldfishLoyaltyMode.Requirement>(item, "require", at,
             [GoldfishLoyaltyMode.Requirement.Creature, GoldfishLoyaltyMode.Requirement.InstantOrSorceryInHand,
-                GoldfishLoyaltyMode.Requirement.LibraryMatch])
+                GoldfishLoyaltyMode.Requirement.LibraryMatch, GoldfishLoyaltyMode.Requirement.OtherPermanentOfColor])
             : GoldfishLoyaltyMode.Requirement.None;
+        if ((require == GoldfishLoyaltyMode.Requirement.OtherPermanentOfColor) != (action == Operation.DamageThenDrawIfColor))
+        {
+            Error(at, "the color-dependent damage mode requires another permanent of that color");
+        }
         if (require == GoldfishLoyaltyMode.Requirement.LibraryMatch && action != Operation.SearchLibrary)
         {
             Error(at + ".require", "libraryMatch needs a library search");
@@ -45,6 +51,23 @@ internal sealed partial class GoldfishCardRuleReader
         GoldfishTokenType? token = null;
         switch (action)
         {
+            case Operation.ReduceInstantSorceryCost:
+                Fields(item, at, [.. common, "count", "until"]);
+                count = Count(item, "count", at, 100);
+                Text(item, "until", at, "yourNextTurn");
+                CheckBody($"Until your next turn, instant and sorcery spells you cast cost {{{count}}} less to cast.");
+                break;
+            case Operation.DamageThenDrawIfColor:
+                Fields(item, at, [.. common, "count", "pick", "color"]);
+                count = Count(item, "count", at, 100);
+                Text(item, "pick", at, "oneOpponent");
+                color = TypedChoice(item, "color", at, colors);
+                if (self is null)
+                {
+                    Error(at, "expected a named planeswalker face");
+                }
+                CheckBody($"{self} deals {count} damage divided as you choose among one or two targets. Draw a card if you control a {RuleName(color)} permanent other than {self}.");
+                break;
             case Operation.SearchLibrary:
                 Fields(item, at, [.. common, "find", "maximumManaValue", "to"]);
                 find = Filter(Get(item, "find"), at + ".find", false);

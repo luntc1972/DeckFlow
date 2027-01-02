@@ -145,7 +145,6 @@ public static partial class GoldfishCardProfiler
             || (subtypes.Contains("Class") && frontLines.SequenceEqual(printedAbilities.Select(a => a.Line)));
         bool printedAbilitiesBound = classMatches && GoldfishCounterEngineCards.Read(printedAbilities,
             types, frontLines, fact.FrontOracleText, ref effects, ref effectLineIndexes, reads, fact.ManaCost);
-        bool hasRalReturn = GoldfishRal.Read(card, frontLines, ref effects, ref effectLineIndexes, reads);
         if (search is not null || toBattlefield + toHand > 0)
         {
             if (!reads.TryGetValue(searchLine, out var spans))
@@ -406,21 +405,8 @@ public static partial class GoldfishCardProfiler
             }
         }
 
-        GoldfishCard? casalBackFace = GoldfishCasal.BackFace(card, profile);
-        if (casalBackFace is not null)
-        {
-            lines = lines.Select(GoldfishCasal.ReadLine);
-        }
-
-        if (hasRalReturn)
-        {
-            lines = lines.Select(GoldfishRal.ReadLoyaltyLine);
-        }
-
         profile = profile with
         {
-            CasalBackFace = casalBackFace,
-            RalBackFace = hasRalReturn ? GoldfishRal.BackFace(card, profile) : null,
             Lines = Array.AsReadOnly(lines.ToArray()),
             WithoutNewRemoval = linesWithoutNewRemoval is null ? null : (
                 TableRemoval.Profile(text, removalSpell, targeted, sweeper, fact.Name, hasXCost, cardRules, targetProfile),
@@ -450,6 +436,8 @@ public static partial class GoldfishCardProfiler
         }
         profile = cardRules.BindCounterTransform(card, profile);
         profile = cardRules.Bind(profile, frontLines.Length, fact.FrontOracleText, fact.ManaCost, card);
+        profile = cardRules.BindCoinTransform(card, profile);
+        profile = cardRules.BindAttackTransform(card, profile);
         return profile with { Counterspell = TableCounterspell.ReadProfile(profile, cardRules) };
 
         // Both answer profiles must retain ownership after a saved reading selects the fallback.

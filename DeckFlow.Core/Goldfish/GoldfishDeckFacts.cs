@@ -10,6 +10,9 @@ internal sealed class GoldfishDeckFacts
     {
         CardRules = cardRules;
         Cards = Array.AsReadOnly(deck.Commanders.Concat(deck.Library).Select(cardRules.BindSparseRules).ToArray());
+        HasPowerMana = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.PowerMana));
+        HasCopyActivations = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.CopyControlledSpell));
+        HasOwnSecondSpellEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OwnSecondSpell));
         HasChargeMana = Cards.Any(card => card.ChargeMana);
         HasManaModels = HasChargeMana || Cards.Any(c => c.DamageManaColors != ManaColor.None || c.Ritual is not null);
         HasFetchLands = Cards.Any(c => cardRules.LandFetch(c) is not null);
@@ -45,7 +48,7 @@ internal sealed class GoldfishDeckFacts
             .Select(card => card.Name)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-        HasRalModels = HasCounterCastEvents || Cards.Any(c => c.Storm is not null || c.LoyaltyModes.Count > 0 || GoldfishPlayer.RalModel(c.Name) is not null
+        HasRalModels = HasCounterCastEvents || HasCopyActivations || Cards.Any(c => c.ReturnedPlaneswalker is not null || c.Storm is not null || c.LoyaltyModes.Count > 0
             || c.Rules.Any(rule => rule.Actions.Any(action => action.Action == GoldfishOperation.CopyNextSpell)));
         HasFlashback = Cards.Any(card => card.FlashbackCost is not null);
         HasHandExchange = Cards.Any(card => card.Rules.Any(rule => rule.Actions is [{ Action: GoldfishOperation.ExchangeHand }]));
@@ -104,7 +107,7 @@ internal sealed class GoldfishDeckFacts
         HasEachEndStep = Cards.Any(card => card.Effects.Any(effect => effect.EachEndStep));
         HasDrawStepEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.DrawStep));
         HasCounterTransform = Cards.Any(card => card.CounterTransformFace is not null);
-        NeedsTriggerQueue = HasLevels || HasCounterStorage || HasAdditionalTriggers || HasMagecraftRules || HasVanishing || HasCounterCastEvents
+        NeedsTriggerQueue = HasOwnSecondSpellEvents || HasPowerMana || HasLevels || HasCounterStorage || HasAdditionalTriggers || HasMagecraftRules || HasVanishing || HasCounterCastEvents
             || HasCounterTransform || HasLegendaryEntryEvents || HasDrawStepEvents || Cards.Any(card => card.VariableSearch is not null)
             || HasSelfDeathTriggers || HasFirstMainEvents || HasReanimation || HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents || HasHistoricFromTop
             || HasArtifactEntryRules || HasCreatureOrArtifactEntry || HasSecondSpellEvents || HasDeathReturn
@@ -116,7 +119,7 @@ internal sealed class GoldfishDeckFacts
                 or >= Trigger.ClueSacrificed and <= Trigger.OpponentCastsSpell
             || effect.Kind == EffectKind.PayForDrain || effect.MinimumArtifacts > 0
             || effect.Kind is EffectKind.ExtraDrawCounters or EffectKind.MoveCounters
-            || effect.Kind is EffectKind.TargetCreatureCounter or EffectKind.Echo or EffectKind.RalCoinFlip
+            || effect.Kind is EffectKind.TargetCreatureCounter or EffectKind.Echo or EffectKind.CoinTransform
             || (effect.Kind is EffectKind.Discover or EffectKind.RevealLandOrDraw
                 && effect.Trigger is not (Trigger.Resolution or Trigger.Activation))));
         HasAdditionalLands = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.AdditionalLand));
@@ -252,6 +255,9 @@ internal sealed class GoldfishDeckFacts
     internal bool HasArtifactEntryRules { get; }
     internal bool HasLegendaryEntryEvents { get; }
     internal bool HasCreatureOrArtifactEntry { get; }
+    internal bool HasPowerMana { get; }
+    internal bool HasCopyActivations { get; }
+    internal bool HasOwnSecondSpellEvents { get; }
     internal bool HasSecondSpellEvents { get; }
     internal bool HasDeathReturn { get; }
     internal bool HasOtherPermanentEntryEvents { get; }

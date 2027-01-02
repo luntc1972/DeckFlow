@@ -144,8 +144,8 @@ public sealed record GoldfishCard
 
     internal int? TrampleCharge { get; init; }
 
-    internal GoldfishCard? CasalBackFace { get; init; }
-    internal GoldfishCard? RalBackFace { get; init; }
+    internal GoldfishAttackTransform? AttackTransform { get; init; }
+    internal GoldfishCard? ReturnedPlaneswalker { get; init; }
 
     /// <summary>Whether the creature has haste.</summary>
     public bool HasHaste { get; init; }
@@ -637,8 +637,8 @@ public sealed record GoldfishCard
         /// <summary>Prevents destruction from combat damage.</summary>
         CombatIndestructible,
 
-        /// <summary>Ral flips a coin on an instant or sorcery cast during his controller's turn.</summary>
-        RalCoinFlip,
+        /// <summary>Flip a coin on an own-turn spell to return as a planeswalker or take damage.</summary>
+        CoinTransform,
 
         /// <summary>Give poison counters to each living opponent.</summary>
         PoisonEachOpponent,
@@ -795,6 +795,12 @@ public sealed record GoldfishCard
 
         /// <summary>Sacrifice this permanent if it remains on the battlefield.</summary>
         SacrificeSource,
+
+        /// <summary>Produce a combination of mana based on current power during the controller's turn.</summary>
+        PowerMana,
+
+        /// <summary>Tap to copy a controlled instant or sorcery spell after enough casts.</summary>
+        CopyControlledSpell,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -962,6 +968,9 @@ public sealed record GoldfishCard
 
         /// <summary>When the final time counter leaves this source.</summary>
         LastTimeCounterRemoved,
+
+        /// <summary>When the controller casts their second spell of a turn.</summary>
+        OwnSecondSpell,
     }
 
     /// <summary>Available mana and its eligible colors.</summary>
@@ -1057,6 +1066,9 @@ public sealed record GoldfishCard
         internal bool TokensEnterTapped { get; init; }
         internal ManaColor ArtifactTapColor { get; init; }
         internal ManaColor TokenTapColor { get; init; }
+        internal ManaColor PowerManaColors { get; init; }
+        internal int DamageEachOpponent { get; init; }
+        internal bool ThroughNextOwnTurn { get; init; }
         internal ManaColor DiscardManaColor { get; init; }
         internal GoldfishLandActivation? TargetedTap { get; init; }
         internal GoldfishCard? GrantedToken { get; init; }

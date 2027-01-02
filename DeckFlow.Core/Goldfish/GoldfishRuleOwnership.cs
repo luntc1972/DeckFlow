@@ -41,7 +41,7 @@ internal static class GoldfishRuleOwnership
 
     // Direct hooks outside ModelFor also have exclusive ownership, including identities with a custom face.
     private static bool HasDirectHook(GoldfishCard card) =>
-        card.CasalBackFace is not null || card.RalBackFace is not null || card.Name is
+        card.AttackTransform is not null || card.ReturnedPlaneswalker is not null || card.Name is
             "Doctor Doom, Unrivaled" or
             "The Mind Stone" or
             "The Soul Stone";

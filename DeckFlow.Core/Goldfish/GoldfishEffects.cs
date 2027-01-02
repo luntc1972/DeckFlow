@@ -211,7 +211,7 @@ internal static class GoldfishEffects
                 player.ExilePlayableTop(playFree: true);
                 break;
             case EffectKind.PlayExiledTop:
-                player.ExilePlayableTop();
+                player.ExilePlayableTop(throughNextOwnTurn: effect.ThroughNextOwnTurn);
                 break;
             case EffectKind.CommanderCounter:
                 var commander = player.Board.Find(permanent => permanent.Id == eventAmount);
@@ -384,10 +384,10 @@ internal static class GoldfishEffects
             case EffectKind.Blood:
                 player.MakeTokens(GoldfishTokenType.Blood, amount);
                 break;
-            case EffectKind.RalCoinFlip:
+            case EffectKind.CoinTransform:
                 if (source is not null)
                 {
-                    player.ResolveRalFlip(source);
+                    player.ResolveCoinTransform(source, amount);
                 }
                 break;
             case EffectKind.PoisonEachOpponent:
@@ -519,7 +519,11 @@ internal static class GoldfishEffects
             case EffectKind.SourceCounter:
                 if (source is { Removed: false })
                 {
-                    AddPowerCounters(player, source, amount);
+                    AddPowerCounters(player, source, amount, resolve: effect.DamageEachOpponent == 0);
+                }
+                if (effect.DamageEachOpponent > 0)
+                {
+                    player.Drain(effect, effect.DamageEachOpponent, null);
                 }
                 break;
             case EffectKind.ForeshadowCounter:

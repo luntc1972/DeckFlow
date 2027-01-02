@@ -1,0 +1,28 @@
+{
+  "card": "Vivi Ornitier",
+  "note": "Produce mana once on your turn based on power. Noncreature casts grow the source and damage each opponent.",
+  "abilities": [
+    {
+      "line": "{0}: Add X mana in any combination of {U} and/or {R}, where X is Vivi Ornitier's power. Activate only during your turn and only once each turn.",
+      "requires": "creature",
+      "when": "manaAbility",
+      "kind": "powerMana",
+      "cost": "{0}",
+      "colors": [
+        "blue",
+        "red"
+      ],
+      "limit": 1,
+      "during": "yourTurn"
+    },
+    {
+      "line": "Whenever you cast a noncreature spell, put a +1/+1 counter on Vivi Ornitier and it deals 1 damage to each opponent.",
+      "requires": "creature",
+      "when": "noncreatureCast",
+      "kind": "addSourceCounters",
+      "counter": "power",
+      "count": 1,
+      "damageEachOpponent": 1
+    }
+  ]
+}

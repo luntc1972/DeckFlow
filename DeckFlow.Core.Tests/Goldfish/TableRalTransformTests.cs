@@ -1,6 +1,4 @@
 using DeckFlow.Core.Goldfish;
-using ScryfallCardData = DeckFlow.Core.Manabase.ScryfallCardData;
-using ScryfallFaceData = DeckFlow.Core.Manabase.ScryfallFaceData;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishCardProfilerTests;
 using static DeckFlow.Core.Tests.Goldfish.GoldfishSimulatorTests;
 using Mana = DeckFlow.Core.Goldfish.GoldfishCard.Mana;
@@ -8,36 +6,14 @@ using ManaColor = DeckFlow.Core.Goldfish.GoldfishCard.ManaColor;
 
 namespace DeckFlow.Core.Tests.Goldfish;
 
-/// <summary>Actual casts and coin outcomes for the native double-faced commander.</summary>
+/// <summary>Actual casts and coin outcomes for the double-faced commander.</summary>
 public sealed class TableRalTransformTests
 {
     private const string Front = "Ral, Monsoon Mage";
     private const string Back = "Ral, Leyline Prodigy";
     private const string FullName = Front + " // " + Back;
 
-    private static readonly GoldfishCard Ral = Profile(new ScryfallCardData
-    {
-        Name = FullName,
-        Cmc = 2,
-        TypeLine = "Legendary Creature // Legendary Planeswalker",
-        Layout = "transform",
-        CardFaces =
-        [
-            new ScryfallFaceData
-            {
-                Name = Front, TypeLine = "Legendary Creature — Human Wizard", ManaCost = "{1}{R}", Power = "1", Toughness = "3",
-                OracleText = "Instant and sorcery spells you cast cost {1} less to cast.\n"
-                    + "Whenever you cast an instant or sorcery spell during your turn, flip a coin. If you lose the flip, Ral deals 1 damage to you. "
-                    + "If you win the flip, you may exile Ral. If you do, return him to the battlefield transformed under his owner's control.",
-            },
-            new ScryfallFaceData
-            {
-                Name = Back, TypeLine = "Legendary Planeswalker — Ral", Loyalty = "2",
-                OracleText = "Ral enters with an additional loyalty counter on him for each instant and sorcery spell you've cast this turn.\n"
-                    + "+1: Until your next turn, instant and sorcery spells you cast cost {1} less to cast.",
-            }
-        ],
-    }).Library.Single(card => card.Name == FullName);
+    private static readonly GoldfishCard Ral = GoldfishRalCoinTests.Printed();
 
     /// <summary>Both a pre-entry cast and the countered cast count for Ral's entry.</summary>
     [Theory]

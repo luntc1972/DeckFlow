@@ -793,6 +793,13 @@ Use `spellMode` with both printed lines and a matching supported template. [Diab
 - [Dreamtide Whale](../DeckFlow.Core/Goldfish/CardRules/dreamtide-whale.json) pairs `vanishing` with `playerSecondSpell`. Each player counts their own casts. Removing the last time counter triggers a separate sacrifice.
 - [Harmonic Prodigy](../DeckFlow.Core/Goldfish/CardRules/harmonic-prodigy.json) and [Veyran](../DeckFlow.Core/Goldfish/CardRules/veyran-voice-of-duality.json) use `additionalTrigger`. A source matching both of the Prodigy’s type conditions receives one extra trigger. Veyran can repeat its own magecraft trigger.
 
+## Transforming and copying spells
+
+- [Ral](../DeckFlow.Core/Goldfish/CardRules/ral-monsoon-mage.json) uses `coinTransform` on instant or sorcery casts during your turn. Losing the flip deals one damage to you. Winning can exile Ral and return him as a new planeswalker with extra loyalty for those casts. The pilot supports the +1 discount and assigns the −2 damage to one opponent. The −8 remains unsupported.
+- [Casal](../DeckFlow.Core/Goldfish/CardRules/casal-lurkwood-pathfinder.json) uses `attackTransform`. The front face finds a Forest on entry. Paying {1}{G} on attack changes the same permanent. The back face grants other legendary creatures +2/+2 and trample for the turn and transforms back on upkeep.
+- [Stella Lee](../DeckFlow.Core/Goldfish/CardRules/stella-lee-wild-card.json) uses `playExiledTop` on your second spell each turn. After three casts, `copyControlledSpell` can copy a controlled instant or sorcery on the stack.
+- [Vivi](../DeckFlow.Core/Goldfish/CardRules/vivi-ornitier.json) uses `powerMana` once on your turn. A noncreature cast adds a +1/+1 counter and deals one damage to each opponent.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

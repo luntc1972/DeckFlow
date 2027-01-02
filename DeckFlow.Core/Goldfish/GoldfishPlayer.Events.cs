@@ -38,7 +38,7 @@ internal sealed partial class GoldfishPlayer
             _chargeEventTurn++;
         }
         _milledCards?.Clear();
-        _playableExile?.Clear();
+        ClearTemporaryExile();
         _freeExile?.Clear();
         _cardsDrawn = 0;
         _landsEnteredThisTurn = 0;
@@ -101,6 +101,7 @@ internal sealed partial class GoldfishPlayer
         Permanent? subject, GoldfishTokenType? tokenType = null)
     {
         if ((source.Land && effect.MinimumArtifacts == 0)
+            || (effect.Kind == EffectKind.CoinTransform && !_inOwnTurn)
             || (effect.Kind == EffectKind.RemoveTimeCounter && source.TimeCounters == 0)
             || (effect.Kind == EffectKind.AddExistingCounter && Driver is not TableGame.Seat { Game.StackPilot: { UseCardModels: true } })
             || (trigger == Trigger.EndStep && effect.EndStepDamage?.MeetsCondition(this) == false)
@@ -385,7 +386,10 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Fires the declared attacker's supported effects and commander attack events.</summary>
     internal void FireAttackTriggers(Permanent creature, int? defendingSeat = null)
     {
-        GoldfishCasal.AttackWithCasal(this, creature);
+        if (creature.Card.AttackTransform is not null)
+        {
+            TriggerTransformation(creature, GoldfishStackPilot.ModelAbility.AttackTransform);
+        }
         GoldfishEffects.Apply(this, creature.Card, Trigger.SelfAttack, creature, defendingSeat: defendingSeat);
         Policy.Search.Resolve(creature.Card, Trigger.SelfAttack, creature.Charge);
         CommanderEnteredOrAttacked(creature);
@@ -476,17 +480,43 @@ internal sealed partial class GoldfishPlayer
         var exile = _playableExile!;
         int id = exile[index];
         exile.RemoveAt(index);
+        _extendedExile?.Remove(id);
         _freeExile?.Remove(id);
         EnterLand(id);
         return true;
     }
 
-    /// <summary>Exiles the top card with permission to play it during the current turn.</summary>
-    internal void ExilePlayableTop(bool playFree = false)
+    private Dictionary<int, int>? _extendedExile;
+
+    private void ClearTemporaryExile(bool endOfOwnTurn = false)
+    {
+        if (_extendedExile is null || _extendedExile.Count == 0)
+        {
+            _playableExile?.Clear();
+            return;
+        }
+
+        for (int i = _playableExile!.Count - 1; i >= 0; i--)
+        {
+            int id = _playableExile[i];
+            if (!_extendedExile.TryGetValue(id, out int expiry) || (endOfOwnTurn && Driver.OwnTurns >= expiry))
+            {
+                _extendedExile.Remove(id);
+                _playableExile.RemoveAt(i);
+            }
+        }
+    }
+
+    /// <summary>Exiles the top card with permission to play it for the specified duration.</summary>
+    internal void ExilePlayableTop(bool playFree = false, bool throughNextOwnTurn = false)
     {
         if (TopCard >= 0)
         {
             _playableExile!.Add(TopCard);
+            if (throughNextOwnTurn)
+            {
+                (_extendedExile ??= new())[TopCard] = Driver.OwnTurns + 1;
+            }
             if (playFree)
             {
                 (_freeExile ??= new()).Add(TopCard);

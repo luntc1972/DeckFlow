@@ -27,7 +27,8 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
         GoldfishCounterDamage? CounterDamage = null,
         GoldfishCardSpellMode? SpellMode = null, TableCounterspell.Rule? Counterspell = null,
         GoldfishLoyaltyMode[]? Loyalty = null, GoldfishUntapLoop? UntapLoop = null,
-        GoldfishReanimation? Reanimation = null, GoldfishCardStackAbilities? StackAbilities = null);
+        GoldfishReanimation? Reanimation = null, GoldfishCardStackAbilities? StackAbilities = null,
+        GoldfishCoinTransform? CoinTransform = null, GoldfishAttackTransform? AttackTransform = null);
 
     internal Definition? Read(Stream stream, bool local)
     {
@@ -152,6 +153,20 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                     LandFetch: LandFetch(Get(root, "landFetch")), LandText: Text(root, "landText", ""));
             }
 
+            if (Has(root, "coinTransform"))
+            {
+                Fields(root, "", "card", "note", "coinTransform");
+                string transformName = Text(root, "card", "");
+                return new(path, transformName, Text(root, "note", ""), true, [], Digest(root), local,
+                    CoinTransform: ReadCoinTransform(Get(root, "coinTransform"), transformName));
+            }
+            if (Has(root, "attackTransform"))
+            {
+                Fields(root, "", "card", "note", "attackTransform");
+                string transformCard = Text(root, "card", "");
+                return new(path, transformCard, Text(root, "note", ""), true, [], Digest(root), local,
+                    AttackTransform: ReadAttackTransform(Get(root, "attackTransform"), transformCard));
+            }
             if (Has(root, "untapLoop"))
             {
                 Fields(root, "", "card", "note", "untapLoop");

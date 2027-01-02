@@ -146,27 +146,215 @@ public sealed class TableCasalTrampleTests
         Profile(Card(name, "Creature", oracle, "{2}{G}", 3) with { Power = power.ToString(), Toughness = toughness.ToString() })
             .Library.First(card => card.Name == name);
 
-    /// <summary>Constructs the two-faced Casal fixture with the supported attack and upkeep abilities.</summary>
-    private static GoldfishCard Casal()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cast_Casal_SearchesOnceForATappedForestBeforeAttacking(bool stack)
     {
-        const string front = "Casal, Lurkwood Pathfinder";
-        const string back = "Casal, Pathbreaker Owlbear";
-        const string frontType = "Legendary Creature — Tiefling Druid";
-        const string backType = "Legendary Creature — Bird Bear";
-        const string frontText = "Vigilance\nWhen Casal enters, search your library for a Forest card, put it onto the battlefield tapped, then shuffle."
-            + "\nWhenever Casal attacks, you may pay {1}{G}. If you do, transform her.";
-        const string backText = "Vigilance, trample\nWhen this creature transforms into Casal, Pathbreaker Owlbear,"
-            + " other legendary creatures you control get +2/+2 and gain trample until end of turn.\nAt the beginning of your upkeep, transform Casal.";
-        string name = front + " // " + back;
-        return Profile(Card(name, frontType + " // " + backType, "", "{3}{G}", 4) with
+        var forest = Land with { Name = "Forest", IsBasicLand = true, LandMana = new Mana(ManaColor.Green, 1), LandTypes = ManaColor.Green };
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([Blank], [Casal(), Island, forest, Blank, Blank, Blank, Blank, Island, forest, forest]);
+        var pilot = stack ? new GoldfishStackPilot { UseCardModels = true } : null;
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        bool ran = false;
+        game.Run(default, active =>
         {
-            Layout = "transform",
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            var player = active.Player;
+            Assert.True(player.Cast(1, free: true));
+            var fetched = Assert.Single(player.Board, p => p.Land);
+            Assert.Equal("Forest", fetched.Card.Name);
+            Assert.True(fetched.Tapped);
+            player.EnterLand(2, forceTapped: false);
+            player.EnterLand(3, forceTapped: false);
+            var source = Assert.Single(player.Board, p => p.Id == 1);
+            source.TemporaryHaste = true;
+            GoldfishCombat.Attack(player);
+            Assert.Equal(6, source.Power);
+            Assert.Equal(3, player.Board.Count(p => p.Land));
+            Assert.Null(pilot?.StopReason);
+            ran = true;
+        });
+        Assert.True(ran);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    public void Attack_RenamedOrDisabledRule_UsesPrintedFacesAndCost(bool stack, bool disabled, bool stale)
+    {
+        var card = Casal(alternate: !disabled && !stale, disabled, stale);
+        var ally = Body("Legend", 2, 2) with { IsLegendary = true };
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([card], [ally, Island,
+            Land with { LandMana = new Mana(ManaColor.Green, 1), LandTypes = ManaColor.Green }]);
+        var pilot = stack ? new GoldfishStackPilot { UseCardModels = true } : null;
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        bool ran = false;
+        game.Run(default, active =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            var actor = Place(active, 0);
+            var friend = Place(active, 1);
+            active.Player.EnterLand(2, forceTapped: false);
+            if (disabled || stale)
+            {
+                active.Player.EnterLand(3, forceTapped: false);
+            }
+            GoldfishCombat.Attack(active.Player);
+            Assert.Equal(disabled || stale ? 3 : 5, actor.Power);
+            Assert.Equal(disabled || stale ? 0 : 1, friend.TemporaryPower);
+            Assert.Equal(!disabled && !stale, friend.HasTrample);
+            Assert.All(active.Player.Board.Where(p => p.Land), p => Assert.Equal(!disabled && !stale, p.Tapped));
+            Assert.Null(pilot?.StopReason);
+            ran = true;
+        });
+        Assert.True(ran);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Attack_Stack_OffersPriorityBeforePaymentAndBeforeTeamBonus(bool removeBefore, bool removeAfter)
+    {
+        var card = Casal();
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([card], [Body("Legend", 2, 2) with { IsLegendary = true },
+            Island, Land with { LandMana = new Mana(ManaColor.Green, 1), LandTypes = ManaColor.Green }]);
+        Permanent? actor = null;
+        Permanent? ally = null;
+        TableGame.Seat? owner = null;
+        bool sawPayment = false;
+        bool sawBonus = false;
+        bool sawUpkeep = false;
+        GoldfishStackPilot pilot = null!;
+        pilot = new GoldfishStackPilot
+        {
+            UseCardModels = true,
+            BeforePriority = _ =>
+            {
+                if (actor is null || ally is null || owner is null || pilot.Depth != 1)
+                {
+                    return;
+                }
+
+                if (pilot.CurrentStep == GoldfishStackPilot.TurnStep.DeclareAttackers)
+                {
+                    if (!sawPayment)
+                    {
+                        sawPayment = true;
+                        Assert.All(owner.Player.Board.Where(p => p.Land), p => Assert.False(p.Tapped));
+                        Assert.Same(card, actor.Card);
+                        if (removeBefore)
+                        {
+                            owner.Player.RemoveFromBoard(actor);
+                        }
+                    }
+                    else if (!sawBonus && actor.Power == 6)
+                    {
+                        sawBonus = true;
+                        Assert.Equal(0, ally.TemporaryPower);
+                        Assert.All(owner.Player.Board.Where(p => p.Land), p => Assert.True(p.Tapped));
+                        if (removeAfter)
+                        {
+                            owner.Player.RemoveFromBoard(actor);
+                        }
+                    }
+                }
+                else if (pilot.CurrentStep == GoldfishStackPilot.TurnStep.Upkeep && owner.OwnTurns == 2 && !sawUpkeep)
+                {
+                    Assert.Equal(6, actor.Power);
+                    sawUpkeep = true;
+                }
+            },
+        };
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default, active =>
+        {
+            if (game.Turn == 1)
+            {
+                owner = active;
+                actor = Place(active, 0);
+                ally = Place(active, 1);
+                active.Player.EnterLand(2, forceTapped: false);
+                active.Player.EnterLand(3, forceTapped: false);
+                GoldfishCombat.Attack(active.Player);
+                Assert.True(sawPayment);
+                Assert.Equal(!removeBefore, sawBonus);
+                Assert.Equal(removeBefore ? 0 : 2, ally.TemporaryPower);
+                Assert.Equal(removeBefore ? 0 : 2, active.Player.Board.Count(p => p.Land && p.Tapped));
+            }
+            if (game.Turn == 5 && !removeBefore && !removeAfter)
+            {
+                Assert.True(sawUpkeep);
+                Assert.Same(card, actor!.Card);
+                Assert.Equal(0, ally!.TemporaryPower);
+            }
+        });
+        Assert.Equal(!removeBefore && !removeAfter, sawUpkeep);
+        Assert.Null(pilot.StopReason);
+    }
+
+    [Fact]
+    public void Read_AttackCostMismatch_IsRejected() =>
+        Assert.Throws<InvalidDataException>(() => Casal(alternate: true, invalidCost: true));
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("modal_dfc", false)]
+    public void Read_FacesWithoutLayout_ChecksTransformCompatibility(string? layout, bool bound) =>
+        Assert.Equal(bound, Casal(layout: layout).AttackTransform is not null);
+
+    private static GoldfishCard Casal(bool alternate = false, bool disabled = false, bool stale = false,
+        bool invalidCost = false, string? layout = "transform")
+    {
+        string front = alternate ? "Mira, Ranger" : "Casal, Lurkwood Pathfinder";
+        string back = alternate ? "Mira, Moon Stag" : "Casal, Pathbreaker Owlbear";
+        string shortName = alternate ? "Mira" : "Casal";
+        string cost = alternate ? "{U}" : "{1}{G}";
+        const string frontType = "Legendary Creature — Tiefling Druid";
+        string backType = alternate ? "Legendary Creature — Elk" : "Legendary Creature — Bird Bear";
+        string search = $"When {shortName} enters, search your library for a Forest card, put it onto the battlefield tapped, then shuffle.";
+        string attack = $"Whenever {shortName} attacks, you may pay {cost}. If you do, transform her.";
+        int bonus = alternate ? 1 : 2;
+        string transform = $"When this creature transforms into {back}, other legendary creatures you control get +{bonus}/+{bonus} and gain trample until end of turn.";
+        string upkeep = $"At the beginning of your upkeep, transform {shortName}.";
+        string frontText = $"Vigilance\n{search}\n{attack}";
+        string backText = $"Vigilance, trample\n{transform}\n{upkeep}";
+        string name = front + " // " + back;
+        var raw = Card(name, frontType + " // " + backType, "", "{3}{G}", 4) with
+        {
+            Layout = layout,
             CardFaces =
             [
                 new ScryfallFaceData { Name = front, TypeLine = frontType, OracleText = frontText, ManaCost = "{3}{G}", Power = "3", Toughness = "3" },
-                new ScryfallFaceData { Name = back, TypeLine = backType, OracleText = backText, Power = "6", Toughness = "6" },
+                new ScryfallFaceData { Name = back, TypeLine = backType, OracleText = backText,
+                    Power = stale ? "7" : alternate ? "5" : "6", Toughness = "6" },
             ],
-        }).Library.First(card => card.Name == name);
+        };
+        var rules = disabled ? GoldfishMerchantTests.LocalRules($$"""{"card":"{{name}}","enabled":false}""")
+            : alternate ? GoldfishMerchantTests.LocalRules($$"""
+                {"card":"{{name}}","note":"Transform and encourage legends.","attackTransform":{
+                  "front":["Vigilance","{{search}}","{{attack}}"],"frontPower":3,"frontToughness":3,
+                  "back":["Vigilance, trample","{{transform}}","{{upkeep}}"],"backPower":5,"backToughness":6,
+                  "cost":"{{(invalidCost ? "{R}" : cost)}}","otherLegendaryBonus":1,"grant":"trample","until":"endOfTurn"
+                }
+                }
+                """) : GoldfishCardRules.Default;
+        var (_, cards) = GoldfishCardProfiler.ProfileCards([new DeckFlow.Core.Manabase.DeckCardEntry { Card = raw, Quantity = 1 }], rules);
+        return Assert.Single(cards);
     }
 
     /// <summary>Places a profiled creature on the battlefield and returns its combat permanent.</summary>

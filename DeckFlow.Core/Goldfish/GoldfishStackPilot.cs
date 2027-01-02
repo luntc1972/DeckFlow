@@ -290,6 +290,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             return committed;
         }
+        if (UseCardModels && !_stack.Stopped && TryTapToCopy(_game.Seats[seat]))
+        {
+            return true;
+        }
         if (UseCardModels && !_stack.Stopped && TryShootBeforeHexproof(_game.Seats[seat]))
         {
             return true;
@@ -342,6 +346,45 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
 
     // Respond one activation at a time. The protection spell stays underneath each shot
     // and all players get priority again before the next object resolves.
+    private bool TryTapToCopy(TableGame.Seat seat)
+    {
+        var player = seat.Player;
+        if (!player.HasCopyActivations || player.Driver.Finished)
+        {
+            return false;
+        }
+        for (int i = _stack.Depth - 1; i >= 0; i--)
+        {
+            var frame = _stack.FrameAt(i);
+            if (frame.Controller != seat.Position || frame.Payload.IsAbility || frame.Payload.CopyOf is not null)
+            {
+                continue;
+            }
+            var spell = Spell(frame);
+            if (!spell.IsInstantOrSorcerySpell)
+            {
+                continue;
+            }
+            foreach (var source in player.Board)
+            {
+                if (!player.CanTapToCopy(source))
+                {
+                    continue;
+                }
+                var copy = new PendingCopy(frame.Payload with { CopyOf = spell }, 1,
+                    spell.Storm is { ChooseNewTargets: true } ? frame.Id : null);
+                int id = _stack.Commit(seat.Position, new Item(source.Id, TargetId: frame.Id, Source: source, CopyTrigger: copy));
+                if (id == 0)
+                {
+                    return false;
+                }
+                player.Tap(source);
+                return true;
+            }
+        }
+        return false;
+    }
+
     private bool TryShootBeforeHexproof(TableGame.Seat seat)
     {
         if (!seat.Player.HasCounterDamage || !_stack.TryGet(_stack.TopId, out var pending)
@@ -575,6 +618,9 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     internal void CaptureEntrySearch(GoldfishPlayer owner, GoldfishPlayer.Permanent source, GoldfishSearch.EntryTrigger search) =>
         Capture(owner, new Item(source.Id, Source: source, EntrySearch: search));
 
+    internal void CaptureTransformation(GoldfishPlayer owner, GoldfishPlayer.Permanent source, ModelAbility ability, int bonus) =>
+        Capture(owner, new Item(source.Id, Source: source, Ability: ability, Amount: bonus));
+
     internal void CaptureCombatExile(GoldfishPlayer owner, GoldfishPlayer.Permanent token) =>
         Capture(owner, new Item(token.Id, Source: token, Ability: ModelAbility.CombatExile));
 
@@ -676,7 +722,12 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         var item = frame.Payload;
         if (item.CopyTrigger is { } pending)
         {
-            // Retain the snapshot even if the original was countered. No casts or costs for copies.
+            // Targeted activations require the original spell. Cast triggers retain the snapshot independently.
+            if (item.TargetId != 0 && (!_stack.TryGet(item.TargetId, out var originalFrame)
+                || originalFrame.Controller != frame.Controller || originalFrame.Payload.IsAbility))
+            {
+                return StackOutcome.AllTargetsIllegal;
+            }
             int[]? targets = null;
             if (pending.TargetedSource is int original && pending.Spell.Model is { PlayerTarget: int chosenPlayer } model)
             {
@@ -731,7 +782,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         if (item.Loyalty is { } loyalty)
         {
-            return player.ResolveLoyalty(item.Source!, loyalty, item.Subject)
+            return player.ResolveLoyalty(item.Source!, loyalty, item.Subject, item.Caster)
                 ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
         }
         if (item.Channel is { } channel)
@@ -741,6 +792,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         if (item.LandActivation is { } landChoice)
         {
             return player.ResolveLandActivation(landChoice) ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
+        }
+        if (item.Ability is ModelAbility.AttackTransform or ModelAbility.TransformBonus or ModelAbility.UpkeepTransform)
+        {
+            player.ResolveTransformation(item.Source!, item.Ability, item.Amount);
+            return StackOutcome.Resolved;
         }
         if (item.Ability == ModelAbility.CombatExile)
         {

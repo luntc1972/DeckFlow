@@ -14,6 +14,7 @@ internal sealed partial class GoldfishPlayer
         private GoldfishCard? _animatedFace;
         private int? _startingToughness = card.Toughness;
 
+        internal bool TransformedOnAttack => _transformedFace is not null && _frontFace.AttackTransform is not null;
         internal GoldfishCard Card => _animatedFace ?? _transformedFace ?? _frontFace;
         internal int Id { get; } = id;
         internal int Entered { get; } = turn;
@@ -32,6 +33,7 @@ internal sealed partial class GoldfishPlayer
             }
         }
         /// <summary>Checks whether a permanent has reached an effect's required charge tier.</summary>
+        internal int LastPowerManaTurn { get; set; } = -1;
         internal bool IsActive(Effect effect) => Charge >= effect.MinimumCharge;
         internal bool Removed
         {
@@ -446,9 +448,9 @@ internal sealed partial class GoldfishPlayer
             return FreeCost;
         }
 
-        if (_models.HasRalModels && cost.Generic > 0 && RalDiscount(card) is int reduction && reduction > 0)
+        if (_temporarySpellDiscount > 0 && cost.Generic > 0 && card.IsInstantOrSorcerySpell)
         {
-            cost = cost with { Generic = Math.Max(0, cost.Generic - reduction) };
+            cost = cost with { Generic = Math.Max(0, cost.Generic - _temporarySpellDiscount) };
             discounted = true;
         }
 
@@ -613,14 +615,19 @@ internal sealed partial class GoldfishPlayer
         Policy.StartTurn();
         AfterCombat = false;
         _lastTurn = Driver.Turn;
-        _ralInstantSorceryCasts = 0;
+        _ownInstantSorceryCasts = 0;
+        _temporarySpellDiscount = 0;
         foreach (Permanent permanent in Board)
         {
             if (!permanent.Card.SkipsNormalUntap)
             {
                 permanent.Tapped = false;
             }
-            if (!permanent.RemainsTransformed)
+            if (permanent.TransformedOnAttack)
+            {
+                TriggerTransformation(permanent, GoldfishStackPilot.ModelAbility.UpkeepTransform);
+            }
+            else if (!permanent.RemainsTransformed)
             {
                 permanent.SetFace(null);
             }
@@ -872,9 +879,9 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
+        ClearTemporaryExile(_inOwnTurn);
         _inOwnTurn = false;
         _milledCards?.Clear();
-        _playableExile?.Clear();
         _freeExile?.Clear();
         AfterCombat = false;
         for (int i = Board.Count - 1; i >= 0; i--)
@@ -1233,6 +1240,7 @@ internal sealed partial class GoldfishPlayer
         {
             Hand.Remove(id);
             _playableExile?.Remove(id);
+            _extendedExile?.Remove(id);
             _freeExile?.Remove(id);
             _warpedExile?.Remove(id);
         }
@@ -1241,7 +1249,7 @@ internal sealed partial class GoldfishPlayer
         bool instantOrSorcery = card.IsInstantOrSorcerySpell;
         if (instantOrSorcery && _inOwnTurn)
         {
-            _ralInstantSorceryCasts++;
+            _ownInstantSorceryCasts++;
         }
 
         if (HasManaModels)
@@ -1672,7 +1680,9 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Removes the battlefield object and updates commander presence and removal totals.</summary>
-    internal void RemoveFromBoard(Permanent permanent)
+    internal void RemoveFromBoard(Permanent permanent) => RemoveFromBoard(permanent, returningTransformed: false);
+
+    private void RemoveFromBoard(Permanent permanent, bool returningTransformed)
     {
         if (Driver is TableGame.Seat { Game.StackPilot: { } pilot })
         {
@@ -1699,7 +1709,7 @@ internal sealed partial class GoldfishPlayer
             DetachReanimation(permanent);
         }
         CheckDetachedWearer(host);
-        if (IsCommander(permanent.Id))
+        if (!returningTransformed && IsCommander(permanent.Id))
         {
             CommanderInPlay[permanent.Id] = false;
             Driver.RecordCommanderRemoval();

@@ -23,6 +23,7 @@ internal sealed record GoldfishLoyaltyMode(string Line, int Cost, GoldfishLoyalt
         Creature,
         InstantOrSorceryInHand,
         LibraryMatch,
+        OtherPermanentOfColor,
     }
 
     internal enum Action
@@ -41,6 +42,8 @@ internal sealed record GoldfishLoyaltyMode(string Line, int Cost, GoldfishLoyalt
         CopyNextInstantOrSorcery,
         SearchLibrary,
         Untap,
+        DamageThenDrawIfColor,
+        ReduceInstantSorceryCost,
     }
 
     internal bool MatchesLine(string raw)

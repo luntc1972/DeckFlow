@@ -149,6 +149,11 @@ internal sealed partial class GoldfishCardRuleReader
         {
             Error(at + ".requires", "unsupported enchantment creature ability");
         }
+        if (kind is "powerMana" or "copyControlledSpell" or "playExiledTop"
+            || (when == "noncreatureCast" && kind == "addSourceCounters"))
+        {
+            return SpellCountAbility(item, at, card, line, required, when, kind);
+        }
         if (kind is "addSourceCounters" or "createCreatureToken")
         {
             return Foreshadow(item, at, card, line, required, kind);

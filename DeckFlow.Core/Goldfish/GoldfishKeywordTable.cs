@@ -256,7 +256,7 @@ public static class GoldfishKeywordTable
         new("Shuffle", "701.24", Section.Action, Status.Played, "Shuffles the library as part of a supported search."),
         new("Surveil", "701.25", Section.Action, Status.Played, "Surveil can put permanent cards into the graveyard toward a descend threshold."),
         new("Tap and Untap", "701.26", Section.Action, Status.Played, "Tracks tapped permanents for mana, attacks and Station."),
-        new("Transform", "701.27", Section.Action, Status.Played, "Plays Casal’s exact attack and upkeep transformations."),
+        new("Transform", "701.27", Section.Action, Status.Played, "Plays configured attack and upkeep transformations."),
         new("Convert", "701.28", Section.Action, Status.NotPlayed),
         new("Fateseal", "701.29", Section.Action, Status.NotPlayed),
         new("Clash", "701.30", Section.Action, Status.NotPlayed),

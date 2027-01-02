@@ -1,0 +1,24 @@
+{
+  "card": "Casal, Lurkwood Pathfinder // Casal, Pathbreaker Owlbear",
+  "note": "Pays on attack to transform, boosts other legendary creatures, then returns on upkeep.",
+  "attackTransform": {
+    "front": [
+      "Vigilance",
+      "When Casal enters, search your library for a Forest card, put it onto the battlefield tapped, then shuffle.",
+      "Whenever Casal attacks, you may pay {1}{G}. If you do, transform her."
+    ],
+    "frontPower": 3,
+    "frontToughness": 3,
+    "back": [
+      "Vigilance, trample",
+      "When this creature transforms into Casal, Pathbreaker Owlbear, other legendary creatures you control get +2/+2 and gain trample until end of turn.",
+      "At the beginning of your upkeep, transform Casal."
+    ],
+    "backPower": 6,
+    "backToughness": 6,
+    "cost": "{1}{G}",
+    "otherLegendaryBonus": 2,
+    "grant": "trample",
+    "until": "endOfTurn"
+  }
+}

@@ -176,6 +176,8 @@ GoldfishPlayer.LandActivations.cs	GoldfishLandTarget.LegendaryPermanent => piece
 GoldfishPlayer.LandActivations.cs	_ => false,
 GoldfishPlayer.LandActivations.cs	};
 GoldfishPlayer.LandChannel.cs	return (opposing || !ability.Destroy) && controller.Loss is null && !target.Removed && controller.Player.Board.Contains(target)
+GoldfishPlayer.Transformation.cs	if (ability == Ability.TransformBonus)
+GoldfishPlayer.Transformation.cs	if (ability == Ability.UpkeepTransform)
 GoldfishScalingTokenTemplates.cs	return end > 5 && line.StartsWith("When ", StringComparison.Ordinal)
 GoldfishStackPilot.cs	&& card.OracleText == GoldfishCardRules.Default.StackAbilities.StaticWard;
 GoldfishStackPilot.cs	&& card.OracleText.StartsWith("Counter target ", StringComparison.OrdinalIgnoreCase)

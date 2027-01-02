@@ -7,6 +7,8 @@ internal sealed partial class GoldfishPlayer
 {
     private readonly GoldfishDeckFacts _models;
     internal bool HasManaModels => _models.HasManaModels;
+    internal bool HasPowerMana => _models.HasPowerMana && _inOwnTurn;
+    internal bool HasCopyActivations => _models.HasCopyActivations;
     internal bool HasChargeMana => _models.HasChargeMana;
     private int _modelDraws;
     private int _lastModelDrawTurn = -1;
@@ -16,8 +18,7 @@ internal sealed partial class GoldfishPlayer
     private Queue<(int Count, OpponentReactions? Reactions)>? _nestedDraws;
 
     /// <summary>Describes specialized behavior separately from text recognized by the line parser.</summary>
-    internal static string? ModelFor(string name) => RalModel(name)
-        ?? CounselModel(name);
+    internal static string? ModelFor(string name) => CounselModel(name);
 
     /// <summary>Visits opponents still in the game, using seat order for deterministic choices.</summary>
     private IEnumerable<TableGame.Seat> LiveRivals()
@@ -130,6 +131,10 @@ internal sealed partial class GoldfishPlayer
         {
             // With Ral models present, CastRal dispatches both the cast and each spell copy.
             TriggerMagecraft();
+        }
+        if (_models.HasOwnSecondSpellEvents && SpellsCastThisTurn == 2)
+        {
+            QueueTrigger(Trigger.OwnSecondSpell, instantOrSorcery: Card(id).IsInstantOrSorcerySpell);
         }
         if (_models.HasSecondSpellEvents && SpellsCastThisTurn == 2)
         {
