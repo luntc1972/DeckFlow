@@ -401,9 +401,14 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             return null;
         }
 
+        bool needsVictim = excluded >= 0 && NeedsCreature(player.Card(excluded));
+        foreach (int id in pending)
+        {
+            needsVictim |= NeedsCreature(player.Card(id));
+        }
         bool retry = false;
         var plan = PlanRitualOrder(cost, tax, reserve, unavailable, pending, excluded, effectLife, manaLeft,
-            player.Hand, line, ref retry);
+            player.Hand, line, needsVictim, ref retry);
         if (plan is not null || !retry)
         {
             return plan;
@@ -412,6 +417,21 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         // Try another opening ritual if the first used up a restricted cast or left a limit in play.
         // Retain hand order for the other cards and bound the extra work on large hands.
         int attemptsLeft = 8;
+        if (needsVictim)
+        {
+            // Moving a single ritual to the front cannot skip an early sacrifice
+            // when two or more other rituals must resolve before the follow-up.
+            var safe = player.Hand.FindAll(id => player.Card(id).Ritual?.SacrificeCreature != true);
+            if (safe.Count < player.Hand.Count)
+            {
+                plan = PlanRitualOrder(cost, tax, reserve, unavailable, pending, excluded, effectLife, manaLeft,
+                    safe, line, needsVictim, ref retry);
+                if (plan is not null)
+                {
+                    return plan;
+                }
+            }
+        }
         var order = new List<int>(player.Hand);
         for (int index = 1; index < order.Count && attemptsLeft > 0; index++)
         {
@@ -424,7 +444,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             order.RemoveAt(index);
             order.Insert(0, id);
             plan = PlanRitualOrder(cost, tax, reserve, unavailable, pending, excluded, effectLife, manaLeft,
-                order, line, ref retry);
+                order, line, needsVictim, ref retry);
             if (plan is not null)
             {
                 return plan;
@@ -437,12 +457,12 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
 
     private List<int>? PlanRitualOrder(Cost cost, int tax, Cost? reserve, ReadOnlySpan<int> unavailable,
         ReadOnlySpan<int> pending, int excluded, int effectLife, Span<int> manaLeft, List<int> order,
-        GoldfishCombos.PendingLine? line, ref bool retry)
+        GoldfishCombos.PendingLine? line, bool needsVictim, ref bool retry)
     {
         bool table = player.Driver.KeepsReserveUntapped;
         int life = (int)Math.Ceiling(player.Driver.Life) - 1;
         int floatingCount = _floating.Count;
-        bool tracksCreatures = player.Hand.Any(id => player.Card(id).Ritual?.SacrificeCreature == true);
+        bool tracksCreatures = needsVictim || player.Hand.Any(id => player.Card(id).Ritual?.SacrificeCreature == true);
         // Choosing a color for one payment must not bind an untapped source for the next.
         bool tracksConditions = player.HasChargeOutput || player.Board.Exists(source =>
             source.Card.ConditionalMana is ManaCondition.LegendaryColors or ManaCondition.MinimumArtifacts);
@@ -452,8 +472,8 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             Refresh(unavailable);
         }
         if (life < effectLife || (player.MayCastSequence(pending, excluded)
-            && CanPayRitualPlanCost(cost, tax, reserve, life - effectLife, table, floatingCount,
-                unavailable, forecast, out _)))
+            && CanPayFollowup(cost, tax, reserve, life - effectLife, table, floatingCount,
+                unavailable, forecast, 0, pending, excluded, line?.Required)))
         {
             return null;
         }
@@ -462,6 +482,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         List<int> plan = [];
         GoldfishCastingRestrictions.Projection earlier = default;
         bool landGrantPlanned = false;
+        int tokens = 0;
         foreach (int id in order)
         {
             GoldfishCard card = player.Card(id);
@@ -483,7 +504,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
             if (card.Ritual?.SacrificeCreature == true)
             {
                 victim = player.RitualSacrifice(forecast!.Sacrificed, line?.Required);
-                if (victim is null)
+                if (victim is null && tokens == 0)
                 {
                     continue;
                 }
@@ -511,7 +532,12 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                 {
                     forecast!.Treasure--;
                 }
-                forecast!.Sacrifice(victim);
+                tokens += player.ForecastDeathTokens(victim, forecast!.Sacrificed);
+                forecast.Sacrifice(victim);
+            }
+            else if (card.Ritual?.SacrificeCreature == true)
+            {
+                tokens--;
             }
             if (forecast is null)
             {
@@ -538,12 +564,14 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
                     continue;
                 }
             }
-            if (life >= effectLife && CanPayRitualPlanCost(cost, tax, reserve, life - effectLife, table,
-                floatingCount, unavailable, forecast, out _))
+            if (life >= effectLife && CanPayFollowup(cost, tax, reserve, life - effectLife, table,
+                floatingCount, unavailable, forecast, tokens, pending, excluded, line?.Required))
             {
                 MeasureManaLeft(manaLeft, _sourceCount, floatingCount);
                 return plan;
             }
+            // Another opening ritual can leave a creature available for the follow-up.
+            retry |= needsVictim && victim is not null;
         }
 
         return null;

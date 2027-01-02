@@ -528,6 +528,8 @@ The engine records distinct colors spent on the spell before responses. A free c
 
 An instant or sorcery can use `ritual` in place of `rules`. Specify one mana color, including `colorless` if appropriate. The pilot checks for a legal sacrifice before casting. A countered spell still costs the creature and produces no mana.
 
+The planner reserves a distinct creature for each sacrifice in a sequence and keeps required combo permanents available. With one ordinary creature, Culling the Weak cannot fund Diabolic Intent. Afterlife or a death trigger that creates a creature can supply the second sacrifice. A Treasure alone cannot. The pilot checks the actual battlefield again after the ritual resolves.
+
 ```json
 {
   "card": "Local Threshold",

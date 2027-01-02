@@ -81,6 +81,34 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
+    // A forecast must see the same triggers without recording or publishing the event.
+    private bool MatchesQueuedEffect(Permanent source, Effect effect, Trigger trigger,
+        Permanent? subject, GoldfishTokenType? tokenType = null)
+    {
+        if ((source.Land && effect.MinimumArtifacts == 0)
+            || (effect.MinimumArtifacts > 0 && ArtifactCount < effect.MinimumArtifacts)
+            || !HasDescend(effect.MinimumGraveyardPermanents)
+            // Subtype listeners can see nontoken Foods and Clues. Token-only listeners cannot.
+            || (trigger is Trigger.TokenSacrificed or Trigger.ClueSacrificed && subject is { Id: >= 0 }
+                && effect.Trigger == Trigger.TokenSacrificed && effect.TokenType is null)
+            || (effect.Kind == EffectKind.Afterlife && source != subject)
+            || (effect.Trigger == Trigger.OtherNontokenCreatureEnters && source == subject))
+        {
+            return false;
+        }
+
+        bool matches = GoldfishEffects.Matches(effect.Trigger, trigger)
+            || (effect.Trigger, trigger) is
+                (Trigger.TokenSacrificed, Trigger.ClueSacrificed)
+                or (Trigger.CardDrawn, Trigger.SecondCardDrawn)
+                or (Trigger.SpellCast, Trigger.CreatureCast or Trigger.CreatureOrSpacecraftCast or Trigger.InstantOrSorceryCast or Trigger.NoncreatureCast)
+                or (Trigger.NoncreatureCast, Trigger.CreatureOrSpacecraftCast or Trigger.InstantOrSorceryCast)
+                or (Trigger.CreatureOrSpacecraftCast, Trigger.CreatureCast)
+            || (source != subject && (effect.Trigger, trigger) is
+                (Trigger.OtherCreatureDies, Trigger.CreatureDies) or (Trigger.OtherCreatureEnters, Trigger.CreatureEnters));
+        return matches && (effect.TokenType is null || effect.TokenType == tokenType) && source.IsActive(effect);
+    }
+
     /// <summary>Matches a single source's effects to the event and queues their resolution context.</summary>
     private void QueueListener(Permanent source, Trigger trigger, Permanent? subject, int amount = 0,
         GoldfishTokenType? tokenType = null, int? casterPosition = null)
@@ -93,28 +121,7 @@ internal sealed partial class GoldfishPlayer
         for (int index = 0; index < source.Card.Effects.Count; index++)
         {
             Effect effect = source.Card.Effects[index];
-            if ((source.Land && effect.MinimumArtifacts == 0)
-                || (effect.MinimumArtifacts > 0 && ArtifactCount < effect.MinimumArtifacts)
-                || !HasDescend(effect.MinimumGraveyardPermanents)
-                // Subtype listeners can see nontoken Foods and Clues. Token-only listeners cannot.
-                || (trigger is Trigger.TokenSacrificed or Trigger.ClueSacrificed && subject is { Id: >= 0 }
-                    && effect.Trigger == Trigger.TokenSacrificed && effect.TokenType is null)
-                || (effect.Kind == EffectKind.Afterlife && source != subject)
-                || (effect.Trigger == Trigger.OtherNontokenCreatureEnters && source == subject))
-            {
-                continue;
-            }
-
-            bool matches = GoldfishEffects.Matches(effect.Trigger, trigger)
-                || (effect.Trigger, trigger) is
-                    (Trigger.TokenSacrificed, Trigger.ClueSacrificed)
-                    or (Trigger.CardDrawn, Trigger.SecondCardDrawn)
-                    or (Trigger.SpellCast, Trigger.CreatureCast or Trigger.CreatureOrSpacecraftCast or Trigger.InstantOrSorceryCast or Trigger.NoncreatureCast)
-                    or (Trigger.NoncreatureCast, Trigger.CreatureOrSpacecraftCast or Trigger.InstantOrSorceryCast)
-                    or (Trigger.CreatureOrSpacecraftCast, Trigger.CreatureCast)
-                || (source != subject && (effect.Trigger, trigger) is
-                    (Trigger.OtherCreatureDies, Trigger.CreatureDies) or (Trigger.OtherCreatureEnters, Trigger.CreatureEnters));
-            if (matches && (effect.TokenType is null || effect.TokenType == tokenType) && source.IsActive(effect))
+            if (MatchesQueuedEffect(source, effect, trigger, subject, tokenType))
             {
                 if (effect.Trigger == Trigger.HistoricCastOnceEachTurn)
                 {

@@ -252,6 +252,8 @@ After combat, the table pilot saves surplus Food once it has recovered its start
 
 [Shared combat and timing keywords](docs/goldfish-card-rules.md#shared-combat-and-timing-keywords) support combined strike keywords in the stack pilot and variable printed instant and sorcery discounts.
 
+[Ritual planning](docs/goldfish-card-rules.md#rituals-and-additional-casting-costs) reserves separate creatures for Culling the Weak and Diabolic Intent. A creature token created by the first sacrifice can pay the second.
+
 [Additional costs and split spells](docs/goldfish-card-rules.md#additional-costs-and-split-spells) cover Diabolic Intent, Beseech the Mirror without bargain, March of Wretched Sorrow without exiling cards and the Revenge half of Revival // Revenge.
 
 [Targeted stack spells](docs/goldfish-card-rules.md#targeted-stack-spells) define how many targets a bounce or blink spell needs. Each target is checked again on resolution. River’s Rebuke checks the targeted player for hexproof and protection.
