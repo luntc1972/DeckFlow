@@ -1,0 +1,16 @@
+{
+  "card": "Doctor Doom, Unrivaled",
+  "note": "Draw and lose life. Check for an empty library before state-based losses.",
+  "abilities": [
+    {
+      "requires": "creature",
+      "line": "{T}: You draw a card and lose 1 life. Then if your library has no cards in it, you win the game.",
+      "when": "activation",
+      "kind": "drawAndCheckLibrary",
+      "cost": "{T}",
+      "count": 1,
+      "lifeLoss": 1,
+      "win": "emptyLibrary"
+    }
+  ]
+}

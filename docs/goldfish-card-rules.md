@@ -812,6 +812,13 @@ Use `spellResponse` to configure these effects. The choice of target or gift bel
 - [Dawn’s Truce](../DeckFlow.Core/Goldfish/CardRules/dawns-truce.json) grants hexproof to the caster and their permanents. With a promised gift the opponent draws first and those permanents also gain indestructible. Walking Ballista can activate above the spell while it is pending.
 - [Silence](../DeckFlow.Core/Goldfish/CardRules/silence.json) prevents further opposing casts this turn. Activated abilities remain available and spells already on the stack still resolve.
 
+## Life payments and optional costs
+
+- [K’rrik](../DeckFlow.Core/Goldfish/CardRules/krrik-son-of-yawgmoth.json) uses `lifeForMana` to pay two life for a black symbol. Hybrid symbols and K’rrik’s growth trigger remain unsupported.
+- [Starscape Cleric](../DeckFlow.Core/Goldfish/CardRules/starscape-cleric.json) commits `offspring` as an additional casting cost. Its entry trigger makes a 1/1 token copy only if the cost was paid.
+- [Doctor Doom](../DeckFlow.Core/Goldfish/CardRules/doctor-doom-unrivaled.json) uses `drawAndCheckLibrary`. Resolve the draw, life loss and empty-library win check before processing state-based losses.
+- [The Mind Stone](../DeckFlow.Core/Goldfish/CardRules/the-mind-stone.json) and [The Soul Stone](../DeckFlow.Core/Goldfish/CardRules/the-soul-stone.json) use `harness`. Pay the printed mana and tap the artifact. The Soul Stone also requires exiling a creature. The harnessed abilities blink a permanent at end step or return a creature from the graveyard on upkeep.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

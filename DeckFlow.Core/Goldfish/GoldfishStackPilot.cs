@@ -117,7 +117,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     {
         if (card.Search is not null || card.LandsToHand != 0 || card.LandsToBattlefield != 0 || card.HasApproximateEffects
             || card.TapsOpposingCreatures || card.TransmuteLineIndex is not null || card.IsRitual
-            || card.PermanentMana.Amount != 0)
+            || card.PermanentMana.Amount != 0 || card.AttackTransform is not null
+            || card.ReturnedPlaneswalker is not null || card.CounterTransformFace is not null)
         {
             return false;
         }
@@ -700,6 +701,16 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             payload = payload with { Subject = _game.Seats[frame.Controller].Player.PickEvasionTarget(source) };
             return true;
         }
+        if (payload.Effect?.Kind == EffectKind.ReturnCreatureCard)
+        {
+            payload = payload with { GraveyardTarget = _game.Seats[frame.Controller].Player.ChooseReanimationTarget() };
+            return payload.GraveyardTarget is not null;
+        }
+        if (payload.Effect?.Kind == EffectKind.BlinkOtherPermanent)
+        {
+            payload = payload with { Subject = _game.Seats[frame.Controller].Player.ChooseBlinkTarget(payload.Source!) };
+            return true;
+        }
         if (payload.Effect is { Kind: EffectKind.GraveyardToBattlefield } recovery)
         {
             var graveyard = _game.Seats[frame.Controller].Player.ChooseRecoveryTarget(recovery);
@@ -845,11 +856,6 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             player.ResolveLandFetch(item.Source!);
             return StackOutcome.Resolved;
         }
-        if (item.Ability == ModelAbility.DoctorDoom)
-        {
-            player.ResolveDoomDraw();
-            return StackOutcome.Resolved;
-        }
         if (item.Ability == ModelAbility.BoardCombo)
         {
             return StackOutcome.Resolved;
@@ -892,6 +898,16 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             }
             if (effect is { Kind: EffectKind.TargetOpponentLifeLoss, Trigger: Trigger.CardDrawn or Trigger.LifeGained }
                 && (item.Caster is not int opponent || !_game.CanShootPlayer(_game.Seats[opponent])))
+            {
+                return StackOutcome.AllTargetsIllegal;
+            }
+            if (effect.Kind == EffectKind.ReturnCreatureCard)
+            {
+                return item.GraveyardTarget is { } creature && player.ReturnCreatureCard(creature)
+                    ? StackOutcome.Resolved : StackOutcome.AllTargetsIllegal;
+            }
+            if (effect.Kind == EffectKind.BlinkOtherPermanent && item.Subject is { } blink
+                && !player.LegalBlinkTarget(item.Source!, blink))
             {
                 return StackOutcome.AllTargetsIllegal;
             }

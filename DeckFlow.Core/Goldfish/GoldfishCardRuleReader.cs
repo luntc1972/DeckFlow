@@ -329,6 +329,12 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 {
                     Error("abilities", "expected a foreshadow draw trigger and matching token activation");
                 }
+                if (abilities.Any(a => a.Effect.Kind == EffectKind.Harness || a.Effect.RequiresHarness)
+                    && (abilities.Count(a => a.Effect.Kind == EffectKind.Harness) != 1
+                        || abilities.Count(a => a.Effect.RequiresHarness) != 1))
+                {
+                    Error("abilities", "expected a harness activation and its matching granted trigger");
+                }
                 if (abilities.DistinctBy(ability => ability.Line, StringComparer.Ordinal).Count() != abilities.Length)
                 {
                     Error("abilities", "each printed line must be unique");

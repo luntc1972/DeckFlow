@@ -52,7 +52,7 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
         var cost = CostToPay(id, out int additional, out _, alternativeCost: alternate);
-        return Mana.Pay(cost, additional, reserve: Policy.TableReserve(), reserved: new(null, KeepInPlay: creature),
+        return Mana.Pay(cost, additional, reserve: Policy.TableReserve(), reserved: new(null, KeepInPlay: creature, LeavesAfterPayment: true),
             effectLife: GoldfishPolicy.LifeLoss(this, id));
     }
 }

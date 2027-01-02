@@ -232,8 +232,8 @@ internal sealed partial class TableGame
         /// <summary>Records this seat as the winner of a completed immediate-win combo.</summary>
         void IGoldfishDriver.WinByCombo() => _game.WinByCombo(this);
 
-        internal void LoseLifeDuringWinningAbility() =>
-            _game.ChangeLife([new LifeChange(Position, -1, Position, TableLossCause.OwnLifePayment)], checkForLoss: false);
+        internal void LoseLifeDuringWinningAbility(int amount) =>
+            _game.ChangeLife([new LifeChange(Position, -amount, Position, TableLossCause.OwnLifePayment)], checkForLoss: false);
         bool IGoldfishDriver.RequiresCastProgress => true;
         bool IGoldfishDriver.KeepsReserveUntapped => true;
         /// <summary>Tracks whether this seat is in its own main-phase action window.</summary>

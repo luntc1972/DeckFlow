@@ -20,6 +20,7 @@ internal sealed partial class GoldfishPlayer
         internal int Entered { get; } = turn;
         internal int EnteredOnOwnerTurn { get; } = ownerTurns ?? turn;
         internal bool EchoPaid { get; set; }
+        internal bool OffspringPaid { get; init; }
         internal bool Land { get; } = land;
         internal bool Tapped { get; set; } = tapped;
         internal int FirstTapTurn { get; set; } = -1;
@@ -34,7 +35,9 @@ internal sealed partial class GoldfishPlayer
         }
         /// <summary>Checks whether a permanent has reached an effect's required charge tier.</summary>
         internal int LastPowerManaTurn { get; set; } = -1;
-        internal bool IsActive(Effect effect) => Charge >= effect.MinimumCharge;
+        internal bool IsActive(Effect effect) => Charge >= effect.MinimumCharge && (!effect.RequiresHarness || Harnessed);
+        internal bool Harnessed { get; set; }
+        internal int LastLibraryDrawTurn { get; set; } = -1;
         internal bool Removed
         {
             get;
@@ -424,15 +427,12 @@ internal sealed partial class GoldfishPlayer
     }
 
     /// <summary>Resolves alternative costs, the chosen X, commander tax, and eligible reductions.</summary>
-    internal Cost CostToPay(int id, out int tax, out bool discounted, int counterX = 1, Cost? alternativeCost = null)
+    internal Cost CostToPay(int id, out int tax, out bool discounted, int counterX = 1, Cost? alternativeCost = null,
+        Cost? additionalCost = null)
     {
         discounted = false;
         GoldfishCard card = Card(id);
         Cost cost = alternativeCost ?? card.CastingCost;
-        if (alternativeCost is null && _models.HasCounselModels)
-        {
-            cost = CounselCost(cost);
-        }
         if (_models.HasCounterTransform && !card.IsCreature && !card.IsLand)
         {
             cost = cost with { NoncreatureSpellSlot = id + 1 };
@@ -456,7 +456,22 @@ internal sealed partial class GoldfishPlayer
         if (alternativeCost is null && (CastsFreeWithCommander(card) || PlaysFreeFromExile(id)))
         {
             discounted = true;
-            return FreeCost;
+            if (additionalCost is null)
+            {
+                return FreeCost;
+            }
+            cost = FreeCost;
+        }
+
+        if (additionalCost is not null)
+        {
+            cost = cost with
+            {
+                Generic = cost.Generic + additionalCost.Generic,
+                Symbols = [.. cost.Symbols, .. additionalCost.Symbols],
+                Life = cost.Life + additionalCost.Life,
+                IsPayable = cost.IsPayable && additionalCost.IsPayable,
+            };
         }
 
         if (_temporarySpellDiscount > 0 && cost.Generic > 0 && card.IsInstantOrSorcerySpell)
@@ -645,7 +660,6 @@ internal sealed partial class GoldfishPlayer
         }
 
         Fire(Trigger.TurnStart);
-        StartCardModels();
     }
 
     // Beginning-of-draw-step triggers wait until after the turn-based draw.
@@ -863,7 +877,6 @@ internal sealed partial class GoldfishPlayer
         {
             Fire(Trigger.EndStep);
         }
-        EndCardModels();
     }
 
     /// <summary>Attempts the supported postcombat casts that can use newly available creature mana.</summary>
@@ -1078,7 +1091,7 @@ internal sealed partial class GoldfishPlayer
     internal bool Cast(int id, bool free = false, TableRemoval.Target target = default, bool paidSweep = false,
         bool fromTop = false, Permanent? historicPermission = null, int counterX = 1,
         GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null, int? selectedX = null, Permanent? ritualVictim = null,
-        Cost? searchReserve = null)
+        Cost? searchReserve = null, bool? offspringPaid = null)
     {
         free |= PlaysFreeFromExile(id);
         if (Driver.Finished || !MayCast(id, fromTop || historicPermission is not null) || Driver.Life <= GoldfishPolicy.LifeLoss(this, id)
@@ -1135,6 +1148,14 @@ internal sealed partial class GoldfishPlayer
             && !Mana.Pay(CostToPay(id, out int tax, out _, counterX), tax, effectLife: GoldfishPolicy.LifeLoss(this, id), sacrifice: cost.Land))
         {
             return false;
+        }
+        // Free casts can still pay additional costs. Normal policy casts already chose a combined cost.
+        if (spell.OffspringCost is { } offspringCost && (offspringPaid == true
+            || (offspringPaid is null && free
+                && Mana.Pay(CostToPay(id, out int extraTax, out _, alternativeCost: offspringCost), extraTax,
+                    effectLife: GoldfishPolicy.LifeLoss(this, id), convoke: spell.HasConvoke))))
+        {
+            spell = spell with { OffspringPaid = true };
         }
         GoldfishCard stackSpell = Mana.ApplyPaidSpellProtection(spell, free);
         if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } models } caster)
@@ -1374,6 +1395,7 @@ internal sealed partial class GoldfishPlayer
             permanent = new Permanent(card, id, Driver.Turn, false, entersTapped, card.Power, Driver.OwnTurns)
             {
                 TemporaryIndestructible = indestructible,
+                OffspringPaid = announced?.OffspringPaid == true,
             };
             GoldfishStation.AddEntryCharge(this, permanent, charge);
             GoldfishEffects.AddPowerCounters(this, permanent, powerCounters);
@@ -1421,7 +1443,8 @@ internal sealed partial class GoldfishPlayer
             for (int i = 0; i < card.Effects.Count; i++)
             {
                 var effect = card.Effects[i];
-                if (!GoldfishEffects.Matches(effect.Trigger, Trigger.Resolution) || !permanent.IsActive(effect))
+                if (!GoldfishEffects.Matches(effect.Trigger, Trigger.Resolution) || !permanent.IsActive(effect)
+                    || (effect.Kind == EffectKind.Offspring && !permanent.OffspringPaid))
                 {
                     continue;
                 }
@@ -1549,7 +1572,9 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    internal void ResolveAttackingCopy(Permanent copy, bool deferTokenBatch)
+    internal void ResolveAttackingCopy(Permanent copy, bool deferTokenBatch) => ResolveCreatureCopy(copy, deferTokenBatch);
+
+    private void ResolveCreatureCopy(Permanent copy, bool deferTokenBatch)
     {
         GoldfishCard card = copy.Card;
         int entryCount = EntryTriggerCount(copy);

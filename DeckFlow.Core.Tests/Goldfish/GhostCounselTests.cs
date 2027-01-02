@@ -129,7 +129,7 @@ public sealed class GhostCounselTests
             Assert.Equal(hand + (use && cards > 0 ? 1 : 0), player.Hand.Count);
             Assert.Equal(cards - (use && cards > 0 ? 1 : 0), player.Library.Length);
             Assert.Equal(win, game.Winner == active);
-            Assert.Equal(win, player.WonByDoctorDoom);
+            Assert.Equal(win, player.WonByLibraryDraw);
             Assert.Equal(stack && use, priority);
             Assert.Null(active.Loss);
             Assert.Null(active.FirstCatalogComboAttemptTurn);

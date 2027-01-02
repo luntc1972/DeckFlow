@@ -276,6 +276,8 @@ When deciding whether to pay life for cards, the pilot accounts for pending draw
 
 [Responses that affect players](docs/goldfish-card-rules.md#responses-that-affect-players) cover targeted discard, promised gifts and restrictions on casting spells after Silence resolves.
 
+[Life payments and optional costs](docs/goldfish-card-rules.md#life-payments-and-optional-costs) cover K’rrik, offspring, Doctor Doom and harnessing the Mind and Soul Stones.
+
 [Targeted stack spells](docs/goldfish-card-rules.md#targeted-stack-spells) define how many targets a bounce or blink spell needs. Each target is checked again on resolution. River’s Rebuke checks the targeted player for hexproof and protection.
 
 Spacecraft check their current charge counters. [The Eternity Elevator](DeckFlow.Core/Goldfish/CardRules/the-eternity-elevator.json) can produce one color per tap at 20 or more charge counters. [Exploration Broodship](DeckFlow.Core/Goldfish/CardRules/exploration-broodship.json) can cast a permanent from the graveyard at eight or more charge counters, sacrificing a land as an additional cost. [K’Vort-Class Raider](DeckFlow.Core/Goldfish/CardRules/k-vort-class-raider.json) protects itself and your creatures during your turn.

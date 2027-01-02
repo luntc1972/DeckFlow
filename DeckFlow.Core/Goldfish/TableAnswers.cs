@@ -182,7 +182,7 @@ internal sealed partial class TableGame
                 || !player.PrepareReanimation(spell, ref reanimation)
                 || (!target.IsModal && !player.TrySelectSpellTarget(spell, out modeTarget, pieces))
                 || !player.TrySelectPlayerTarget(spell, id, out int? playerTarget)
-                || !player.Mana.PayForSpell(spell, modeTarget, player.CostToPay(id, out int tax), tax, reserve: remaining,
+                || !player.PayCastCost(id, ref spell, modeTarget, player.CostToPay(id, out int tax), tax, reserve: remaining,
                     unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(player, id) + target.DeathLoss(), persistentReserve: false))
             {
                 return false;

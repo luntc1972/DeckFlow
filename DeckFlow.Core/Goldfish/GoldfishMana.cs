@@ -8,7 +8,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
     // Tokens share a card ID. A tap cost or combat target reserves only the chosen permanent.
     internal readonly record struct ReservedPermanents(GoldfishPlayer.Permanent? Source,
         GoldfishPlayer.Permanent? Helper = null, GoldfishPlayer.Permanent? Target = null, bool PreferGrantedActivation = false,
-        GoldfishPlayer.Permanent? KeepInPlay = null)
+        GoldfishPlayer.Permanent? KeepInPlay = null, bool LeavesAfterPayment = false)
     {
         internal bool Contains(GoldfishPlayer.Permanent piece) => piece == Source || piece == Helper || piece == Target
             || (PreferGrantedActivation && piece.Saga?.GrantedActivation is not null);
@@ -174,13 +174,41 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         bool preferActivation = manaLeft.IsEmpty && HasAvailableGrantedActivation;
         int manaSources;
         int pain;
-        if ((!preferActivation || !TryPreparePayment(cost, tax, reserve, life, keepsReserveUntapped, unavailable,
-                convoke, untappedOnly, allowReadyConvoke, null, out manaSources, out pain, sacrifice,
-                reserved with { PreferGrantedActivation = true }, preserveTreasures))
-            && !TryPreparePayment(cost, tax, reserve, life, keepsReserveUntapped, unavailable, convoke, untappedOnly,
-                allowReadyConvoke, null, out manaSources, out pain, sacrifice, reserved, preserveTreasures))
+        var choices = LifePaymentChoices(cost, life - (reserve?.Life ?? 0));
+        // A grant can pay the current cost before its source leaves, but cannot fund a later answer.
+        var heldChoices = reserve is null ? null : LifePaymentChoices(reserve, life - cost.Life, sacrifice,
+            reserved.LeavesAfterPayment ? reserved.KeepInPlay : null);
+        int heldCount = heldChoices?.Count ?? 1;
+        int combinations = (choices?.Count ?? 1) * heldCount;
+        int attempts = 0;
+        for (int pair = 0; ; pair++)
         {
-            return false;
+            if (pair >= combinations)
+            {
+                return false;
+            }
+            var candidate = choices?[pair / heldCount] ?? cost;
+            var held = heldChoices?[pair % heldCount] ?? reserve;
+            if (candidate.Life + (held?.Life ?? 0) > life)
+            {
+                continue;
+            }
+            // Bound solver calls across both costs and retain the unmodified mana-only fallback.
+            if (++attempts == LifePaymentLimit && pair + 1 < combinations)
+            {
+                candidate = cost;
+                held = reserve;
+                pair = combinations - 1;
+            }
+            if ((preferActivation && TryPreparePayment(candidate, tax, held, life, keepsReserveUntapped, unavailable,
+                    convoke, untappedOnly, allowReadyConvoke, null, out manaSources, out pain, sacrifice,
+                    reserved with { PreferGrantedActivation = true }, preserveTreasures))
+                || TryPreparePayment(candidate, tax, held, life, keepsReserveUntapped, unavailable, convoke, untappedOnly,
+                    allowReadyConvoke, null, out manaSources, out pain, sacrifice, reserved, preserveTreasures))
+            {
+                cost = candidate;
+                break;
+            }
         }
 
         if (!spend)

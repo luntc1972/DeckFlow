@@ -1,0 +1,14 @@
+{
+  "card": "K'rrik, Son of Yawgmoth",
+  "note": "Allows life payments for black mana. The black spell counter trigger is not modeled.",
+  "abilities": [
+    {
+      "line": "For each {B} in a cost, you may pay 2 life rather than pay that mana.",
+      "requires": "creature",
+      "when": "continuous",
+      "kind": "lifeForMana",
+      "color": "black",
+      "life": 2
+    }
+  ]
+}

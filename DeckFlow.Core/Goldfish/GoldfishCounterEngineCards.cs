@@ -68,6 +68,17 @@ internal static class GoldfishCounterEngineCards
                     return false;
                 }
             }
+            if (ability.Effect.Kind is EffectKind.Offspring or EffectKind.LifeForMana)
+            {
+                string? reminder = ability.Effect.Kind == EffectKind.Offspring
+                    ? $"{text} (You may pay an additional {text["Offspring ".Length..]} as you cast this spell. "
+                        + "If you do, when this creature enters, create a 1/1 token copy of it.)"
+                    : null;
+                if (!rawOracle.Split('\n', StringSplitOptions.TrimEntries).Any(raw => raw == text || raw == reminder))
+                {
+                    return false;
+                }
+            }
             if ((ability.Effect.EndStepDamage is not null || ability.Effect.EndStepRewards is not null)
                 && !rawOracle.Split('\n', StringSplitOptions.TrimEntries).Contains(text, StringComparer.Ordinal))
             {

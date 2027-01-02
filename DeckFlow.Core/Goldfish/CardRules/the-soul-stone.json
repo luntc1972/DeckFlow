@@ -1,0 +1,25 @@
+{
+  "card": "The Soul Stone",
+  "note": "Pay mana, tap and exile a controlled creature to harness. At upkeep return a targeted creature from your graveyard.",
+  "abilities": [
+    {
+      "requires": "artifact",
+      "line": "{6}{B}, {T}, Exile a creature you control: Harness The Soul Stone.",
+      "when": "activation",
+      "kind": "harness",
+      "cost": "{6}{B}",
+      "tap": true,
+      "exile": "creatureYouControl"
+    },
+    {
+      "requires": "artifact",
+      "line": "∞ — At the beginning of your upkeep, return target creature card from your graveyard to the battlefield.",
+      "when": "upkeep",
+      "kind": "returnToBattlefield",
+      "ifHarnessed": true,
+      "target": "creatureInYourGraveyard",
+      "count": 1,
+      "policy": "highestManaValue"
+    }
+  ]
+}

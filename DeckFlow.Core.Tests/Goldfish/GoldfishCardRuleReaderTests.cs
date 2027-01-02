@@ -413,17 +413,28 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
         Assert.Throws<InvalidDataException>(() => rules.Validate([Entry(text, type)]));
     }
 
+    /// <summary>A local mana profile cannot replace a bundled artifact's printed abilities.</summary>
+    [Fact]
+    public void Load_ManaModesOnHarnessedStone_RejectsIncompleteReplacement()
+    {
+        var error = Assert.Throws<InvalidDataException>(() => Read("""
+            { "card":"The Mind Stone", "note":"Check mana.",
+              "manaModes":{ "safe":"colorless", "damage":1, "colors":["blue","white"] } }
+            """));
+        Assert.Contains("abilities", error.Message);
+    }
+
     [Theory]
-    [InlineData("Scout", "Creature")]
-    [InlineData("Scout", "Artifact Land")]
-    [InlineData("The Mind Stone", "Artifact")]
-    public void Validate_ManaModesOnInvalidSource_RejectsDefinition(string name, string type)
+    [InlineData("Scout", "Creature", "")]
+    [InlineData("Scout", "Artifact Land", "")]
+    [InlineData("Battery", "Artifact", "{T}, Sacrifice this artifact: Add one mana of any color.")]
+    public void Validate_ManaModesOnInvalidSource_RejectsDefinition(string name, string type, string oracle)
     {
         var rules = Read($$"""
             { "card":"{{name}}", "note":"Check mana.",
               "manaModes":{ "safe":"colorless", "damage":1, "colors":["blue","white"] } }
             """);
-        var error = Assert.Throws<InvalidDataException>(() => rules.Validate([Entry("", type, name)]));
+        var error = Assert.Throws<InvalidDataException>(() => rules.Validate([Entry(oracle, type, name)]));
         Assert.Contains("manaModes", error.Message);
     }
 
@@ -460,18 +471,11 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
     [InlineData("Harmonic Prodigy")]
     [InlineData("Veyran, Voice of Duality")]
     [InlineData("Ichormoon Gauntlet")]
+    [InlineData("The Mind Stone")]
     public void Read_PartialOverride_RequiresEveryPrintedAbility(string name)
     {
         var error = Assert.Throws<InvalidDataException>(() => Read(FileText.Replace("Scout", name)));
         Assert.Contains("retain every printed ability", error.Message);
-    }
-
-    [Theory]
-    [InlineData("The Mind Stone")]
-    public void Profile_NativeOrDirectHook_RejectsRule(string name)
-    {
-        var rules = Read(FileText.Replace("Scout", name));
-        Assert.Throws<InvalidDataException>(() => rules.Validate([Entry(Line.Replace("Scout", name), name: name)]));
     }
 
     [Fact]

@@ -29,8 +29,7 @@ internal static class GoldfishRuleOwnership
         PrefixDigest = GoldfishCardRuleReader.Digest(document.RootElement);
     }
 
-    internal static bool HasExclusiveModel(GoldfishCard card) =>
-        HasDirectHook(card) || (!NativePrefixes.ContainsKey(card.Name) && GoldfishPlayer.ModelFor(card.Name) is not null);
+    internal static bool HasExclusiveModel(GoldfishCard card) => false;
 
     // Saved readings identify lines by text, so reserve the same normalized text used by local rules.
     internal static bool OwnsNativeLine(GoldfishCard card, string normalizedLine) =>
@@ -38,11 +37,4 @@ internal static class GoldfishRuleOwnership
             && prefixes.Any(prefix => normalizedLine.StartsWith(prefix, StringComparison.Ordinal)))
         || (card.TapsOpposingCreatures && normalizedLine == GoldfishCardProfiler.TappedEntryLine)
         || (card.TransmuteLineIndex is int index && GoldfishReadingReader.NormalizeLine(card.Lines[index].Text) == normalizedLine);
-
-    // Direct hooks outside ModelFor also have exclusive ownership, including identities with a custom face.
-    private static bool HasDirectHook(GoldfishCard card) =>
-        card.AttackTransform is not null || card.ReturnedPlaneswalker is not null || card.Name is
-            "Doctor Doom, Unrivaled" or
-            "The Mind Stone" or
-            "The Soul Stone";
 }

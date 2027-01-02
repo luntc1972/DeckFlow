@@ -11,7 +11,7 @@ internal sealed partial class GoldfishPlayer
     }
 
     // The pilot chooses from its own graveyard. A creature that leaves and returns is a new object.
-    private GraveyardTarget? ChooseReanimationTarget()
+    internal GraveyardTarget? ChooseReanimationTarget()
     {
         int id = Graveyard.Where(i => Card(i).IsCreature).OrderByDescending(i => Card(i).ManaValue).FirstOrDefault(-1);
         if (id < 0)

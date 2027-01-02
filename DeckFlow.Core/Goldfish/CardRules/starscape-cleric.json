@@ -1,0 +1,13 @@
+{
+  "card": "Starscape Cleric",
+  "note": "Pays offspring as an optional casting cost. A paid creature creates a 1/1 token copy on entry.",
+  "abilities": [
+    {
+      "line": "Offspring {2}{B}",
+      "requires": "creature",
+      "when": "cast",
+      "kind": "offspring",
+      "cost": "{2}{B}"
+    }
+  ]
+}

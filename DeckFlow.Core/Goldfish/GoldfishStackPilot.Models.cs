@@ -10,7 +10,6 @@ internal sealed partial class GoldfishStackPilot
         None,
         BoardCombo,
         CounterShot,
-        DoctorDoom,
         LandFetch,
         Equip,
         EquipPlaneswalker,
@@ -200,19 +199,6 @@ internal sealed partial class GoldfishStackPilot
                 seat.Player.Mana.PrepareDescendDraw(reserve);
             }
             return id;
-        });
-    }
-
-    internal void ActivateDoom(TableGame.Seat seat, Permanent doom)
-    {
-        AdvanceRoot(() =>
-        {
-            int frame = _stack.Commit(seat.Position, new Item(doom.Id, Source: doom, Ability: ModelAbility.DoctorDoom));
-            if (frame != 0)
-            {
-                seat.Player.Tap(doom);
-            }
-            return frame;
         });
     }
 

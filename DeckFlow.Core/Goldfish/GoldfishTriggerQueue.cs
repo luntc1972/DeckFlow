@@ -198,6 +198,18 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
         }
         // Transforming in place changes the printed face, but the captured trigger still resolves.
         var captured = index >= 0 && source.Card.CounterTransformFace is not null ? source.Card.Effects[index] : null;
+        if (index >= 0 && source.Card.Effects[index].Kind == GoldfishCard.EffectKind.ReturnCreatureCard)
+        {
+            graveyard = controller.ChooseReanimationTarget();
+            if (graveyard is null)
+            {
+                return;
+            }
+        }
+        if (index >= 0 && source.Card.Effects[index].Kind == GoldfishCard.EffectKind.BlinkOtherPermanent)
+        {
+            subject = controller.ChooseBlinkTarget(source);
+        }
         if (casterPosition is not null && _castDepth > 0)
         {
             // Why: A cast can queue reactions before its payment, answers and combo step have settled.
@@ -322,7 +334,14 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
             var effect = entry.Captured ?? entry.Source.Card.Effects[entry.EffectIndex];
             if (entry.GraveyardTarget is { } target)
             {
-                entry.Controller.ResolveRecovery(effect, target);
+                if (effect.Kind == GoldfishCard.EffectKind.ReturnCreatureCard)
+                {
+                    entry.Controller.ReturnCreatureCard(target);
+                }
+                else
+                {
+                    entry.Controller.ResolveRecovery(effect, target);
+                }
                 continue;
             }
             GoldfishEffects.ApplyEffect(entry.Controller, effect, entry.Source, entry.Amount, entry.CasterPosition, entry.Subject);

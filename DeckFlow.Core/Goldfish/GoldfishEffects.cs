@@ -90,6 +90,7 @@ internal static class GoldfishEffects
         {
             var effect = card.Effects[index];
             if (!Matches(effect.Trigger, trigger) || player.Driver.Finished
+                || (effect.Kind == EffectKind.Offspring && source?.OffspringPaid != true)
                 || (source?.Charge ?? 0) < effect.MinimumCharge || (free && effect.AmountFromX))
             {
                 continue;
@@ -323,6 +324,27 @@ internal static class GoldfishEffects
                     {
                         ResolveReward(player, ordered[ordinal]);
                     }
+                }
+                break;
+            case EffectKind.DrawAndCheckLibrary:
+                player.DrawAndCheckLibrary(effect);
+                break;
+            case EffectKind.Harness:
+                if (source is { Removed: false } && player.Board.Contains(source))
+                {
+                    source.Harnessed = true;
+                }
+                break;
+            case EffectKind.BlinkOtherPermanent:
+                if (source is not null && eventTarget is not null)
+                {
+                    player.BlinkOtherPermanent(source, eventTarget);
+                }
+                break;
+            case EffectKind.Offspring:
+                if (source is { OffspringPaid: true })
+                {
+                    player.CreateOffspring(source);
                 }
                 break;
             case EffectKind.ChooseLifeModes:

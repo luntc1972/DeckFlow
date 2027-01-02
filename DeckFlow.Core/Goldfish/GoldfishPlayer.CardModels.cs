@@ -18,7 +18,7 @@ internal sealed partial class GoldfishPlayer
     private Queue<(int Count, OpponentReactions? Reactions)>? _nestedDraws;
 
     /// <summary>Describes specialized behavior separately from text recognized by the line parser.</summary>
-    internal static string? ModelFor(string name) => CounselModel(name);
+    internal static string? ModelFor(string name) => null;
 
     /// <summary>Visits opponents still in the game, using seat order for deterministic choices.</summary>
     private IEnumerable<TableGame.Seat> LiveRivals()
@@ -35,15 +35,6 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Processes upkeep triggers before the draw step.</summary>
-    private void StartCardModels()
-    {
-        if (_models.HasCounselModels)
-        {
-            UpkeepCounsel();
-        }
-    }
-
     /// <summary>Gets total life gained in the current turn.</summary>
     internal int LifeGainedThisTurn => _lastLifeGainTurn == Driver.Turn ? _modelLifeGained : 0;
 
@@ -56,15 +47,6 @@ internal sealed partial class GoldfishPlayer
             _modelLifeGained = 0;
         }
         _modelLifeGained += amount;
-    }
-
-    /// <summary>Processes the end step before temporary effects expire.</summary>
-    private void EndCardModels()
-    {
-        if (_models.HasCounselModels)
-        {
-            EndCounsel();
-        }
     }
 
     /// <summary>Tracks actual non-opening draws, including crossing the second draw in a batch.</summary>
@@ -160,9 +142,9 @@ internal sealed partial class GoldfishPlayer
             {
                 other.QueueTrigger(Trigger.PlayerSecondSpell);
             }
-            if (other._models.HasCounselModels || other._models.HasOpponentCastRules)
+            if (other._models.HasOpponentCastRules)
             {
-                other.OpponentCastCounsel(self, Card(id), pending, unavailable);
+                other.ApplyOpponentCastRules(self, Card(id), pending, unavailable);
             }
         }
 
@@ -285,10 +267,6 @@ internal sealed partial class GoldfishPlayer
         {
             ResolveManaModel(id);
         }
-        if (_models.HasCounselModels)
-        {
-            ResolveCounsel(id, source);
-        }
         if (source is null && Card(id).IsInstantOrSorcerySpell && !ExileOnStackExit(id) && !Card(id).ExileOnResolution)
         {
             RecordGraveyardCard(id);
@@ -334,10 +312,6 @@ internal sealed partial class GoldfishPlayer
         if (_models.HasRalModels)
         {
             ActivateRal();
-        }
-        if (_models.HasCounselModels)
-        {
-            ActivateCounsel();
         }
     }
 }

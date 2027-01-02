@@ -165,7 +165,6 @@ GoldfishOracle.cs	"nine" => 9,
 GoldfishOracle.cs	"ten" => 10,
 GoldfishOracle.cs	_ => int.Parse(text, CultureInfo.InvariantCulture),
 GoldfishOracle.cs	};
-GoldfishPlayer.Counsel.cs	if (cost.Symbols.Count > 0 && ControlsCounsel("K'rrik, Son of Yawgmoth"))
 GoldfishPlayer.Discard.cs	&& (!ability.ActivationTaps || (!source.Tapped && Ready(source) && !unavailable.Contains(source.Id)));
 GoldfishPlayer.Discard.cs	if (!Board.Contains(source) || !source.Card.Effects.Contains(ability) || !Hand.Contains(id)
 GoldfishPlayer.LandActivations.cs	bool eligible = ability.Target switch

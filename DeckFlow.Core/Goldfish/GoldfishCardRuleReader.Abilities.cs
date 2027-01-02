@@ -33,6 +33,10 @@ internal sealed partial class GoldfishCardRuleReader
         {
             return PrintedPermission(item, at, line, required, when, kind);
         }
+        if (kind is "harness" or "drawAndCheckLibrary" or "returnToBattlefield" or "blink")
+        {
+            return ReadHarnessAbility(item, at, card, line, required, when, kind);
+        }
         if (kind is "resolutionSequence" or "payForDrain" or "enterTapped" or "chooseLifeModes"
             || (when == "tokenBatchEntered" && kind == "draw"))
         {
@@ -65,6 +69,33 @@ internal sealed partial class GoldfishCardRuleReader
         if (kind is "replaceTokens" or "addFoodToTokenCreation" or "chooseResource" or "chooseClueFoodTreasure" or "noncreatureTokenPump")
         {
             return ResourceAbility(item, at, card, line, required, when, kind, local);
+        }
+        if (when == "cast" && kind == "offspring")
+        {
+            Fields(item, at, "line", "requires", "when", "kind", "cost");
+            string mana = Text(item, "cost", at);
+            var cost = GoldfishCostParser.Parse(mana);
+            if (!required.HasFlag(CardType.Creature) || line != $"Offspring {mana}" || !cost.IsPayable
+                || !Regex.IsMatch(mana, @"\A(?:\{[1-9][0-9]?\})?(?:\{[WUBRGC]\}){0,10}\z"))
+            {
+                Error(at + ".line", "expected offspring with a matching additional mana cost on a creature");
+            }
+            return new(line, required, new Effect(EffectKind.Offspring, Trigger.Resolution, 1) { OffspringCost = cost });
+        }
+        if (when == "continuous" && kind == "lifeForMana")
+        {
+            Fields(item, at, "line", "requires", "when", "kind", "color", "life");
+            var color = TypedChoice<ManaColor>(item, "color", at,
+                [ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green]);
+            int life = Count(item, "life", at, 100);
+            if (required == CardType.Instant || line != $"For each {ManaPip(color)} in a cost, you may pay {life} life rather than pay that mana.")
+            {
+                Error(at + ".line", "expected the exact printed mana symbol and life payment on a permanent");
+            }
+            return new(line, required, new Effect(EffectKind.LifeForMana, Trigger.Continuous, life)
+            {
+                LifePaymentColor = color,
+            });
         }
         if (required == CardType.Instant)
         {

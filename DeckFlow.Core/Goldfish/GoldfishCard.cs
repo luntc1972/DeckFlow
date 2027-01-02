@@ -81,6 +81,8 @@ public sealed record GoldfishCard
 
     internal IReadOnlyList<GoldfishLoyaltyMode> LoyaltyModes { get; init; } = [];
     internal Cost? FlashbackCost { get; init; }
+    internal Cost? OffspringCost { get; init; }
+    internal bool OffspringPaid { get; init; }
     internal GoldfishCardSpellMode? SpellMode { get; init; }
     internal GoldfishReanimation? Reanimation { get; init; }
     internal bool IsInstantOrSorcerySpell => !IsPermanent && (Types & (CardType.Instant | CardType.Sorcery)) != 0;
@@ -245,7 +247,7 @@ public sealed record GoldfishCard
 
     internal bool IsEntryTrigger(int index) =>
         Effects[index].Trigger == Trigger.EntersOrAttacks || Effects[index].Kind == EffectKind.Fabricate
-        || Effects[index] is { Trigger: Trigger.Resolution, Kind: EffectKind.DestroyPermanents or EffectKind.ExchangeHand }
+        || Effects[index] is { Trigger: Trigger.Resolution, Kind: EffectKind.DestroyPermanents or EffectKind.ExchangeHand or EffectKind.Offspring }
         || (index < EffectLineIndexes.Count && EntryTriggerLines.Contains(EffectLineIndexes[index]));
 
     /// <summary>Oracle lines and their reading status.</summary>
@@ -746,6 +748,24 @@ public sealed record GoldfishCard
         /// <summary>Choose one or more modes with life loss and resolve them in printed order.</summary>
         ChooseLifeModes,
 
+        /// <summary>Allows life in place of individual mana symbols of the specified color.</summary>
+        LifeForMana,
+
+        /// <summary>Creates a 1/1 token copy if the optional additional cost was paid.</summary>
+        Offspring,
+
+        /// <summary>Enable the source's harnessed abilities while it stays on the battlefield.</summary>
+        Harness,
+
+        /// <summary>Exile another controlled nonland permanent and return it immediately.</summary>
+        BlinkOtherPermanent,
+
+        /// <summary>Return a targeted creature card from the controller's graveyard.</summary>
+        ReturnCreatureCard,
+
+        /// <summary>Draw and lose life, then check for an empty-library win before state checks.</summary>
+        DrawAndCheckLibrary,
+
         /// <summary>Cast one artifact spell from the library on each of your turns.</summary>
         ArtifactFromTop,
 
@@ -1078,6 +1098,10 @@ public sealed record GoldfishCard
         internal Cost? LevelCost { get; init; }
         internal Cost? DiscardManaSeed { get; init; }
         internal int TriggerLifeLoss { get; init; }
+        internal ManaColor LifePaymentColor { get; init; }
+        internal Cost? OffspringCost { get; init; }
+        internal bool RequiresHarness { get; init; }
+        internal bool ActivationExilesCreature { get; init; }
         internal PrintedCosts? PrintedActivation { get; init; }
         internal bool GraveyardSacrificeLand { get; init; }
         internal int? GraveyardMaximumManaValue { get; init; }

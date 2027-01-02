@@ -30,6 +30,10 @@ internal sealed partial class GoldfishPlayer
                     // Attached life loss is paid once for the batch, not per card.
                     Life += effect.DrawLifeLoss;
                     break;
+                case EffectKind.DrawAndCheckLibrary:
+                    Cards += effect.Amount;
+                    Life += effect.TriggerLifeLoss;
+                    break;
                 case EffectKind.LifeLoss:
                     Life += effect.Approximation?.MaximumLifeLoss ?? effect.Amount;
                     break;

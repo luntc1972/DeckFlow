@@ -1,0 +1,24 @@
+{
+  "card": "The Mind Stone",
+  "note": "Pay mana and tap to harness. At the end step prefer another controlled nonland creature, then another eligible nontoken nonland permanent.",
+  "abilities": [
+    {
+      "requires": "artifact",
+      "line": "{5}{W}, {T}: Harness The Mind Stone.",
+      "when": "activation",
+      "kind": "harness",
+      "cost": "{5}{W}",
+      "tap": true
+    },
+    {
+      "requires": "artifact",
+      "line": "∞ — At the beginning of your end step, exile up to one other target nonland permanent you control, then return that card to the battlefield under its owner's control.",
+      "when": "endStep",
+      "kind": "blink",
+      "ifHarnessed": true,
+      "target": "otherNonlandPermanentYouControl",
+      "maximum": 1,
+      "policy": "preferCreature"
+    }
+  ]
+}

@@ -457,4 +457,38 @@ internal sealed partial class GoldfishPlayer
         Shuffle();
         search?.Resolve();
     }
+
+    /// <summary>Handles opponent cast rules before the spell can change the board or produce mana.</summary>
+    private void ApplyOpponentCastRules(TableGame.Seat caster, GoldfishCard card, GoldfishCard.Cost? pending, ReadOnlySpan<int> unavailable)
+    {
+        GoldfishPlayer rival = caster.Player;
+        TriggerOpponentCastRules(rival, "any", pending, unavailable);
+        if (card.IsCreature || Driver.Finished)
+        {
+            return;
+        }
+        TriggerOpponentCastRules(rival, "noncreature", pending, unavailable);
+        if (rival.NoncreatureSpellsCastThisTurn == 1)
+        {
+            TriggerOpponentCastRules(rival, "firstNoncreatureEachTurn", pending, unavailable);
+        }
+    }
+
+    private void Recruit()
+    {
+        Draw(1);
+        if (Hand.Count == 0)
+        {
+            return;
+        }
+
+        int discarded = Policy.Discard();
+        RecordGraveyardCard(discarded);
+        Driver.CardsDiscarded(this, 1);
+        ResolveTriggers();
+        if (!Card(discarded).IsLand)
+        {
+            GoldfishEffects.CreateToken(this, 1, colors: GoldfishCard.ManaColor.White, subtypes: ["Human", "Soldier"]);
+        }
+    }
 }

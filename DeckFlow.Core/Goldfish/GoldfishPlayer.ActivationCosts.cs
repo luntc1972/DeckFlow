@@ -8,6 +8,9 @@ internal sealed partial class GoldfishPlayer
         bool spend, int effectLife = 0)
     {
         if (source.Removed || !source.IsActive(effect) || source.ForeshadowCounters < effect.ActivationForeshadowCost
+            || (effect.Kind == EffectKind.Harness && source.Harnessed)
+            || (effect.Kind == EffectKind.DrawAndCheckLibrary && (source.LastLibraryDrawTurn == Driver.Turn
+                || (_remaining > effect.Amount && Driver.Life <= effect.TriggerLifeLoss)))
             || (effect.ActivationTaps && (source.Tapped || !Ready(source))))
         {
             return false;
@@ -15,6 +18,17 @@ internal sealed partial class GoldfishPlayer
 
         int needed = effect.PrintedActivation?.CreatureCounters ?? 0;
         GoldfishMana.ReservedPermanents reserved = effect.ActivationTaps ? new(source) : default;
+        Permanent? exile = null;
+        if (effect.ActivationExilesCreature)
+        {
+            // Preserve the object through payment. It can still use a tap-only mana ability.
+            exile = Board.Find(p => p.Creature && !p.Removed && p != source && !IsCommander(p.Id));
+            if (exile is null)
+            {
+                return false;
+            }
+            reserved = reserved with { KeepInPlay = exile, LeavesAfterPayment = true };
+        }
         Permanent? land = null;
         if (effect.PrintedActivation?.SacrificeLandAtLife is int threshold)
         {
@@ -64,6 +78,14 @@ internal sealed partial class GoldfishPlayer
         if (effect.ActivationTaps)
         {
             Tap(source);
+        }
+        if (exile is not null)
+        {
+            RemoveFromBoard(exile);
+        }
+        if (effect.Kind == EffectKind.DrawAndCheckLibrary)
+        {
+            source.LastLibraryDrawTurn = Driver.Turn;
         }
         if (payments is not null)
         {

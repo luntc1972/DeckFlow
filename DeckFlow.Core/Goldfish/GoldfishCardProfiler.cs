@@ -268,6 +268,7 @@ public static partial class GoldfishCardProfiler
             ManaValue = fact.ManaValue,
             PrintedManaCost = fact.ManaCost,
             CastingCost = castingCost,
+            OffspringCost = printedAbilitiesBound ? effects.FirstOrDefault(e => e.Kind == EffectKind.Offspring)?.OffspringCost : null,
             HasConvoke = HasWord(keywordLines, "Convoke"),
             CreatureColors = creature ? permanentColors : ColorMask.None,
             PermanentColors = permanentColors,

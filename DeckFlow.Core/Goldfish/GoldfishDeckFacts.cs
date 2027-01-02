@@ -53,7 +53,7 @@ internal sealed class GoldfishDeckFacts
         HasFlashback = Cards.Any(card => card.FlashbackCost is not null);
         HasHandExchange = Cards.Any(card => card.Rules.Any(rule => rule.Actions is [{ Action: GoldfishOperation.ExchangeHand }]));
         HasVariableSweeps = Cards.Any(card => card.VariableSweep is not null);
-        HasCounselModels = Cards.Any(c => GoldfishPlayer.CounselModel(c.Name) is not null);
+        HasLifePayments = Cards.Any(c => c.Effects.Any(e => e.Kind == EffectKind.LifeForMana));
         HasCounterDamage = Cards.Any(TableGame.IsCounterDamageSource);
         HasPrecombatEvasion = Cards.Any(card => card.Effects.Any(effect => effect.Evasion?.BeforeCombat == true));
         HasCommanderEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CommanderEntersOrAttacks));
@@ -108,7 +108,8 @@ internal sealed class GoldfishDeckFacts
         HasEachEndStep = Cards.Any(card => card.Effects.Any(effect => effect.EachEndStep));
         HasDrawStepEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.DrawStep));
         HasCounterTransform = Cards.Any(card => card.CounterTransformFace is not null);
-        NeedsTriggerQueue = HasOwnSecondSpellEvents || HasPowerMana || HasLevels || HasCounterStorage || HasAdditionalTriggers || HasMagecraftRules || HasVanishing || HasCounterCastEvents
+        NeedsTriggerQueue = Cards.Any(card => card.Effects.Any(effect => effect.RequiresHarness))
+            || HasOwnSecondSpellEvents || HasPowerMana || HasLevels || HasCounterStorage || HasAdditionalTriggers || HasMagecraftRules || HasVanishing || HasCounterCastEvents
             || HasCounterTransform || HasLegendaryEntryEvents || HasDrawStepEvents || Cards.Any(card => card.VariableSearch is not null)
             || HasSelfDeathTriggers || HasFirstMainEvents || HasReanimation || HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents || HasHistoricFromTop
             || HasArtifactEntryRules || HasCreatureOrArtifactEntry || HasSecondSpellEvents || HasDeathReturn
@@ -140,7 +141,7 @@ internal sealed class GoldfishDeckFacts
         HasChargeOutput = Cards.Any(c => c.Effects.Any(e => e.Kind == EffectKind.ManaEqualToCharge));
         HasTurnHexproof = Cards.Any(c => c.Effects.Any(e => e.Kind == EffectKind.HexproofDuringYourTurn));
         HasGraveyardRecovery = Cards.Any(card => card.VariableSearch is { Graveyard: true }
-            || card.Effects.Any(effect => effect.Kind is EffectKind.GraveyardToHand or EffectKind.GraveyardToBattlefield));
+            || card.Effects.Any(effect => effect.Kind is EffectKind.GraveyardToHand or EffectKind.GraveyardToBattlefield or EffectKind.ReturnCreatureCard));
         HasActivatedSacrifice = Cards.Any(card => card.Effects.Any(effect =>
             effect.PrintedActivation is { SacrificeSelf: true } or { SacrificeLandAtLife: not null }));
         HasActivations = Cards.Any(card => card.Effects.Any(effect => effect.ActivationCost is not null));
@@ -224,7 +225,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasFlashback { get; }
     internal bool HasHandExchange { get; }
     internal bool HasVariableSweeps { get; }
-    internal bool HasCounselModels { get; }
+    internal bool HasLifePayments { get; }
     private readonly int[] _descendThresholds;
     internal bool TracksDescend => _descendThresholds.Length > 0;
 

@@ -371,7 +371,7 @@ internal sealed partial class GoldfishPolicy
         }
 
         if (!_player.TrySelectSpellTarget(spell, out var modeTarget)
-            || !_player.Mana.PayForSpell(spell, modeTarget, cost, tax, spend: flashback is null, effectLife: effectLife,
+            || !_player.PayCastCost(best, ref spell, modeTarget, cost, tax, spend: flashback is null, effectLife: effectLife,
                 reserve: castReserve, convoke: spell.HasConvoke))
         {
             return CastProgress(_player.CardsTakenFromOrigin != cardsTaken);
@@ -379,7 +379,8 @@ internal sealed partial class GoldfishPolicy
 
         _player.Cast(best, target: target, paidSweep: spell.TableInteraction.Kind == TableRemoval.Kind.Sweep,
             historicPermission: historicPermission, counterX: counterX, graveyardCost: graveyard, modeTarget: modeTarget,
-            selectedX: sweepX, searchReserve: spell.VariableSearch is null ? null : castReserve);
+            selectedX: sweepX, searchReserve: spell.VariableSearch is null ? null : castReserve,
+            offspringPaid: spell.OffspringPaid);
         return ProgressAfterPayment(available);
 
         // Each payment-only retry consumes a creature or life the refused spell or its payment needs,
@@ -593,7 +594,7 @@ internal sealed partial class GoldfishPolicy
         }
 
         if (!CanConsider(id, card) || (convokeOnly && !card.HasConvoke)
-            || (!card.HasConvoke && !useRituals && manaNeeded > available))
+            || (!card.HasConvoke && !useRituals && manaNeeded > available && !_player.HasLifePayments))
         {
             return;
         }
@@ -840,7 +841,7 @@ internal sealed partial class GoldfishPolicy
                     && ReferenceEquals(abilities, permanent.Card.Effects) && permanent.IsActive(effect)
                     && permanent.ForeshadowCounters >= effect.ActivationForeshadowCost
                     && (!effect.ActivationTaps || (!permanent.Tapped && _player.Ready(permanent)
-                        && (_player.TapIsFree(permanent) || !WouldAttackForLethal(permanent)))))
+                        && (effect.Kind == EffectKind.DrawAndCheckLibrary || _player.TapIsFree(permanent) || !WouldAttackForLethal(permanent)))))
                 {
                     if (effect.Kind == EffectKind.DoubleCreatureCounters
                         && !_player.Board.Exists(creature => creature.Creature && !creature.Removed && creature.PowerCounters > 0))
@@ -934,15 +935,21 @@ internal sealed partial class GoldfishPolicy
                     }
 
                     reserve = Driver.KeepsReserveUntapped ? TableReserve() : reserve ?? Reserve(_player.Mana.Available);
+                    // A held answer must remain payable after the draw resolves, unless it wins immediately.
+                    var activationReserve = effect.Kind == EffectKind.DrawAndCheckLibrary && reserve is not null
+                        && _player.Library.Length > effect.Amount
+                        ? reserve with { Life = reserve.Life + effect.TriggerLifeLoss }
+                        : reserve;
                     bool doubling = effect.Kind == EffectKind.DoubleCreatureCounters;
                     bool tapDrain = effect is { Kind: EffectKind.OpponentLifeLoss, ActivationTaps: true, DrainLifeGain: > 0 };
                     if ((doubling || tapDrain || effect.PrintedActivation is not null || effect.ActivationForeshadowCost > 0
-                        || effect.Kind is EffectKind.Proliferate or EffectKind.ShuffleExile or EffectKind.ReorderLibrary or EffectKind.DrawThenTop)
+                        || effect.Kind is EffectKind.Proliferate or EffectKind.ShuffleExile or EffectKind.ReorderLibrary or EffectKind.DrawThenTop
+                            or EffectKind.Harness or EffectKind.DrawAndCheckLibrary)
                         && Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } models } seat)
                     {
                         bool finish = false;
                         if ((doubling && !ShouldDoubleCounters(seat, out finish))
-                            || !models.ActivatePaidEffect(seat, permanent, effect, cost, reserve))
+                            || !models.ActivatePaidEffect(seat, permanent, effect, cost, activationReserve))
                         {
                             break;
                         }
@@ -955,7 +962,7 @@ internal sealed partial class GoldfishPolicy
                         continue;
                     }
 
-                    if (!_player.PayActivatedEffect(permanent, effect, cost, reserve, spend: true, effectLife: LifeLoss(effect)))
+                    if (!_player.PayActivatedEffect(permanent, effect, cost, activationReserve, spend: true, effectLife: LifeLoss(effect)))
                     {
                         break;
                     }
