@@ -89,6 +89,8 @@ internal sealed class GoldfishDeckFacts
         HasNontokenCreatureEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherNontokenCreatureEnters));
         HasSelfDeathTriggers = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.SelfDies));
         HasReanimation = Cards.Any(card => card.Reanimation is not null);
+        HasTurnEvents = Cards.Any(card => card.Effects.Any(effect => effect.EndStepDamage?.Event is not null));
+        HasEachEndStep = Cards.Any(card => card.Effects.Any(effect => effect.EachEndStep));
         HasFirstMainEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.FirstMain));
         NeedsTriggerQueue = HasSelfDeathTriggers || HasFirstMainEvents || HasReanimation || HasLandSagas || HasCombatDamageTakenRules || HasNontokenCreatureEntryEvents || HasDiscardEvents || HasAnyTokenEvents || HasHistoricCastEvents
             || HasArtifactEntryRules || HasCreatureOrArtifactEntry || HasSecondSpellEvents || HasDeathReturn
@@ -232,6 +234,8 @@ internal sealed class GoldfishDeckFacts
     internal bool HasArtifactManaGroups { get; }
     internal bool HasBatchAdditions { get; }
     internal bool HasFirstMainEvents { get; }
+    internal bool HasEachEndStep { get; }
+    internal bool HasTurnEvents { get; }
     internal bool NeedsTriggerQueue { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> ComboAttempts { get; }
     internal IReadOnlyList<GoldfishCombos.Attempt> TableComboAttempts { get; }

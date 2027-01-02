@@ -268,7 +268,7 @@ internal sealed partial class GoldfishStackPilot
             }
             else if (card.TypedTarget is { Action: GoldfishTargetProfile.Operation.PhaseOut } phase)
             {
-                _game.SlipCreature(target.Controller, permanent, phase.PowerCounters);
+                _game.SlipCreature(target.Controller, permanent, phase.PowerCounters, caster);
             }
             else if (card.TypedTarget?.Removal is not null)
             {

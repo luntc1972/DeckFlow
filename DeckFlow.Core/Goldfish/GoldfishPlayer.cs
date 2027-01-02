@@ -825,7 +825,14 @@ internal sealed partial class GoldfishPlayer
 
     private void StartEndStep()
     {
-        Fire(Trigger.EndStep);
+        if (Driver is TableGame.Seat seat && seat.Game.HasEachEndStep)
+        {
+            seat.Game.FireEndStep(seat);
+        }
+        else
+        {
+            Fire(Trigger.EndStep);
+        }
         EndCardModels();
     }
 
@@ -1005,6 +1012,7 @@ internal sealed partial class GoldfishPlayer
 
         var land = new Permanent(card, id, Driver.Turn, true, tapped, 0, Driver.OwnTurns);
         Board.Add(land);
+        _landsEnteredThisTurn++;
         int entryCount = EntryTriggerCount(land);
         EnterCardModels(land);
         QueuePermanentEntries(land);

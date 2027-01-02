@@ -362,6 +362,7 @@ internal sealed partial class GoldfishPlayer
                 break;
             case GoldfishSourceCounter.Loyalty:
                 source.LoyaltyCounters += action.Count;
+                RecordCounterPlacement(source, action.Count);
                 break;
             default:
                 throw new InvalidOperationException("Missing source counter type.");

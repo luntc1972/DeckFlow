@@ -732,6 +732,9 @@ public sealed record GoldfishCard
 
         /// <summary>Choose one or more modes with life loss and resolve them in printed order.</summary>
         ChooseLifeModes,
+
+        /// <summary>Resolve ordered rewards for each opponent meeting a turn threshold.</summary>
+        PerOpponentRewards,
     }
 
     /// <summary>When an effect applies.</summary>
@@ -1018,8 +1021,17 @@ public sealed record GoldfishCard
         /// <summary>Mandatory life loss after drawing the cards.</summary>
         public int DrawLifeLoss { get; init; }
 
+        /// <summary>Whether this end-step ability also observes rival turns.</summary>
+        internal bool EachEndStep { get; init; }
+
+        /// <summary>Actions in one end-step ability, counted independently at resolution.</summary>
+        internal IReadOnlyList<GoldfishEndStepReward>? EndStepRewards { get; init; }
+
         /// <summary>Artifact threshold checked as a triggered ability triggers and resolves.</summary>
         internal int MinimumArtifacts { get; init; }
+
+        /// <summary>Intervening condition on damage to each opponent at an end step.</summary>
+        internal GoldfishEndStepDamage? EndStepDamage { get; init; }
 
         /// <summary>Minimum life gained this turn to draw the cards.</summary>
         internal int MinimumLifeGained { get; init; }

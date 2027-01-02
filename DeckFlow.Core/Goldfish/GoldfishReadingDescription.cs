@@ -48,6 +48,7 @@ public static class GoldfishReadingDescription
     /// <summary>Describes the modeled action and its amount in plain text.</summary>
     private static string Action(Effect effect, bool estimate = false) => effect.Kind switch
     {
+        EffectKind.PerOpponentRewards => string.Join(", then ", effect.EndStepRewards!.Select(r => r.Instruction)),
         EffectKind.Draw when effect.MinimumLifeGained > 0 =>
             $"you draw {Amount(effect, estimate, effect.Amount == 1 ? "card" : "cards")} if you've gained {effect.MinimumLifeGained} or more life this turn",
         EffectKind.ReturnAsEnchantment => "return this card as an enchantment",
@@ -113,6 +114,12 @@ public static class GoldfishReadingDescription
         EffectKind.SpellsCostLess => $"your {SpellGroup(effect.SpellFilter)} cost {Amount(effect, estimate, "less generic mana")}",
         EffectKind.Blood => $"you create {Amount(effect, estimate, "Blood")}",
         EffectKind.Treasure => $"you create {Amount(effect, estimate, "Treasure")}",
+        EffectKind.OpponentLifeLoss when effect.EndStepDamage?.Event == GoldfishEndStepEvent.CreatureCounter =>
+            $"deal {effect.Amount} damage to each opponent if you put a counter on a creature this turn",
+        EffectKind.OpponentLifeLoss when effect.EndStepDamage?.Event == GoldfishEndStepEvent.PlaneswalkerEntry =>
+            $"deal {effect.Amount} damage to each opponent if a planeswalker entered under your control this turn",
+        EffectKind.OpponentLifeLoss when effect.EndStepDamage is { } gate =>
+            $"deal {effect.Amount} damage to each opponent if your artifacts and creatures have at least {gate.MinimumCounters} counters in total",
         EffectKind.OpponentLifeLoss => $"each opponent loses {Amount(effect, estimate, "life")}",
         EffectKind.OpponentDrawTax => $"create a Treasure unless the drawing player pays {{{effect.Amount}}}",
         EffectKind.TargetOpponentLifeLoss when effect.Trigger == Trigger.OpponentDrawsCard =>
@@ -182,7 +189,7 @@ public static class GoldfishReadingDescription
         Trigger.DiesAsCreature => "when it dies as a creature",
         Trigger.FirstMain => "at the beginning of your first main phase",
         Trigger.PlayerSecondSpell => "when a player casts their second spell this turn",
-        Trigger.EndStep => "at your end step",
+        Trigger.EndStep => effect.EachEndStep ? "at each end step" : "at your end step",
         Trigger.SelfAttack => "when this creature attacks",
         Trigger.GraveyardFromAnywhere => "when this card enters your graveyard from anywhere",
         Trigger.TeamAttack => "when your creatures attack",

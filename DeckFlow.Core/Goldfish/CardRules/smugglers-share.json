@@ -1,0 +1,16 @@
+{
+  "card": "Smuggler's Share",
+  "note": "Counts living opponents separately for draws and land entries this turn. Abstract rivals provide no observed events.",
+  "abilities": [
+    {
+      "line": "At the beginning of each end step, draw a card for each opponent who drew two or more cards this turn, then create a Treasure token for each opponent who had two or more lands enter the battlefield under their control this turn.",
+      "requires": "enchantment",
+      "when": "eachEndStep",
+      "kind": "perOpponent",
+      "rewards": [
+        { "action": "draw", "watch": "draw", "minimum": 2 },
+        { "action": "treasure", "watch": "landEntry", "minimum": 2 }
+      ]
+    }
+  ]
+}

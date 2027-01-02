@@ -986,7 +986,14 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             if (!_game.Finished && step > _lastStep)
             {
-                AdvanceTurnAction(static () => { }, step);
+                if (step == TurnStep.EndStep && _game.HasEachEndStep)
+                {
+                    AdvanceTurnAction(() => _game.FireEndStep(_game.Seats[_active]), step);
+                }
+                else
+                {
+                    AdvanceTurnAction(static () => { }, step);
+                }
             }
         }
     }

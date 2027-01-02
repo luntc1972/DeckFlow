@@ -63,6 +63,14 @@ internal sealed partial class GoldfishCardRuleReader
                 ExileLine = exileSelf == true ? $"Exile {card}." : null,
             });
         }
+        if (when is "endStep" or "eachEndStep" && kind == "damageEachOpponent")
+        {
+            return EndStepDamage(item, at, card, line, required, when == "eachEndStep");
+        }
+        if (when is "endStep" or "eachEndStep" && kind == "perOpponent")
+        {
+            return OpponentRewards(item, at, line, required, when == "eachEndStep");
+        }
         if (when == "yourTurn" && kind == "castFromGraveyard" && Has(item, "maximumManaValue"))
         {
             Fields(item, at, "line", "requires", "when", "kind", "spell", "maximumManaValue", "limit");

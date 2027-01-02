@@ -41,6 +41,9 @@ internal sealed partial class GoldfishPlayer
         _playableExile?.Clear();
         _freeExile?.Clear();
         _cardsDrawn = 0;
+        _landsEnteredThisTurn = 0;
+        PutCounterOnCreature = false;
+        PlaneswalkerEntered = false;
         SpellsCastThisTurn = 0;
         NoncreatureSpellsCastThisTurn = 0;
         NonartifactSpellsCastThisTurn = 0;
@@ -48,7 +51,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Queues eligible battlefield listeners for the given event and context.</summary>
     internal void QueueTrigger(Trigger trigger, Permanent? subject = null, int amount = 0, GoldfishTokenType? tokenType = null,
-        int? casterPosition = null, Permanent? skipSource = null)
+        int? casterPosition = null, Permanent? skipSource = null, bool rivalEndStep = false)
     {
         if (_triggers is null || Driver.Finished || !_triggers.BeginEvent())
         {
@@ -59,8 +62,19 @@ internal sealed partial class GoldfishPlayer
         {
             if (source != skipSource)
             {
-                QueueListener(source, trigger, subject, amount, tokenType, casterPosition);
+                QueueListener(source, trigger, subject, amount, tokenType, casterPosition, rivalEndStep);
             }
+        }
+    }
+
+    internal bool PutCounterOnCreature { get; private set; }
+    internal bool PlaneswalkerEntered { get; private set; }
+
+    internal void RecordCounterPlacement(Permanent piece, int amount)
+    {
+        if (_models.HasTurnEvents && amount != 0 && piece.Creature)
+        {
+            PutCounterOnCreature = true;
         }
     }
 
@@ -86,6 +100,7 @@ internal sealed partial class GoldfishPlayer
         Permanent? subject, GoldfishTokenType? tokenType = null)
     {
         if ((source.Land && effect.MinimumArtifacts == 0)
+            || (trigger == Trigger.EndStep && effect.EndStepDamage?.MeetsCondition(this) == false)
             || (effect.MinimumArtifacts > 0 && ArtifactCount < effect.MinimumArtifacts)
             || !HasDescend(effect.MinimumGraveyardPermanents)
             // Subtype listeners can see nontoken Foods and Clues. Token-only listeners cannot.
@@ -111,7 +126,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Matches a single source's effects to the event and queues their resolution context.</summary>
     private void QueueListener(Permanent source, Trigger trigger, Permanent? subject, int amount = 0,
-        GoldfishTokenType? tokenType = null, int? casterPosition = null)
+        GoldfishTokenType? tokenType = null, int? casterPosition = null, bool rivalEndStep = false)
     {
         if (source.Land && trigger != Trigger.TurnStart)
         {
@@ -121,7 +136,7 @@ internal sealed partial class GoldfishPlayer
         for (int index = 0; index < source.Card.Effects.Count; index++)
         {
             Effect effect = source.Card.Effects[index];
-            if (MatchesQueuedEffect(source, effect, trigger, subject, tokenType))
+            if ((!rivalEndStep || effect.EachEndStep) && MatchesQueuedEffect(source, effect, trigger, subject, tokenType))
             {
                 if (effect.Trigger == Trigger.HistoricCastOnceEachTurn)
                 {
@@ -287,6 +302,7 @@ internal sealed partial class GoldfishPlayer
                 if (permanent.LoyaltyCounters > 0)
                 {
                     permanent.LoyaltyCounters++;
+                    RecordCounterPlacement(permanent, 1);
                 }
 
                 if ((permanent.Card.Types & CardType.Spacecraft) != 0 && permanent.Charge > 0)
@@ -302,6 +318,7 @@ internal sealed partial class GoldfishPlayer
                 if (!permanent.Removed && permanent.ForeshadowCounters > 0)
                 {
                     permanent.ForeshadowCounters += CounterAmount(permanent.Card, 1);
+                    RecordCounterPlacement(permanent, 1);
                 }
             }
 
@@ -399,6 +416,7 @@ internal sealed partial class GoldfishPlayer
         if (amount > 0)
         {
             source.Charge += CounterAmount(source.Card, amount);
+            RecordCounterPlacement(source, amount);
             FireFirstCharge(source);
         }
     }

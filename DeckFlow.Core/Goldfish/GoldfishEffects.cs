@@ -124,6 +124,7 @@ internal static class GoldfishEffects
         int? casterPosition = null, GoldfishPlayer.Permanent? eventTarget = null, bool deferPoisonOutcome = false)
     {
         if (!player.HasDescend(effect.MinimumGraveyardPermanents)
+            || effect.EndStepDamage?.MeetsCondition(player) == false
             || (effect.MinimumArtifacts > 0 && player.ArtifactCount < effect.MinimumArtifacts))
         {
             return;
@@ -155,6 +156,9 @@ internal static class GoldfishEffects
         int amount = effect.AmountFromLifeEvent || effect.AmountFromDamage ? eventAmount : fixedAmount;
         switch (effect.Kind)
         {
+            case EffectKind.PerOpponentRewards:
+                player.ResolveEndStepRewards(effect.EndStepRewards!);
+                break;
             case EffectKind.ReturnAsEnchantment:
                 if (source is not null)
                 {
@@ -436,6 +440,7 @@ internal static class GoldfishEffects
                 if (source is { Removed: false })
                 {
                     source.ForeshadowCounters += player.CounterAmount(source.Card, amount);
+                    player.RecordCounterPlacement(source, amount);
                 }
                 break;
             case EffectKind.LandsFromHand:
@@ -513,6 +518,10 @@ internal static class GoldfishEffects
                     player.ResolveTriggers();
                 }
                 break;
+            case EffectKind.OpponentLifeLoss when effect.EndStepDamage is not null
+                && player.Driver is TableGame.Seat seat && source is not null:
+                TableCombat.DamageOtherOpponents(seat, source, amount, defender: null);
+                break;
             case EffectKind.OpponentLifeLoss:
             case EffectKind.TargetOpponentLifeLoss:
                 player.Drain(effect, amount, casterPosition);
@@ -570,9 +579,11 @@ internal static class GoldfishEffects
     }
 
     /// <summary>Adjusts power counters and notifies listeners when positive counters are placed.</summary>
-    internal static void AddPowerCounters(GoldfishPlayer player, GoldfishPlayer.Permanent creature, int amount, bool notify = true, bool resolve = true)
+    internal static void AddPowerCounters(GoldfishPlayer player, GoldfishPlayer.Permanent creature, int amount, bool notify = true,
+        bool resolve = true, GoldfishPlayer? counterPlacer = null)
     {
         amount = player.CounterAmount(creature.Card, amount);
+        (counterPlacer ?? player).RecordCounterPlacement(creature, amount);
         creature.PowerCounters += amount;
         creature.Power += amount;
         if (notify && amount > 0)

@@ -48,6 +48,13 @@ The pilot chooses to search. Both types must match the same card. An artifact th
 
 ## End-step conditions
 
+Use `endStep` for the controller's end step and `eachEndStep` to include opposing turns. Damage rules check an intervening condition when they trigger and again on resolution.
+
+- [Lux Artillery](../DeckFlow.Core/Goldfish/CardRules/lux-artillery.json) uses `minimumArtifactCreatureCounters`. Count an artifact creature once. The sunburst grant is outside this rule.
+- [Lasting Tarfire](../DeckFlow.Core/Goldfish/CardRules/lasting-tarfire.json) uses `youPutCounterOnCreature`. The player placing the counter gets credit even when someone else controls the creature.
+- [Oath of Chandra](../DeckFlow.Core/Goldfish/CardRules/oath-of-chandra.json) uses `planeswalkerEntered`. The targeted entry ability remains unmodeled.
+- [Smuggler's Share](../DeckFlow.Core/Goldfish/CardRules/smugglers-share.json) uses `perOpponent`. On resolution count living opponents separately for the draw and Treasure rewards. Abstract rivals provide no observed draws or land entries.
+
 An intervening `if` after the end-step trigger gates the whole ability. Without a supported condition the general reader skips that ability. This also applies to unconditional local clauses. A later conditional sentence or scaled action after “, then” can be skipped separately, leaving an independent first draw intact. The reader still checks the life gained this turn for “draw a card if you've gained 3 or more life this turn.”
 
 ## Individual instructions

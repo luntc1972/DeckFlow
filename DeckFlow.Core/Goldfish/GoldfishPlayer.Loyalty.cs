@@ -98,6 +98,7 @@ internal sealed partial class GoldfishPlayer
     {
         (_ralUsed ??= new())[source] = Driver.Turn;
         source.LoyaltyCounters += mode.Cost;
+        RecordCounterPlacement(source, Math.Max(0, mode.Cost));
         if (source.AnimatedByCounterEquipment ? GoldfishEffects.Toughness(this, source) <= 0 : source.LoyaltyCounters == 0)
         {
             Remove(source);

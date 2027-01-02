@@ -73,6 +73,7 @@ internal static class GoldfishStation
         ship.Charge = ship.Card.Station is not null
             ? EntryCharge(player, ship.Card, deployed)
             : player.CounterAmount(ship.Card, deployed);
+        player.RecordCounterPlacement(ship, ship.Charge);
     }
 
     /// <summary>Determines the charge counters added as a Spacecraft enters.</summary>

@@ -70,6 +70,7 @@ internal sealed partial class GoldfishPlayer
         var state = source.Saga!;
         int old = state.Lore;
         state.Lore = (int)Math.Min(int.MaxValue, (long)old + CounterAmount(source.Card, 1));
+        RecordCounterPlacement(source, state.Lore - old);
         for (int i = old; i < state.Lore && i < state.Rules.Chapters.Count; i++)
         {
             if (_triggers!.EnqueueChapter(this, source, state.Rules.Chapters[i]))

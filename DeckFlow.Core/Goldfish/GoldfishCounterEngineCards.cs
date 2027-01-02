@@ -67,6 +67,11 @@ internal static class GoldfishCounterEngineCards
                     return false;
                 }
             }
+            if ((ability.Effect.EndStepDamage is not null || ability.Effect.EndStepRewards is not null)
+                && !rawOracle.Split('\n', StringSplitOptions.TrimEntries).Contains(text, StringComparer.Ordinal))
+            {
+                return false;
+            }
             if (ability.RequiredTypes == CardType.Instant)
             {
                 const string Reminder = " (While they're phased out, they're treated as though they don't exist. They phase in before you untap during your untap step.)";

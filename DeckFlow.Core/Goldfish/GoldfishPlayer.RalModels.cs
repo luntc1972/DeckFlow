@@ -100,6 +100,7 @@ internal sealed partial class GoldfishPlayer
                     if (Board.Find(p => p.LoyaltyCounters > 0) is { } walker)
                     {
                         walker.LoyaltyCounters++;
+                        RecordCounterPlacement(walker, 1);
                     }
                     else if (Board.Find(p => p.PowerCounters > 0) is { } grown)
                     {
@@ -280,6 +281,7 @@ internal sealed partial class GoldfishPlayer
         if (permanent.Card.Name == Whale)
         {
             permanent.ForeshadowCounters = 2;
+            RecordCounterPlacement(permanent, 2);
         }
     }
 
@@ -291,6 +293,7 @@ internal sealed partial class GoldfishPlayer
         if (p.Creature && p.PowerCounters > 0 && Board.Find(x => x != p && x.Card.Name == "The Ozolith") is { } ozolith)
         {
             ozolith.PowerCounters += p.PowerCounters;
+            RecordCounterPlacement(ozolith, p.PowerCounters);
         }
     }
 
@@ -402,6 +405,7 @@ internal sealed partial class GoldfishPlayer
                     else
                     {
                         p.LoyaltyCounters++;
+                        RecordCounterPlacement(p, 1);
                         _ralDiscountUntil = Driver.OwnTurns + 1;
                     }
                     break;

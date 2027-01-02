@@ -248,7 +248,7 @@ internal static class TableRemoval
 
             if (Removal.TargetRule is { Action: GoldfishTargetProfile.Operation.PhaseOut } phase)
             {
-                controller.Game.SlipCreature(controller, permanent, phase.PowerCounters);
+                controller.Game.SlipCreature(controller, permanent, phase.PowerCounters, Caster);
                 return;
             }
 

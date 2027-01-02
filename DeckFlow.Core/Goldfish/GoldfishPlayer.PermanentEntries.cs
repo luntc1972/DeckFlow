@@ -48,6 +48,12 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Queues listeners for permanents entering under the pilot's control.</summary>
     private bool QueuePermanentEntries(Permanent? entrant, int count = 1)
     {
+        if (_models.HasTurnEvents && entrant is not null)
+        {
+            PlaneswalkerEntered |= entrant.Planeswalker;
+            RecordCounterPlacement(entrant, entrant.LoyaltyCounters);
+        }
+
         // Creature batches already queue once per trigger in QueueCreatureEntered.
         // Scale only individual noncreature entries and batches of pooled artifacts here.
         if (_models.HasAdditionalEntryTriggers && entrant is not { Creature: true })

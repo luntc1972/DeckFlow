@@ -217,6 +217,7 @@ internal sealed partial class GoldfishPlayer
             {
                 case "Oko, Thief of Crowns":
                     source.LoyaltyCounters += 2;
+                    RecordCounterPlacement(source, 2);
                     MakeTokens(GoldfishTokenType.Food, 1);
                     break;
                 case DoctorTop:

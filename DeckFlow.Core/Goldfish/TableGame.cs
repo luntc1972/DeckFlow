@@ -423,6 +423,7 @@ internal sealed partial class TableGame
     private TableLoss? _lastLoss;
     private bool _lastLossWasFromCombo;
     private Seat? _active;
+    private int _lastEndStepTurn = -1;
 
     /// <summary>Creates the seats and their players for a deterministic simulated table.</summary>
     internal TableGame(IReadOnlyList<GoldfishDeck> decks, int seed, int index, int[]? order = null,
@@ -446,6 +447,7 @@ internal sealed partial class TableGame
         HasCreatureEntryRules = decks.Any(deck => deck.Facts.HasCreatureEntryRules);
         HasEntryReplacements = decks.Any(deck => deck.Facts.HasEntryReplacements);
         _hasOpponentCastEvents = Seats.Any(seat => seat.Player.HasOpponentCastEvents);
+        HasEachEndStep = Seats.Any(seat => seat.Player.WatchesEachEndStep);
         _hasOpponentDrawEvents = Seats.Any(seat => seat.Player.HasOpponentDrawEvents);
         _hasCastingRestrictions = decks.Any(deck => deck.Facts.Cards.Any(card => card.CastingRestrictions.Count != 0));
         Order = order ?? Enumerable.Range(0, TableSimulator.SeatCount).ToArray();
@@ -460,11 +462,28 @@ internal sealed partial class TableGame
 
     internal bool HasCreatureEntryRules { get; }
     internal bool HasEntryReplacements { get; }
+    internal bool HasEachEndStep { get; }
     internal Seat[] Seats { get; }
     internal int[] Order { get; }
 
     /// <summary>Returns the seat at an offset in circular turn order.</summary>
     internal Seat SeatAtOffset(int start, int offset) => Seats[Order[(start + offset) % TableSimulator.SeatCount]];
+
+    internal void FireEndStep(Seat active)
+    {
+        _lastEndStepTurn = Turn;
+        // The stack orders placements by controller. The legacy queue resolves in insertion order.
+        int start = Array.IndexOf(Order, active.Position);
+        for (int offset = TableSimulator.SeatCount - 1; offset >= 0; offset--)
+        {
+            var seat = SeatAtOffset(start, offset);
+            if (seat.Loss is null && (seat == active || seat.Player.WatchesEachEndStep))
+            {
+                seat.Player.QueueTrigger(Trigger.EndStep, rivalEndStep: seat != active);
+            }
+        }
+        _queue.Resolve();
+    }
     internal int Turn { get; private set; }
     internal int SpellsCastThisTurn { get; private set; }
     internal int Round { get; private set; }
@@ -564,7 +583,15 @@ internal sealed partial class TableGame
 
                 if (active.Loss is not null && !Finished)
                 {
-                    turnStack?.FinishDepartedTurn();
+                    if (turnStack is not null)
+                    {
+                        turnStack.FinishDepartedTurn();
+                    }
+                    else if (HasEachEndStep && _lastEndStepTurn != Turn)
+                    {
+                        // Legacy can lose the active seat during an end-step trigger itself.
+                        FireEndStep(active);
+                    }
                 }
                 StackPilot?.ClearDamage();
                 foreach (Seat seat in Seats)

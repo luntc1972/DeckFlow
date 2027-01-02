@@ -157,11 +157,11 @@ internal sealed partial class TableGame
     }
 
     /// <summary>Resolves a counter and a phasing instruction on a legal creature.</summary>
-    internal void SlipCreature(Seat owner, Permanent creature, int counters = 1)
+    internal void SlipCreature(Seat owner, Permanent creature, int counters = 1, Seat? caster = null)
     {
         if (owner.Game == this && creature.Creature && !creature.Removed && owner.Player.Board.Contains(creature))
         {
-            GoldfishEffects.AddPowerCounters(owner.Player, creature, counters);
+            GoldfishEffects.AddPowerCounters(owner.Player, creature, counters, counterPlacer: caster?.Player);
             owner.Player.PhaseOut(creature);
         }
     }

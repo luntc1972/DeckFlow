@@ -785,11 +785,11 @@ internal static class TableCombat
                         defenderLifeGain += blocker.Power;
                     }
 
-                    if (ReceiveDamage(defender.Player, fighter, blocker, assigned, game.StackPilot))
+                    if (ReceiveDamage(attacker.Player, defender.Player, fighter, blocker, assigned, game.StackPilot))
                     {
                         (defendingDeaths ??= []).Add(blocker.Permanent);
                     }
-                    if (ReceiveDamage(attacker.Player, blocker, fighter, blocker.Power, game.StackPilot))
+                    if (ReceiveDamage(defender.Player, attacker.Player, blocker, fighter, blocker.Power, game.StackPilot))
                     {
                         (attackingDeaths ??= []).Add(fighter.Permanent);
                     }
@@ -856,7 +856,7 @@ internal static class TableCombat
                 }
                 recipients++;
                 var target = ReadFighter(player, stats, creature);
-                if (ReceiveDamage(player, dealer, target, damage, table?.StackPilot))
+                if (ReceiveDamage(controller, player, dealer, target, damage, table?.StackPilot))
                 {
                     (victims ??= []).Add(creature);
                 }
@@ -905,7 +905,7 @@ internal static class TableCombat
         {
             victim.LoyaltyCounters = Math.Max(0, victim.LoyaltyCounters - damage);
         }
-        bool lethal = victim.Creature && ReceiveDamage(owner, dealer,
+        bool lethal = victim.Creature && ReceiveDamage(controller, owner, dealer,
             ReadFighter(owner, new GoldfishEffects.BoardStats(owner), victim), damage, (controller.Driver as Seat)?.Game.StackPilot);
         if (dealer.Lifelink)
         {
@@ -917,7 +917,7 @@ internal static class TableCombat
         }
     }
 
-    internal static void DamageOtherOpponents(Seat seat, Permanent source, int amount, int defender)
+    internal static void DamageOtherOpponents(Seat seat, Permanent source, int amount, int? defender)
     {
         var dealer = ReadFighter(seat.Player, new GoldfishEffects.BoardStats(seat.Player), source);
         List<TableGame.LifeChange> changes = [];
@@ -955,12 +955,12 @@ internal static class TableCombat
     }
 
     /// <summary>Applies the modeled damage effects and determines whether the target creature dies.</summary>
-    private static bool ReceiveDamage(GoldfishPlayer targetPlayer, Fighter source, Fighter target, int damage,
-        GoldfishStackPilot? stack)
+    private static bool ReceiveDamage(GoldfishPlayer controller, GoldfishPlayer targetPlayer, Fighter source, Fighter target,
+        int damage, GoldfishStackPilot? stack)
     {
         if (source.Infect)
         {
-            GoldfishEffects.AddPowerCounters(targetPlayer, target.Permanent, -damage);
+            GoldfishEffects.AddPowerCounters(targetPlayer, target.Permanent, -damage, counterPlacer: controller);
         }
         else if (damage > 0)
         {

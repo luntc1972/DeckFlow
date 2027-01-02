@@ -23,6 +23,7 @@ public sealed class GoldfishEndStepGuardTests
     [InlineData("if there are thirty or more counters among artifacts and creatures you control, this artifact deals 10 damage to each opponent.")]
     [InlineData("you may sacrifice a creature. When you do, this enchantment deals 2 damage to each opponent.")]
     [InlineData("you may discard a card. When you do, scry 1 and draw a card.")]
+    [InlineData("you may sacrifice an artifact, creature, enchantment, land, or planeswalker. If you do, each opponent may sacrifice a permanent of their choice that shares a card type with it. For each opponent who doesn't, that player loses 2 life and you draw a card.")]
     public void Read_UnsupportedCondition_DoesNotExecuteBarePrefix(string action)
     {
         var card = Read(action);

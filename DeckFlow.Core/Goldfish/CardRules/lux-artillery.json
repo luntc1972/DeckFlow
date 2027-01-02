@@ -1,0 +1,14 @@
+{
+  "card": "Lux Artillery",
+  "note": "Checks counters on artifacts and creatures at your end step and again on resolution. The sunburst grant is not modeled.",
+  "abilities": [
+    {
+      "line": "At the beginning of your end step, if there are thirty or more counters among artifacts and creatures you control, this artifact deals 10 damage to each opponent.",
+      "requires": "artifact",
+      "when": "endStep",
+      "kind": "damageEachOpponent",
+      "minimumArtifactCreatureCounters": 30,
+      "count": 10
+    }
+  ]
+}
