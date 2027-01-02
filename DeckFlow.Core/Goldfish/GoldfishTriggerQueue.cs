@@ -8,7 +8,8 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     private readonly record struct Entry(
         GoldfishPlayer Controller, GoldfishPlayer.Permanent Source, int EffectIndex, GoldfishPlayer.Permanent? Subject, int Amount,
         int Parent, int? CasterPosition, GoldfishSagaChapter? Chapter = null, GoldfishSearch.EntryTrigger? EntrySearch = null,
-        GoldfishPlayer.GraveyardTarget? GraveyardTarget = null, GoldfishCard.Effect? Captured = null);
+        GoldfishPlayer.GraveyardTarget? GraveyardTarget = null, GoldfishCard.Effect? Captured = null,
+        GoldfishPlayer.GraveyardTarget? DeathReturn = null);
 
     private readonly Queue<Entry> _pending = new();
     private Queue<Entry>? _deferredCasts;
@@ -220,6 +221,16 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
                 chapter.Action == GoldfishChapterAction.CopyToken ? controller.ChooseChapterToken(source) : null,
                 0, _path, null, Chapter: chapter));
 
+    internal void EnqueueDeathReturn(GoldfishPlayer controller, GoldfishPlayer.Permanent source, GoldfishPlayer.GraveyardTarget target)
+    {
+        if (stackPilot is not null)
+        {
+            stackPilot.CaptureDeathReturn(controller, source, target);
+            return;
+        }
+        EnqueueCaptured(new Entry(controller, source, int.MinValue, null, 0, _path, null, DeathReturn: target));
+    }
+
     internal void EnqueueEntrySearch(GoldfishPlayer controller, GoldfishPlayer.Permanent source, GoldfishSearch.EntryTrigger search)
     {
         if (stackPilot is not null)
@@ -289,6 +300,11 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
                 entry.Controller.ResolveChapter(entry.Source, chapter, entry.Subject);
                 entry.Source.Saga!.Complete(entry.Chapter);
                 entry.Controller.SacrificeCompletedSagas();
+                continue;
+            }
+            if (entry.DeathReturn is { } death)
+            {
+                entry.Controller.ReturnTapped(death);
                 continue;
             }
             if (entry.EntrySearch is { } search)

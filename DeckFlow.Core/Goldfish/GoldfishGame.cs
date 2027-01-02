@@ -269,7 +269,7 @@ internal sealed class GoldfishGame : IGoldfishDriver
         Span<int?> targets = stackalloc int?[pending.Length];
         for (int i = 0; i < pending.Length; i++)
         {
-            if (!player.TrySelectPlayerTarget(player.Card(pending[i]), out targets[i]))
+            if (!player.TrySelectPlayerTarget(player.Card(pending[i]), pending[i], out targets[i]))
             {
                 return false;
             }
@@ -849,6 +849,10 @@ internal sealed class GoldfishGame : IGoldfishDriver
     /// <summary>Checks the chance of a rival answer and commits it when the rival can use it.</summary>
     private bool UseAnswer(RivalAnswer answer, double chance)
     {
+        if (_player?.SuppressRivalSpells == true)
+        {
+            return false;
+        }
         foreach (GoldfishRival rival in Rivals)
         {
             if (rival.Alive && rival.Use(answer, chance))
@@ -869,6 +873,13 @@ internal sealed class GoldfishGame : IGoldfishDriver
             return;
         }
 
+        ResolveRivalTurn(seat, rival, profile);
+        // A solo round uses one turn number for the pilot and every rival.
+        _player?.ExpireCleanupGrants();
+    }
+
+    private void ResolveRivalTurn(int seat, GoldfishRival rival, PodProfile profile)
+    {
         rival.TakeTurn();
         if (rival.Alive && _player is { HasOpponentCastEvents: true } playerWithCastEvents)
         {

@@ -255,9 +255,14 @@ internal sealed partial class GoldfishPlayer
         {
             FireSourceEvent(permanent, Trigger.SelfDies);
         }
-        if (_models.HasCounselModels)
+        if (permanent.ReturnTappedTurn == Driver.Turn && permanent.Creature && permanent.Id >= CommanderCount
+            && Graveyard.Contains(permanent.Id))
         {
-            LeaveCounsel(permanent);
+            var target = CurrentGraveyardTarget(permanent.Id);
+            for (int i = 0; i < permanent.ReturnTappedCount; i++)
+            {
+                _triggers!.EnqueueDeathReturn(this, permanent, target);
+            }
         }
         if (_models.HasDeathReturn && permanent.Creature && permanent.Id >= CommanderCount)
         {

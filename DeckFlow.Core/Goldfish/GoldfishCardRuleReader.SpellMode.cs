@@ -18,6 +18,16 @@ internal sealed partial class GoldfishCardRuleReader
             Error(At + ".lines", "expected distinct complete lines from the printed front face");
         }
 
+        if (action == GoldfishSpellAction.GrantDeathReturn)
+        {
+            Fields(item, At, [.. common, "target", "lifeLoss", "tapped"]);
+            Text(item, "target", At, "creature");
+            if (type != CardType.Instant || lines.Length != 1 || Flag(item, "tapped", At) != true)
+            {
+                Error(At, "expected one printed instant instruction returning a creature tapped");
+            }
+            return new(type, Array.AsReadOnly(lines), action, Count(item, "lifeLoss", At, 100));
+        }
         if (action is GoldfishSpellAction.SearchToHand or GoldfishSpellAction.DamageAndGainLife or GoldfishSpellAction.DoubleAndHalveLife)
         {
             if (lines.Length != 2)

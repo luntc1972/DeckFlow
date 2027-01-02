@@ -17,7 +17,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         GoldfishPlayer.GraveyardTarget? GraveyardTarget = null, GoldfishPlayer.ChannelChoice? Channel = null,
         GoldfishSagaChapter? Chapter = null, GoldfishSearch.EntryTrigger? EntrySearch = null,
         GoldfishLoyaltyMode? Loyalty = null, PendingCopy? CopyTrigger = null,
-        GoldfishPlayer.CounterSnapshot? StoredCounters = null)
+        GoldfishPlayer.CounterSnapshot? StoredCounters = null, GoldfishPlayer.GraveyardTarget? DeathReturn = null)
     {
         // Channel and graveyard triggers lack a battlefield source. Neither moves a second card on completion.
         internal bool IsAbility => Source is not null || Effect is not null || Station is not null
@@ -214,6 +214,10 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             throw new InvalidOperationException("Only the active main-phase pilot may advance a root cast.");
         }
 
+        if (seat.Player.CannotCastSpells)
+        {
+            return false;
+        }
         if (payment is not null && !seat.Player.Mana.Pay(payment, tax, spend: false, reserve: reserve,
             effectLife: GoldfishPolicy.LifeLoss(seat.Player, id)))
         {
@@ -395,13 +399,14 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         var target = _game.Seats[pending.Controller];
         GoldfishPlayer.Permanent? creature = null;
         GoldfishPlayer.Permanent? outlet = null;
-        if (TableProtection.ProtectsPermanents(model.Spell))
+        if ((model.Spell.PlayerHexproof != PlayerHexproofDuration.None || model.Spell.SpellResponse is { Gift: true })
+            && _game.CanRespondWithCounters(seat, target))
         {
-            if (!_stack.TryGet(pending.CauseId, out var threat) || !_game.CanEvaluateCounterDamage(seat))
-            {
-                return false;
-            }
-
+            outlet = FindShooter(Math.Ceiling(target.Life), null);
+        }
+        if (outlet is null && TableProtection.ProtectsPermanents(model.Spell)
+            && _stack.TryGet(pending.CauseId, out var threat) && _game.CanEvaluateCounterDamage(seat))
+        {
             creature = ThreatenedCore(target, threat, victim =>
             {
                 if (!victim.Creature || !TableCombat.HasLethalDamage(target.Player, victim, int.MaxValue))
@@ -412,10 +417,6 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
                 outlet = FindShooter(needed, victim);
                 return outlet is not null;
             });
-        }
-        else if (model.Spell.PlayerHexproof != PlayerHexproofDuration.None && _game.CanRespondWithCounters(seat, target))
-        {
-            outlet = FindShooter(Math.Ceiling(target.Life), null);
         }
 
         GoldfishPlayer.Permanent? FindShooter(double needed, GoldfishPlayer.Permanent? victim) =>
@@ -615,6 +616,9 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     internal bool CaptureChapter(GoldfishPlayer owner, GoldfishPlayer.Permanent source, GoldfishSagaChapter chapter) =>
         Capture(owner, new Item(source.Id, Source: source, Chapter: chapter));
 
+    internal void CaptureDeathReturn(GoldfishPlayer owner, GoldfishPlayer.Permanent source, GoldfishPlayer.GraveyardTarget target) =>
+        Capture(owner, new Item(source.Id, Source: source, DeathReturn: target));
+
     internal void CaptureEntrySearch(GoldfishPlayer owner, GoldfishPlayer.Permanent source, GoldfishSearch.EntryTrigger search) =>
         Capture(owner, new Item(source.Id, Source: source, EntrySearch: search));
 
@@ -749,6 +753,11 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
             {
                 player.TriggerMagecraft();
             }
+            return StackOutcome.Resolved;
+        }
+        if (item.DeathReturn is { } death)
+        {
+            player.ReturnTapped(death);
             return StackOutcome.Resolved;
         }
         if (item.EntrySearch is { } search)

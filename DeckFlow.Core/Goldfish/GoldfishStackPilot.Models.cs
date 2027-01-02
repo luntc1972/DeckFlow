@@ -234,7 +234,7 @@ internal sealed partial class GoldfishStackPilot
                 // Priority during cleanup creates another cleanup step, including a new expiry.
                 foreach (var seat in _game.Seats)
                 {
-                    seat.Player.ExpirePlayerHexproof();
+                    seat.Player.ExpireCleanupGrants();
                 }
             }
             finally
@@ -279,7 +279,7 @@ internal sealed partial class GoldfishStackPilot
         GoldfishPlayer.GraveyardCastCost? graveyardCost = null, Permanent? modeTarget = null,
         GoldfishPlayer.GraveyardTarget? reanimation = null, int? selectedX = null, Permanent? ritualVictim = null)
     {
-        if ((historicPermission is not null && (!fromTop || seat.Player.HistoricTopSource(cardId) != historicPermission))
+        if (seat.Player.CannotCastSpells || (historicPermission is not null && (!fromTop || seat.Player.HistoricTopSource(cardId) != historicPermission))
             || !seat.Player.PrepareReanimation(spell, ref reanimation))
         {
             return false;
@@ -297,7 +297,7 @@ internal sealed partial class GoldfishStackPilot
         {
             spell = spell.WithCounterX(counters);
         }
-        if (!seat.Player.TrySelectPlayerTarget(spell, out int? playerTarget))
+        if (!seat.Player.TrySelectPlayerTarget(spell, cardId, out int? playerTarget))
         {
             return false;
         }

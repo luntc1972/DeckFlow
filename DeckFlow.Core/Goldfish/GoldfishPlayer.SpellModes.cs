@@ -50,6 +50,20 @@ internal sealed partial class GoldfishPlayer
         return true;
     }
 
+    internal sealed partial class Permanent
+    {
+        internal int ReturnTappedTurn { get; set; } = -1;
+        internal int ReturnTappedCount { get; set; }
+    }
+
+    internal void ReturnTapped(GraveyardTarget target)
+    {
+        if (IsCurrentGraveyardTarget(target) && TakeFromGraveyard(target.CardId))
+        {
+            Resolve(target.CardId, entersTapped: true);
+        }
+    }
+
     internal bool TrySelectSpellTarget(GoldfishCard card, out Permanent? target, IReadOnlyList<Permanent>? protectedPieces = null)
     {
         target = null;
@@ -61,6 +75,11 @@ internal sealed partial class GoldfishPlayer
         if (card.SpellMode is { Action: GoldfishSpellAction.DamageAndGainLife } damage)
         {
             target = ChooseDamageRecipient(card, damage.Amount);
+            return target is not null;
+        }
+        if (card.SpellMode?.Action == GoldfishSpellAction.GrantDeathReturn)
+        {
+            target = Board.Where(piece => CanTargetAlly(card, piece)).MaxBy(piece => piece.Card.ManaValue);
             return target is not null;
         }
         if (card.SpellMode is not { RequiresCreature: true })
@@ -109,6 +128,13 @@ internal sealed partial class GoldfishPlayer
         }
         switch (mode.Action)
         {
+            case GoldfishSpellAction.GrantDeathReturn:
+                Driver.ChangeLife(-mode.Amount, checkForLoss: true);
+                var recipientCreature = target!;
+                recipientCreature.ReturnTappedCount = recipientCreature.ReturnTappedTurn == Driver.Turn
+                    ? recipientCreature.ReturnTappedCount + 1 : 1;
+                recipientCreature.ReturnTappedTurn = Driver.Turn;
+                break;
             case GoldfishSpellAction.DoubleAndHalveLife:
                 if ((mode.Opponent ?? HighestLifeOpponent()) is int opponent)
                 {

@@ -1,0 +1,12 @@
+{
+  "card": "Chain of Smog",
+  "note": "Choose self to fuel descend or a legal opponent with the largest hand. The affected player declines the optional copy.",
+  "spellResponse": {
+    "effect": "targetPlayerDiscards",
+    "line": "Target player discards two cards. That player may copy this spell and may choose a new target for that copy.",
+    "target": "largestHand",
+    "preferSelfForDescend": true,
+    "count": 2,
+    "copy": "decline"
+  }
+}

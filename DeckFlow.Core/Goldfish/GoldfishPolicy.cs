@@ -706,7 +706,8 @@ internal sealed partial class GoldfishPolicy
     /// <summary>Checks whether the card is eligible for normal spell selection.</summary>
     private bool CanConsider(int id, GoldfishCard card) =>
         !card.IsLand && Driver.Life > LifeLoss(_player, id) && !card.IsRitual
-        && Driver.CanPlay(card) && _player.TrySelectSpellTarget(card, out _)
+        && !_player.CannotCastSpells && Driver.CanPlay(card) && _player.TrySelectSpellTarget(card, out _)
+        && (card.SpellResponse is null || _player.TrySelectPlayerTarget(card, id, out _))
         && (Driver is not TableGame.Seat { Game.StackPilot.UseCardModels: true } || !_player.WouldOverdrawOnLegendaryCast(card))
         && !card.CombatResponse
         && (!IsPiece(id) || card.IsPermanent || card.SpellMode?.AllowComboPiece == true);
@@ -1304,6 +1305,11 @@ internal sealed partial class GoldfishPolicy
     /// <summary>Ranks a spell by its current role, interaction value, or combo priority.</summary>
     internal int Score(int id, GoldfishCard card)
     {
+        if (card.SpellMode?.Action == GoldfishSpellAction.GrantDeathReturn)
+        {
+            return 0;
+        }
+
         if (card.VariableSweep is not null)
         {
             return PlanSweep(id, SweepPayment.Score, card.CastingCost).X > 0 ? 800 : 0;
@@ -1510,6 +1516,7 @@ internal sealed partial class GoldfishPolicy
         && !IsHeldAnswer(card) && player.TrySelectSpellTarget(card, out _) && player.Driver.InteractionScore(card) is null;
 
     /// <summary>Identifies a spell the pilot should retain for a response.</summary>
-    internal static bool IsHeldAnswer(GoldfishCard card) => !card.IsPermanent && (card.SpellMode is null or { HasRemoval: true })
+    internal static bool IsHeldAnswer(GoldfishCard card) => card.SpellMode?.Action == GoldfishSpellAction.GrantDeathReturn
+        || !card.IsPermanent && (card.SpellMode is null or { HasRemoval: true })
         && (card.CombatResponse || card.Answers != Answer.None || card.IsTargetedRemoval || card.TableInteraction.Kind == TableRemoval.Kind.PlayerBounce);
 }

@@ -207,6 +207,10 @@ public sealed partial class GoldfishCardRules
                         {
                             errors.Add($"{replacement.Path} {ActivationKey(priorActivation)} — keep the complete printed ability or disable the card.");
                         }
+                        if (bundled.SpellResponse is { } response && !response.SameInstructions(replacement.SpellResponse))
+                        {
+                            errors.Add($"{replacement.Path} spellResponse — keep the complete printed instructions or disable the card.");
+                        }
                         if (bundled.CounterTransform is { } transform && replacement.CounterTransform != transform)
                         {
                             errors.Add($"{replacement.Path} counterTransform — keep both printed faces or disable the card.");
@@ -1055,6 +1059,46 @@ public sealed partial class GoldfishCardRules
                 SimulationNote = definition.Note,
             };
         }
+        // A disabled or stale gift must not retain protection inferred from an individual phrase.
+        if (definition.SpellResponse is { Gift: true } || (!definition.Enabled
+            && Default._cards.GetValueOrDefault(card.Name)?.SpellResponse is { Gift: true }))
+        {
+            card = card with { Answers = GoldfishCard.Answer.None };
+        }
+        if (definition.Enabled && definition.SpellResponse is { } response)
+        {
+            if (!response.Matches(card, frontCount, frontOracle) || GoldfishRuleOwnership.HasExclusiveModel(card))
+            {
+                if (definition.Local)
+                {
+                    throw new InvalidDataException($"{definition.Path} spellResponse — expected the matching spell and complete instructions.");
+                }
+                return card;
+            }
+
+            var covered = card.Lines.ToArray();
+            for (int i = 0; i < frontCount; i++)
+            {
+                // The discard policy always declines the optional recursive copy.
+                covered[i] = covered[i] with
+                {
+                    Status = response.TargetsPlayer ? GoldfishLineStatus.PartlyRead : GoldfishLineStatus.Read,
+                };
+            }
+            return card with
+            {
+                SpellResponse = response,
+                Answers = response.Gift
+                    ? GoldfishCard.Answer.TargetedRemoval | (response.Promise ? GoldfishCard.Answer.Destroy : GoldfishCard.Answer.None)
+                    : GoldfishCard.Answer.None,
+                TableInteraction = default,
+                Effects = [],
+                EffectLineIndexes = [],
+                IsModelled = true,
+                Lines = Array.AsReadOnly(covered),
+                SimulationNote = definition.Note,
+            };
+        }
         if (definition.CounterTransform is not null)
         {
             return card;
@@ -1787,6 +1831,11 @@ public sealed partial class GoldfishCardRules
             {
                 string status = UntapLoop(card) is not null ? "bound" : "unmatched";
                 result.Add($"{owner} {status} untapLoop {d.Note}");
+            }
+            if (d.SpellResponse is { } response)
+            {
+                string status = card.SpellResponse == response ? "bound" : "unmatched";
+                result.Add($"{owner} {status} spellResponse {response.Effect} {d.Note}");
             }
             if (d.CounterTransform is not null)
             {

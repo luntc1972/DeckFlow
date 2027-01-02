@@ -126,6 +126,11 @@ internal sealed partial class GoldfishPlayer
         {
             return;
         }
+        if (card.SpellResponse is { } response)
+        {
+            ResolveSpellResponse(response, playerTarget);
+            return;
+        }
         ResolvePlayerHexproof(card);
         if (card.Storm is { ChooseNewTargets: true })
         {

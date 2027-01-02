@@ -5,23 +5,16 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Models supported Orzhov interactions, including actual draw, spell and graveyard events.</summary>
 internal sealed partial class GoldfishPlayer
 {
-    private int _silencedOn = -1;
     private int _lastDoomDraw = -1;
     internal bool WonByDoctorDoom { get; private set; }
-    private Permanent? _rebirth;
-    private int _rebirthTurn;
     private Permanent? _mindStone;
     private Permanent? _soulStone;
 
     /// <summary>Describes card-specific policies independently of generic parser coverage.</summary>
     internal static string? CounselModel(string name) => name switch
     {
-        "Chain of Smog" => "Can target self to fuel Descend or discard from a rival.",
-        "Dawn's Truce" => "Gifts a rival a draw and protects the pilot's battlefield.",
         "Doctor Doom, Unrivaled" => "Taps for cards and checks the remaining library.",
         "K'rrik, Son of Yawgmoth" => "Can pay life for black mana symbols on spells.",
-        "Malakir Rebirth // Malakir Mire" => "Protects a creature against death for the current turn.",
-        "Silence" => "Blocks opposing spell casts for the rest of the turn.",
         "Starscape Cleric" => "Can pay offspring to add a second drain source.",
         "The Mind Stone" => "Pays to harness and blinks a nonland permanent at end step.",
         "The Soul Stone" => "Pays and exiles a creature to harness, then reanimates at upkeep.",
@@ -31,10 +24,6 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Checks the controller's own battlefield, excluding lands played on their back face.</summary>
     private bool ControlsCounsel(string name) => Board.Exists(p => !p.Land && !p.Removed && p.Card.Name == name);
 
-    /// <summary>Checks whether this player is locked out of casting spells for the turn.</summary>
-    private bool CanCastCounsel() => _silencedOn != Driver.Turn;
-
-    /// <summary>Substitutes life for payable black symbols.</summary>
     private Cost CounselCost(Cost cost)
     {
         if (cost.Symbols.Count > 0 && ControlsCounsel("K'rrik, Son of Yawgmoth"))
@@ -82,53 +71,12 @@ internal sealed partial class GoldfishPlayer
         }
     }
 
-    /// <summary>Return a creature protected by a rebirth effect after it dies.</summary>
-    private void LeaveCounsel(Permanent permanent)
-    {
-        if (permanent.Id < CommanderCount || !permanent.Creature)
-        {
-            return;
-        }
-        if (permanent == _rebirth && Driver.Turn == _rebirthTurn && TakeFromGraveyard(permanent.Id))
-        {
-            Resolve(permanent.Id, entersTapped: true);
-        }
-    }
-
     /// <summary>Uses a fixed mode where the policy cannot compare all possible targets.</summary>
     private void ResolveCounsel(int id, Permanent? source)
     {
         var spell = Card(id);
         switch (spell.Name)
         {
-            case "Chain of Smog":
-                if (DescendShortfall > 0 && Hand.Count >= 2)
-                {
-                    DiscardCards(2);
-                }
-                else
-                {
-                    LiveRivals().MaxBy(s => s.Player.Hand.Count)?.Player.DiscardCards(2);
-                }
-                break;
-            case "Dawn's Truce":
-                LiveRivals().FirstOrDefault()?.Player.Draw(1);
-                TableProtection.Grant(this);
-                break;
-            case "Silence":
-                foreach (var rival in LiveRivals())
-                {
-                    rival.Player._silencedOn = Driver.Turn;
-                }
-                break;
-            case "Malakir Rebirth // Malakir Mire":
-                _rebirth = Board.Where(p => p.Creature).MaxBy(p => p.Card.ManaValue);
-                _rebirthTurn = Driver.Turn;
-                if (!spell.Effects.Any(e => e.Kind == EffectKind.LifeLoss))
-                {
-                    Driver.DamageSelf(2);
-                }
-                break;
             case "Starscape Cleric" when source is not null && Mana.Pay(new Cost { Generic = 2, Symbols = [new(ManaColor.Black)] }):
                 var offspring = new Permanent(spell, -1, Driver.Turn, false, false, 1) { BaseToughness = 1 };
                 Board.Add(offspring);

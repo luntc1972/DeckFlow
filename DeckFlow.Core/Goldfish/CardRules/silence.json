@@ -1,0 +1,9 @@
+{
+  "card": "Silence",
+  "note": "Prevent opponents from casting new spells for the rest of this turn once this spell resolves.",
+  "spellResponse": {
+    "effect": "opponentsCannotCast",
+    "duration": "thisTurn",
+    "line": "Your opponents can't cast spells this turn."
+  }
+}

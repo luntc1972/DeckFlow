@@ -1,0 +1,14 @@
+{
+  "card": "Malakir Rebirth // Malakir Mire",
+  "note": "Grants a controlled creature a death trigger until end of turn. Automatic responses protect a combo creature threatened by targeted destruction.",
+  "spellMode": {
+    "type": "instant",
+    "lines": [
+      "Choose target creature. You lose 2 life. Until end of turn, that creature gains \"When this creature dies, return it to the battlefield tapped under its owner's control.\""
+    ],
+    "action": "grantDeathReturn",
+    "target": "creature",
+    "lifeLoss": 2,
+    "tapped": true
+  }
+}

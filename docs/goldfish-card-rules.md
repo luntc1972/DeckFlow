@@ -800,6 +800,18 @@ Use `spellMode` with both printed lines and a matching supported template. [Diab
 - [Stella Lee](../DeckFlow.Core/Goldfish/CardRules/stella-lee-wild-card.json) uses `playExiledTop` on your second spell each turn. After three casts, `copyControlledSpell` can copy a controlled instant or sorcery on the stack.
 - [Vivi](../DeckFlow.Core/Goldfish/CardRules/vivi-ornitier.json) uses `powerMana` once on your turn. A noncreature cast adds a +1/+1 counter and deals one damage to each opponent.
 
+## Temporary death triggers
+
+[Malakir Rebirth](../DeckFlow.Core/Goldfish/CardRules/malakir-rebirth-malakir-mire.json) uses `grantDeathReturn`. The pilot targets a creature it controls. The spell costs two life on resolution only if the announced target remains legal. For the rest of the turn, death can return that card tapped. The trigger checks the same graveyard object, so leaving and reentering the graveyard breaks the link. Automatic responses protect a noncommander combo creature from targeted destruction or lethal damage. The land face remains playable.
+
+## Responses that affect players
+
+Use `spellResponse` to configure these effects. The choice of target or gift belongs to the cast. The effect waits for resolution.
+
+- [Chain of Smog](../DeckFlow.Core/Goldfish/CardRules/chain-of-smog.json) can target the caster to put permanents in the graveyard for descend. Otherwise the pilot prefers a legal opponent with the largest hand. The affected player declines the optional copy.
+- [Dawn’s Truce](../DeckFlow.Core/Goldfish/CardRules/dawns-truce.json) grants hexproof to the caster and their permanents. With a promised gift the opponent draws first and those permanents also gain indestructible. Walking Ballista can activate above the spell while it is pending.
+- [Silence](../DeckFlow.Core/Goldfish/CardRules/silence.json) prevents further opposing casts this turn. Activated abilities remain available and spells already on the stack still resolve.
+
 ## Targeted stack spells
 
 Use `targetedSpell` for a matching printed instant or sorcery in the scripted stack pilot. A bundled template sets `share: true`. Local rules omit `share` and use a matching template. The full `text` includes any draw instruction on its own line. The pilot locks the chosen targets before payment and rechecks all of them before moving any object.

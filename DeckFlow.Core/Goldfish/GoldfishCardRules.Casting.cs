@@ -8,6 +8,11 @@ public sealed partial class GoldfishCardRules
     private static GoldfishCard BindCastingChoice(GoldfishCard card, GoldfishCardRuleReader.Definition definition,
         GoldfishCardSpellMode mode, string frontOracle, ScryfallCardData? printed)
     {
+        if (mode.Action == GoldfishSpellAction.GrantDeathReturn)
+        {
+            // The life loss depends on this instruction's target surviving until resolution.
+            card = card with { Effects = [], EffectLineIndexes = [] };
+        }
         bool split = mode.FaceCost is not null;
         bool matches = split
             ? printed is { Layout: "split", CardFaces: [var first, var second] }

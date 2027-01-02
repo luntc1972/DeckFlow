@@ -250,7 +250,8 @@ internal sealed class GoldfishCombos(GoldfishPlayer player, IReadOnlyList<Goldfi
                 }
 
                 Cost pieceCost = player.CostToPay(id, out int tax);
-                if (!pieceCost.IsPayable || card.IsLand || !player.TrySelectPlayerTarget(card, out _)
+                if (!pieceCost.IsPayable || card.IsLand || player.CannotCastSpells
+                    || !player.TrySelectPlayerTarget(card, id, out _)
                     || (listedPiece && card.IsCreature && card.HasTapAbility && !card.HasHaste)
                     || (minimumCharge > 0 && EntryCharge(card, pending[..handPieces]) < minimumCharge))
                 {

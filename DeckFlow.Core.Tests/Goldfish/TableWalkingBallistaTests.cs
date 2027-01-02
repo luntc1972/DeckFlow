@@ -279,11 +279,12 @@ public sealed class TableWalkingBallistaTests
     [InlineData(false, true, false)]
     [InlineData(true, true, false)]
     [InlineData(true, false, true, "configured")]
+    [InlineData(true, false, true, "gift")]
     [InlineData(true, false, false, "prevent")]
     [InlineData(false, false, false, "weakened")]
     public void Cast_HexproofSpell_BallistaRespondsBeforeProtectionResolves(bool instant, bool alreadyProtected, bool lethal, string? condition = null)
     {
-        var protection = new GoldfishCard
+        var protection = condition == "gift" ? GoldfishCounselResponseTests.GiftSpell() : new GoldfishCard
         {
             Name = "Player protection",
             IsPermanent = !instant,

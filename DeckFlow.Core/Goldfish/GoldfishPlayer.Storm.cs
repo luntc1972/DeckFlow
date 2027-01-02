@@ -2,8 +2,12 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed partial class GoldfishPlayer
 {
-    internal bool TrySelectPlayerTarget(GoldfishCard card, out int? target)
+    internal bool TrySelectPlayerTarget(GoldfishCard card, int id, out int? target)
     {
+        if (card.SpellResponse is { } response)
+        {
+            return SelectResponsePlayer(response, id, out target);
+        }
         target = null;
         if (card.Storm is not { ChooseNewTargets: true })
         {
@@ -16,7 +20,8 @@ internal sealed partial class GoldfishPlayer
     }
 
     internal bool LegalPlayerTarget(GoldfishCard card, int? target) =>
-        card.Storm is not { ChooseNewTargets: true } || (target is int position && Driver switch
+        card.SpellResponse is { TargetsPlayer: true } ? LegalResponsePlayer(target)
+        : card.Storm is not { ChooseNewTargets: true } || (target is int position && Driver switch
         {
             TableGame.Seat owner => owner.Game.CanTargetPlayer(owner, owner.Game.Seats[position]),
             GoldfishGame solo => solo.Rivals[position].Alive,

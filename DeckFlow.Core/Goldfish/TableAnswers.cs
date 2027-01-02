@@ -56,9 +56,14 @@ internal sealed partial class TableGame
                 return true;
             }
 
-            if (defending && TryProtectPermanent(seat, permanent!))
+            if (defending)
             {
-                return true;
+                if (TryProtectPermanent(seat, permanent!))
+                {
+                    return true;
+                }
+                // A return trigger still needs the original destruction to resolve.
+                TryGrantDeathReturn(seat, permanent!, target.Removal);
             }
         }
 
@@ -170,13 +175,13 @@ internal sealed partial class TableGame
             TableRemoval.Target target = default;
             Permanent? modeTarget = null;
             Cost? remaining = RemainingCost(player, pending[(i + 1)..]);
-            if (!ComboIntact(caster, pieces, tapPieces) || !ComboPieceAvailable(player, id)
+            if (!ComboIntact(caster, pieces, tapPieces) || player.CannotCastSpells || !ComboPieceAvailable(player, id)
                 || (spell.TableInteraction.SubtypeSweep is not null
                     && !caster.SelectSubtypeSweep(spell.TableInteraction, out target, pieces))
                 || (spell.SpellMode is { HasRemoval: true } && !player.Driver.ChooseInteraction(spell, ref target, false))
                 || !player.PrepareReanimation(spell, ref reanimation)
                 || (!target.IsModal && !player.TrySelectSpellTarget(spell, out modeTarget, pieces))
-                || !player.TrySelectPlayerTarget(spell, out int? playerTarget)
+                || !player.TrySelectPlayerTarget(spell, id, out int? playerTarget)
                 || !player.Mana.PayForSpell(spell, modeTarget, player.CostToPay(id, out int tax), tax, reserve: remaining,
                     unavailable: tapPieces, effectLife: GoldfishPolicy.LifeLoss(player, id) + target.DeathLoss(), persistentReserve: false))
             {

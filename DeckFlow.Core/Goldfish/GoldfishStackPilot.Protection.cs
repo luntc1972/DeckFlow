@@ -7,7 +7,9 @@ internal sealed partial class GoldfishStackPilot
 {
     private bool TryProtectCore(Seat seat) =>
         UseCardModels && _stack.TryGet(_stack.TopId, out var threat)
-        && ThreatenedCore(seat, threat) is { } target && _game.TryProtectPermanent(seat, target);
+        && ThreatenedCore(seat, threat) is { } target
+        && (_game.TryProtectPermanent(seat, target)
+            || threat.Payload.Model?.Target is { } aim && _game.TryGrantDeathReturn(seat, target, aim.Removal));
 
     private Permanent? ThreatenedCore(Seat owner, StackFrame<Item> threat, Func<Permanent, bool>? accept = null)
     {

@@ -92,7 +92,8 @@ internal sealed class GoldfishDeckFacts
         HasArtifactEntryRules = Cards.Any(card => card.Rules.Any(rule => rule.When == GoldfishRuleEvent.ArtifactEnters));
         HasCreatureOrArtifactEntry = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.CreatureOrArtifactEnters));
         HasSecondSpellEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.PlayerSecondSpell));
-        HasDeathReturn = Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ReturnAsEnchantment));
+        HasGrantedDeathReturn = Cards.Any(card => card.SpellMode?.Action == GoldfishSpellAction.GrantDeathReturn);
+        HasDeathReturn = HasGrantedDeathReturn || Cards.Any(card => card.Effects.Any(effect => effect.Kind == EffectKind.ReturnAsEnchantment));
         HasOtherPermanentEntryEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OtherPermanentEnters));
         HasLegendaryCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.LegendarySpellCast));
         HasTokenBatchEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.TokenBatchEntered));
@@ -259,6 +260,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasCopyActivations { get; }
     internal bool HasOwnSecondSpellEvents { get; }
     internal bool HasSecondSpellEvents { get; }
+    internal bool HasGrantedDeathReturn { get; }
     internal bool HasDeathReturn { get; }
     internal bool HasOtherPermanentEntryEvents { get; }
     internal bool HasTokenTapMana { get; }

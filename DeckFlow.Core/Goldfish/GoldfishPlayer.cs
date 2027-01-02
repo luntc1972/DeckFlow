@@ -114,6 +114,7 @@ internal sealed partial class GoldfishPlayer
         internal int StartingPower => _animatedFace?.Power ?? _startingPower;
         internal int LegacyDamage { get; set; }
         internal int TemporaryToughness { get; set; }
+        internal bool TemporaryHexproof { get; set; }
         internal bool TemporaryIndestructible { get; set; }
         internal bool TemporaryTrample { get; set; }
         internal bool TemporaryDoubleStrike { get; set; }
@@ -158,12 +159,20 @@ internal sealed partial class GoldfishPlayer
             CheckAttachments();
         }
 
+        internal void ClearTemporaryGrants()
+        {
+            TemporaryHexproof = false;
+            TemporaryIndestructible = false;
+            ReturnTappedTurn = -1;
+            ReturnTappedCount = 0;
+        }
+
         internal void ClearTemporaryEffects()
         {
             TemporaryPower = 0;
             TemporaryToughness = 0;
             LegacyDamage = 0;
-            TemporaryIndestructible = false;
+            ClearTemporaryGrants();
             TemporaryTrample = false;
             TemporaryDoubleStrike = false;
             TemporaryHaste = false;
@@ -339,8 +348,6 @@ internal sealed partial class GoldfishPlayer
     internal bool HasPlayerHexproof => _hexproofUntilEndOfTurn
         || Board.Exists(piece => !piece.Removed && piece.Card.PlayerHexproof == PlayerHexproofDuration.WhileControlled);
 
-    internal void ExpirePlayerHexproof() => _hexproofUntilEndOfTurn = false;
-
     private void ResolvePlayerHexproof(GoldfishCard card)
     {
         if (card.PlayerHexproof == PlayerHexproofDuration.UntilEndOfTurn)
@@ -381,8 +388,8 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Checks the proposed origin against table rules before paying a cost or casting for free.</summary>
     internal bool MayCast(int id, bool fromTop = false) =>
-        (!HasManaModels || CanCastManaModel(id)) && CanCastCounsel() && TrySelectSpellTarget(Card(id), out _)
-        && TrySelectPlayerTarget(Card(id), out _)
+        !CannotCastSpells && (!HasManaModels || CanCastManaModel(id)) && TrySelectSpellTarget(Card(id), out _)
+        && TrySelectPlayerTarget(Card(id), id, out _)
         && (Card(id).Reanimation is null || Graveyard.Any(i => Card(i).IsCreature))
         && (!Driver.ChecksCastingRestrictions || Driver.MayCastSpell(Card(id), !fromTop && Hand.Contains(id)));
 
@@ -390,6 +397,10 @@ internal sealed partial class GoldfishPlayer
     internal bool MayCastSequence(ReadOnlySpan<int> pending, int excluded = -1,
         GoldfishCastingRestrictions.Projection earlier = default)
     {
+        if (CannotCastSpells && (excluded >= 0 || !pending.IsEmpty))
+        {
+            return false;
+        }
         if (!Driver.ChecksCastingRestrictions)
         {
             return true;
@@ -868,7 +879,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Clears turn-scoped permissions and effects and removes permanents scheduled to leave.</summary>
     internal void EndTurnState()
     {
-        ExpirePlayerHexproof();
+        ExpirePlayerEffects();
         _tapCounterBonus = 0;
         // Phasing out keeps the object, but effects lasting until end of turn still expire.
         if (_phased is not null)
@@ -1089,7 +1100,7 @@ internal sealed partial class GoldfishPlayer
             return pilot.Cast(seat, id);
         }
 
-        if (!Driver.ChooseInteraction(spell, ref target, paidSweep) || !TrySelectPlayerTarget(spell, out int? playerTarget))
+        if (!Driver.ChooseInteraction(spell, ref target, paidSweep) || !TrySelectPlayerTarget(spell, id, out int? playerTarget))
         {
             return false;
         }
@@ -1352,6 +1363,10 @@ internal sealed partial class GoldfishPlayer
         {
             return null;
         }
+        if (card.SpellResponse is { } response)
+        {
+            ResolveSpellResponse(response, playerTarget);
+        }
         ResolvePlayerHexproof(card);
         Permanent? permanent = null;
         if (card.IsPermanent)
@@ -1595,6 +1610,10 @@ internal sealed partial class GoldfishPlayer
             return false;
         }
 
+        if (Card(best).SpellResponse is not null)
+        {
+            return Cast(best);
+        }
         // A successful abstract answer has already used its interaction mode. Copies still
         // trigger cast-or-copy listeners, but neither spell can also grant its fallback.
         bool removalMode = Card(best).SpellMode is { HasRemoval: true };

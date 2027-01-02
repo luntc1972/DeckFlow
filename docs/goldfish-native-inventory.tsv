@@ -1,15 +1,10 @@
 card	category	behavior	source	mechanic	test	status	fileLiterals	anchor
-Chain of Smog	policy	Chooses self to fuel Descend or discards from a rival	GoldfishPlayer.Counsel.cs	discard outlet	missing	open	2	-
-Chain of Smog	targeting	Can target self to fuel Descend or discard from a rival	GoldfishPlayer.Counsel.cs	self or opponent discard	missing	open	-	-
-Dawn's Truce	response	Gifts a rival a draw and protects the pilot's battlefield	GoldfishPlayer.Counsel.cs	gift and team protection	missing	open	2	-
 Doctor Doom, Unrivaled	activation	Taps for cards and checks the remaining library	GoldfishPlayer.Counsel.cs	draw with alternate win check	GhostCounselTests.cs	open	2	-
 Doctor Doom, Unrivaled	policy	Declines a lethal draw unless the library win is available	GoldfishPlayer.Counsel.cs	conditional draw	missing	open	-	-
 Doctor Doom, Unrivaled	ownership	Reserves the entire card for its direct hook	GoldfishRuleOwnership.cs	per-ability ownership	missing	open	1	-
 Doctor Doom, Unrivaled	activation	Publish a dedicated draw ability frame	GoldfishStackPilot.Models.cs	Reusable activation payload	missing	open	0	Ability: ModelAbility.DoctorDoom
 Doctor Doom, Unrivaled	resolution	Dispatch queued draw and alternate win	GoldfishStackPilot.cs	Ordered draw and win conditions	missing	open	0	if (item.Ability == ModelAbility.DoctorDoom)
 K'rrik, Son of Yawgmoth	mana	Can pay life for black mana symbols on spells	GoldfishPlayer.Counsel.cs	alternate life payment	missing	open	2	-
-Malakir Rebirth // Malakir Mire	response	Protects a creature against death for the current turn	GoldfishPlayer.Counsel.cs	delayed death return	missing	open	2	-
-Silence	resolution	Blocks opposing spell casts for the rest of the turn	GoldfishPlayer.Counsel.cs	temporary casting restriction	TableCastingRestrictionsTests.cs	open	2	-
 Starscape Cleric	activation	Can pay offspring to add a second drain source	GoldfishPlayer.Counsel.cs	offspring cost	missing	open	2	-
 The Mind Stone	activation	Pays to harness the Stone	GoldfishPlayer.Counsel.cs	harness cost	missing	open	2	-
 The Mind Stone	trigger	Blinks a nonland creature at end step	GoldfishPlayer.Counsel.cs	end step blink	missing	open	-	-

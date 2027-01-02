@@ -1,0 +1,11 @@
+{
+  "card": "Dawn's Truce",
+  "note": "Promise a card as the spell is cast. Give the gift before granting hexproof and team indestructible on resolution.",
+  "spellResponse": {
+    "effect": "protectPlayerAndPermanents",
+    "gift": "card",
+    "promise": "firstOpponent",
+    "duration": "untilEndOfTurn",
+    "line": "You and permanents you control gain hexproof until end of turn. If the gift was promised, permanents you control also gain indestructible until end of turn."
+  }
+}

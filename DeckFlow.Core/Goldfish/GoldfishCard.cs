@@ -99,6 +99,7 @@ public sealed record GoldfishCard
     internal int? StartingLoyalty { get; init; }
     internal TableCounterspell.Profile? Counterspell { get; init; }
     internal TableRemoval.Interaction TableInteraction { get; init; }
+    internal GoldfishSpellResponse? SpellResponse { get; init; }
     internal GoldfishCard? CounterTransformFace { get; init; }
     internal GoldfishCardStorm? Storm { get; init; }
     internal PlayerHexproofDuration PlayerHexproof { get; init; }
