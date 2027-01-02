@@ -89,8 +89,10 @@ internal sealed partial class GoldfishPlayer
                     || TableRemoval.Find(seat.Game, seat, card).Controller is not null);
         }
 
+        // Combat buffs prefer an attacker. A defender remains a legal fallback and can deal noncombat damage.
+        bool combatBuff = card.SpellMode.Action is GoldfishSpellAction.AddCountersAndEvade or GoldfishSpellAction.GrantDoubleStrike;
         target = Board.Where(piece => CanTargetAlly(card, piece))
-            .OrderByDescending(piece => Ready(piece) && !piece.Tapped)
+            .OrderByDescending(piece => combatBuff ? CanDeclareAttacker(piece) : Ready(piece) && !piece.Tapped)
             .ThenByDescending(piece => GoldfishEffects.Power(this, piece)).FirstOrDefault();
         return target is not null;
     }

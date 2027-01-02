@@ -151,7 +151,7 @@ internal sealed partial class GoldfishPlayer
             return null;
         }
 
-        return Board.Where(piece => piece != source && !piece.Tapped && Ready(piece)
+        return Board.Where(piece => piece != source && CanDeclareAttacker(piece)
                 && (ability.Action != GoldfishLandAction.CantBeBlocked || !piece.TemporaryUnblockable)
                 && CanTargetFromLand(source, ability, piece))
             .MaxBy(piece => GoldfishEffects.Power(this, piece));

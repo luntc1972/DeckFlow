@@ -421,7 +421,7 @@ internal sealed partial class GoldfishMana(GoldfishPlayer player, bool useArtifa
         {
             foreach (var creature in player.Board)
             {
-                if (_additionalTaps?.ContainsValue(creature) != true && creature.Creature && !creature.Tapped && (allowReadyConvoke || player.AfterCombat || !player.Ready(creature))
+                if (_additionalTaps?.ContainsValue(creature) != true && creature.Creature && !creature.Tapped && (allowReadyConvoke || player.AfterCombat || !player.CanDeclareAttacker(creature))
                     && !unavailable.Contains(creature.Id) && !reserved.Contains(creature) && Array.IndexOf(_owners, creature, 0, manaSources) < 0)
                 {
                     ManaColor colors = creature.Card.CreatureColors;

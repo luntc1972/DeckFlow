@@ -48,9 +48,12 @@ internal sealed record GoldfishLoyaltyMode(string Line, int Cost, GoldfishLoyalt
 
     internal bool MatchesLine(string raw)
     {
+        const string StormReminder = " (Whenever you cast an instant or sorcery spell, copy it for each spell cast before it this turn.)";
         string printed = Normalize(raw);
-        return printed == Line || (Kind == Action.CreateToken && printed.StartsWith(Line + " (", StringComparison.Ordinal)
-            && printed.EndsWith(')') && GoldfishCardProfiler.RuleLine(printed) == Line);
+        return printed == Line
+            || (Kind == Action.DrawAndGrantStorm && printed == Line + StormReminder)
+            || (Kind == Action.CreateToken && printed.StartsWith(Line + " (", StringComparison.Ordinal)
+                && printed.EndsWith(')') && GoldfishCardProfiler.RuleLine(printed) == Line);
     }
 
     internal static string Normalize(string line) =>

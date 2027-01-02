@@ -178,6 +178,82 @@ public sealed class GoldfishLandEntryRuleTests
         Assert.Contains("Local Coast", error.Message);
     }
 
+    private const string LifeEntry = "As this land enters, you may pay 3 life. If you don't, it enters tapped.";
+    private const string Trawler = "Boggart Trawler // Boggart Bog";
+
+    [Theory]
+    [InlineData(Trawler, "B")]
+    [InlineData("Witch Enchanter // Witch-Blessed Meadow", "W")]
+    [InlineData("Shatterskull Smashing // Shatterskull, the Hammer Pass", "R")]
+    public void EnterLand_ModalBack_BindsOneOptionalPayment(string name, string color)
+    {
+        var rules = GoldfishCardRules.Default;
+        var card = Modal(name, color, LifeEntry, rules);
+        Assert.False(card.IsLand);
+        Assert.True(card.HasLandFace);
+        Assert.False(Assert.Single(card.Lines, line => line.Text == LifeEntry).NeedsReading);
+        Assert.True(card.Lines.First().NeedsReading);
+        VerifyEntry(card, rules, 9, false, false, 6);
+        VerifyEntry(card, rules, 8, false, true, 8);
+        VerifyEntry(card, rules, 12, true, true, 12);
+
+        var disabled = LocalRules($$"""{"card":"{{name}}","enabled":false}""");
+        var off = Modal(name, color, LifeEntry, disabled);
+        Assert.True(Assert.Single(off.Lines, line => line.Text == LifeEntry).NeedsReading);
+        VerifyEntry(off, disabled, 12, false, true, 12);
+    }
+
+    [Theory]
+    [InlineData("As this land enters, you may pay 4 life. If you don't, it enters tapped.")]
+    [InlineData(LifeEntry + " Draw a card.")]
+    [InlineData(LifeEntry + " (\"Another clause.\")")]
+    public void Profile_MismatchedLifeBack_DoesNotOfferPayment(string text)
+    {
+        var rules = GoldfishCardRules.Default;
+        var card = Modal(Trawler, "B", text, rules);
+        Assert.True(card.Lines[1].NeedsReading);
+        VerifyEntry(card, rules, 12, false, true, 12);
+    }
+
+    [Fact]
+    public void Profile_LocalLifeBack_RequiresPrintedAmount()
+    {
+        const string name = "Spell // Local Coast";
+        var rules = LocalRules("""
+            {"card":"Spell // Local Coast","note":"A modal land.",
+             "landEntry":{"condition":"payLife","count":3,"lifeFloor":10}}
+            """);
+        var card = Modal(name, "U", LifeEntry, rules);
+        Assert.False(card.Lines[1].NeedsReading);
+        VerifyEntry(card, rules, 11, false, false, 8);
+        Assert.Throws<InvalidDataException>(() => Modal(name, "U", LifeEntry.Replace("3", "4"), rules));
+    }
+
+    private static GoldfishCard Modal(string name, string color, string line, GoldfishCardRules rules)
+    {
+        var names = name.Split(" // ");
+        var source = Card(name, "Sorcery // Land", "", "{2}{U}", 3) with
+        {
+            Layout = "modal_dfc",
+            ProducedMana = [color],
+            CardFaces =
+            [
+                new() { Name = names[0], TypeLine = "Sorcery", ManaCost = "{2}{U}", OracleText = "An unsupported effect." },
+                new() { Name = names[1], TypeLine = "Land", OracleText = line + "\n{T}: Add {" + color + "}." },
+            ],
+        };
+        var (_, cards) = GoldfishCardProfiler.ProfileCards([new DeckCardEntry { Card = source, Quantity = 1 }], rules);
+        return Assert.Single(cards);
+    }
+
+    private static void VerifyEntry(GoldfishCard card, GoldfishCardRules rules, int life, bool forced, bool tapped, int left)
+    {
+        var player = Player(rules, card);
+        ((GoldfishGame)player.Driver).Life = life;
+        PlaceLand(player, 1, forced);
+        Assert.Equal((tapped, (double)left), (Assert.Single(player.Board).Tapped, player.Driver.Life));
+    }
+
     private static void PlaceLand(GoldfishPlayer player, int id, bool forceTapped = false)
     {
         Assert.True(player.Hand.Remove(id));

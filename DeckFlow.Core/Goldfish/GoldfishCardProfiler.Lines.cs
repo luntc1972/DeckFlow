@@ -34,7 +34,9 @@ public static partial class GoldfishCardProfiler
         (bool Counterspell, bool Removal) newAnswers = default)
     {
         if (!backFace && ((card.PowerFromLandNames && GoldfishOracle.LandNamePower.IsMatch(line))
-            || (card.TypedTarget is { Removal: not null } target && target.CoversLine(line))))
+            || (card.TypedTarget is { Removal: not null } target && target.CoversLine(line))
+            || (card.TableInteraction.TargetRule is { Action: GoldfishTargetProfile.Operation.PhaseOut } phase
+                && phase.CoversLine(line))))
         {
             return new GoldfishOracleLine(line, GoldfishLineStatus.Read);
         }
@@ -47,6 +49,11 @@ public static partial class GoldfishCardProfiler
                 var status = restriction.ActivationTypes == CardType.None ? GoldfishLineStatus.Read : GoldfishLineStatus.PartlyRead;
                 return new GoldfishOracleLine(line, status);
             }
+        }
+
+        if (!backFace && card.CannotBlock && line == "This creature can't block.")
+        {
+            return new GoldfishOracleLine(line, GoldfishLineStatus.Read);
         }
 
         bool spacecraft = !backFace && card.Station is not null;
@@ -85,6 +92,12 @@ public static partial class GoldfishCardProfiler
                 }
 
                 string[] keywords = clause.Split(',');
+                if (!card.HasDefender && clause.Contains("defender", StringComparison.OrdinalIgnoreCase)
+                    && keywords.Any(static keyword => GoldfishKeywordTable.Find(keyword) is { Name: "Defender" }))
+                {
+                    unread = true;
+                    continue;
+                }
                 if (keywords.Any(IsCoveredKeyword))
                 {
                     read = true;
@@ -189,6 +202,13 @@ public static partial class GoldfishCardProfiler
         || (card.StationMultiplier > 1 && GoldfishStation.Multiplier(sentence) > 1)
         || (card.PowerFromLandNames && GoldfishOracle.LandNamePower.IsMatch(sentence))
         || (card.SpacecraftEntryCharge > 0 && GoldfishStation.EntryCharge(sentence) > 0);
+
+    private static bool IsDefenderLine(string line)
+    {
+        string[] keywords = line.Split(',', StringSplitOptions.TrimEntries);
+        return keywords.Contains("Defender", StringComparer.OrdinalIgnoreCase)
+            && keywords.All(keyword => GoldfishKeywordTable.Find(keyword) is { Section: GoldfishKeywordTable.Section.Ability });
+    }
 
     /// <summary>Checks whether the simulator accounts for the keyword's effect.</summary>
     private static bool IsCoveredKeyword(string text) =>

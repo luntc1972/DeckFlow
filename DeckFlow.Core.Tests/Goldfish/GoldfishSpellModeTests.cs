@@ -129,6 +129,36 @@ public sealed class GoldfishSpellModeTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Cast_CombatBuffs_PreferAttackerWithoutMakingDefenderIllegal(bool pilot, bool hasAttacker)
+    {
+        Play([Read("Stealth Mission", "Sorcery", Mission), Read("Temur Battle Rage", "Instant", Rage),
+            Read("Chandra's Ignition", "Sorcery", Damage)], pilot, (active, rival, stack) =>
+        {
+            var player = active.Player;
+            var wall = TableTestDecks.AddCreature(active, TableTestDecks.Creature("Wall", 8) with { HasDefender = true });
+            var recipient = hasAttacker ? Add(active, "Attacker", 2) : wall;
+
+            Assert.True(player.LegalSpellTarget(player.Card(1), wall));
+            Assert.True(player.LegalSpellTarget(player.Card(2), wall));
+            Assert.True(player.Cast(1, free: true));
+            Assert.True(recipient.TemporaryUnblockable);
+            Assert.Equal(2, recipient.PowerCounters);
+            Assert.True(player.Cast(2, free: true));
+            Assert.True(recipient.TemporaryDoubleStrike);
+
+            double before = rival.Life;
+            int power = GoldfishEffects.Power(player, wall);
+            Assert.True(player.Cast(3, free: true));
+            Assert.Equal(before - power, rival.Life);
+            Assert.False(wall.Removed);
+        });
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Resolve_Buffs_ExpireWithoutChangingBasePowerOrCounters(bool pilot)

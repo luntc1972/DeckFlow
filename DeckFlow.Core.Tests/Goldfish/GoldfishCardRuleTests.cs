@@ -801,6 +801,39 @@ public sealed class GoldfishCardRuleTests
         Assert.False(attacker.Tapped);
     }
 
+    [Fact]
+    public void Activate_DefenderWithLethalPower_TapsInsteadOfHoldingForCombat()
+    {
+        var card = Crew with
+        {
+            HasDefender = true,
+            Effects = [new Effect(EffectKind.LifeGain, Trigger.Resolution, 1)
+                { ActivationCost = new Cost(), ActivationTaps = true }],
+        };
+        var game = SoloGame(Deck([Captain], [card]));
+        var player = game.Player!;
+        var defender = Add(player, card, entered: -1);
+        game.Rivals[0].Life = defender.Power;
+        player.StartOwnTurn();
+        double life = game.Life;
+        player.Policy.Activate();
+        Assert.Equal(life + 1, game.Life);
+        Assert.True(defender.Tapped);
+    }
+
+    [Fact]
+    public void PickEvasionTarget_OnlyDefenderReady_PreservesEvasionAndAllowsConvoke()
+    {
+        var defender = Crew with { HasDefender = true };
+        var player = SoloGame(Deck([Captain], [defender])).Player!;
+        player.StartOwnTurn();
+        var body = Add(player, defender, entered: -1);
+        var source = new GoldfishPlayer.Permanent(Captain, 0, 0, false, false, 1);
+        Assert.Null(player.PickEvasionTarget(source));
+        Assert.True(player.Mana.Pay(new Cost { Generic = 1 }, convoke: true));
+        Assert.True(body.Tapped);
+    }
+
     private static GoldfishCard PaidCounterspell { get; } =
         TableAnswerTestDecks.Interaction("Counter target spell.", cost: "{U}{U}") with { Name = "Counterspell" };
 

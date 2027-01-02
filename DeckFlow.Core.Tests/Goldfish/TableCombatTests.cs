@@ -199,11 +199,40 @@ public sealed class TableCombatTests
         }
     });
 
+    [Theory]
+    [InlineData("Defender (This creature can't attack.)\nFlying", false, true)]
+    [InlineData("Flying, defender", false, true)]
+    [InlineData("This creature can't block.", true, true)]
+    [InlineData("This creature can't block alone.", true, false)]
+    [InlineData("Defender until end of turn", true, false)]
+    public void Attack_RestrictionsApplyToDeclarationAndLethalForecast(string text, bool attacks, bool covered)
+    {
+        TableGame game = Scripted();
+        game.Seats[0].Life = 3;
+        var body = AddProfiledCreature(game, 2, text, "4", "2");
+        game.Run(default, seat =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            Assert.True(seat.Player.Ready(body));
+            Assert.Equal(attacks, TableCombat.CanAttackForLethal(seat));
+            GoldfishCombat.Attack(seat.Player);
+            Assert.Equal(attacks, body.Tapped);
+            Assert.Equal(attacks, game.Seats[0].Loss is not null);
+            Assert.Equal(covered, body.Card.Lines.All(line => !line.NeedsReading));
+        });
+    }
+
     /// <summary>Checks that the table assigns only blockers that can legally block a flying attacker.</summary>
     [Theory]
     [InlineData("Flying", "", false)]
     [InlineData("Flying", "Flying", true)]
     [InlineData("Flying", "Reach", true)]
+    [InlineData("Flying", "Defender\nFlying", true)]
+    [InlineData("Flying", "Flying\nThis creature can't block.", false)]
+    [InlineData("Flying", "Flying\nThis creature can't block alone.", true)]
     [InlineData("Flying\nThis creature can't be blocked.", "Flying", false)]
     public void Combat_FlyingAttacker_OnlyAssignsLegalBlockers(string attackerAbility, string blockerAbility, bool blocks)
     {

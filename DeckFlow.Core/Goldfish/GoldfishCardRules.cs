@@ -697,9 +697,16 @@ public sealed partial class GoldfishCardRules
         SimulationNote = definition.Note,
     };
 
-    internal GoldfishLandEntry? LandEntry(string name) =>
-        _cards.TryGetValue(name, out var definition) && definition.Card == name && definition.Enabled
-            ? definition.LandEntry : null;
+    internal GoldfishLandEntry? LandEntry(GoldfishCard card)
+    {
+        if (!_cards.TryGetValue(card.Name, out var definition) || definition.Card != card.Name || !definition.Enabled)
+        {
+            return null;
+        }
+        var entry = definition.LandEntry;
+        return !card.IsLand && entry is { Condition: GoldfishLandCondition.PayLife } && entry.Count != card.LandBackLifeCost
+            ? null : entry;
+    }
 
     internal OracleClause? NamedClause(string name, out bool disabled)
     {
@@ -1476,6 +1483,23 @@ public sealed partial class GoldfishCardRules
         }
         if (definition.LandEntry is not null || definition.LandTrigger is not null || definition.LandFetch is not null)
         {
+            if (!card.IsLand && card.HasLandFace && definition.LandEntry is { Condition: GoldfishLandCondition.PayLife } entry)
+            {
+                string printed = $"As this land enters, you may pay {entry.Count} life. If you don't, it enters tapped.";
+                var covered = card.Lines.ToArray();
+                int index = Array.FindIndex(covered, frontCount, line => line.Text == printed);
+                if (index < 0 || printing?.CardFaces is not [_, { TypeLine: "Land", OracleText: { } raw }]
+                    || raw.Split('\n', StringSplitOptions.TrimEntries).Count(line => line == printed) != 1)
+                {
+                    if (definition.Local)
+                    {
+                        throw new InvalidDataException($"{definition.Path} landEntry — {card.Name} requires the exact life payment on its land back.");
+                    }
+                    return card;
+                }
+                covered[index] = covered[index] with { Status = GoldfishLineStatus.Read };
+                card = card with { Lines = Array.AsReadOnly(covered), LandBackLifeCost = entry.Count };
+            }
             if (!card.HasLandFace && !card.IsLand)
             {
                 if (definition.Local)
@@ -1892,7 +1916,8 @@ public sealed partial class GoldfishCardRules
             }
             if (d.LandEntry is { } entry)
             {
-                result.Add($"{owner} landEntry {GoldfishCardRuleReader.RuleName(entry.Condition)}");
+                string status = LandEntry(card) is null ? "unmatched " : "";
+                result.Add($"{owner} landEntry {status}{GoldfishCardRuleReader.RuleName(entry.Condition)}");
             }
 
             if (d.Saga is { } saga)

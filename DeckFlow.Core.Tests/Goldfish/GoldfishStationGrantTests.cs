@@ -271,6 +271,15 @@ public sealed class GoldfishStationGrantTests
         Assert.Equal(new Mana(ManaColor.Colorless, 3), stale.PermanentMana);
     }
 
+    [Fact]
+    public void Profile_ExactStationAbility_CoversThresholdAndEntireInstruction()
+    {
+        var disabled = LocalRules("""{"card":"The Eternity Elevator","enabled":false}""");
+        Assert.False(Read(Elevator, ManaText).Lines.Last().NeedsReading);
+        Assert.True(Read(Elevator, ManaText, disabled).Lines.Last().NeedsReading);
+        Assert.True(Read(Elevator, ManaText.Replace("20+", "19+")).Lines.Last().NeedsReading);
+    }
+
     [Theory]
     [InlineData(Elevator, ManaText)]
     [InlineData(Broodship, BroodshipText)]

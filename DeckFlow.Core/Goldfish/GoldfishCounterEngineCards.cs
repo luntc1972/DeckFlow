@@ -147,9 +147,8 @@ internal static class GoldfishCounterEngineCards
         }
         foreach (int index in matched)
         {
-            int length = (types & CardType.Spacecraft) != 0 && GoldfishStation.TryTier(lines[index], out _, out string body)
-                ? body.Length : lines[index].Length;
-            reads[index] = [(0, length)];
+            // The profiler measures offsets from the start of the printed line, including the station tier.
+            reads[index] = [(0, lines[index].Length)];
         }
         return true;
     }

@@ -189,8 +189,7 @@ internal sealed partial class TableGame
         {
             if (_game.StackPilot is null && _game.AnswerAttackTriggerCommanders(this, attackers))
             {
-                attackers = attackers.Where(creature => !creature.Removed && !creature.Tapped
-                    && creature.Creature && Player.Ready(creature)).ToArray();
+                attackers = attackers.Where(Player.CanDeclareAttacker).ToArray();
             }
 
             if (!_game.Finished && Loss is null && attackers.Length > 0)

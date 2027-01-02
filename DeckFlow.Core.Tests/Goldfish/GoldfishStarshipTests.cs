@@ -24,6 +24,15 @@ public sealed class GoldfishStarshipTests
 
     internal static GoldfishCard TappedSweep() => Read(Sweep, SweepText, ship: true);
 
+    [Fact]
+    public void Profile_StationCombatDamage_CoversOnlyMatchedTier()
+    {
+        var disabled = LocalRules(JsonSerializer.Serialize(new { card = Repeat, enabled = false }));
+        Assert.False(Read(Repeat, RepeatText, ship: true).Lines.Last().NeedsReading);
+        Assert.True(Read(Repeat, RepeatText, disabled, ship: true).Lines.Last().NeedsReading);
+        Assert.True(Read(Repeat, RepeatText.Replace("8+", "7+"), ship: true).Lines.Last().NeedsReading);
+    }
+
     [Theory]
     [InlineData(Defiant, DefiantText)]
     [InlineData(Exchange, ExchangeText)]

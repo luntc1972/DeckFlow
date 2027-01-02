@@ -41,7 +41,7 @@ internal static class TableCombat
     internal static bool CanAttackForLethal(Seat attacker)
     {
         var player = attacker.Player;
-        var attackers = Fighters(attacker, player.Board.Where(p => p.Creature && !p.Tapped && player.Ready(p)));
+        var attackers = Fighters(attacker, player.Board.Where(player.CanDeclareAttacker));
         if (attackers.Length == 0)
         {
             return false;
@@ -294,7 +294,7 @@ internal static class TableCombat
     private static Fighter[] Blockers(Seat seat)
     {
         var stats = new GoldfishEffects.BoardStats(seat.Player);
-        return seat.Player.Board.Where(creature => creature.Creature && !creature.Tapped)
+        return seat.Player.Board.Where(creature => creature.Creature && !creature.Tapped && !creature.Card.CannotBlock)
             .Select(creature => ReadFighter(seat.Player, stats, creature)).ToArray();
     }
 

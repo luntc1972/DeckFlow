@@ -328,6 +328,9 @@ public static partial class GoldfishCardProfiler
             IsEvasive = flying || otherEvasion || trampleCharge.HasValue,
             TrampleCharge = trampleCharge,
             HasFlying = flying,
+            HasDefender = creature && frontLines.Any(static line => line.Contains("defender", StringComparison.OrdinalIgnoreCase)
+                && IsDefenderLine(line)),
+            CannotBlock = creature && frontLines.Contains("This creature can't block."),
             HasReach = (creature || spacecraft) && HasWord(keywordLines, "Reach"),
             HasOtherEvasion = otherEvasion,
             HasHaste = (creature || spacecraft) && HasWord(keywordLines, "Haste"),
@@ -429,6 +432,14 @@ public static partial class GoldfishCardProfiler
         }
         profile = cardRules.BindCounterTransform(card, profile);
         profile = cardRules.Bind(profile, frontLines.Length, fact.FrontOracleText, fact.ManaCost, card);
+        // Manabase credit assumes the life payment is available. Without a matching
+        // game rule the only supported choice on a modal back is to decline.
+        if (!isLand && profile.LandBackLifeCost is null && fact.LandFaceOracleText is { } back
+            && back.Contains("As this land enters, you may pay ", StringComparison.Ordinal)
+            && back.Contains("If you don't, it enters tapped.", StringComparison.Ordinal))
+        {
+            profile = profile with { EntersUntapped = false };
+        }
         profile = cardRules.BindCoinTransform(card, profile);
         profile = cardRules.BindAttackTransform(card, profile);
         return profile with { Counterspell = TableCounterspell.ReadProfile(profile, cardRules) };

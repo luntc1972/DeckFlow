@@ -87,7 +87,7 @@ internal sealed partial class TableGame
         foreach (Seat opponent in AnsweringSeats(seat))
         {
             if (opponent.Player.Board.Any(commander => commander.Creature && !commander.Removed
-                && opponent.Player.IsCommander(commander.Id) && HasAttackTrigger(commander)
+                && !commander.Card.HasDefender && opponent.Player.IsCommander(commander.Id) && HasAttackTrigger(commander)
                 && card.TableInteraction.Matches(opponent, commander, seat)))
             {
                 return true;

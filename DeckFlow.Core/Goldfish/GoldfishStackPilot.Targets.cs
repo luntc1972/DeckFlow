@@ -159,8 +159,8 @@ internal sealed partial class GoldfishStackPilot
         var player = seat.Player;
         foreach (var commander in attacker.Player.Board)
         {
-            if (!commander.Creature || commander.Removed || commander.Tapped || !attacker.Player.IsCommander(commander.Id)
-                || !attacker.Player.Ready(commander) || !TableGame.HasAttackTrigger(commander)
+            if (!attacker.Player.CanDeclareAttacker(commander) || !attacker.Player.IsCommander(commander.Id)
+                || !TableGame.HasAttackTrigger(commander)
                 || _precombatAttempts?.Contains((seat.Position, commander)) == true)
             {
                 continue;

@@ -431,7 +431,7 @@ internal sealed partial class GoldfishPlayer
                     continue;
                 }
                 var type = effect.Trigger == Trigger.ClueSacrificed ? GoldfishTokenType.Clue : effect.TokenType!.Value;
-                if (TokenCount(type) > 0 && ((source.Creature && Ready(source) && !source.Tapped && !source.TemporaryUnblockable)
+                if (TokenCount(type) > 0 && ((CanDeclareAttacker(source) && !source.TemporaryUnblockable)
                     || (grant.OptionalAlly && PickEvasionTarget(source) is not null)))
                 {
                     UseTokens(type, limit: 1, reserve: Policy.TableReserve());

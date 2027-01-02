@@ -8,9 +8,9 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Checks entry conditions against the board before adding the new land.</summary>
     internal bool LandEntersTapped(GoldfishCard card)
     {
-        if (_models.CardRules.LandEntry(card.Name) is not { } entry)
+        if (_models.CardRules.LandEntry(card) is not { } entry)
         {
-            return !card.EntersUntapped;
+            return !card.EntersUntapped || card.LandBackLifeCost is not null;
         }
 
         return entry.Condition switch
@@ -34,7 +34,7 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Resolves the chosen entry mode after forced tap effects have been applied.</summary>
     internal void EnterLandModel(Permanent land)
     {
-        if (!land.Tapped && _models.CardRules.LandEntry(land.Card.Name) is
+        if (!land.Tapped && _models.CardRules.LandEntry(land.Card) is
             { Condition: GoldfishLandCondition.PayLife, Count: int payment }
             && Driver.Life > payment && !LandsEnterUntapped)
         {

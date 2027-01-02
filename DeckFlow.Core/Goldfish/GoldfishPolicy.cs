@@ -1238,7 +1238,7 @@ internal sealed partial class GoldfishPolicy
     /// <summary>Checks whether the permanent can attack for a modeled lethal result this turn.</summary>
     private bool WouldAttackForLethal(GoldfishPlayer.Permanent permanent)
     {
-        if (!permanent.Creature)
+        if (!_player.CanDeclareAttacker(permanent))
         {
             return false;
         }

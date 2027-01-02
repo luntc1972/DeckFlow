@@ -55,6 +55,39 @@ public sealed class GoldfishLandTargetTests
         Assert.Equal(legal ? 0 : 5, player.Mana.Available);
     }
 
+    [Theory]
+    [InlineData(Passage, true)]
+    [InlineData(Passage, false)]
+    [InlineData(Okina, true)]
+    [InlineData(Okina, false)]
+    public void Activate_CombatLandWithDefender_PrefersAttackerOrPreservesMana(string name, bool hasAttacker)
+    {
+        var wall = Hero with { Name = "Wall", HasDefender = true, Power = 8 };
+        var land = Land with { Name = name };
+        var player = hasAttacker ? Open(GoldfishCardRules.Default, land, wall, Hero) : Open(GoldfishCardRules.Default, land, wall);
+        var source = player.Board[0];
+        var defender = player.Board[1];
+        int cost = name == Passage ? 4 : 1;
+        player.Mana.Float(new Mana(ManaColor.Green, cost));
+        player.Policy.Activate();
+
+        Assert.Equal(hasAttacker, source.Tapped);
+        Assert.False(defender.TemporaryUnblockable);
+        Assert.Equal(0, defender.TemporaryPower);
+        if (hasAttacker)
+        {
+            Assert.Equal(name == Passage, player.Board[2].TemporaryUnblockable);
+            Assert.Equal(name == Okina ? 1 : 0, player.Board[2].TemporaryPower);
+        }
+        else
+        {
+            Assert.Equal(cost + 1, player.Mana.Available);
+            var choice = new GoldfishPlayer.LandActivationChoice(source, source.Card.LandActivation!, null, null, defender);
+            Assert.True(player.PayLandActivation(choice, spend: true));
+            Assert.True(player.ResolveLandActivation(choice));
+        }
+    }
+
     [Fact]
     public void Activate_Okina_ReservesAnEligibleLegendInsteadOfTappingItForMana()
     {

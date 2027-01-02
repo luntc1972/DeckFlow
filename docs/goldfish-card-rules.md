@@ -40,6 +40,8 @@ The pilot chooses to search. Both types must match the same card. See [card filt
 
 ## Which lines qualify?
 
+Defender prevents the creature from attacking. “This creature can't block” excludes it from blocking. The goldfisher checks these restrictions when it forecasts combat as well as when it chooses attackers and blockers. On a modal land back, the printed life payment must match the entry rule before the pilot can pay it. Station thresholds count as part of a supported ability's line.
+
 - Use the full Oracle text from the card data that the deck resolves to, including reminder text. A deck list containing names and quantities supplies no ability text. Keep the test input independent of the rule being tested. Check both the expected effects and the status of each line. A creature can count as modeled even when its triggered ability did not bind.
 - Food and Treasure rules can accept a quoted reminder when it describes the matching token's standard ability with “Sacrifice this token” or “Sacrifice this artifact”. A different quoted ability blocks the match.
 - Use an exact card name and copy the front-face Oracle line. For scaling tokens on entry, copy the entire printed line including quoted abilities and reminder text. For other actions, the profiler strips reminder text when matching. Escape any double quotes inside a JSON string as `\"`. Match one wholly unread line. A protection instant can also match a line the solo simulator already recognizes as an answer. Its solo answer flags remain available even if the table rule is disabled. The profiler supplies the current Station threshold even when the number is on a preceding line.

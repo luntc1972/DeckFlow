@@ -246,7 +246,7 @@ internal static class GoldfishStation
                 }
             }
 
-            bool canAttack = beforeCombat && !freeTap && player.Ready(crew);
+            bool canAttack = beforeCombat && !freeTap && player.CanDeclareAttacker(crew);
             if (canAttack && !(station.CreatureTier > ship.Charge && ship.Charge + supplied >= station.CreatureTier)
                 && 2L * power >= ship.Power)
             {

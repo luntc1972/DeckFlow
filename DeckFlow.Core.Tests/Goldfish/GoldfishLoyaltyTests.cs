@@ -19,6 +19,7 @@ public sealed class GoldfishLoyaltyTests
         + "\n+1: Create a 1/1 blue and red Otter creature token with prowess."
         + "\n−3: Draw three cards, then discard two cards."
         + "\n−10: Draw three cards. You get an emblem with \"Instant and sorcery spells you cast have storm.\"";
+    private const string StormReminder = " (Whenever you cast an instant or sorcery spell, copy it for each spell cast before it this turn.)";
     private const string TorchText = "+1: Add {R}{R}."
         + "\n−7: You get an emblem with \"Whenever you cast a spell, this emblem deals 5 damage to any target.\"";
     private const string ChillText = "+1: Surveil 1. If you put a noncreature, nonland card into your graveyard this way, put that card into your hand."
@@ -350,6 +351,7 @@ public sealed class GoldfishLoyaltyTests
 
     [Theory]
     [InlineData(Ral, RalText)]
+    [InlineData(Ral, RalText + StormReminder)]
     [InlineData(Torch, TorchText)]
     [InlineData(Chill, ChillText)]
     public void Activate_DisabledOrSparse_LoyaltyIsInert(string name, string text)
@@ -442,6 +444,38 @@ public sealed class GoldfishLoyaltyTests
             Assert.True(player.Cast(2, free: true));
             Assert.Equal(5, damage - game.Seats.Sum(seat => seat.Player.Driver.Life));
         });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Activate_PrintedStormReminder_DrawsThenGrantsStorm(bool stack)
+    {
+        var source = Card(Ral, "Legendary Planeswalker — Ral", RalText + StormReminder, "{2}{U}{R}", 4);
+        var (_, cards) = GoldfishCardProfiler.ProfileCards([new DeckCardEntry { Card = source, Quantity = 1 }],
+            GoldfishCardRules.Default);
+        var walker = Assert.Single(cards);
+        Assert.Contains(walker.LoyaltyModes, mode => mode.Cost == -10);
+        Assert.Equal(GoldfishCardStatus.Full, walker.ReadingStatus);
+        Play(walker, stack, (player, permanent) =>
+        {
+            permanent.LoyaltyCounters = 10;
+            int before = player.Library.Length;
+            player.ActivateCardModels();
+            Assert.Equal(3, before - player.Library.Length);
+            Assert.True(player.Cast(2, free: true));
+            Assert.Equal(5, before - player.Library.Length);
+        }, nextSpell: Instant with { Effects = [new Effect(EffectKind.Draw, Trigger.Resolution, 1)] });
+    }
+
+    [Theory]
+    [InlineData(" (Draw another card.)")]
+    [InlineData(StormReminder + " Draw another card.")]
+    public void Read_StormEmblemExtraRider_DoesNotBind(string suffix)
+    {
+        var walker = Read(Ral, Walker, RalText + suffix);
+        Assert.DoesNotContain(walker.LoyaltyModes, mode => mode.Cost == -10);
+        Assert.NotEqual(GoldfishCardStatus.Full, walker.ReadingStatus);
     }
 
     [Theory]

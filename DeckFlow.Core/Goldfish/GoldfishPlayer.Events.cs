@@ -610,7 +610,7 @@ internal sealed partial class GoldfishPlayer
 
     /// <summary>Prefers a ready attacker for temporary evasion.</summary>
     internal Permanent? PickEvasionTarget(Permanent source) =>
-        Board.Where(candidate => !candidate.Tapped && !candidate.TemporaryUnblockable && Ready(candidate)
+        Board.Where(candidate => !candidate.TemporaryUnblockable && CanDeclareAttacker(candidate)
                 && CanTargetForEvasion(source, candidate))
             .MaxBy(candidate => GoldfishEffects.Power(this, candidate));
 

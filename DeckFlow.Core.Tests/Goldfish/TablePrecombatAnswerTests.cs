@@ -286,6 +286,35 @@ public sealed class TablePrecombatAnswerTests
         });
     }
 
+    [Fact]
+    public void Attack_DefenderWithAnAttackTrigger_DoesNotReserveOrSpendRemoval()
+    {
+        var commander = Body("Watcher", 3, 2) with
+        {
+            HasDefender = true,
+            Effects = [new Effect(EffectKind.Draw, Trigger.SelfAttack, 1)],
+        };
+        var decks = Create();
+        decks[2] = Deck([commander], []);
+        decks[0] = Deck([Blank], [Interaction("Destroy target creature."), Island]);
+        var game = AttackGame(decks, true);
+        game.Run(default, attacker =>
+        {
+            if (game.Turn != 1)
+            {
+                return;
+            }
+            var target = Place(attacker, 0);
+            var defender = game.Seats[0];
+            var mana = Prepare(defender, hand: 1, land: 2);
+            defender.OwnTurns = 4;
+            Assert.Null(defender.Player.Policy.TableReserve());
+            GoldfishCombat.Attack(attacker.Player);
+            Assert.False(target.Removed);
+            Assert.False(mana.Tapped);
+        });
+    }
+
     private static TableGame AttackGame(GoldfishDeck[] decks, bool stack)
     {
         if (!stack)

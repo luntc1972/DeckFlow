@@ -2,7 +2,9 @@ GoldfishAttackTransform.cs	keywords = line.Equals("Vigilance, trample", StringCo
 GoldfishAttackTransform.cs	: (line.Equals("Vigilance", StringComparison.Ordinal), line.Equals("Trample", StringComparison.Ordinal));
 GoldfishCard.cs	line.Equals("Changeling", StringComparison.OrdinalIgnoreCase)
 GoldfishCard.cs	|| line.StartsWith("Changeling (", StringComparison.OrdinalIgnoreCase));
+GoldfishCardProfiler.Lines.cs	if (!backFace && card.CannotBlock && line == "This creature can't block.")
 GoldfishCardProfiler.Lines.cs	if (!backFace && !clause.Contains(':'))
+GoldfishCardProfiler.Lines.cs	if (!card.HasDefender && clause.Contains("defender", StringComparison.OrdinalIgnoreCase)
 GoldfishCardProfiler.Lines.cs	sentence.Equals("You may look at the top card of your library any time", StringComparison.OrdinalIgnoreCase)
 GoldfishCardProfiler.Saga.cs	if (line.Length == "{T}: Add {C}.".Length && line.StartsWith("{T}: Add {", StringComparison.Ordinal)
 GoldfishCardProfiler.Saga.cs	&& line.EndsWith("}.", StringComparison.Ordinal))
@@ -14,6 +16,7 @@ GoldfishCardProfiler.cs	&& !(text.StartsWith("Choose one —", StringComparison.
 GoldfishCardProfiler.cs	&& text.Contains("• Destroy all non-", StringComparison.Ordinal));
 GoldfishCardProfiler.cs	bool grantsProtection = permanent && text.Contains("indestructible", StringComparison.OrdinalIgnoreCase)
 GoldfishCardProfiler.cs	(GoldfishStation.TryTier(line, out _, out string tier) ? tier : line).StartsWith("{T}: Add X mana ", StringComparison.Ordinal))))
+GoldfishCardProfiler.cs	HasDefender = creature && frontLines.Any(static line => line.Contains("defender", StringComparison.OrdinalIgnoreCase)
 GoldfishCardProfiler.cs	if (text.Contains("Transmute", StringComparison.Ordinal)
 GoldfishCardProfiler.cs	if (permanent && !isLand && text.Contains(TappedEntryLine, StringComparison.Ordinal))
 GoldfishCardProfiler.cs	if (!line.Text.StartsWith(prefix, StringComparison.Ordinal))

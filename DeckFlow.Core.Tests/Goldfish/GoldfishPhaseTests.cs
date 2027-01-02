@@ -13,6 +13,7 @@ public sealed class GoldfishPhaseTests
     private const string Sweep = "Return all attacking creatures to their owners' hands.";
     private const string SnapshotSweep = "Return all attacking creatures to their owner's hand.";
     private const string Slip = "Put a +1/+1 counter on target creature. It phases out.";
+    private const string SlipReminder = " (Treat it and anything attached to it as though they don't exist until its controller's next turn.)";
     private const string Mirror = "U.S.S. Defiant, Mirror Migrant";
     private const string Line = "When U.S.S. Defiant enters, it and up to one target creature you control phase out.";
     private const string MirrorText = "Flash\n" + Line + " (Treat them and anything attached to them as though they don’t exist until your next turn.)\nStation\n8+ | Flying";
@@ -46,10 +47,39 @@ public sealed class GoldfishPhaseTests
         });
     }
 
+    [Theory]
+    [InlineData(false, "Slip Out the Back", Slip + SlipReminder)]
+    [InlineData(true, "Slip Out the Back", Slip + SlipReminder)]
+    [InlineData(false, "Hideaway", Slip)]
+    [InlineData(true, "Hideaway", Slip)]
+    public void Cast_PhaseOutWithCounter_MatchesPrintedTextAndAppliesOnce(bool stack, string name, string text)
+    {
+        var card = Read(name, text);
+        Assert.NotNull(card.TypedTarget);
+        Assert.True(card.TableInteraction.IsSupported);
+        Run(card, stack, (seat, _) =>
+        {
+            var owner = seat.Game.Seats[1];
+            var target = TableTestDecks.AddCreature(owner, TableTestDecks.Creature("Scout", 1));
+            var aim = new TableRemoval.Target(owner, target, card.TableInteraction, seat);
+            Assert.True(seat.Player.Cast(1, free: true, target: aim));
+            Assert.Equal(1, target.PowerCounters);
+            Assert.DoesNotContain(target, owner.Player.Board);
+            TableGame.ReturnPhasedCreatures(seat);
+            Assert.DoesNotContain(target, owner.Player.Board);
+            TableGame.ReturnPhasedCreatures(owner);
+            Assert.Same(target, Assert.Single(owner.Player.Board));
+        });
+        Assert.True(card.IsModelled);
+        Assert.Equal(GoldfishCardStatus.Full, card.ReadingStatus);
+    }
+
     [Fact]
     public void PhaseOut_StaleOrDisabled_DoesNotUseCardName()
     {
         var off = LocalRules("""{"card":"Slip Out the Back","enabled":false}""");
+        Assert.NotEqual(GoldfishCardStatus.Full, Read("Slip Out the Back", Slip + SlipReminder, off).ReadingStatus);
+        Assert.NotEqual(GoldfishCardStatus.Full, Read("Slip Out the Back", Slip + SlipReminder + " Draw a card.").ReadingStatus);
         Assert.False(Read("Slip Out the Back", Slip, off).TableInteraction.IsSupported);
         Assert.False(Read("Slip Out the Back", Slip + " Draw a card.").TableInteraction.IsSupported);
         Assert.Null(Read("Slip Out the Back", Slip, off).TypedTarget);

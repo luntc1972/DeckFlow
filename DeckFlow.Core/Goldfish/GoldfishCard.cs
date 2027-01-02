@@ -18,6 +18,8 @@ public sealed record GoldfishCard
     /// <summary>Whether the card can be played as a land.</summary>
     public bool HasLandFace { get; init; }
 
+    internal int? LandBackLifeCost { get; init; }
+
     /// <summary>Whether the land face is treated as entering untapped.</summary>
     public bool EntersUntapped { get; init; }
 
@@ -139,6 +141,9 @@ public sealed record GoldfishCard
 
     /// <summary>Whether this creature or active spacecraft flies.</summary>
     public bool HasFlying { get; init; }
+
+    internal bool HasDefender { get; init; }
+    internal bool CannotBlock { get; init; }
 
     /// <summary>Whether this creature can block flying attackers.</summary>
     public bool HasReach { get; init; }

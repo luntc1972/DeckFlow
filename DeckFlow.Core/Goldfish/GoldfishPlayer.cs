@@ -551,6 +551,10 @@ internal sealed partial class GoldfishPlayer
     /// <summary>Checks whether the permanent can act through summoning sickness.</summary>
     internal bool Ready(Permanent permanent) => !permanent.Creature || ReadyAsCreature(permanent);
 
+    // Defender affects declaration only. Tap abilities and entering already attacking remain legal.
+    internal bool CanDeclareAttacker(Permanent creature) =>
+        creature.Creature && !creature.Removed && !creature.Tapped && !creature.Card.HasDefender && Ready(creature);
+
     private bool ReadyAsCreature(Permanent permanent) =>
         permanent.Card.HasHaste || permanent.TemporaryHaste || permanent.HasProtectiveEquipment || permanent.Entered < _lastTurn;
     /// <summary>Uses the scripted combat roll when supplied and the pilot's random stream otherwise.</summary>
