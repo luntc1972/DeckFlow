@@ -618,8 +618,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
     internal void CaptureEntrySearch(GoldfishPlayer owner, GoldfishPlayer.Permanent source, GoldfishSearch.EntryTrigger search) =>
         Capture(owner, new Item(source.Id, Source: source, EntrySearch: search));
 
-    internal void CaptureTransformation(GoldfishPlayer owner, GoldfishPlayer.Permanent source, ModelAbility ability, int bonus) =>
-        Capture(owner, new Item(source.Id, Source: source, Ability: ability, Amount: bonus));
+    internal void CaptureTransformation(GoldfishPlayer owner, GoldfishPlayer.Permanent source, ModelAbility ability) =>
+        Capture(owner, new Item(source.Id, Source: source, Ability: ability));
 
     internal void CaptureCombatExile(GoldfishPlayer owner, GoldfishPlayer.Permanent token) =>
         Capture(owner, new Item(token.Id, Source: token, Ability: ModelAbility.CombatExile));
@@ -810,7 +810,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         }
         if (item.Ability is ModelAbility.AttackTransform or ModelAbility.TransformBonus or ModelAbility.UpkeepTransform)
         {
-            player.ResolveTransformation(item.Source!, item.Ability, item.Amount);
+            player.ResolveTransformation(item.Source!, item.Ability);
             return StackOutcome.Resolved;
         }
         if (item.Ability == ModelAbility.CombatExile)

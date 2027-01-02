@@ -801,6 +801,9 @@ For a legendary creature returning as a planeswalker, set `coinTransform.when` t
 
 - [Ral](../DeckFlow.Core/Goldfish/CardRules/ral-monsoon-mage.json) uses `coinTransform` on instant or sorcery casts during your turn. Losing the flip deals one damage to you. Winning can exile Ral and return him as a new planeswalker with extra loyalty for those casts. The pilot supports the +1 discount and assigns the −2 damage to one opponent. The −8 remains unsupported.
 - [Casal](../DeckFlow.Core/Goldfish/CardRules/casal-lurkwood-pathfinder.json) uses `attackTransform`. The front face finds a Forest on entry. Paying {1}{G} on attack changes the same permanent. The back face grants other legendary creatures +2/+2 and trample for the turn and transforms back on upkeep.
+
+For an `attackTransform` rule, provide both faces and their printed stats. Use `onAttack` with `cost`, `optional: true` and `action: "transform"`. The pilot pays on resolution when it can. Add `onTransform` for a temporary bonus. Set `recipients` to `otherCreatures` or `otherLegendaryCreatures`. Use `bonus` for equal power and toughness increases and `grant` for a list of keywords drawn from `trample`, `doubleStrike`, `haste`, `hexproof` and `indestructible`. Set `until` to `endOfTurn`. Add `onUpkeep: { "action": "transform" }` only if the back face transforms back at upkeep. The previous flat form still loads.
+
 - [Stella Lee](../DeckFlow.Core/Goldfish/CardRules/stella-lee-wild-card.json) uses `playExiledTop` on your second spell each turn. After three casts, `copyControlledSpell` can copy a controlled instant or sorcery on the stack.
 - [Vivi](../DeckFlow.Core/Goldfish/CardRules/vivi-ornitier.json) uses `powerMana` once on your turn. A noncreature cast adds a +1/+1 counter and deals one damage to each opponent.
 

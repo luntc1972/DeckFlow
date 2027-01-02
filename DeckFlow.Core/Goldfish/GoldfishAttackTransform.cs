@@ -4,14 +4,37 @@ using static DeckFlow.Core.Goldfish.GoldfishCard;
 
 namespace DeckFlow.Core.Goldfish;
 
-internal sealed record GoldfishAttackTransform(
-    string[] Front, int FrontPower, int FrontToughness, string[] Back, int BackPower, int BackToughness, Cost Cost, int Bonus)
+[Flags]
+internal enum GoldfishTemporaryKeyword
 {
+    None = 0,
+    Trample = 1,
+    DoubleStrike = 2,
+    Haste = 4,
+    Hexproof = 8,
+    Indestructible = 16,
+}
+
+internal sealed record GoldfishCreatureGrant(bool LegendaryOnly, int Bonus, GoldfishTemporaryKeyword Keywords);
+
+internal sealed record GoldfishAttackTransform(
+    string[] Front, int FrontPower, int FrontToughness, string[] Back, int BackPower, int BackToughness, Cost Cost,
+    GoldfishCreatureGrant? Grant, bool ReturnAtUpkeep)
+{
+    internal static bool TryReadBackKeywords(string line, out (bool Vigilance, bool Trample) keywords)
+    {
+        keywords = line.Equals("Vigilance, trample", StringComparison.Ordinal)
+            ? (true, true)
+            : (line.Equals("Vigilance", StringComparison.Ordinal), line.Equals("Trample", StringComparison.Ordinal));
+        return keywords.Vigilance || keywords.Trample;
+    }
+
     internal GoldfishCard? BackFace { get; init; }
 
     internal bool SameFaces(GoldfishAttackTransform other) =>
         Front.SequenceEqual(other.Front) && Back.SequenceEqual(other.Back) && FrontPower == other.FrontPower
-        && FrontToughness == other.FrontToughness && BackPower == other.BackPower && BackToughness == other.BackToughness;
+        && FrontToughness == other.FrontToughness && BackPower == other.BackPower && BackToughness == other.BackToughness
+        && Grant == other.Grant && ReturnAtUpkeep == other.ReturnAtUpkeep;
 
     internal GoldfishCard? Bind(ScryfallCardData raw, GoldfishCard card)
     {
@@ -33,24 +56,26 @@ internal sealed record GoldfishAttackTransform(
             lines[i] = lines[i] with { Status = GoldfishLineStatus.Read };
         }
         string[] types = back.TypeLine[LegendaryCreature.Length..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        bool trample = Back[0].Contains("trample", StringComparison.OrdinalIgnoreCase);
-        var transformed = card with
+        TryReadBackKeywords(Back[0], out var keywords);
+        // Build only the printed back face. The permanent retains its own identity and original face.
+        var transformed = new GoldfishCard
         {
             Name = back.Name!,
+            ManaValue = card.ManaValue,
+            CreatureColors = card.CreatureColors,
+            PermanentColors = card.PermanentColors,
+            IsLegendary = true,
+            IsCreature = true,
+            IsPermanent = true,
+            IsModelled = true,
+            Types = CardType.Creature,
             Power = BackPower,
             Toughness = BackToughness,
             CreatureSubtypes = types,
             Subtypes = types,
-            HasVigilance = Back[0].Contains("Vigilance", StringComparison.Ordinal),
-            TrampleCharge = trample ? 0 : null,
-            IsEvasive = trample,
-            LandsToBattlefield = 0,
-            LandsToHand = 0,
-            Search = null,
-            Effects = [],
-            EffectLineIndexes = [],
-            EntryTriggerLines = [],
-            Rules = [],
+            HasVigilance = keywords.Vigilance,
+            TrampleCharge = keywords.Trample ? 0 : null,
+            IsEvasive = keywords.Trample,
             Lines = Array.AsReadOnly(lines[Front.Length..]),
             OracleText = string.Join("\n", Back),
         };

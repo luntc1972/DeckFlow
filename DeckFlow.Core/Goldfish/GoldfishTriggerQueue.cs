@@ -9,7 +9,8 @@ internal sealed partial class GoldfishTriggerQueue(bool shared = false, Action? 
         GoldfishPlayer Controller, GoldfishPlayer.Permanent Source, int EffectIndex, GoldfishPlayer.Permanent? Subject, int Amount,
         int Parent, int? CasterPosition, GoldfishSagaChapter? Chapter = null, GoldfishSearch.EntryTrigger? EntrySearch = null,
         GoldfishPlayer.GraveyardTarget? GraveyardTarget = null, GoldfishCard.Effect? Captured = null,
-        GoldfishPlayer.GraveyardTarget? DeathReturn = null);
+        GoldfishPlayer.GraveyardTarget? DeathReturn = null,
+        GoldfishStackPilot.ModelAbility Transformation = GoldfishStackPilot.ModelAbility.None);
 
     private readonly Queue<Entry> _pending = new();
     private Queue<Entry>? _deferredCasts;
@@ -268,6 +269,10 @@ internal sealed partial class GoldfishTriggerQueue(bool shared = false, Action? 
         EnqueueCaptured(new Entry(controller, source, int.MinValue, null, 0, _path, null, EntrySearch: search));
     }
 
+    internal void EnqueueTransformation(GoldfishPlayer controller, GoldfishPlayer.Permanent source,
+        GoldfishStackPilot.ModelAbility ability) =>
+        EnqueueCaptured(new Entry(controller, source, int.MinValue, null, 0, _path, null, Transformation: ability));
+
     private bool EnqueueCaptured(Entry entry)
     {
         if (!BeginEvent())
@@ -348,6 +353,11 @@ internal sealed partial class GoldfishTriggerQueue(bool shared = false, Action? 
             entry.Controller.ResolveChapter(entry.Source, chapter, entry.Subject);
             entry.Source.Saga!.Complete(entry.Chapter);
             entry.Controller.SacrificeCompletedSagas();
+            return;
+        }
+        if (entry.Transformation != GoldfishStackPilot.ModelAbility.None)
+        {
+            entry.Controller.ResolveTransformation(entry.Source, entry.Transformation);
             return;
         }
         if (entry.DeathReturn is { } death)

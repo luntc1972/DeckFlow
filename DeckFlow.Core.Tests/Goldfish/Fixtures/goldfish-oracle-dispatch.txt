@@ -1,3 +1,5 @@
+GoldfishAttackTransform.cs	keywords = line.Equals("Vigilance, trample", StringComparison.Ordinal)
+GoldfishAttackTransform.cs	: (line.Equals("Vigilance", StringComparison.Ordinal), line.Equals("Trample", StringComparison.Ordinal));
 GoldfishCard.cs	line.Equals("Changeling", StringComparison.OrdinalIgnoreCase)
 GoldfishCard.cs	|| line.StartsWith("Changeling (", StringComparison.OrdinalIgnoreCase));
 GoldfishCardProfiler.Lines.cs	if (!backFace && !clause.Contains(':'))

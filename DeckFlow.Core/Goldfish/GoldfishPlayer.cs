@@ -14,6 +14,7 @@ internal sealed partial class GoldfishPlayer
         private GoldfishCard? _animatedFace;
         private int? _startingToughness = card.Toughness;
 
+        internal GoldfishCreatureGrant? AttackGrant => _frontFace.AttackTransform?.Grant;
         internal bool TransformedOnAttack => _transformedFace is not null && _frontFace.AttackTransform is not null;
         internal GoldfishCard Card => _animatedFace ?? _transformedFace ?? _frontFace;
         internal int Id { get; } = id;
@@ -649,7 +650,7 @@ internal sealed partial class GoldfishPlayer
             {
                 permanent.Tapped = false;
             }
-            if (permanent.TransformedOnAttack)
+            if (permanent.TransformedOnAttack && !permanent.RemainsTransformed)
             {
                 TriggerTransformation(permanent, GoldfishStackPilot.ModelAbility.UpkeepTransform);
             }

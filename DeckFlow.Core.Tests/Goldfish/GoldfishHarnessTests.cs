@@ -358,7 +358,7 @@ public sealed class GoldfishHarnessTests
         var front = TableTestDecks.Creature("Unprinted", 2);
         var transform = kind switch
         {
-            "attack" => front with { AttackTransform = new([], 2, 2, [], 3, 3, new Cost(), 1) },
+            "attack" => front with { AttackTransform = new([], 2, 2, [], 3, 3, new Cost(), Grant: null, ReturnAtUpkeep: false) },
             "coin" => front with { ReturnedPlaneswalker = Blank },
             _ => front with { CounterTransformFace = Blank },
         };

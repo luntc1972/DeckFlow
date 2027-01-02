@@ -317,8 +317,301 @@ public sealed class TableCasalTrampleTests
     public void Read_FacesWithoutLayout_ChecksTransformCompatibility(string? layout, bool bound) =>
         Assert.Equal(bound, Casal(layout: layout).AttackTransform is not null);
 
+    private const string Hero = "Neris, Trail Guide";
+    private const string Herald = "Neris, Tide Herald";
+    private const string Attack = "Whenever Neris attacks, you may pay {U}. If you do, transform her.";
+    private const string Award = "When this creature transforms into Neris, Tide Herald, other creatures you control get +3/+3 and gain double strike and hexproof until end of turn.";
+    private const string Return = "At the beginning of your upkeep, transform Neris.";
+
+    private static string GrantRule(bool reverse) => $$"""
+        {"card":"{{Hero}} // {{Herald}}","note":"An attacking creature can transform and inspire all its allies.","attackTransform":{
+          "front":["Vigilance","{{Attack}}"],"frontPower":2,"frontToughness":3,
+          "back":["{{Award}}"{{(reverse ? ",\"" + Return + "\"" : "")}}],"backPower":4,"backToughness":5,
+          "onAttack":{"cost":"{U}","optional":true,"action":"transform"},
+          "onTransform":{"recipients":"otherCreatures","bonus":3,"grant":["doubleStrike","hexproof"],"until":"endOfTurn"}
+          {{(reverse ? ",\"onUpkeep\":{\"action\":\"transform\"}" : "")}}
+        }
+        }
+        """;
+
+    private static GoldfishCard ReadGrant(bool reverse = false, bool stale = false, string keywords = "Vigilance",
+        string? producedMana = null)
+    {
+        const string Type = "Legendary Creature — Wizard";
+        var raw = Card(Hero + " // " + Herald, Type + " // " + Type, "", "{1}{U}", 2) with
+        {
+            ProducedMana = producedMana is null ? null : [producedMana],
+            Layout = "transform",
+            CardFaces =
+            [
+                new ScryfallFaceData { Name = Hero, TypeLine = Type, OracleText = keywords + "\n" + Attack, ManaCost = "{1}{U}", Power = "2", Toughness = "3" },
+                new ScryfallFaceData { Name = Herald, TypeLine = Type, Power = "4", Toughness = "5",
+                    OracleText = (stale ? Award.Replace("other creatures", "other legendary creatures") : Award) + (reverse ? "\n" + Return : "") },
+            ],
+        };
+        var rules = GoldfishMerchantTests.LocalRules(GrantRule(reverse).Replace("Vigilance", keywords));
+        var (_, cards) = GoldfishCardProfiler.ProfileCards([new DeckFlow.Core.Manabase.DeckCardEntry { Card = raw, Quantity = 1 }], rules);
+        return Assert.Single(cards);
+    }
+
+    [Theory]
+    [InlineData("Flying")]
+    [InlineData("Haste")]
+    [InlineData("Reach")]
+    [InlineData("Menace")]
+    [InlineData("Hexproof")]
+    [InlineData("Convoke")]
+    public void AttackTransform_BackFaceDoesNotInheritFrontCombatKeywords(string keyword)
+    {
+        var front = ReadGrant(keywords: keyword);
+        var back = Assert.IsType<GoldfishCard>(front.AttackTransform?.BackFace);
+        Assert.True(HasKeyword(front));
+        Assert.False(HasKeyword(back));
+
+        bool HasKeyword(GoldfishCard face) => keyword switch
+        {
+            "Flying" => face.HasFlying,
+            "Haste" => face.HasHaste,
+            "Reach" => face.HasReach,
+            "Menace" => face.HasOtherEvasion,
+            "Convoke" => face.HasConvoke,
+            _ => face.HasBoardProtection,
+        };
+    }
+
+    [Theory]
+    [InlineData("You have hexproof.", null)]
+    [InlineData("{T}: Add {G}.", "G")]
+    [InlineData("Creatures your opponents control enter tapped.", null)]
+    public void AttackTransform_OnlyDisplayedFaceSuppliesPermanentAbilities(string text, string? mana)
+    {
+        var front = ReadGrant(reverse: true, keywords: text, producedMana: mana);
+        var decks = TableTestDecks.Create();
+        decks[2] = Deck([front], []);
+        decks[0] = Deck([Blank], [Body("First", 1, 1), Body("Second", 1, 1), Body("Last", 1, 1)]);
+        var game = Game(decks);
+        var owner = game.Seats[2];
+        var player = owner.Player;
+        var rival = game.Seats[0].Player;
+        var actor = Place(owner, 0);
+        actor.TemporaryHaste = true;
+
+        void CheckFace(bool hasAbility, int entrant)
+        {
+            Assert.True(player.IsCommander(actor.Id));
+            Assert.True(player.CommanderInPlay[actor.Id]);
+            Assert.True(actor.Card.IsLegendary);
+            Assert.True(actor.Card.IsCreature);
+            Assert.Equal(CardType.Creature, actor.Card.Types);
+            Assert.Equal(front.ManaValue, actor.Card.ManaValue);
+            Assert.Equal(ManaColor.Blue, actor.Card.CreatureColors);
+            Assert.Equal(ManaColor.Blue, actor.Card.PermanentColors);
+            Assert.Equal(hasAbility && text == "You have hexproof.", player.HasPlayerHexproof);
+            Assert.Equal(hasAbility && mana is not null ? 1 : 0, player.Mana.Available);
+            rival.Resolve(entrant);
+            Assert.Equal(hasAbility && text == "Creatures your opponents control enter tapped.",
+                rival.Board.Single(piece => piece.Id == entrant).Tapped);
+        }
+
+        CheckFace(true, 1);
+        actor.SetFace(front.AttackTransform!.BackFace);
+        Assert.Equal(Herald, actor.Card.Name);
+        CheckFace(false, 2);
+        actor.SetFace(null);
+        Assert.Same(front, actor.Card);
+        CheckFace(true, 3);
+    }
+
+    private static (GoldfishPlayer Player, Permanent Source, Permanent Ally) SoloGrant()
+    {
+        var hero = ReadGrant(reverse: true);
+        var ally = Body("Scout", 2, 2);
+        var game = new GoldfishGame(Deck([Blank], [hero, ally]), null, 1, 0, null, useStack: true);
+        var player = game.Player!;
+        var source = new Permanent(hero, 1, -1, false, false, 2);
+        var scout = new Permanent(ally, 2, -1, false, false, 2);
+        player.Board.AddRange([source, scout]);
+        player.Mana.Float(new Mana(ManaColor.Blue, 1));
+        return (player, source, scout);
+    }
+
+    [Fact]
+    public void AttackTransform_SoloAttackAndUpkeepWaitForTriggerWindow()
+    {
+        var (player, source, ally) = SoloGrant();
+        var queue = player.SoloTriggers!;
+        using (queue.DeferUntilRuleCompletes())
+        {
+            player.FireAttackTriggers(source);
+            Assert.False(source.TransformedOnAttack);
+            Assert.Equal(1, player.Mana.Available);
+            Assert.False(ally.TemporaryDoubleStrike);
+        }
+
+        Assert.True(source.TransformedOnAttack);
+        Assert.True(ally.TemporaryDoubleStrike);
+        Assert.Equal(0, player.Mana.Available);
+        player.EndTurnState();
+        using (queue.DeferUntilRuleCompletes())
+        {
+            player.StartOwnTurn();
+            Assert.True(source.TransformedOnAttack);
+        }
+        Assert.False(source.TransformedOnAttack);
+        Assert.False(ally.TemporaryDoubleStrike);
+    }
+
+    [Fact]
+    public void AttackTransform_SoloUpkeepDefersReturnOnAnotherTurn()
+    {
+        var (player, source, _) = SoloGrant();
+        source.SetFace(source.Card.AttackTransform!.BackFace);
+        using (player.SoloTriggers!.DeferUntilRuleCompletes())
+        {
+            player.StartOwnTurn();
+            Assert.True(source.TransformedOnAttack);
+        }
+        Assert.False(source.TransformedOnAttack);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public void AttackTransform_SoloBonusNeedsItsOwnTriggerBudget(int remaining, bool transforms)
+    {
+        var (player, source, ally) = SoloGrant();
+        player.Fire(Trigger.CardDrawn, GoldfishTriggerQueue.Limit - remaining);
+        player.FireAttackTriggers(source);
+        Assert.Equal(transforms, source.TransformedOnAttack);
+        Assert.Equal(transforms ? 0 : 1, player.Mana.Available);
+        Assert.False(ally.TemporaryDoubleStrike);
+        Assert.Equal("Trigger limit", Assert.IsType<GoldfishGame>(player.Driver).StackStopReason);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void AttackTransform_GrantsAllOtherCreaturesUntilCleanupAndUsesPrintedUpkeep(bool stack, bool reverse)
+    {
+        var card = ReadGrant(reverse);
+        var decks = TableTestDecks.Create();
+        decks[0] = Deck([card], [Body("Scout", 2, 2), Body("Legend", 2, 2) with { IsLegendary = true }, Island]);
+        Permanent? actor = null;
+        Permanent? scout = null;
+        TableGame.Seat? owner = null;
+        bool beforeGrant = false;
+        bool beforeReversal = false;
+        bool checkedNextTurn = false;
+        GoldfishStackPilot? pilot = null;
+        if (stack)
+        {
+            pilot = new GoldfishStackPilot
+            {
+                UseCardModels = true,
+                BeforePriority = _ =>
+                {
+                    if (pilot!.Depth != 1 || owner is null || actor?.Card.Name != Herald)
+                    {
+                        return;
+                    }
+                    if (pilot.CurrentStep == GoldfishStackPilot.TurnStep.DeclareAttackers)
+                    {
+                        beforeGrant = true;
+                        Assert.False(scout!.TemporaryDoubleStrike);
+                        Assert.True(Assert.Single(owner.Player.Board, p => p.Land).Tapped);
+                    }
+                    if (pilot.CurrentStep == GoldfishStackPilot.TurnStep.Upkeep && owner.OwnTurns == 2)
+                    {
+                        beforeReversal = true;
+                    }
+                },
+            };
+        }
+        var game = new TableGame(decks, 7, 0, [0, 1, 2, 3],
+            new GoldfishScript { KeepOpeningHand = true, KeepDeckOrder = true }, stackPilot: pilot);
+        game.Run(default, active =>
+        {
+            if (game.Turn == 1)
+            {
+                owner = active;
+                actor = Place(active, 0);
+                scout = Place(active, 1);
+                var legend = Place(active, 2);
+                scout.TemporaryTrample = true;
+                scout.TemporaryPower = 1;
+                active.Player.EnterLand(3, forceTapped: false);
+
+                GoldfishCombat.Attack(active.Player);
+
+                Assert.Equal(Herald, actor.Card.Name);
+                Assert.False(actor.Card.HasVigilance);
+                Assert.False(actor.TemporaryDoubleStrike);
+                Assert.False(actor.TemporaryHexproof);
+                Assert.Equal(0, actor.TemporaryPower);
+                Assert.Equal(4, scout.TemporaryPower);
+                Assert.True(scout.HasTrample);
+                Assert.Equal(3, legend.TemporaryPower);
+                Assert.False(legend.HasTrample);
+                foreach (var ally in new[] { scout, legend })
+                {
+                    Assert.Equal(3, ally.TemporaryToughness);
+                    Assert.True(ally.TemporaryDoubleStrike);
+                    Assert.True(ally.TemporaryHexproof);
+                }
+            }
+            else if (game.Turn == 2)
+            {
+                Assert.Equal(0, scout!.TemporaryPower);
+                Assert.Equal(0, scout.TemporaryToughness);
+                Assert.False(scout.TemporaryDoubleStrike);
+                Assert.False(scout.TemporaryHexproof);
+                Assert.False(scout.HasTrample);
+            }
+            else if (game.Turn == 5)
+            {
+                Assert.Equal(reverse ? card.Name : Herald, actor!.Card.Name);
+                checkedNextTurn = true;
+            }
+        });
+        Assert.Equal(stack, beforeGrant);
+        Assert.Equal(stack && reverse, beforeReversal);
+        Assert.True(checkedNextTurn);
+        Assert.Null(pilot?.StopReason);
+    }
+
+    [Theory]
+    [InlineData("otherCreatures", "otherLegendaryCreatures")]
+    [InlineData("doubleStrike", "haste")]
+    [InlineData("doubleStrike", "hexproof")]
+    [InlineData("doubleStrike", "flying")]
+    [InlineData("\"bonus\":3", "\"bonus\":2")]
+    [InlineData("\"cost\":\"{U}\"", "\"cost\":\"{R}\"")]
+    [InlineData("endOfTurn", "nextTurn")]
+    [InlineData("onUpkeep", "onEndStep")]
+    public void Read_AttackTransformRejectsContradictoryOrUnsupportedData(string find, string replacement) =>
+        Assert.Throws<InvalidDataException>(() => GoldfishMerchantTests.LocalRules(GrantRule(true).Replace(find, replacement)));
+
+    [Fact]
+    public void Read_AttackTransformRejectsStaleReverseAndUnexpectedReturn()
+    {
+        Assert.Throws<InvalidDataException>(() => ReadGrant(stale: true));
+        Assert.Throws<InvalidDataException>(() => GoldfishMerchantTests.LocalRules(GrantRule(true).Replace(",\"" + Return + "\"", "")));
+    }
+
+    [Fact]
+    public void Read_AttackTransformAcceptsLegacyLocalCopyOfBundledRule()
+    {
+        var original = Casal().AttackTransform;
+        var replacement = Casal(legacy: true).AttackTransform;
+        Assert.NotNull(original);
+        Assert.NotNull(replacement);
+        Assert.True(original.SameFaces(replacement));
+    }
+
     private static GoldfishCard Casal(bool alternate = false, bool disabled = false, bool stale = false,
-        bool invalidCost = false, string? layout = "transform")
+        bool invalidCost = false, string? layout = "transform", bool legacy = false)
     {
         string front = alternate ? "Mira, Ranger" : "Casal, Lurkwood Pathfinder";
         string back = alternate ? "Mira, Moon Stag" : "Casal, Pathbreaker Owlbear";
@@ -345,11 +638,11 @@ public sealed class TableCasalTrampleTests
             ],
         };
         var rules = disabled ? GoldfishMerchantTests.LocalRules($$"""{"card":"{{name}}","enabled":false}""")
-            : alternate ? GoldfishMerchantTests.LocalRules($$"""
+            : alternate || legacy ? GoldfishMerchantTests.LocalRules($$"""
                 {"card":"{{name}}","note":"Transform and encourage legends.","attackTransform":{
                   "front":["Vigilance","{{search}}","{{attack}}"],"frontPower":3,"frontToughness":3,
-                  "back":["Vigilance, trample","{{transform}}","{{upkeep}}"],"backPower":5,"backToughness":6,
-                  "cost":"{{(invalidCost ? "{R}" : cost)}}","otherLegendaryBonus":1,"grant":"trample","until":"endOfTurn"
+                  "back":["Vigilance, trample","{{transform}}","{{upkeep}}"],"backPower":{{(alternate ? 5 : 6)}},"backToughness":6,
+                  "cost":"{{(invalidCost ? "{R}" : cost)}}","otherLegendaryBonus":{{bonus}},"grant":"trample","until":"endOfTurn"
                 }
                 }
                 """) : GoldfishCardRules.Default;

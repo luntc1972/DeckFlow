@@ -4,31 +4,30 @@ namespace DeckFlow.Core.Goldfish;
 
 internal sealed partial class GoldfishPlayer
 {
-    private void TriggerTransformation(Permanent source, Ability ability, int bonus = 0)
+    private void TriggerTransformation(Permanent source, Ability ability)
     {
         if (Driver is TableGame.Seat { Game.StackPilot: { UseCardModels: true } pilot })
         {
-            pilot.CaptureTransformation(this, source, ability, bonus);
+            pilot.CaptureTransformation(this, source, ability);
+        }
+        else if (SoloTriggers is { } queue)
+        {
+            queue.EnqueueTransformation(this, source, ability);
         }
         else
         {
-            ResolveTransformation(source, ability, bonus);
+            ResolveTransformation(source, ability);
         }
     }
 
-    internal void ResolveTransformation(Permanent source, Ability ability, int bonus)
+    internal void ResolveTransformation(Permanent source, Ability ability)
     {
         if (ability == Ability.TransformBonus)
         {
-            // Once triggered, the bonus is independent of the transformed permanent.
-            foreach (Permanent other in Board)
+            // The original face retains the grant even if the source changed zones before resolution.
+            if (source.AttackGrant is { } grant)
             {
-                if (!other.Removed && other != source && other.Creature && other.Card.IsLegendary)
-                {
-                    other.TemporaryPower += bonus;
-                    other.TemporaryToughness += bonus;
-                    other.TemporaryTrample = true;
-                }
+                GrantUntilEndOfTurn(source, grant);
             }
             return;
         }
@@ -38,7 +37,7 @@ internal sealed partial class GoldfishPlayer
         }
         if (ability == Ability.UpkeepTransform)
         {
-            if (source.TransformedOnAttack)
+            if (source.TransformedOnAttack && !source.RemainsTransformed)
             {
                 source.SetFace(null);
             }
@@ -47,8 +46,29 @@ internal sealed partial class GoldfishPlayer
         if (source.Card.AttackTransform is { BackFace: { } back } transform
             && Mana.Pay(transform.Cost, reserve: Policy.TableReserve()) && !Driver.Finished && !source.Removed && Board.Contains(source))
         {
-            source.SetFace(back);
-            TriggerTransformation(source, Ability.TransformBonus, transform.Bonus);
+            source.SetFace(back, permanent: !transform.ReturnAtUpkeep);
+            if (transform.Grant is not null)
+            {
+                TriggerTransformation(source, Ability.TransformBonus);
+            }
+        }
+    }
+
+    private void GrantUntilEndOfTurn(Permanent source, GoldfishCreatureGrant grant)
+    {
+        foreach (var other in Board)
+        {
+            if (other.Removed || other == source || !other.Creature || (grant.LegendaryOnly && !other.Card.IsLegendary))
+            {
+                continue;
+            }
+            other.TemporaryPower += grant.Bonus;
+            other.TemporaryToughness += grant.Bonus;
+            other.TemporaryTrample |= grant.Keywords.HasFlag(GoldfishTemporaryKeyword.Trample);
+            other.TemporaryDoubleStrike |= grant.Keywords.HasFlag(GoldfishTemporaryKeyword.DoubleStrike);
+            other.TemporaryHaste |= grant.Keywords.HasFlag(GoldfishTemporaryKeyword.Haste);
+            other.TemporaryHexproof |= grant.Keywords.HasFlag(GoldfishTemporaryKeyword.Hexproof);
+            other.TemporaryIndestructible |= grant.Keywords.HasFlag(GoldfishTemporaryKeyword.Indestructible);
         }
     }
 }

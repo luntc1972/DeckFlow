@@ -16,9 +16,13 @@
     ],
     "backPower": 6,
     "backToughness": 6,
-    "cost": "{1}{G}",
-    "otherLegendaryBonus": 2,
-    "grant": "trample",
-    "until": "endOfTurn"
+    "onAttack": { "cost": "{1}{G}", "optional": true, "action": "transform" },
+    "onTransform": {
+      "recipients": "otherLegendaryCreatures",
+      "bonus": 2,
+      "grant": ["trample"],
+      "until": "endOfTurn"
+    },
+    "onUpkeep": { "action": "transform" }
   }
 }

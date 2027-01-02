@@ -286,6 +286,8 @@ The experimental table stack keeps mana through responses within one step and cl
 
 The [JSON card guide](docs/goldfish-card-rules.md) shows how to add a rule for an existing mechanic. The [Goblin Matron example](DeckFlow.Core.Tests/Goldfish/Fixtures/LocalAuthor/goblin-matron.json) runs from a local folder under both schedulers. The simulator no longer reserves card names in C#. Shared parsing still owns individual abilities such as transmute.
 
+[Attack transformations](docs/goldfish-card-rules.md#transforming-and-copying-spells) specify payment, recipients, temporary bonuses and whether the permanent turns back at upkeep.
+
 [Transform rules](docs/goldfish-card-rules.md#transforming-after-a-mana-payment) can specify a back-face attack ability. [Coin flips](docs/goldfish-card-rules.md#transforming-and-copying-spells) define their cast condition, both outcomes and the loyalty bonus in JSON.
 
 [Scaling tokens](docs/goldfish-card-rules.md#scaling-tokens) use a shared JSON catalog for colors, subtypes and size. Bounce decisions account for the size each surviving token would have after all targets leave.
