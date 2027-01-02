@@ -194,14 +194,14 @@ public sealed partial class GoldfishLandSagaTests
         Assert.False(source.Tapped);
         player.ActivateLandModels();
         Assert.True(source.Tapped);
-        Assert.Single(player.Board, piece => piece.Card.ScalingToken == GoldfishScalingToken.Construct);
+        Assert.Single(player.Board, piece => piece.Card.ScalingToken == GoldfishScalingToken.All["construct"]);
         Assert.Equal(0, player.Mana.Available);
         player.StartOwnTurn();
         player.Board[1].Tapped = true;
         player.Board[2].Tapped = true;
         player.ActivateLandModels();
         Assert.False(source.Tapped);
-        Assert.Single(player.Board, piece => piece.Card.ScalingToken == GoldfishScalingToken.Construct);
+        Assert.Single(player.Board, piece => piece.Card.ScalingToken == GoldfishScalingToken.All["construct"]);
     }
 
     [Theory]
@@ -356,7 +356,7 @@ public sealed partial class GoldfishLandSagaTests
     }
 
     private static int Tokens(GoldfishPlayer player) =>
-        player.Board.Count(piece => piece.Card.ScalingToken == GoldfishScalingToken.Construct);
+        player.Board.Count(piece => piece.Card.ScalingToken == GoldfishScalingToken.All["construct"]);
 
     private static GoldfishCard Read(string name, string oracle, GoldfishCardRules rules) =>
         Profile(Card(name, "Enchantment Land — Urza's Saga", oracle) with { ProducedMana = ["C"] }, rules);

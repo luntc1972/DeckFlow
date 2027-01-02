@@ -122,7 +122,7 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         {
             return false;
         }
-        // The restricted scheduler supports a single compiled entry multiplier or Construct rule.
+        // The restricted scheduler supports a single compiled entry multiplier or scaling token rule.
         if (card is { IsCreature: true, IsPermanent: true, Types: CardType.Creature, OracleText: "", Rules.Count: 0 }
             && card.Effects is [var entryGrant]
             && entryGrant == new Effect(EffectKind.AdditionalLegendaryOrArtifactEntry, Trigger.Continuous, 1))
@@ -135,7 +135,8 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
                 && card.Rules is [var entry] && entry.When == GoldfishRuleEvent.Enters
                 && entry.Spell is null && entry.Controller is null && entry.Scope is null && entry.MinimumCharge == 0
                 && entry.Actions is [var action]
-                && action == new GoldfishRuleAction(GoldfishOperation.CreateToken) { Token = GoldfishScalingToken.Construct })
+                && action.Token is { } token
+                && action == new GoldfishRuleAction(GoldfishOperation.CreateToken) { Token = token })
             {
                 return true;
             }

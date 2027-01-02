@@ -5,34 +5,9 @@ namespace DeckFlow.Core.Goldfish;
 /// <summary>Creates artifact creature tokens whose power and toughness follow the current board.</summary>
 internal sealed partial class GoldfishPlayer
 {
-    private static readonly GoldfishCard ConstructToken = ScalingTokenCard(
-        GoldfishScalingToken.Construct, ManaColor.None, ["Construct"]);
-    private static readonly GoldfishCard GnomeSoldierToken = ScalingTokenCard(
-        GoldfishScalingToken.GnomeSoldier, ManaColor.White, ["Gnome", "Soldier"]);
-
-    private static GoldfishCard ScalingTokenCard(GoldfishScalingToken kind, ManaColor colors, IReadOnlyList<string> subtypes) => new()
+    private void MakeScalingToken(GoldfishScalingToken token)
     {
-        Name = string.Join(" ", subtypes),
-        IsPermanent = true,
-        IsCreature = true,
-        Types = CardType.Creature | CardType.Artifact,
-        Subtypes = subtypes,
-        CreatureSubtypes = subtypes,
-        PermanentColors = colors,
-        CreatureColors = colors,
-        Power = 0,
-        Toughness = 0,
-        ScalingToken = kind,
-    };
-
-    private void MakeScalingToken(GoldfishScalingToken kind)
-    {
-        GoldfishCard card = kind switch
-        {
-            GoldfishScalingToken.Construct => ConstructToken,
-            GoldfishScalingToken.GnomeSoldier => GnomeSoldierToken,
-            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
-        };
+        var card = token.Card;
         var additions = CreatureBatchAdditions();
         var creature = new Permanent(card, -1, Driver.Turn, false, false, card.Power, Driver.OwnTurns)
         {
@@ -42,7 +17,15 @@ internal sealed partial class GoldfishPlayer
         CreatureTokenEntered(creature, additions);
     }
 
-    // ArtifactCount includes pooled tokens and all active artifact creatures.
-    private int ScalingTokenBonus(GoldfishScalingToken kind) => ArtifactCount
-        + (kind == GoldfishScalingToken.GnomeSoldier ? Board.Count(p => !p.Removed && p.Creature && !p.Artifact) : 0);
+    private int ScalingTokenBonus(GoldfishScalingToken token)
+    {
+        // ArtifactCount includes pooled resource tokens. An artifact creature contributes at most once.
+        bool artifacts = token.Counts(CardType.Artifact);
+        int total = artifacts ? ArtifactCount : 0;
+        if (token.Counts(CardType.Creature))
+        {
+            total += Board.Count(p => !p.Removed && p.Creature && (!artifacts || !p.Artifact));
+        }
+        return total;
+    }
 }

@@ -421,7 +421,7 @@ internal static class TableCombat
         Span<int> blocks, int bounces)
     {
         var omitted = new bool[attackers.Length];
-        int artifactsLost = 0;
+        Bounced bounced = default;
         var byPower = Comparer<Fighter>.Create(static (a, b) => b.CombatPower.CompareTo(a.CombatPower));
         for (int step = 1; step <= bounces; step++)
         {
@@ -441,7 +441,7 @@ internal static class TableCombat
                 }
 
                 int count = 0;
-                int lost = artifactsLost + (creature.Artifact ? 1 : 0);
+                var lost = bounced.Add(creature);
                 for (int i = 0; i < attackers.Length; i++)
                 {
                     if (i == omit || omitted[i])
@@ -482,30 +482,39 @@ internal static class TableCombat
                 return;
             }
             omitted[pick] = true;
-            if (attackers[pick].Permanent.Artifact)
-            {
-                artifactsLost++;
-            }
+            bounced = bounced.Add(attackers[pick].Permanent);
         }
     }
 
-    private static Fighter AfterBounce(Fighter fighter, int artifactsLost) =>
-        artifactsLost > 0 && fighter.Permanent.Card.ScalingToken == GoldfishScalingToken.Construct
-            ? fighter with
-            {
-                Power = Math.Max(0, fighter.Power - artifactsLost),
-                Toughness = fighter.Toughness - artifactsLost,
-            }
-            : fighter;
+    // Every omitted attacker is a creature. Split the set so each attacker is counted only once.
+    private readonly record struct Bounced(int Artifacts, int Others)
+    {
+        internal Bounced Add(Permanent creature) =>
+            creature.Artifact ? new(Artifacts + 1, Others) : new(Artifacts, Others + 1);
+
+        internal int Count(GoldfishScalingToken token) =>
+            (token.Counts(CardType.Artifact | CardType.Creature) ? Artifacts : 0)
+            + (token.Counts(CardType.Creature) ? Others : 0);
+    }
+
+    private static Fighter AfterBounce(Fighter fighter, Bounced bounced)
+    {
+        int loss = fighter.Permanent.Card.ScalingToken is { } token ? bounced.Count(token) : 0;
+        return loss == 0 ? fighter : fighter with
+        {
+            Power = Math.Max(0, fighter.Power - loss),
+            Toughness = fighter.Toughness - loss,
+        };
+    }
 
     // Score the actual targets the same way as the forecast, independent of battlefield order.
-    private static int BlockCost(Fighter[] attackers, Fighter[] blockers, ReadOnlySpan<int> blocks, int artifactsLost = 0)
+    private static int BlockCost(Fighter[] attackers, Fighter[] blockers, ReadOnlySpan<int> blocks, Bounced bounced = default)
     {
         int cost = 0;
         for (int i = 0; i < blocks.Length; i++)
         {
             if (blocks[i] >= 0 && attackers[i].InCombat && blockers[blocks[i]].InCombat
-                && !SafeKill(AfterBounce(attackers[i], artifactsLost), blockers[blocks[i]]))
+                && !SafeKill(AfterBounce(attackers[i], bounced), blockers[blocks[i]]))
             {
                 cost++;
             }
@@ -531,7 +540,7 @@ internal static class TableCombat
                 continue;
             }
             var exposure = LossExposure(attacker, defender, attackers, blockers, blocks, omitted: i);
-            int cost = BlockCost(attackers, blockers, blocks, attackers[i].Permanent.Artifact ? 1 : 0);
+            int cost = BlockCost(attackers, blockers, blocks, default(Bounced).Add(attackers[i].Permanent));
             if (exposure.CompareTo(best) < 0 || choice.HasValue && exposure == best && cost < bestCost)
             {
                 choice = new(attacker, attackers[i].Permanent);
@@ -557,14 +566,14 @@ internal static class TableCombat
         int life = 0;
         int lifeGain = 0;
         int poison = defender.Poison;
-        bool losesArtifact = omitted >= 0 && attackers[omitted].Permanent.Artifact;
+        var bounced = omitted < 0 ? default : default(Bounced).Add(attackers[omitted].Permanent);
         for (int i = 0; i < attackers.Length; i++)
         {
             if (i == omitted || !attackers[i].InCombat)
             {
                 continue;
             }
-            Fighter fighter = AfterBounce(attackers[i], losesArtifact ? 1 : 0);
+            Fighter fighter = AfterBounce(attackers[i], bounced);
             // A defender must consider both hits before deciding whether to block.
             int playerDamage = blocks[i] < 0 || !blockers[blocks[i]].InCombat ? fighter.CombatPower : fighter.Power;
             if (blocks[i] >= 0)

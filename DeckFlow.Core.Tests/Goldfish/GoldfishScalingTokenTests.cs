@@ -256,6 +256,40 @@ public sealed class GoldfishScalingTokenTests
         Assert.Throws<InvalidDataException>(() => GoldfishReadingApplicator.Apply(deck, new([reading], [])));
     }
 
+    [Fact]
+    public void Resolve_CreatureOnlyTemplate_UsesCompiledColorsSubtypesAndFilter()
+    {
+        using var input = System.Text.Json.JsonDocument.Parse("""
+            {"tokens":[{"id":"newGuard","colors":["blue","green"],"subtypes":["Bird","Scout"],"countAnyOf":["creature"]}]}
+            """);
+        var template = GoldfishCardRuleReader.CompileScalingTokens(input.RootElement)["newGuard"];
+        var action = new GoldfishRuleAction(GoldfishOperation.CreateToken) { Token = template };
+        var factory = Blank with
+        {
+            Name = "Training Grounds",
+            IsPermanent = true,
+            Types = CardType.Artifact,
+            Rules = [new GoldfishCardRule("When this artifact enters, create a token.", GoldfishRuleEvent.Enters, null, [action])],
+        };
+        var ally = Blank with { Name = "Scout", IsPermanent = true, IsCreature = true, Power = 2, Toughness = 2, Types = CardType.Creature };
+        var player = Open(factory, ally).Player!;
+        Deploy(player, 1);
+        var token = Assert.Single(player.Board, p => p.Id < 0);
+        AssertToken(token, ManaColor.Blue | ManaColor.Green, "Bird", "Scout");
+        AssertSize(player, token, 1);
+        Deploy(player, 2);
+        AssertSize(player, token, 2);
+        player.Remove(player.Board.Single(p => p.Id == 2));
+        AssertSize(player, token, 1);
+    }
+
+    internal static GoldfishCard GnomeCard()
+    {
+        var player = Open(Read(Smithy)).Player!;
+        Deploy(player, 1);
+        return Assert.Single(player.Board, piece => piece.Id < 0).Card;
+    }
+
     private static GoldfishCard Read(ScryfallCardData card) =>
         Profile(card).Library.Single(c => c.Name == card.Name);
 

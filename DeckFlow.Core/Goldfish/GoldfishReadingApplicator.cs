@@ -44,7 +44,7 @@ public static class GoldfishReadingApplicator
                 }
 
                 if (profile.Rules.Any(rule => rule.Line == ruleLine
-                    || (rule.Actions[0].Token.HasValue && GoldfishCardProfiler.RuleLine(rule.Line) == ruleLine)))
+                    || (rule.Actions[0].Token is not null && GoldfishCardProfiler.RuleLine(rule.Line) == ruleLine)))
                 {
                     throw new InvalidDataException($"{profile.Name}: saved reading conflicts with card rule for \"{reading.Line}\".");
                 }

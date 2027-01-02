@@ -323,6 +323,55 @@ public sealed class GoldfishStackCombatTests
             Table(new GoldfishStackPilot(), Pack(Island, infect with { OracleText = "Infect, vigilance" })).Run(default));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Run_BounceShrinksScalingToken_PreservesGuardWithoutDoubleCounting(bool artifact)
+    {
+        var token = GoldfishScalingTokenTests.GnomeCard();
+        TableGame game = null!;
+        GoldfishStackPilot pilot = null!;
+        GoldfishPlayer.Permanent? guard = null;
+        double? afterDamage = null;
+        pilot = new GoldfishStackPilot
+        {
+            BeforePriority = seat =>
+            {
+                if (seat != 0 || game.Turn != 5)
+                {
+                    return;
+                }
+                var defender = game.Seats[1];
+                if (pilot.CurrentStep == GoldfishStackPilot.TurnStep.PrecombatMain && guard is null)
+                {
+                    // Against 2 life the 5/5 and 2/2 require both answers unless bouncing
+                    // the larger creature shrinks the token. This is true for either type.
+                    var player = game.Seats[0].Player;
+                    var giant = Body("Giant", 5, 1) with
+                    {
+                        Types = artifact ? CardType.Creature | CardType.Artifact : CardType.Creature,
+                        Toughness = 5,
+                    };
+                    player.Board.Add(new(giant, -1, 1, false, false, 5, 1));
+                    player.Board.Add(new(token, -1, 1, false, false, 0, 1) { ScalingController = player });
+                    guard = new(Body("Guard", 1, 1) with { Toughness = 1 }, -1, 1, false, false, 1, 1);
+                    defender.Player.Board.Add(guard);
+                }
+                if (pilot.CurrentStep == GoldfishStackPilot.TurnStep.CombatDamage && afterDamage is null)
+                {
+                    Assert.NotNull(guard);
+                    Assert.Contains(guard, defender.Player.Board);
+                    afterDamage = defender.Life;
+                }
+            },
+        };
+        game = Table(pilot, Pack(), Pack(Island, Unsummon));
+        game.Seats[1].Life = 2;
+        game.Run(default);
+
+        Assert.Equal(1d, afterDamage);
+    }
+
     private static GoldfishDeck Pack(params GoldfishCard[] cards) => Deck([Blank], cards);
 
     private static TableGame Table(GoldfishStackPilot pilot, GoldfishDeck first, GoldfishDeck? second = null) =>

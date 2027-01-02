@@ -190,7 +190,7 @@ public sealed class GoldfishStackEventTests
     [Fact]
     public void Cast_SparseConstructRule_RequiresOnlyTheSupportedEntryAction()
     {
-        var token = new GoldfishRuleAction(GoldfishOperation.CreateToken) { Token = GoldfishScalingToken.Construct };
+        var token = new GoldfishRuleAction(GoldfishOperation.CreateToken) { Token = GoldfishScalingToken.All["construct"] };
         var entry = new GoldfishCardRule("When this creature enters, create a Construct.", GoldfishRuleEvent.Enters, null, [token]);
         var maker = Creature("Clockwork Maker", 1) with { IsLegendary = true, Rules = [entry] };
         Run([maker], [], (active, _, pilot) =>

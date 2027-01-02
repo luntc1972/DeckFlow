@@ -639,7 +639,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
             ? AttackEntry(action, where, when, rawLine, card)
             : Action(action, where, when, rawLine, card));
         bool protects = actions.Any(action => action.Action == GoldfishOperation.ProtectPermanents);
-        bool createsToken = actions.Any(action => action.Token.HasValue);
+        bool createsToken = actions.Any(action => action.Token is not null);
         string line = createsToken ? GoldfishReadingReader.NormalizeLine(rawLine) : GoldfishCardProfiler.RuleLine(rawLine);
         if (line.Length == 0)
         {
@@ -750,12 +750,7 @@ internal sealed partial class GoldfishCardRuleReader(string path, List<string> e
                 Fields(item, at, "action", "token");
                 return new(name)
                 {
-                    Token = Text(item, "token", at, "construct", "gnomeSoldier") switch
-                    {
-                        "construct" => GoldfishScalingToken.Construct,
-                        "gnomeSoldier" => GoldfishScalingToken.GnomeSoldier,
-                        _ => null,
-                    },
+                    Token = ScalingToken(item, "token", at),
                 };
             case GoldfishOperation.SearchLibrary:
                 Fields(item, at, "action", "find", "to");

@@ -35,7 +35,7 @@ internal sealed class GoldfishScalingTokenTemplates
             }
         }
 
-        foreach (var kind in Enum.GetValues<GoldfishScalingToken>())
+        foreach (var kind in GoldfishScalingToken.All.Values)
         {
             if (!_descriptions.ContainsKey(kind))
             {

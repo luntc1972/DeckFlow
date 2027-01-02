@@ -1,0 +1,16 @@
+{
+  "tokens": [
+    {
+      "id": "construct",
+      "subtypes": ["Construct"],
+      "colors": [],
+      "countAnyOf": ["artifact"]
+    },
+    {
+      "id": "gnomeSoldier",
+      "subtypes": ["Gnome", "Soldier"],
+      "colors": ["white"],
+      "countAnyOf": ["artifact", "creature"]
+    }
+  ]
+}

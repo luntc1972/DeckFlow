@@ -77,7 +77,7 @@ public sealed class GoldfishBindingRevisionTests
         string line = Construct(subject);
         var card = Profile("Scout, the Wise", line, Token(line));
 
-        Assert.Equal(GoldfishScalingToken.Construct, Assert.Single(Assert.Single(card.Rules).Actions).Token);
+        Assert.Equal(GoldfishScalingToken.All["construct"], Assert.Single(Assert.Single(card.Rules).Actions).Token);
         Assert.DoesNotContain(card.Effects, effect => effect.Kind == GoldfishCard.EffectKind.Tokens);
         Assert.Throws<InvalidDataException>(() => Profile("Scout, the Wise", line, Token(line, "gnomeSoldier")));
     }

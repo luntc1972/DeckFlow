@@ -48,7 +48,7 @@ public sealed partial class GoldfishCardRules
         var ordered = cards.Values.OrderBy(d => d.Card, StringComparer.Ordinal).ToArray();
         LocalCardNames = Array.AsReadOnly(ordered.Where(d => d.Local).Select(d => d.Card).ToArray());
         // Unnamed documents sort before named ones. Use the matching text to order multiple templates.
-        string digests = comboPolicy.Digest + stackAbilities.Digest
+        string digests = GoldfishScalingToken.Digest + comboPolicy.Digest + stackAbilities.Digest
             + string.Concat(fetchTemplates.Values.OrderBy(d => d.LandText, StringComparer.Ordinal).Select(d => d.Digest))
             + string.Concat(ordered.Select(d => d.Digest));
         Hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(digests)));
@@ -486,7 +486,7 @@ public sealed partial class GoldfishCardRules
     // sizing clause. A local definition cannot use a shortened prefix to displace a native effect.
     private static GoldfishCardRule? BundledToken(string name) =>
         Default._cards.TryGetValue(name, out var definition) && definition.Card == name
-            ? definition.Rules.FirstOrDefault(rule => rule.Actions[0].Token.HasValue)
+            ? definition.Rules.FirstOrDefault(rule => rule.Actions[0].Token is not null)
             : null;
 
     // Suppress generic 0/0 parsing only for a complete, known sizing ability. The
@@ -596,7 +596,7 @@ public sealed partial class GoldfishCardRules
             return card;
         }
 
-        var migrated = definition.Rules.Where(rule => rule.Actions[0].Token.HasValue
+        var migrated = definition.Rules.Where(rule => rule.Actions[0].Token is not null
             || rule.Actions.Any(action => action.Action is GoldfishOperation.AddPowerPerArtifact or GoldfishOperation.AddSourceCounters)
             || rule.When is GoldfishRuleEvent.ManaAbility or GoldfishRuleEvent.SpellResolution
                 or GoldfishRuleEvent.CastOrCopyInstantOrSorcery
@@ -1609,7 +1609,7 @@ public sealed partial class GoldfishCardRules
                 }
                 flashbackIndex = printedCosts[0];
             }
-            bool token = rule.Actions[0].Token.HasValue;
+            bool token = rule.Actions[0].Token is not null;
             string key = token ? GoldfishCardProfiler.RuleLine(rule.Line) : rule.Line;
             bool payment = rule.When == GoldfishRuleEvent.OpponentCastsSpell
                 && rule.Actions[0].Action is GoldfishOperation.DrawUnlessPaid or GoldfishOperation.DrainCaster;

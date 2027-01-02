@@ -1541,7 +1541,7 @@ internal sealed partial class GoldfishPlayer
         var copy = new Permanent(card, -1, Driver.Turn, false, true, card.Power, Driver.OwnTurns)
         {
             LeavesAfterCombat = true,
-            ScalingController = card.ScalingToken.HasValue ? this : null,
+            ScalingController = card.ScalingToken is not null ? this : null,
         };
         GoldfishStation.AddEntryCharge(this, copy);
         Board.Add(copy);

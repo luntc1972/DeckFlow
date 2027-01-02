@@ -125,7 +125,7 @@ internal sealed partial class GoldfishCardRuleReader
                 {
                     Error(at + ".tap", "expected true");
                 }
-                Text(item, "kind", at, "construct");
+                var token = ScalingToken(item, "kind", at);
                 string cost = Text(item, "cost", at);
                 if (!Regex.IsMatch(cost, @"\A\{[1-9][0-9]?\}\z"))
                 {
@@ -133,7 +133,7 @@ internal sealed partial class GoldfishCardRuleReader
                 }
                 return new(number, line, action, Activation: new GoldfishLandActivation(line, GoldfishCostParser.Parse(cost),
                     GoldfishLandAction.CreateToken, false, false, Count: 1)
-                { ScalingToken = GoldfishScalingToken.Construct });
+                { ScalingToken = token });
             default:
                 Fields(item, at, "number", "line", "action", "type", "printedCosts", "shuffle");
                 Text(item, "type", at, "artifact");

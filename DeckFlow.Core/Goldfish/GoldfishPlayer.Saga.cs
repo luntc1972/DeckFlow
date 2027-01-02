@@ -83,7 +83,7 @@ internal sealed partial class GoldfishPlayer
 
     internal Permanent? ChooseChapterToken(Permanent source)
     {
-        var scaled = Board.Find(p => p.Card.ScalingToken.HasValue && CanCopyToken(source, p));
+        var scaled = Board.Find(p => p.Card.ScalingToken is not null && CanCopyToken(source, p));
         if (scaled is not null)
         {
             return scaled;
@@ -100,7 +100,7 @@ internal sealed partial class GoldfishPlayer
 
     internal bool CanCopyToken(Permanent source, Permanent target) =>
         target.Id < 0 && !target.Removed && Board.Contains(target) && !target.Card.IsSaga
-        && (target.Card.ScalingToken.HasValue || target.ResourceToken.HasValue)
+        && (target.Card.ScalingToken is not null || target.ResourceToken.HasValue)
         && GoldfishCounterEngineCards.CanTargetForCounter(source, target);
 
     internal void ResolveChapter(Permanent source, GoldfishSagaChapter chapter, Permanent? target = null)

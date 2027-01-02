@@ -73,7 +73,7 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
 
         var card = Deck(Read(json), Entry(line, "Creature")).Library[0];
 
-        Assert.Equal(GoldfishScalingToken.Construct, Assert.Single(Assert.Single(card.Rules).Actions).Token);
+        Assert.Equal(GoldfishScalingToken.All["construct"], Assert.Single(Assert.Single(card.Rules).Actions).Token);
         Assert.DoesNotContain(card.Effects, effect => effect.Kind == GoldfishCard.EffectKind.Tokens);
         var wrong = Read(json.Replace("construct", "gnomeSoldier"));
         Assert.Throws<InvalidDataException>(() => Deck(wrong, Entry(line, "Creature")));
@@ -205,7 +205,7 @@ public sealed class GoldfishCardRuleReaderTests : IDisposable
         Assert.Equal(GoldfishRuleEvent.Enters, rule.When);
         var action = Assert.Single(rule.Actions);
         Assert.Equal(GoldfishOperation.CreateToken, action.Action);
-        Assert.Equal(token == "construct" ? GoldfishScalingToken.Construct : GoldfishScalingToken.GnomeSoldier, action.Token);
+        Assert.Equal(GoldfishScalingToken.All[token], action.Token);
     }
 
     [Theory]

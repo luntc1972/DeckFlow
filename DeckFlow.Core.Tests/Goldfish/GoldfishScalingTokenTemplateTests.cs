@@ -15,12 +15,38 @@ public sealed class GoldfishScalingTokenTemplateTests
         + "with 'This token gets +1/+1 for each artifact you control.'\"";
 
     [Fact]
+    public void CreateToken_Factories_CompileDataInsteadOfFixedTokenKinds()
+    {
+        var factory = Profile(Gnome, "gnomeSoldier");
+        var token = Assert.Single(Assert.Single(factory.Rules).Actions).Token;
+        Assert.NotNull(token);
+        Assert.False(typeof(GoldfishScalingToken).IsEnum);
+    }
+
+    [Fact]
     public void Profile_RenamedGnomeSource_RequiresMatchingKindAndCompleteQuotedText()
     {
         var card = Profile(Gnome, "gnomeSoldier");
-        Assert.Equal(GoldfishScalingToken.GnomeSoldier, Assert.Single(Assert.Single(card.Rules).Actions).Token);
+        Assert.Equal(GoldfishScalingToken.All["gnomeSoldier"], Assert.Single(Assert.Single(card.Rules).Actions).Token);
         Assert.Throws<InvalidDataException>(() => Profile(Gnome, "construct"));
         Assert.Throws<InvalidDataException>(() => Profile(Gnome.Replace("and/or", "and"), "gnomeSoldier"));
+    }
+
+    [Theory]
+    [InlineData("blue", "purple")]
+    [InlineData("bird", "Bird")]
+    [InlineData("creature", "permanent")]
+    [InlineData("creature", "creature\",\"creature")]
+    [InlineData("Scout", "Bird")]
+    [InlineData("colors", "color")]
+    [InlineData("subtypes", "colors")]
+    public void CompileTokens_InvalidTemplate_FailsBeforePlay(string from, string replacement)
+    {
+        const string json = """
+            {"tokens":[{"id":"bird","colors":["blue"],"subtypes":["Bird","Scout"],"countAnyOf":["creature"]}]}
+            """;
+        using var input = JsonDocument.Parse(json.Replace(from, replacement));
+        Assert.Throws<InvalidDataException>(() => GoldfishCardRuleReader.CompileScalingTokens(input.RootElement));
     }
 
     [Fact]
@@ -64,16 +90,16 @@ public sealed class GoldfishScalingTokenTemplateTests
         var errors = new List<string>();
         _ = new GoldfishScalingTokenTemplates(
         [
-            Factory("first", Gnome, GoldfishScalingToken.GnomeSoldier),
-            Factory("second", Gnome.Replace("and/or", "and"), GoldfishScalingToken.GnomeSoldier),
-            Factory("other", Gnome, GoldfishScalingToken.Construct),
-            Factory("broken", "When Scout enters, create a token.", GoldfishScalingToken.Construct),
+            Factory("first", Gnome, GoldfishScalingToken.All["gnomeSoldier"]),
+            Factory("second", Gnome.Replace("and/or", "and"), GoldfishScalingToken.All["gnomeSoldier"]),
+            Factory("other", Gnome, GoldfishScalingToken.All["construct"]),
+            Factory("broken", "When Scout enters, create a token.", GoldfishScalingToken.All["construct"]),
         ], errors);
         Assert.Equal(4, errors.Count);
         Assert.Contains(errors, error => error.Contains("second — conflicting"));
         Assert.Contains(errors, error => error.Contains("other — conflicting"));
         Assert.Contains(errors, error => error.Contains("broken — expected"));
-        Assert.Contains(errors, error => error.Contains("Missing bundled scaling token description for Construct"));
+        Assert.Contains(errors, error => error.Contains("Missing bundled scaling token description for construct"));
     }
 
     [Fact]

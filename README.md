@@ -282,6 +282,8 @@ The experimental table stack keeps mana through responses within one step and cl
 
 The [JSON card guide](docs/goldfish-card-rules.md) shows how to add a rule for an existing mechanic. The [Goblin Matron example](DeckFlow.Core.Tests/Goldfish/Fixtures/LocalAuthor/goblin-matron.json) runs from a local folder under both schedulers. The simulator no longer reserves card names in C#. Shared parsing still owns individual abilities such as transmute.
 
+[Scaling tokens](docs/goldfish-card-rules.md#scaling-tokens) use a shared JSON catalog for colors, subtypes and size. Bounce decisions account for the size each surviving token would have after all targets leave.
+
 [Targeted stack spells](docs/goldfish-card-rules.md#targeted-stack-spells) define how many targets a bounce or blink spell needs. Each target is checked again on resolution. River’s Rebuke checks the targeted player for hexproof and protection.
 
 Spacecraft check their current charge counters. [The Eternity Elevator](DeckFlow.Core/Goldfish/CardRules/the-eternity-elevator.json) can produce one color per tap at 20 or more charge counters. [Exploration Broodship](DeckFlow.Core/Goldfish/CardRules/exploration-broodship.json) can cast a permanent from the graveyard at eight or more charge counters, sacrificing a land as an additional cost. [K’Vort-Class Raider](DeckFlow.Core/Goldfish/CardRules/k-vort-class-raider.json) protects itself and your creatures during your turn.

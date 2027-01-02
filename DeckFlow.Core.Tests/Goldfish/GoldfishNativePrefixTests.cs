@@ -16,7 +16,7 @@ public sealed class GoldfishNativePrefixTests
     }
 
     [Fact]
-    public void DefaultHash_OnlyCardDocuments_DeterminesHash()
+    public void DefaultHash_CompiledCardAndTokenDocuments_DeterminesHash()
     {
         var assembly = typeof(GoldfishCardRules).Assembly;
         const string folder = "DeckFlow.Core.Goldfish.CardRules.";
@@ -35,7 +35,10 @@ public sealed class GoldfishNativePrefixTests
             cards.Add(key, definition.Digest);
         }
 
-        string expected = string.Concat(cards.Values);
+        using var templates = assembly.GetManifestResourceStream(typeof(GoldfishCardRules), "scaling-token-types.json");
+        Assert.NotNull(templates);
+        using var document = System.Text.Json.JsonDocument.Parse(templates);
+        string expected = GoldfishCardRuleReader.Digest(document.RootElement) + string.Concat(cards.Values);
         Assert.Equal(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(expected))), GoldfishCardRules.Default.Hash);
     }
 
