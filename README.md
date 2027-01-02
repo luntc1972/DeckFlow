@@ -252,6 +252,8 @@ After combat, the table pilot saves surplus Food once it has recovered its start
 
 [Shared combat and timing keywords](docs/goldfish-card-rules.md#shared-combat-and-timing-keywords) support combined strike keywords in the stack pilot and variable printed instant and sorcery discounts.
 
+When deciding whether to pay life for cards, the pilot accounts for pending draws, direct life losses and opposing draw triggers. A second-card trigger counts only if the planned draws cross the second draw of the turn.
+
 [Ritual planning](docs/goldfish-card-rules.md#rituals-and-additional-casting-costs) reserves separate creatures for Culling the Weak and Diabolic Intent. A creature token created by the first sacrifice can pay the second.
 
 [Additional costs and split spells](docs/goldfish-card-rules.md#additional-costs-and-split-spells) cover Diabolic Intent, Beseech the Mirror without bargain, March of Wretched Sorrow without exiling cards and the Revenge half of Revival // Revenge.

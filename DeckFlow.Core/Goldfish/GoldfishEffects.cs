@@ -61,7 +61,7 @@ internal static class GoldfishEffects
         }
 
         var additions = player.CreatureBatchAdditions();
-        if (additions.Empty && !player.HasTokenBatchEvents)
+        if (additions.Empty && !player.HasTokenBatchEvents && (count == 1 || !player.BatchForDrawPayments))
         {
             for (int i = 0; i < count && (!stopOnFinish || !player.Driver.Finished); i++)
             {
@@ -106,6 +106,8 @@ internal static class GoldfishEffects
                     pilot.CaptureEffect(player, source, index, null, damage, defender);
                     continue;
                 }
+                using var pending = trigger == Trigger.Resolution && index + 1 < card.Effects.Count
+                    ? player.ReserveResolution(card, index + 1) : default;
                 ApplyEffect(player, effect, source, damage, casterPosition: defender, deferPoisonOutcome: true);
                 poisonedOpponents |= effect.Kind == EffectKind.PoisonEachOpponent;
             }
@@ -399,7 +401,7 @@ internal static class GoldfishEffects
                 player.SurveilThenDraw(amount, effect.DrawLifeLoss);
                 break;
             case EffectKind.DrawWithGainedLife:
-                if (amount > 0 && player.Driver.Life > amount && player.Library.Length >= amount)
+                if (player.CanPayForLifeDraw(amount, amount))
                 {
                     player.Driver.ChangeLife(-amount, checkForLoss: true);
                     player.Draw(amount);
@@ -408,7 +410,8 @@ internal static class GoldfishEffects
             case EffectKind.Draw:
             case EffectKind.SacrificeFoodForDraw:
                 if ((effect.MinimumLifeGained == 0 || player.LifeGainedThisTurn >= effect.MinimumLifeGained)
-                    && (!effect.OptionalDraw || player.CanDrawOptionally(amount)))
+                    && (!effect.OptionalDraw || (effect.DrawLifeLoss > 0
+                        ? player.CanPayForLifeDraw(amount, effect.DrawLifeLoss) : player.CanDrawOptionally(amount))))
                 {
                     player.Draw(amount, lifeLoss: effect.DrawLifeLoss);
                 }

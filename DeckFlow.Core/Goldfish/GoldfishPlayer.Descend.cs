@@ -124,9 +124,10 @@ internal sealed partial class GoldfishPlayer
     }
 
     internal bool CanDrawFromLifeGain(int amount) =>
-        amount > 0 && Driver.Life > 0 && _remaining >= amount && Board.Exists(piece => !piece.Removed
+        Board.Exists(piece => !piece.Removed
             && piece.Card.Effects.Any(effect => effect.Kind == GoldfishCard.EffectKind.DrawWithGainedLife
-                && effect.Trigger == GoldfishCard.Trigger.LifeGained && piece.IsActive(effect)));
+                && effect.Trigger == GoldfishCard.Trigger.LifeGained && piece.IsActive(effect)))
+        && CanPayForLifeDraw(amount, amount, prospectiveGain: amount);
 
     private bool TracksGraveyard => _models.HasReanimation || _models.HasGraveyardCasting || _models.HasMilledCardPermission
         || _models.HasDeathReturn || _models.HasGraveyardShuffle || _models.HasGraveyardRecovery || _models.HasActivatedSacrifice
@@ -274,7 +275,8 @@ internal sealed partial class GoldfishPlayer
             }
         }
 
-        bool keep = Driver.Life > lifeLoss && (reshuffler >= 0 || (seen > needed && permanents >= needed));
+        bool keep = (reshuffler >= 0 || (seen > needed && permanents >= needed))
+            && CanPayForLifeDraw(1, lifeLoss, milling: seen - 1);
         // Milling a reshuffler also loses the permanent cards already in the graveyard.
         int preferred = reshuffler >= 0 ? reshuffler : needed > 0 ? other : -1;
         if (keep && preferred >= 0)

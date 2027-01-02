@@ -88,11 +88,14 @@ internal sealed partial class GoldfishPlayer
         internal int LastHistoricCastTurn { get; set; } = -1;
         private Dictionary<Effect, (int Turn, int Count)>? _resolutionCounts;
 
+        internal int ResolutionCount(Effect effect, int turn) =>
+            _resolutionCounts is not null && _resolutionCounts.TryGetValue(effect, out var previous) && previous.Turn == turn
+                ? previous.Count : 0;
+
         internal int NextResolution(Effect effect, int turn)
         {
+            int index = ResolutionCount(effect, turn);
             _resolutionCounts ??= new(ReferenceEqualityComparer.Instance);
-            int index = _resolutionCounts.TryGetValue(effect, out var previous) && previous.Turn == turn
-                ? previous.Count : 0;
             _resolutionCounts[effect] = (turn, index + 1);
             return index;
         }
@@ -1179,6 +1182,7 @@ internal sealed partial class GoldfishPlayer
         {
             PayManaModelCost(id, ritualVictim);
         }
+        using var pendingDraws = interaction.IsModal ? default : ReserveResolution(card);
         PaySweepCost(card, sweepX);
         if (card.SpellMode is { SacrificeCreature: true })
         {

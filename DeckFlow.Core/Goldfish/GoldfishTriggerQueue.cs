@@ -65,6 +65,31 @@ internal sealed class GoldfishTriggerQueue(bool shared = false, Action? afterDra
     private int _path = -1;
     private int _used;
 
+    internal void ReserveDrawCosts(GoldfishPlayer payer, ref GoldfishPlayer.DrawCosts costs)
+    {
+        if (stackPilot is not null)
+        {
+            stackPilot.ReserveDrawCosts(payer, ref costs);
+            return;
+        }
+        Reserve(_pending, payer, ref costs);
+        if (_deferredCasts is not null)
+        {
+            Reserve(_deferredCasts, payer, ref costs);
+        }
+
+        static void Reserve(Queue<Entry> queue, GoldfishPlayer payer, ref GoldfishPlayer.DrawCosts costs)
+        {
+            foreach (var entry in queue)
+            {
+                if (entry.EffectIndex >= 0)
+                {
+                    costs.AddPending(payer, entry.Controller, entry.Source.Card.Effects[entry.EffectIndex], entry.CasterPosition, entry.Source);
+                }
+            }
+        }
+    }
+
     internal bool HasRoom => _used < Limit;
     internal int RemainingTriggers => stackPilot?.RemainingTriggers ?? Limit - _used;
     internal bool IsResolving => _path >= 0;

@@ -74,6 +74,8 @@ internal sealed class GoldfishDeckFacts
             effect.Trigger is Trigger.OwnCardDiscarded or Trigger.AnyCardDiscarded or Trigger.DiscardBatch));
         HasAnyTokenEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.AnyTokenMade));
         HasOpponentCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentCastsSpell));
+        HasLifeDrawPayments = Cards.Any(card => card.Effects.Any(effect =>
+            effect.Kind is EffectKind.DrawWithGainedLife or EffectKind.SurveilThenDraw || effect.OptionalDraw && effect.DrawLifeLoss > 0));
         HasOpponentDrawEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.OpponentDrawsCard));
         HasHistoricCastEvents = Cards.Any(card => card.Effects.Any(effect => effect.Trigger == Trigger.HistoricCastOnceEachTurn));
         HasArtifactEntryRules = Cards.Any(card => card.Rules.Any(rule => rule.When == GoldfishRuleEvent.ArtifactEnters));
@@ -211,6 +213,7 @@ internal sealed class GoldfishDeckFacts
     internal bool HasDiscardMana { get; }
     internal bool HasOpponentCastEvents { get; }
 
+    internal bool HasLifeDrawPayments { get; }
     internal bool HasOpponentDrawEvents { get; }
 
     internal bool HasLegendaryCastEvents { get; }

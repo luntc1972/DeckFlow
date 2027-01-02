@@ -522,6 +522,29 @@ internal sealed partial class GoldfishStackPilot(params StackAnswer[] answers) :
         Capture(owner, new Item(source.Id, Source: source, Effect: source.Card.Effects[index], Caster: caster, Amount: amount, Subject: subject));
     }
 
+    internal void ReserveDrawCosts(GoldfishPlayer payer, ref GoldfishPlayer.DrawCosts costs)
+    {
+        for (int i = 0; i < _stack.Depth; i++)
+        {
+            var frame = _stack.FrameAt(i);
+            var controller = _game.Seats[frame.Controller].Player;
+            var item = frame.Payload;
+            if (item.Effect is { } effect)
+            {
+                costs.AddPending(payer, controller, effect, item.Caster, item.Source);
+            }
+            else if (controller != payer && payer.Driver is TableGame.Seat seat && item.Caster == seat.Position
+                && item.Action is { Action: GoldfishOperation.DrainCaster, Choice: not "decline" } drain)
+            {
+                costs.Life += drain.Count;
+            }
+            else if (controller == payer && item.Model is { Target.IsModal: false, Target.IsLegal: true } model)
+            {
+                costs.AddResolution(model.Spell);
+            }
+        }
+    }
+
     internal bool CaptureNextSpellCopy(GoldfishPlayer owner, int cardId, GoldfishCard spell, int count)
     {
         int seat = ((TableGame.Seat)owner.Driver).Position;
